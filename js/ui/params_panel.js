@@ -220,6 +220,9 @@ Y.paramsPanel = (function () {
         hint: 'Decimal commas are accepted whenever the separator is not a comma.' },
       { key: 'useSigma', label: 'Use measured standard deviations as weights, w = 1/σ²', type: 'check',
         hint: 'When the file has them (MFLI csv, saved data). Points without one get the median relative error of the others.' }] },
+    { legend: 'Analysis', fields: [
+      { key: 'analysisMasked', label: 'Analyses leave out masked points', type: 'check',
+        hint: 'DRT, Kramers–Kronig test, Z-HIT, spline, smooth and average. Off: masks apply to circuit fits only, and the analyses use every point.' }] },
     { legend: 'Simulation', fields: [
       { key: 'simStart', label: 'Start frequency /Hz', type: 'num', positive: true },
       { key: 'simEnd', label: 'End frequency /Hz', type: 'num', positive: true },
@@ -409,6 +412,7 @@ Y.paramsPanel = (function () {
     Y.bus.on('settings', syncSettings);
     Y.bus.on('fitmode', renderValues);
     Y.bus.on('shared', function () { renderValues(); renderLimits(); });
+    Y.bus.on('limits', renderLimits);
     // values and fit flags are locked while a fit runs: results would overwrite edits made meanwhile
     Y.bus.on('busy', function (b) {
       if (b && editing) { var a = document.activeElement; if (a && a.blur) a.blur(); }

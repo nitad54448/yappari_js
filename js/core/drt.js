@@ -223,9 +223,16 @@ Y.drt = (function () {
 
   function compute(ds, o) {
     var P = prepare(ds), K = kernels(P), sy = system(P, K, o.source || 'both'), u = unpack(P, K, sy, solve(sy, o)), n = P.n, err = 0;
-    for (var m = 0; m < n; m++)
-      err += ((u.zr[m] - P.zr[m]) * (u.zr[m] - P.zr[m]) + (u.zi[m] - P.zi[m]) * (u.zi[m] - P.zi[m])) / (P.zr[m] * P.zr[m] + P.zi[m] * P.zi[m]);
-    return { f: P.f, tau: P.tau, g: u.g, zr: u.zr, zi: u.zi, zrExp: P.zr, ziExp: P.zi, rinf: u.rinf, rpol: u.rpol, peaks: peaks(P, u.g, u.rpol),
+    // Inductive points (Zi > 0 by more than 2 % of |Z|): the kernel has no inductive term, so they cannot be fitted and
+    // they distort g and Rinf. { n, low, high }: how many, and whether they lie in the lowest or highest quarter of the
+    // frequencies (an inductive loop, lead inductance); null with fewer than 2 (noise).
+    var ind = 0, low = false, high = false;
+    for (var m = 0; m < n; m++) {
+      var mod2 = P.zr[m] * P.zr[m] + P.zi[m] * P.zi[m];
+      err += ((u.zr[m] - P.zr[m]) * (u.zr[m] - P.zr[m]) + (u.zi[m] - P.zi[m]) * (u.zi[m] - P.zi[m])) / mod2;
+      if (P.zi[m] > 0.02 * Math.sqrt(mod2)) { ind++; if (m < n / 4) low = true; if (m >= 3 * n / 4) high = true; }
+    }
+    return { inductive: ind >= 2 ? { n: ind, low: low, high: high } : null, f: P.f, tau: P.tau, g: u.g, zr: u.zr, zi: u.zi, zrExp: P.zr, ziExp: P.zi, rinf: u.rinf, rpol: u.rpol, peaks: peaks(P, u.g, u.rpol),
              err: Math.sqrt(err / n), area: u.area, method: o.method, source: o.source || 'both', lambda: o.lambda, iterations: o.iterations };
   }
 
@@ -266,12 +273,14 @@ Y.drt = (function () {
   }
   // suggested value: the strongest regularisation whose misfit stays within 10 % of the best misfit and at most
   // 0.1 percentage point above it (largest lambda, or fewest Gold iterations): where smoothing starts to cost accuracy
+  // The walk starts at the best misfit and goes towards stronger regularisation while the misfit stays under the
+  // threshold, so a value beyond a stretch of worse misfits (a curve that is not monotonic) is never suggested.
   function bestIndex(res, method) {
-    var emin = Infinity, k, b = -1;
-    for (k = 0; k < res.err.length; k++) if (res.err[k] < emin) emin = res.err[k];
+    var emin = Infinity, k, b = -1, dir = method === 'gold' ? -1 : 1;
+    for (k = 0; k < res.err.length; k++) if (res.err[k] < emin) { emin = res.err[k]; b = k; }
     if (!(emin < Infinity)) return -1;
     var thr = emin + Math.min(0.1 * emin, 0.001);
-    for (k = 0; k < res.err.length; k++) if (res.err[k] <= thr) { b = k; if (method === 'gold') break; }
+    for (k = b + dir; k >= 0 && k < res.err.length && res.err[k] <= thr; k += dir) b = k;
     return b;
   }
 

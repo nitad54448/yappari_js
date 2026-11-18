@@ -17,6 +17,16 @@ Y.drtTab = (function () {
     var st = S.settings;
     return { method: st.drtMethod, source: st.drtSource, lambda: Math.pow(10, st.drtLambda), iterations: Math.round(Math.pow(10, st.drtIter)) };
   }
+  // DRT of a dataset, on the points analyses use (without the masked ones when the setting says so)
+  function calc(ds, o) { var r = Y.drt.compute(Y.state.analysisData(ds), o); r.skipMasked = !!S.settings.analysisMasked; return r; }
+  // what inductive points mean for the DRT ('' when there are none)
+  function inductiveNote(r) {
+    var q = r.inductive;
+    if (!q) return '';
+    return q.n + ' points are inductive (Zi > 0' + (q.low ? ', at the low-frequency end: an inductive loop' : '') + (q.high ? (q.low ? ' and' : ',') + ' at the high-frequency end: lead inductance' : '') +
+      '). The DRT has no inductive term, so it cannot describe them and they distort g and R∞: ' +
+      (q.low ? 'do not read the distribution in that range' + (q.high ? ', and ' : '.') : '') + (q.high ? 'delete those points, or mask them with “Analyses leave out masked points” on (Parameters tab).' : '');
+  }
   function parText() { return gold() ? String(Math.round(Math.pow(10, S.settings.drtIter))) : fmt(Math.pow(10, S.settings.drtLambda)); }
 
   // Slider ranges, log10 of λ (1e-6 to 1) and of the Gold iterations (100 to 100 000). A value outside them, typed or
@@ -81,7 +91,7 @@ Y.drtTab = (function () {
     $('#drt-search').addEventListener('click', searchDialog);
     $('#drt-all').addEventListener('click', saveSelected);
     ['selection', 'data', 'datasets'].forEach(function (ev) { Y.bus.on(ev, function () { if (visible()) schedule(); }); });
-    Y.bus.on('settings', function (k) { if (k === '*') { syncControls(); if (visible()) schedule(); } });
+    Y.bus.on('settings', function (k) { if (k === '*' || k === 'analysisMasked') { syncControls(); if (visible()) schedule(); } });
     Y.bus.on('theme', function () { if (current) render(false); });
     [P.res, P.g, P.z].forEach(function (p) { p.setOptions({ xlabel: xLabel() }); });
     syncControls();
@@ -100,7 +110,7 @@ Y.drtTab = (function () {
     var my = ++gen, sel = Y.plots.plotted(), ds = sel[0];
     if (!ds) { current = null; lastId = null; clear('Select one or more datasets to see their distribution of relaxation times.'); return; }
     var o = opts(), list = gold() ? [ds] : sel.slice(0, MAX_OVERLAY), all = [], t0 = performance.now(), i = 1;
-    try { ds.drt = Y.drt.compute(ds, o); all.push({ ds: ds, r: ds.drt }); }
+    try { ds.drt = calc(ds, o); all.push({ ds: ds, r: ds.drt }); }
     catch (e) { current = null; lastId = null; clear(ds.name + ': ' + e.message); return; }
     var key = list.map(function (d) { return d.id; }).join(','), fresh = key !== lastId;   // same datasets: keep the zoom
     lastId = key;
@@ -114,7 +124,7 @@ Y.drtTab = (function () {
       var t = performance.now();
       while (i < list.length && performance.now() - t < 30) {
         var d = list[i++];
-        try { d.drt = Y.drt.compute(d, o); all.push({ ds: d, r: d.drt }); } catch (e) { /* shown for the first one only */ }
+        try { d.drt = calc(d, o); all.push({ ds: d, r: d.drt }); } catch (e) { /* shown for the first one only */ }
       }
       if (i < list.length) setTimeout(more, 0); else show(true);
     })();
@@ -160,7 +170,8 @@ Y.drtTab = (function () {
       (rows || '<tr><td colspan="6">No peak</td></tr>') + '</tbody></table><p class="hint">' + esc(name) + ': R∞ = ' + fmt(r.rinf) + ' ' + u +
       (r.source === 'im' ? ' (mean of what remains of Zr)' : ' (fitted with g)') + ', Rpol = ' + fmt(r.rpol) + ' ' + u + ' (area of g), misfit ' +
       (100 * r.err).toFixed(2) + ' % rms, ' + r.f.length + ' points, ' + r.tau.length + ' τ values, ' +
-      Math.round(current.ms) + ' ms. R and C of each peak are estimates, useful as start values.' + others + '</p>';
+      Math.round(current.ms) + ' ms. R and C of each peak are estimates, useful as start values.' + others + '</p>' +
+      (r.inductive ? '<p class="hint" role="alert" style="color:var(--warn)">' + esc(name + ': ' + inductiveNote(r)) + '</p>' : '');
   }
 
   function describe(o) {
@@ -189,7 +200,10 @@ Y.drtTab = (function () {
       try {
         var t = performance.now();
         while (i < list.length && performance.now() - t < 40) {
-          try { list[i].drt = Y.drt.compute(list[i], o); items.push({ name: list[i].name, r: list[i].drt, norm: list[i].norm }); }
+          try {
+            list[i].drt = calc(list[i], o); items.push({ name: list[i].name, r: list[i].drt, norm: list[i].norm });
+            if (list[i].drt.inductive) Y.ui.log(list[i].name + ' (DRT): ' + inductiveNote(list[i].drt), 'warn');
+          }
           catch (e) { bad++; Y.ui.log(list[i].name + ': ' + e.message, 'warn'); }
           i++;
         }
@@ -209,7 +223,7 @@ Y.drtTab = (function () {
     var ds = Y.state.first();
     if (!ds) { Y.ui.toast('Select a dataset first.', 'warn'); return; }
     var o = opts(), isGold = gold(), values = Y.drt.scanValues(o.method, isGold ? 25 : 31), sc;
-    try { sc = Y.drt.scanner(ds, o, values); } catch (e) { Y.ui.toast(ds.name + ': ' + e.message, 'err'); return; }
+    try { sc = Y.drt.scanner(Y.state.analysisData(ds), o, values); } catch (e) { Y.ui.toast(ds.name + ': ' + e.message, 'err'); return; }
     var body = document.createElement('div'), closed = false, chosen = -1, plot = null, what = isGold ? 'number of iterations' : 'λ';
     body.innerHTML = '<p class="intro">' + esc(ds.name) + ': misfit of the DRT and re–im cross-validation (Zr predicted by a DRT of Zi alone), both rms and relative to |Z|, for each ' +
       what + '. The suggestion is the strongest regularisation whose misfit stays within 10 % of the best one. Click the plot to choose another value.</p>' +
@@ -255,12 +269,12 @@ Y.drtTab = (function () {
   }
 
   function matches(r, o) {
-    return !!r && r.method === o.method && r.source === o.source &&
+    return !!r && r.method === o.method && r.source === o.source && !!r.skipMasked === !!S.settings.analysisMasked &&
       (o.method === 'gold' ? r.iterations === o.iterations : Math.abs(r.lambda - o.lambda) <= 1e-12 * o.lambda);
   }
   function ensure(ds) {
     var o = opts();
-    if (!matches(ds.drt, o)) ds.drt = Y.drt.compute(ds, o);
+    if (!matches(ds.drt, o)) ds.drt = calc(ds, o);
     return ds.drt;
   }
 

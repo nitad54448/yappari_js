@@ -27,11 +27,25 @@ Y.readers = (function () {
   function lines(text) { return String(text).replace(/\r+\n/g, '\n').replace(/\r/g, '\n').split('\n'); }
   function baseName(name) { return String(name || 'data').replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, ''); }
 
+  // A number written with commas, when the comma is not the field separator. One comma and no point: a decimal comma
+  // (1,5 and also 1,000, which is 1). Commas and a point: the last of the two is the decimal sign, the other groups
+  // the thousands (1,234.5 and 1.234,5 are both 1234.5). Several commas alone group thousands (1,234,567). Anything
+  // else is not a number (NaN), never a guess.
+  function deComma(s) {
+    var c = s.indexOf(','), p = s.lastIndexOf('.');
+    if (c < 0) return s;
+    if (p < 0) {
+      if (c === s.lastIndexOf(',')) return s.replace(',', '.');
+      return /^[-+]?\d{1,3}(,\d{3})+$/.test(s) ? s.replace(/,/g, '') : 'NaN';
+    }
+    if (s.lastIndexOf(',') > p) return /^[-+]?\d{1,3}(\.\d{3})+,\d*([eE][-+]?\d+)?$/.test(s) ? s.replace(/\./g, '').replace(',', '.') : 'NaN';
+    return /^[-+]?\d{1,3}(,\d{3})+\.\d*([eE][-+]?\d+)?$/.test(s) ? s.replace(/,/g, '') : 'NaN';
+  }
   function num(s, decComma) {
     if (s == null) return NaN;
     s = String(s).trim().replace(/^"|"$/g, '');
     if (!s) return NaN;
-    if (decComma) s = s.replace(',', '.');
+    if (decComma) s = deComma(s);
     return Number(s);
   }
 
@@ -574,7 +588,7 @@ Y.readers = (function () {
       function value(s) {
         if (s == null || !s.trim() || missing.indexOf(s.trim().toLowerCase()) >= 0) return NaN;
         s = s.trim();
-        if (d.decimal_separator === ',' || (d.decimal_separator === 'auto' && sep !== 'comma')) s = s.replace(',', '.');
+        if (d.decimal_separator === ',' || (d.decimal_separator === 'auto' && sep !== 'comma')) s = deComma(s);
         return Number(s);
       }
       function row(line) {

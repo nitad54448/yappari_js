@@ -147,12 +147,12 @@ td:first-child { white-space: nowrap; }
 <p>In the Model tab, click an element of the drawing to select it, choose <i>In series</i>, <i>In parallel</i> or <i>Replace</i>, and click an element of the palette. <i>Delete</i> removes the selection, <i>Undo last action</i> goes back, <i>Clear</i> empties the circuit. The template list inserts common circuits. The circuit cannot change while a fit runs.</p>
 
 <h2 id="elements">Elements</h2>
-<p>ω = 2πf. Parameter names are the element name plus the suffix shown (Q1, Q1_n, Wo1_A, Wo1_B …). Defaults below are the built-in start values and limits; Settings, <i>Start values for new elements</i> changes them.</p>
+<p>ω = 2πf. Parameter names are the element name plus the suffix shown (Q1, Q1_n, Wo1_A, Wo1_B …). Defaults below are the built-in start values and limits; Settings, <i>Start values for new elements</i> changes them. A new C, Q or L of a dataset with data starts from the data instead: the value whose impedance equals the typical |Z| at the middle of the frequency range (L = |Z|/ω, C = Q = 1/(ω|Z|)), so that it is visible in the measured window whether it is a lead inductance of 10⁻⁶ H or an inductive loop of 10³ H (L ≈ R·τ). n of a CPE is fitted by default.</p>
 <table>
   <tr><th>Element</th><th>Impedance</th><th>Parameters (default limits)</th></tr>
-  <tr><td>R resistor</td><td>Z = R</td><td>R /Ω (10⁻³ … 10¹⁰)</td></tr>
+  <tr><td>R resistor</td><td>Z = R</td><td>R /Ω (10⁻⁷ … 10¹⁰)</td></tr>
   <tr><td>C capacitor</td><td>Z = 1/(jωC)</td><td>C /F (10⁻¹⁴ … 10⁵)</td></tr>
-  <tr><td>L inductor</td><td>Z = jωL</td><td>L /H (10⁻¹⁰ … 10⁵)</td></tr>
+  <tr><td>L inductor</td><td>Z = jωL</td><td>L /H (10⁻¹⁰ … 10⁸)</td></tr>
   <tr><td>Q constant phase element</td><td>Z = 1/(Q (jω)<sup>n</sup>)</td><td>Q /F·s<sup>n−1</sup> (10⁻¹⁴ … 10⁵); _n (0 … 1.2, held fixed at 1 by default)</td></tr>
   <tr><td>W Warburg, semi-infinite</td><td>Z = Aw/√ω − j Aw/√ω</td><td>Aw /Ω·s<sup>−½</sup> (10⁻⁶ … 10¹⁰)</td></tr>
   <tr><td>Wo Warburg, open (reflective)</td><td>Z = Aw/√(jω) · coth(B √(jω))</td><td>_A Aw; _B B /s<sup>½</sup> (10⁻⁴ … 10³)</td></tr>
@@ -194,7 +194,7 @@ td:first-child { white-space: nowrap; }
   <tr><th>Value</th><th>Definition</th></tr>
   <tr><td>χ²<sub>w</sub></td><td>the minimised weighted sum of squares</td></tr>
   <tr><td>χ²<sub>red</sub></td><td>χ²<sub>w</sub> / (2N − p): N frequencies, real and imaginary parts both counted, p fitted parameters; about 1 when σ weights are right</td></tr>
-  <tr><td>R²</td><td>1 − SS<sub>res</sub>/SS<sub>tot</sub> on the stacked, unweighted (Zr, Zi) values (written <code>R^2</code> in parameter files)</td></tr>
+  <tr><td>R²</td><td>1 − χ²<sub>w</sub>/SS<sub>tot</sub>, with the weights of the fit and Zr, Zi each around their own weighted mean (written <code>R^2</code> in parameter files)</td></tr>
   <tr><td>SE %</td><td>standard error in % of the value, from s² (JᵀJ)⁻¹ with s² = χ²<sub>red</sub> and the Jacobian J of the weighted residuals at the solution. Parameters on a limit get no SE.</td></tr>
 </table>
 <div class="note">An SE above about 30 % means the data determine the parameter poorly: the ± interval is then only indicative (for a series resistance the true spread is close to symmetric, for a capacitance closer to a factor). Consider fixing the parameter, a simpler circuit, or more frequencies.</div>
@@ -249,7 +249,7 @@ td:first-child { white-space: nowrap; }
   <tr><td>Notes</td><td>parameters at a limit, without a standard error, or with one above the chosen % (poorly determined)</td></tr>
   <tr><td>Residuals</td><td>Zr (blue) and Zi (red) residuals in % of |Z| versus log f</td></tr>
 </table>
-<p>Select a row and <i>Apply circuit</i>: the circuit becomes the current one (with the parameter limits used by the search; a warning lists values outside them), the dataset gets the fitted values, and the step can be undone.</p>
+<p>Select a row and <i>Apply circuit</i>: the circuit becomes the current one (the limits already set for a parameter of the same name are kept when the fitted value lies inside them, otherwise the limits used by the search apply), the dataset gets the fitted values, and the step can be undone.</p>
 
 <h2 id="bayes">Bayesian ranking</h2>
 <p>Circuits are ranked by their posterior probability given the spectrum D:</p>

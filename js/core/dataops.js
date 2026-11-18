@@ -113,8 +113,10 @@ Y.dataops = (function () {
     return descending(ds) ? reverseAll(out) : out;
   }
 
-  // point-by-point mean of every point, masked or not; all datasets must share the same frequencies (any sweep order)
-  function average(list) {
+  // point-by-point mean of every point, masked or not; all datasets must share the same frequencies (any sweep order).
+  // skipMasked: a masked point is left out of the mean of its frequency (a frequency masked in every dataset keeps
+  // the mean of all of them, so the result has every frequency).
+  function average(list, skipMasked) {
     if (list.length < 2) throw new Error('select at least two datasets to average');
     var f0 = list[0].f, n = f0.length, ord0 = null;
     var perms = list.map(function (d, idx) {
@@ -132,12 +134,18 @@ Y.dataops = (function () {
       }
       return perm;
     });
-    var zr = new Float64Array(n), zi = new Float64Array(n);
+    var zr = new Float64Array(n), zi = new Float64Array(n), ar = new Float64Array(n), ai = new Float64Array(n), cnt = new Float64Array(n);
     list.forEach(function (d, idx) {
       var p = perms[idx];
-      for (var k = 0; k < n; k++) { var j = p ? p[k] : k; zr[k] += d.zr[j]; zi[k] += d.zi[j]; }
+      for (var k = 0; k < n; k++) {
+        var j = p ? p[k] : k;
+        ar[k] += d.zr[j]; ai[k] += d.zi[j];
+        if (!(skipMasked && d.mask && d.mask[j])) { zr[k] += d.zr[j]; zi[k] += d.zi[j]; cnt[k]++; }
+      }
     });
-    for (var k = 0; k < n; k++) { zr[k] /= list.length; zi[k] /= list.length; }
+    for (var k = 0; k < n; k++) {
+      if (cnt[k]) { zr[k] /= cnt[k]; zi[k] /= cnt[k]; } else { zr[k] = ar[k] / list.length; zi[k] = ai[k] / list.length; }
+    }
     return { f: Float64Array.from(f0), zr: zr, zi: zi };
   }
 

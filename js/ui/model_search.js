@@ -469,7 +469,15 @@ Y.modelSearch = (function () {
         var chosen = selected.members.find(function (m) { return m.cdc === (selected.pick || selected.rep.cdc); }) || selected.rep;
         if (chosen && Y.state.S.datasets.indexOf(ds) >= 0) {
           var tree = Y.circuit.parse(chosen.cdc), prog = Y.circuit.compile(tree), lims = {};
-          if (chosen.lo && chosen.hi) prog.names.forEach(function (name, j) { lims[name] = { min: chosen.lo[j], max: chosen.hi[j] }; });
+          // The search fits inside the default limits of each element (Settings). The limits already set for a
+          // parameter of the same name are kept when the fitted value lies inside them; otherwise the limits of the
+          // search apply, so the applied fit is never outside its limits.
+          var mine = (Y.state.S.model && Y.state.S.model.limits) || {};
+          prog.names.forEach(function (name, j) {
+            var U = mine[name], v = chosen.result.p[j];
+            if (U && isFinite(U.min) && isFinite(U.max) && U.min < U.max && v >= U.min && v <= U.max) lims[name] = { min: U.min, max: U.max };
+            else if (chosen.lo && chosen.hi) lims[name] = { min: chosen.lo[j], max: chosen.hi[j] };
+          });
           Y.history.take('apply searched circuit');
           Y.state.setModel(tree, { limits: lims });
           prog.names.forEach(function (name) { ds.fit[name] = true; });

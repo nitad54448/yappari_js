@@ -16,7 +16,22 @@ Y.cmd = (function () {
   function sel() { return Y.state.selected(); }
   // keepDrt: the points themselves did not change (mask, unmask; the DRT uses masked points too). Otherwise the DRT kept
   // with the dataset is dropped, so Save data cannot write a distribution computed from the earlier values.
-  function changed(list, keepDrt) { list.forEach(function (ds) { ds.stats = null; if (!keepDrt) ds.drt = null; Y.state.invalidate(ds); }); Y.bus.emit('data'); }
+  // With "analyses leave out masked points" the DRT depends on the masks as well.
+  function changed(list, keepDrt) { list.forEach(function (ds) { ds.stats = null; if (!keepDrt || S.settings.analysisMasked) ds.drt = null; Y.state.invalidate(ds); }); Y.bus.emit('data'); }
+  // Fitted parameters whose value lies outside its limits: a bounded fit starts them from the limit. isFit(ds, name).
+  // '' when there are none, otherwise their names with the number of datasets.
+  function outsideLimits(list, isFit) {
+    var out = [];
+    Y.state.names().forEach(function (n) {
+      var L = S.model.limits[n], c = list.filter(function (ds) { return isFit(ds, n) && L && (ds.p[n] < L.min || ds.p[n] > L.max); }).length;
+      if (c) out.push(n + (list.length > 1 ? ' (' + plural(c, 'dataset') + ')' : ''));
+    });
+    return out.join(', ');
+  }
+  function warnOutside(list, isFit) {
+    var moved = S.settings.method === 'LM' ? '' : outsideLimits(list, isFit);
+    if (moved) ui.toast('Start values outside their limits: ' + moved + '. The fit starts them from the limit (limits: Parameters tab).', 'warn');
+  }
 
   // ---------------------------------------------------------------- reading files
   var READ = {
@@ -311,7 +326,8 @@ Y.cmd = (function () {
     var b = Y.state.bounds(), cdc = S.model.cdc, jobs = list.map(function (ds) { return Y.state.jobFor(ds, b); });
     var nSig = jobs.filter(function (j) { return j.sr; }).length;
     snapshot('fit of ' + plural(list.length, 'dataset'));
-    var t0 = performance.now(), last = 0, nOk = 0, nMax = 0, nStall = 0, nOther = 0, nBad = 0, results, job = null;
+    warnOutside(list, function (ds, n) { return ds.fit[n]; });
+    var t0 = performance.now(), last = 0, nOk = 0, nMax = 0, nStall = 0, nOther = 0, nBad = 0, nLim = 0, results, job = null;
     Y.state.setBusy(true);
     ui.progress(0, jobs.length);
     try {
@@ -323,6 +339,7 @@ Y.cmd = (function () {
         if (jobs[ji].sr) { meta.weight = 'sigma'; meta.sigma = jobs[ji].sigma; }
         if (r.p) Y.state.applyResult(ds, r, meta); else ds.stats = { ok: false, msg: r.msg };
         if (!r.ok) nBad++; else if (/iteration limit/.test(r.msg)) nMax++; else if (/^stopped/.test(r.msg)) nStall++;
+        else if (r.msg.indexOf(Y.fit.LIMIT_NOTE) >= 0) nLim++;
         else if (Y.fit.status(r.msg) === 'warn') nOther++; else nOk++;
         var now = performance.now();
         if (now - last > 300) { last = now; Y.bus.emit('stats'); }
@@ -342,11 +359,12 @@ Y.cmd = (function () {
         r.iter + ' iterations, ' + r.msg + (nSig ? ', weights 1/σ² (' + jobs[0].sigma + ')' : '') + '.', Y.fit.status(r.msg));
     } else {
       ui.toast((stopped ? 'Stopped. ' : '') + 'Fitted ' + n + ' of ' + plural(list.length, 'dataset') + ' in ' + dt + ' s: ' + nOk + ' converged' +
+        (nLim ? ', ' + nLim + ' converged with a parameter at a limit (the minimum lies outside the limits, or the fit went to a wrong one)' : '') +
         (nMax ? ', ' + nMax + ' stopped at the iteration limit' : '') + (nStall ? ', ' + nStall + ' stalled before a minimum' : '') +
         (nOther ? ', ' + nOther + ' ended otherwise (singular system, or all fitted parameters at their limits)' : '') +
         (nBad ? ', ' + nBad + ' failed' : '') +
         (S.settings.useSigma ? '; measured σ used for ' + nSig + ' of them' : '') + '.' +
-        (stopped && n < list.length ? ' The ' + (list.length - n) + ' not fitted keep their values.' : ''), stopped || nBad || nMax || nStall || nOther ? 'warn' : 'ok');
+        (stopped && n < list.length ? ' The ' + (list.length - n) + ' not fitted keep their values.' : ''), stopped || nBad || nMax || nStall || nOther || nLim ? 'warn' : 'ok');
     }
   }
 
@@ -364,6 +382,13 @@ Y.cmd = (function () {
     var fit = Uint8Array.from(names, function (n) { return first.fit[n] ? 1 : 0; });
     var shared = Uint8Array.from(names, function (n) { return S.model.shared[n] ? 1 : 0; });
     if (!fit.some(function (v) { return v; })) { ui.toast('Tick "fit" next to at least one parameter of ' + first.name + '.', 'warn'); return; }
+    // a shared parameter is one value for all datasets: it needs one unit, so the same normalization
+    var k0 = first.norm ? first.norm.k : 1, sharedFit = names.filter(function (n, j) { return fit[j] && shared[j]; });
+    if (sharedFit.length && list.some(function (d) { return (d.norm ? d.norm.k : 1) !== k0 || Y.state.zUnit(d) !== Y.state.zUnit(first); })) {
+      ui.toast('The selected datasets are not normalized the same way, so a shared parameter (' + sharedFit.join(', ') + ') would have a different unit in each. ' +
+        'Normalize them the same way (Data, Normalize), or make every fitted parameter local.', 'err');
+      return;
+    }
     // the global fit fits the parameters ticked in the first dataset: say so when the others disagree
     var mixed = names.filter(function (n) { return list.some(function (ds) { return !!ds.fit[n] !== !!first.fit[n]; }); });
     if (mixed.length && !(await ui.confirm('The fit ticks differ between the selected datasets for ' + mixed.join(', ') + '. The global fit uses the ticks of ' +
@@ -377,6 +402,7 @@ Y.cmd = (function () {
     var job = { cdc: S.model.cdc, fit: fit, shared: shared, lo: b.lo, hi: b.hi, weight: S.settings.weight,
                 method: S.settings.method === 'LM' ? 'LM' : 'LMB', maxIter: S.settings.maxIter, tol: S.settings.tol,
                 sets: sets };
+    warnOutside(list, function (ds, n) { return first.fit[n]; });
     Y.state.setBusy(true);
     ui.progress(0, -1);
     ui.toast('Global fit of ' + plural(list.length, 'dataset') + (S.settings.method !== job.method ? ' (with ' + job.method + ')' : '') + ' running…', 'info');
@@ -393,9 +419,13 @@ Y.cmd = (function () {
     if (res.cancelled) { ui.toast('Global fit stopped; the parameters are unchanged.', 'info'); return; }
     if (!res.ok) { ui.toast('Global fit failed: ' + res.msg, 'err'); return; }
     snapshot('global fit');
+    var atLimit = [];                                   // parameters that ended on a limit, in any dataset
     res.sets.forEach(function (r) {
       var ds = Y.state.byId(r.id);
       if (!ds) return;
+      var lim = names.filter(function (n, j) { return r.atBound && r.atBound[j]; });
+      lim.forEach(function (n) { if (atLimit.indexOf(n) < 0) atLimit.push(n); });
+      if (lim.length && /^converged/.test(res.msg)) r = Object.assign({}, r, { msg: res.msg + Y.fit.LIMIT_NOTE + lim.join(', ') });
       names.forEach(function (n, j) { ds.fit[n] = !!job.fit[j]; });   // the flags that were fitted, not later edits
       var set = job.sets.filter(function (x) { return x.id === r.id; })[0];
       var meta = Object.assign(Y.state.jobMeta(job), { global: true, globalChi2red: res.chi2red });
@@ -404,9 +434,9 @@ Y.cmd = (function () {
     });
     Y.bus.emit('stats'); Y.bus.emit('params', {});
     ui.toast('Global fit of ' + plural(list.length, 'dataset') + ': ' + res.nShared + ' shared and ' + res.nLocal + ' local parameters, χ²red ' +
-      fmt(res.chi2red) + ', ' + res.iter + ' iterations, ' + res.msg + '. Fit flags of ' + first.name + ' used for all.' +
+      fmt(res.chi2red) + ', ' + res.iter + ' iterations, ' + res.msg + (atLimit.length ? Y.fit.LIMIT_NOTE + atLimit.join(', ') : '') + '. Fit flags of ' + first.name + ' used for all.' +
       (mixedSigma ? ' Measured σ were not used: only ' + nSig + ' of the ' + sets.length + ' datasets have them, so the weight of Settings applied to all.' : ''),
-      mixedSigma ? 'warn' : Y.fit.status(res.msg));
+      mixedSigma || atLimit.length ? 'warn' : Y.fit.status(res.msg));
   }
 
   function cloneTo(all) {
@@ -471,13 +501,21 @@ Y.cmd = (function () {
     var norm = v.type === 'none' ? null : v.type === 'factor' ? { type: 'factor', k: v.k } :
       v.type === 'area' ? { type: 'area', k: v.A, A: v.A } : { type: 'resist', k: v.A / v.L, A: v.A, L: v.L };
     if (norm && !(norm.k > 0 && isFinite(norm.k))) { ui.toast('The factor, the area and the thickness must be positive.', 'err'); return; }
+    // The limits are common to all datasets: they are converted with the parameters when every dataset is converted
+    // by the same factor. Otherwise they stay, and the parameters that leave them are reported.
+    var kOld = list[0].norm ? list[0].norm.k : 1, ratio = (norm ? norm.k : 1) / kOld;
+    var everyone = list.length === S.datasets.length && list.every(function (d) { return (d.norm ? d.norm.k : 1) === kOld; });
     snapshot('normalization');
     list.forEach(function (ds) { Y.state.normalize(ds, norm); });
+    var scaled = everyone && ratio !== 1 && !!S.model.prog;
+    if (scaled) Y.state.scaleLimits(ratio);
     Y.bus.emit('data'); Y.bus.emit('params', {}); Y.bus.emit('stats');
-    var out = list.filter(function (ds) { return ds.stats && ds.stats.chi2w != null && Object.keys(ds.p).some(function (n) {
+    var out = list.filter(function (ds) { return Y.state.names().some(function (n) {
       var L = S.model.limits[n]; return L && (ds.p[n] < L.min || ds.p[n] > L.max); }); }).length;
     ui.toast((norm ? 'Normalized ' : 'Back to the measured values for ') + plural(list.length, 'dataset') + (norm ? ': ' + Y.state.normText(norm) : '') + '.' +
-      (out ? ' Some parameters are now outside their limits (Settings).' : ''), out ? 'warn' : 'ok');
+      (scaled ? ' The parameter limits were converted as well.' : '') +
+      (out ? ' Parameters of ' + plural(out, 'dataset') + ' are now outside their limits' + (scaled ? '' : ', which are common to all datasets and were not converted (not every dataset was normalized by the same factor)') +
+        ': adjust the limits in the Parameters tab, or a bounded fit starts those parameters from the limit.' : ''), out ? 'warn' : 'ok');
   }
 
   function simulate() {
@@ -530,7 +568,7 @@ Y.cmd = (function () {
     var out = [];
     try {
       sel().forEach(function (ds) {
-        var r = fn(ds);
+        var r = fn(Y.state.analysisData(ds));
         out.push({ name: prefix + ds.name, f: r.f, zr: r.zr, zi: r.zi, p: Object.assign({}, ds.p), fit: Object.assign({}, ds.fit), norm: ds.norm });
       });
     } catch (e) { ui.toast(e.message, 'err'); return; }
@@ -570,7 +608,7 @@ Y.cmd = (function () {
       var k0 = list[0].norm ? list[0].norm.k : 1;
       if (list.some(function (d) { return (d.norm ? d.norm.k : 1) !== k0 || Y.state.zUnit(d) !== Y.state.zUnit(list[0]); }))
         throw new Error('Normalize the datasets the same way before averaging them.');
-      var r = Y.dataops.average(list);
+      var r = Y.dataops.average(list, S.settings.analysisMasked);
       snapshot('average');
       Y.state.addDatasets([{ name: 'average', f: r.f, zr: r.zr, zi: r.zi, p: Object.assign({}, list[0].p), fit: Object.assign({}, list[0].fit), norm: list[0].norm }]);
       ui.toast('Averaged ' + plural(list.length, 'dataset') + ' into "average".', 'ok');
@@ -690,7 +728,7 @@ Y.cmd = (function () {
     var src = sel(), out = [], lines = [], warnings = [], failed = 0, i = 0;
     function one(ds) {
       try {
-        var r = Y.drt.zhit(ds);
+        var r = Y.drt.zhit(Y.state.analysisData(ds));
         var idx = [];
         for (var k = 0; k < r.f.length; k++) if (isFinite(r.dev[k])) idx.push(k);
         out.push({ name: 'zh_' + ds.name,
@@ -767,7 +805,7 @@ Y.cmd = (function () {
         while (i < src.length && performance.now() - t0 < 40) {
           var ds = src[i++];
           try {
-            var r = Y.kk.run(ds, o);
+            var r = Y.kk.run(Y.state.analysisData(ds), o);
             out.push({ name: 'kk_' + ds.name, f: r.f, zr: r.zr, zi: r.zi, p: Object.assign({}, ds.p), fit: Object.assign({}, ds.fit), norm: ds.norm });
             lines.push(ds.name + ': ' + plural(r.M, 'RC element') + (r.auto ? '' : ' (fixed)') + ', residuals Zr ' +
               (100 * r.rmsRe).toFixed(2) + ' %, Zi ' + (100 * r.rmsIm).toFixed(2) + ' % rms, at most ' + (100 * r.max).toFixed(1) + ' % of |Z| at ' +

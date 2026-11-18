@@ -28,7 +28,7 @@ Y.state = (function () {
   function defaults() {
     return { sep: 'auto', method: 'TRDL', weight: 'mod', maxIter: 2500, tol: 1e-12,
              simStart: 1e-3, simEnd: 1e6, simPoints: 128, maxPlots: 60, legendMax: 24,
-             nyqEqual: true, nyqSquare: false, plotScale: 'data', plotAuto: true, resid: 'abs', phase: 'deg', view3d: 'nyq', useSigma: false, theme: 'system', contrib: false,
+             nyqEqual: true, nyqSquare: false, plotScale: 'data', plotAuto: true, resid: 'abs', phase: 'deg', view3d: 'nyq', useSigma: false, analysisMasked: false, theme: 'system', contrib: false,
              drtMethod: 'tikhonov', drtSource: 'both', drtLambda: -3, drtIter: Math.log10(5e4), drtX: 'f' };   // Gold: 50 000 iterations
   }
 
@@ -143,7 +143,10 @@ Y.state = (function () {
     if (prog) prog.params.forEach(function (pp) {
       if (pp.name in ds.p) { np[pp.name] = ds.p[pp.name]; nf[pp.name] = ds.fit[pp.name]; }
       else if (ds.mem[pp.name]) { np[pp.name] = ds.mem[pp.name][0]; nf[pp.name] = ds.mem[pp.name][1]; }
-      else { var d = defaultsFor(pp); np[pp.name] = d.def; nf[pp.name] = d.fit; }
+      else {                                   // a new element: C, Q and L start from the data of this dataset (Y.dataStart)
+        var d = defaultsFor(pp), v0 = Y.dataStart(pp.kind, pp.pi, ds.f, ds.zr, ds.zi);
+        np[pp.name] = v0 != null ? v0 : d.def; nf[pp.name] = d.fit;
+      }
     });
     ds.p = np; ds.fit = nf;
   }
@@ -174,6 +177,17 @@ Y.state = (function () {
     if (!S.model.limits[name]) return;
     S.model.limits[name][which] = val;
     store('model', { cdc: S.model.cdc, limits: S.model.limits, shared: S.model.shared });
+  }
+  // The limits follow a normalization applied to every dataset: Ω and H × r, F ÷ r, like the parameters (normalize).
+  // They are common to all datasets, so this is only right when all of them are converted by the same factor.
+  function scaleLimits(r) {
+    if (!(r > 0) || !isFinite(r) || r === 1) return;
+    Object.keys(S.model.limits).forEach(function (n) {
+      var u = baseUnit(n), L = S.model.limits[n], k = /Ω|^H/.test(u) ? r : /^F/.test(u) ? 1 / r : 1;
+      L.min *= k; L.max *= k;
+    });
+    store('model', { cdc: S.model.cdc, limits: S.model.limits, shared: S.model.shared });
+    Y.bus.emit('limits');
   }
   function setShared(name, val) {
     S.model.shared[name] = !!val;
@@ -410,6 +424,15 @@ Y.state = (function () {
     return d;
   }
   function unmasked(ds) { return fitData(ds); }
+  // The points an analysis works on (DRT, Kramers–Kronig test, Z-HIT, spline, smooth): the dataset itself, or, with
+  // the setting "analyses leave out masked points", a copy without them (f, Zr, Zi; nothing masked).
+  function analysisData(ds) {
+    if (!S.settings.analysisMasked || !ds.mask || !ds.mask.some(function (m) { return m; })) return ds;
+    var idx = [];
+    for (var k = 0; k < ds.f.length; k++) if (!ds.mask[k]) idx.push(k);
+    var pick = function (a) { return Float64Array.from(idx, function (j) { return a[j]; }); };
+    return { id: ds.id, name: ds.name, norm: ds.norm, f: pick(ds.f), zr: pick(ds.zr), zi: pick(ds.zi), mask: new Uint8Array(idx.length) };
+  }
   function jobFor(ds, b) {
     var u = fitData(ds), st = S.settings;
     var job = { id: ds.id, cdc: S.model.cdc, f: u.f, zr: u.zr, zi: u.zi, p: vector(ds),
@@ -584,7 +607,7 @@ Y.state = (function () {
     partsFor: partsFor, setFocus: setFocus, S: S, defaults: defaults, cleanSettings: cleanSettings, validSetting: validSetting, LIMITS: LIMITS, restore: restore, store: store, load: load,
     setSetting: setSetting, resetSettings: resetSettings, replaceSettings: replaceSettings, saveElementOverrides: saveElementOverrides,
     elementDefaultProblem: elementDefaultProblem, cleanElementOverrides: cleanElementOverrides,
-    names: names, setModel: setModel, setLimit: setLimit, setShared: setShared,
+    names: names, setModel: setModel, setLimit: setLimit, scaleLimits: scaleLimits, setShared: setShared, analysisData: analysisData,
     makeDataset: makeDataset, addDatasets: addDatasets, byId: byId, removeDatasets: removeDatasets, clearAll: clearAll,
     rename: rename, move: move,
     selectIds: selectIds, toggle: toggle, range: range, selectAll: selectAll, selected: selected, first: first,

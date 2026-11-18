@@ -244,15 +244,15 @@ with ω = 2πf and j² = −1. Zr = Re Z, Zi = Im Z.
 
 | Code | Element | Impedance | Parameters (element 1) | Default, limits |
 |---|---|---|---|---|
-| R | Resistor | $Z = R$ | `R1` (Ω) | 100; 10⁻³ – 10¹⁰ |
-| C | Capacitor | $Z = \dfrac{1}{j\omega C}$ | `C1` (F) | 10⁻⁹; 10⁻¹⁴ – 10⁵ |
-| L | Inductor | $Z = j\omega L$ | `L1` (H) | 10⁻⁶; 10⁻¹⁰ – 10⁵ |
-| Q | Constant phase element | $Z = \dfrac{1}{Q\,(j\omega)^{n}}$ | `Q1` (F·sⁿ⁻¹), `Q1_n` | Q 10⁻⁹, 10⁻¹⁴ – 10⁵; n = 1 (not fitted by default), 0 – 1.2 |
+| R | Resistor | $Z = R$ | `R1` (Ω) | 100; 10⁻⁷ – 10¹⁰ |
+| C | Capacitor | $Z = \dfrac{1}{j\omega C}$ | `C1` (F) | from the data (10⁻⁹ without data); 10⁻¹⁴ – 10⁵ |
+| L | Inductor | $Z = j\omega L$ | `L1` (H) | from the data (10⁻⁶ without data); 10⁻¹⁰ – 10⁸ |
+| Q | Constant phase element | $Z = \dfrac{1}{Q\,(j\omega)^{n}}$ | `Q1` (F·sⁿ⁻¹), `Q1_n` | Q from the data (10⁻⁹ without data), 10⁻¹⁴ – 10⁵; n = 1 (fitted by default), 0 – 1.2 |
 | W | Warburg, semi-infinite | $Z = \dfrac{A_w}{\sqrt{\omega}}\,(1 - j)$ | `W1` = A_w (Ω·s^−½) | 100; 10⁻⁶ – 10¹⁰ |
 | Wo | Warburg open (finite length, reflective) | $Z = \dfrac{A_w}{\sqrt{j\omega}}\,\coth\!\left(B\sqrt{j\omega}\right)$ | `Wo1_A`, `Wo1_B` (s^½) | A 100, 10⁻⁶ – 10¹⁰; B 1, 10⁻⁴ – 10³ |
 | Ws | Warburg short (finite length, transmissive) | $Z = \dfrac{A_w}{\sqrt{j\omega}}\,\tanh\!\left(B\sqrt{j\omega}\right)$ | `Ws1_A`, `Ws1_B` (s^½) | A 100, 10⁻⁶ – 10¹⁰; B 1, 10⁻⁴ – 10³ |
-| G | Gerischer | $Z = \dfrac{R}{\sqrt{1 + j\omega\tau}}$ | `G1_R`, `G1_tau` (s) | R 100, 10⁻³ – 10¹⁰; τ 10⁻³, 10⁻⁹ – 10⁴ |
-| HN | Havriliak–Negami | $Z = \dfrac{R}{\left(1 + (j\omega\tau)^{\alpha}\right)^{\beta}}$ | `HN1_R`, `HN1_tau`, `HN1_a`, `HN1_b` | R 100, 10⁻³ – 10¹⁰; τ 10⁻³, 10⁻⁹ – 10⁴; α, β = 1 (not fitted by default), 0.01 – 1 |
+| G | Gerischer | $Z = \dfrac{R}{\sqrt{1 + j\omega\tau}}$ | `G1_R`, `G1_tau` (s) | R 100, 10⁻⁷ – 10¹⁰; τ 10⁻³, 10⁻⁹ – 10⁴ |
+| HN | Havriliak–Negami | $Z = \dfrac{R}{\left(1 + (j\omega\tau)^{\alpha}\right)^{\beta}}$ | `HN1_R`, `HN1_tau`, `HN1_a`, `HN1_b` | R 100, 10⁻⁷ – 10¹⁰; τ 10⁻³, 10⁻⁹ – 10⁴; α, β = 1 (not fitted by default), 0.01 – 1 |
 
 Remarks:
 
@@ -264,6 +264,12 @@ Remarks:
 * **HN** includes Cole–Cole (β = 1) and Cole–Davidson (α = 1); α = β = 1 is a Debye (R‖C) relaxation with τ = RC.
 * The composite elements of the LabVIEW version (Randles variants, M00x) are templates.
 * Default values and limits of new elements can be changed in *Settings → Start values for new elements*.
+* **C, Q and L start from the data.** These three span more than fifteen decades between systems (10⁻¹² F of a ceramic,
+  10⁻⁵ F of a double layer; 10⁻⁶ H of leads, 10³ H and more of a low-frequency inductive loop, where L ≈ R·τ), and a
+  start value that leaves the element invisible in the measured window sends the fit to a wrong minimum. A new C, Q or
+  L of a dataset with data therefore starts at the value whose impedance equals the typical |Z| at the middle of the
+  frequency range (geometric means): L = |Z|/ω, C = Q = 1/(ω|Z|). A start value typed in *Settings* for that
+  element is used instead.
 
 The table *Element equations and parameter names* at the bottom of the Model tab repeats these equations.
 
@@ -298,16 +304,22 @@ and error bars are drawn on the Nyquist, Zr and Zi plots.
 
   $$\chi^2_\text{red} = \frac{\chi^2_w}{2N - p}$$
 
-* Coefficient of determination on the stacked, unweighted vector (Zr, Zi):
+* Coefficient of determination, with the weights of the fit, the real and the imaginary parts each around their own
+  weighted mean (so it measures the quantity that was minimised, and a large |Z| at low frequency does not hide a
+  poor fit elsewhere):
 
-  $$R^2 = 1 - \frac{\sum (Z - Z^\text{calc})^2}{\sum (Z - \bar Z)^2}$$
+  $$R^2 = 1 - \frac{\chi^2_w}{\sum_k w_k\left[(Z'_k - \overline{Z'})^2 + (Z''_k - \overline{Z''})^2\right]}$$
 
 * Standard errors, in % of the value:
 
   $$\mathrm{SE}(p_j) = \frac{100}{\lvert p_j\rvert}\sqrt{\left[\chi^2_\text{red}\,(J^\mathsf{T}J)^{-1}\right]_{jj}}$$
 
-  with J the Jacobian of the weighted residuals at the solution (central differences). Given for every method; a
-  parameter that ends on a limit gets none. On simulated spectra with noise matching the weights, these errors agree
+  with J the Jacobian of the weighted residuals at the solution (central differences, one-sided next to a limit).
+  Given for every method; a parameter that ends on a limit gets none, but it stays in $J^\mathsf{T}J$ when the data
+  determine it, so the errors of the others include what is not known about it (single fits; a global fit holds it
+  fixed). With measured σ as weights the factor is $\max(1, \chi^2_\text{red})$: the σ give the scale, and a fit
+  worse than they allow widens the errors, never narrows them. A fit needs more values (2N) than fitted parameters;
+  otherwise it is refused. On simulated spectra with noise matching the weights, these errors agree
   with the scatter of repeated fits. Large errors (tens of %) or strongly correlated parameters usually mean the
   data do not determine that parameter: fix it or simplify the circuit.
 
@@ -379,6 +391,8 @@ Every normal end is reported as `converged`, followed by the rule that stopped i
 
 All are equally good minima. The other ends have an amber dot in the list:
 
+* `converged: …; at a limit: R1`: the fit converged with that parameter on a limit, shown as a warning: the minimum
+  lies outside the limits (widen them in *Settings*), or the fit went to a wrong minimum (other start values);
 * `iteration limit reached`: the fit did not finish; raise *Maximum iterations* or improve the start values;
 * `stopped: … not a minimum` (stalled): see *Running fits*;
 * `singular system`: the parameters ticked cannot all be determined by the data; fix one or simplify the circuit;
@@ -478,7 +492,9 @@ plot (with its residual plot).
 *Data → Mask points in the current view* masks the unmasked points inside the visible rectangle of the plot on
 screen (Nyquist, Zr, Zi or |Z|, θ); zoom on the points first. *Unmask selected datasets* brings them back.
 
-Masks apply to fits only: a masked point is left out of every fit, and everything else uses it.
+Masks apply to fits only: a masked point is left out of every fit, and everything else uses it. *Settings → Analysis →
+Analyses leave out masked points* changes that for the DRT, the Kramers–Kronig test, Z-HIT, spline, smooth and average
+(a masked outlier then no longer enters them; in an average, a point masked in every dataset keeps the mean of all).
 
 * **Plots**: masked points stay on the plots, hollow and pale. They do not count for autoscale, and the 3D view
   does not draw them (both are display only).
@@ -746,6 +762,7 @@ more), and are lost when the page is closed: *Save project* keeps a state for go
 | | Stop when χ² changes less than | 10⁻¹² | Relative change between two iterations. |
 | Data files | Column separator | Detect automatically | 3-column files and saved data. |
 | | Use measured standard deviations as weights | off | w = 1/σ² when the file has σ. |
+| Analysis | Analyses leave out masked points | off | DRT, Kramers–Kronig test, Z-HIT, spline, smooth and average ignore masked points; off: masks apply to circuit fits only. |
 | Simulation | Start, end frequency, points | 10⁻³ Hz, 10⁶ Hz, 128 | Log-spaced grid for *Simulate spectrum*; positive frequencies, 2 to 100 000 points. |
 | Plots | Datasets drawn at most | 60 | Larger selections are thinned out for drawing. |
 | | Scale axes to | Scale to data | Or Scale to model / Scale to both; also in the 2D plot toolbar. |

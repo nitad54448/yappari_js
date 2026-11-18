@@ -68,6 +68,9 @@ Y.defineCore('globalfit', function (Y) {
                                    method: job.method, weight: job.weight, freeOrder: order }, prog);
       });
       probs.forEach(function (P) { if (P.n < 1) throw new Error('a dataset has no data points'); });
+      var nValues = 0;
+      probs.forEach(function (P) { nValues += 2 * P.n; });
+      if (nValues <= nS + nd * nL) throw new Error(nValues + ' values (Zr and Zi of every point) cannot determine ' + (nS + nd * nL) + ' fitted parameters; unmask points, share parameters or hold some fixed');
       var bounded = job.method !== 'LM';
       var nX = nS + nd * nL, X = new Float64Array(nX), lo = new Float64Array(nX), hi = new Float64Array(nX);
       var x0 = probs[0].initialX();
@@ -259,6 +262,8 @@ Y.defineCore('globalfit', function (Y) {
       var nPts = 0;
       probs.forEach(function (P) { nPts += 2 * P.n; });
       var dof = nPts - nX, chi2red = dof > 0 ? f / dof : NaN;
+      // scale of the covariance: reduced chi2, or with measured standard deviations max(1, reduced chi2) (see Y.fit)
+      var s2 = probs.every(function (P) { return P.sigma; }) ? Math.max(1, chi2red) : chi2red;
       var seS = new Float64Array(nS).fill(NaN), seL = probs.map(function () { return new Float64Array(nL).fill(NaN); });
       if (dof > 0) {
         if (!centralReady) blocks(true);
@@ -299,14 +304,14 @@ Y.defineCore('globalfit', function (Y) {
           }
         }
         var Sinv = !sharedOK ? null : nS ? LA.invSPD(Ssch, nS) : new Float64Array(0);
-        if (Sinv) for (a = 0; a < nS; a++) if (!offS[a]) seS[a] = Math.sqrt(Math.max(0, chi2red * Sinv[a * nS + a]));
+        if (Sinv) for (a = 0; a < nS; a++) if (!offS[a]) seS[a] = Math.sqrt(Math.max(0, s2 * Sinv[a * nS + a]));
         for (i = 0; i < nd && nL; i++) {
           if (!Dinv[i] || !Sinv) continue;
           for (b = 0; b < nL; b++) {
             if (offL[i][b] || undL[i][b]) continue;
             var vv = Dinv[i][b * nL + b];
             for (a = 0; a < nS; a++) for (c = 0; c < nS; c++) vv += Z[i][b * nS + a] * Sinv[a * nS + c] * Z[i][b * nS + c];
-            seL[i][b] = Math.sqrt(Math.max(0, chi2red * vv));
+            seL[i][b] = Math.sqrt(Math.max(0, s2 * vv));
           }
         }
       }
@@ -315,13 +320,7 @@ Y.defineCore('globalfit', function (Y) {
         var r = R[ii], m = 2 * P.n, chi = 0, k, q;
         P.resid(xOf(ii, X), r);
         for (k = 0; k < m; k++) chi += r[k] * r[k];
-        var mean = 0, sst = 0, ssr = 0;
-        for (k = 0; k < P.n; k++) mean += P.zr[k] + P.zi[k];
-        mean /= m;
-        for (k = 0; k < P.n; k++) {
-          var u = P.zr[k] - mean, w2 = P.zi[k] - mean, e1 = P.zr[k] - P.cr[k], e2 = P.zi[k] - P.ci[k];
-          sst += u * u + w2 * w2; ssr += e1 * e1 + e2 * e2;
-        }
+        var r2 = Y.fit.r2Of(P);                             // P holds the model of this dataset at the solution
         var se = new Float64Array(np).fill(NaN), atBound = new Uint8Array(np);
         for (q = 0; q < nV; q++) {
           var jj = order[q], xv = xs[ii][q], sev = q < nS ? seS[q] : seL[ii][q - nS];
@@ -331,7 +330,7 @@ Y.defineCore('globalfit', function (Y) {
         }
         var localDof = m - nL - nS / nd;
         return { id: job.sets[ii].id, p: Float64Array.from(P.p), se: se, atBound: atBound, chi2w: chi,
-                 chi2red: localDof > 0 ? chi / localDof : NaN, r2: sst > 0 ? 1 - ssr / sst : NaN, n: P.n };
+                 chi2red: localDof > 0 ? chi / localDof : NaN, r2: r2, n: P.n };
       });
       return { ok: true, sets: sets, chi2w: f, chi2red: chi2red, dof: dof, iter: it, msg: msg,
                nShared: nS, nLocal: nL, ms: Date.now() - t0 };

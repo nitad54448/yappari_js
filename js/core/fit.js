@@ -3,9 +3,14 @@
  *  Minimised quantity (Yappari definition):  chi2_w = sum_k w_k [ (Zr_calc - Zr_obs)^2 + (Zi_calc - Zi_obs)^2 ]
  *    weight 'mod'  : w = 1/|Z_obs|     'mod2' : w = 1/|Z_obs|^2     'unit' : w = 1
  *  reduced chi2 = chi2_w / DOF,  DOF = 2N - p  (N frequencies, real and imaginary parts both counted, p fitted parameters)
- *  R2 = 1 - SS_res/SS_tot on the stacked, unweighted (Zr, Zi) vector.
+ *  R2 = 1 - chi2_w / SS_tot, with the weights of the fit: SS_tot = sum_k w_k [ (Zr_obs - <Zr>)^2 + (Zi_obs - <Zi>)^2 ],
+ *          <Zr> and <Zi> the weighted means of the real and of the imaginary parts (each part around its own mean).
  *  SE (%) = 100 * sqrt(diag(s2 (J^T J)^-1)) / |p|, s2 = reduced chi2, J of the weighted residuals at the solution
- *          (central differences). Parameters sitting on a bound get no SE.
+ *          (central differences, one-sided next to a limit). With measured standard deviations s2 = max(1, reduced
+ *          chi2): the sigmas give the scale, and a fit worse than they allow widens the errors, never narrows them.
+ *          A parameter sitting on a limit gets no SE, but its column stays in J^T J when the data determine it, so
+ *          the SE of the others include what is not known about it. A fit that converges with a parameter on a
+ *          limit says so in its message ("; at a limit: R1") and is a warning.
  *
  *  Internally, parameters with scale 'log' are fitted as x = ln(p): positivity is automatic and
  *  values spanning many decades (Q, C, R) are handled evenly. The solution is the same. A lower limit of 0 keeps
@@ -62,6 +67,7 @@ Y.defineCore('fit', function (Y) {
     this.zr = job.zr; this.zi = job.zi;
     // sqrt of the weights of the real and imaginary parts: 1/sigma when measured standard deviations are given
     var sig = job.sr && job.si && job.sr.length === n && job.si.length === n;
+    this.sigma = !!sig;
     var wt = sig ? null : weights(job.zr, job.zi, job.weight);
     this.swr = new Float64Array(n); this.swi = new Float64Array(n);
     for (k = 0; k < n; k++) {
@@ -141,10 +147,13 @@ Y.defineCore('fit', function (Y) {
     var m = 2 * this.n, nf = x.length, xs = Float64Array.from(x), r1 = this._r1, r2 = this._r2, i, q;
     for (q = 0; q < nf; q++) {
       var h = this.isLog[q] ? 1e-6 : 1e-6 * Math.max(Math.abs(x[q]), 0.1), col = q * m;
-      if (central) {
-        xs[q] = x[q] + h; this.resid(xs, r1);
-        xs[q] = x[q] - h; this.resid(xs, r2);
-        for (i = 0; i < m; i++) { var d = (r1[i] - r2[i]) / (2 * h); J[col + i] = d === d && Math.abs(d) < Infinity ? d : 0; }
+      var up = !this.bounded || x[q] + h <= this.hi[q], down = !this.bounded || x[q] - h >= this.lo[q];
+      if (central && (up || down)) {
+        // central difference; next to a limit, the one-sided difference that stays inside the box
+        var den = up && down ? 2 * h : h, src1 = r1, src2 = r2;
+        if (up) { xs[q] = x[q] + h; this.resid(xs, r1); } else src1 = r0;
+        if (down) { xs[q] = x[q] - h; this.resid(xs, r2); } else src2 = r0;
+        for (i = 0; i < m; i++) { var d = (src1[i] - src2[i]) / den; J[col + i] = d === d && Math.abs(d) < Infinity ? d : 0; }
       } else {
         var hh = (this.bounded && x[q] + h > this.hi[q]) ? -h : h;
         xs[q] = x[q] + hh; this.resid(xs, r1);
@@ -179,6 +188,26 @@ Y.defineCore('fit', function (Y) {
       if (!act[q]) nfree++;
     }
     return nfree;
+  }
+
+  // The step d of the variables F, projected into the limits and capped (a factor e^3 for log-scaled parameters, half
+  // the value for the others), so that a poor start cannot fling parameters to 0 or infinity in one jump. The cap
+  // applies to the projected step: a variable that its limit holds does not shorten the steps of the others. A
+  // variable the data hardly determine (curvature below INSENS of the largest one: its step is round-off noise
+  // divided by almost nothing) is clipped on its own for the same reason; the others keep their common scale and so
+  // their direction. Returns the steps, in place.
+  var INSENS = 1e-10;
+  function capStep(P, x, F, d, A, nf, maxd) {
+    var scl = 1, a, q, cap, weak = [];
+    for (a = 0; a < F.length; a++) {
+      q = F[a]; cap = P.isLog[q] ? 3 : 0.5 * Math.max(Math.abs(x[q]), 1);
+      if (P.bounded) d[a] = Math.min(P.hi[q], Math.max(P.lo[q], x[q] + d[a])) - x[q];
+      weak.push(A[q * nf + q] <= INSENS * maxd);
+      if (weak[a]) d[a] = Math.max(-cap, Math.min(cap, d[a]));
+      else if (Math.abs(d[a]) * scl > cap) scl = cap / Math.abs(d[a]);
+    }
+    for (a = 0; a < F.length; a++) if (!weak[a]) d[a] *= scl;
+    return d;
   }
 
   function maxAbs(v) { var m = 0; for (var i = 0; i < v.length; i++) { var a = Math.abs(v[i]); if (a > m) m = a; } return m; }
@@ -222,17 +251,11 @@ Y.defineCore('fit', function (Y) {
       }
       var dF = LA.solveSPD(M, b, nF);
       if (!dF) { mu *= nu; nu *= 2; if (mu > 1e30) { msg = 'singular system'; break; } continue; }
-      // cap the step (a factor e^3 for log-scaled parameters) so that a poor start cannot fling
-      // parameters to 0 or infinity in one jump; damping keeps the direction
-      var scl = 1;
-      for (a = 0; a < nF; a++) {
-        var cap = P.isLog[F[a]] ? 3 : 0.5 * Math.max(Math.abs(x[F[a]]), 1);
-        if (Math.abs(dF[a]) * scl > cap) scl = cap / Math.abs(dF[a]);
-      }
+      capStep(P, x, F, dF, A, nf, maxd);                 // projected into the limits and capped
       xn.set(x); s.fill(0);
       for (a = 0; a < nF; a++) {
         q = F[a];
-        var v = x[q] + scl * dF[a];
+        var v = x[q] + dF[a];
         if (P.bounded) v = Math.min(P.hi[q], Math.max(P.lo[q], v));
         xn[q] = v; s[q] = v - x[q];
       }
@@ -413,7 +436,7 @@ Y.defineCore('fit', function (Y) {
       }
       var xc = new Float64Array(n), xr = new Float64Array(n), xe = new Float64Array(n), xk = new Float64Array(n);
       for (it = 0; it < maxIt && totalIt < maxIt; it++, totalIt++) {
-        var idx = fs.map(function (_, k) { return k; }).sort(function (a2, b2) { return fs[a2] - fs[b2]; });
+        var idx = fs.map(function (_, k) { return k; }).sort(function (a2, b2) { return fs[a2] < fs[b2] ? -1 : fs[a2] > fs[b2] ? 1 : 0; });   // Infinity − Infinity would be NaN
         S = idx.map(function (k) { return S[k]; }); fs = idx.map(function (k) { return fs[k]; });
         var diam = 0;
         for (i = 1; i <= n; i++) for (j = 0; j < n; j++) diam = Math.max(diam, Math.abs(S[i][j] - S[0][j]));
@@ -455,15 +478,18 @@ Y.defineCore('fit', function (Y) {
   }
 
   // ---------------------------------------------------------------- statistics
+  // weighted as the fit, the real and the imaginary parts each around their own weighted mean (see header);
+  // P.cr, P.ci hold the model at the solution
   function r2Of(P) {
-    var m = 2 * P.n, mean = 0, sst = 0, ssr = 0, k;
-    for (k = 0; k < P.n; k++) mean += P.zr[k] + P.zi[k];
-    mean /= m;
+    var sr = 0, si = 0, mr = 0, mi = 0, sst = 0, ssr = 0, k, wr, wi;
+    for (k = 0; k < P.n; k++) { wr = P.swr[k] * P.swr[k]; wi = P.swi[k] * P.swi[k]; sr += wr; si += wi; mr += wr * P.zr[k]; mi += wi * P.zi[k]; }
+    mr /= sr; mi /= si;
     for (k = 0; k < P.n; k++) {
-      var u = P.zr[k] - mean, v = P.zi[k] - mean, e1 = P.zr[k] - P.cr[k], e2 = P.zi[k] - P.ci[k];
-      sst += u * u + v * v; ssr += e1 * e1 + e2 * e2;
+      wr = P.swr[k] * P.swr[k]; wi = P.swi[k] * P.swi[k];
+      var u = P.zr[k] - mr, v = P.zi[k] - mi, e1 = P.zr[k] - P.cr[k], e2 = P.zi[k] - P.ci[k];
+      sst += wr * u * u + wi * v * v; ssr += wr * e1 * e1 + wi * e2 * e2;
     }
-    return sst > 0 ? 1 - ssr / sst : NaN;
+    return sst > 0 && isFinite(sst) ? 1 - ssr / sst : NaN;
   }
 
   function finalStats(P, x, chi2, r2, getJ) {
@@ -475,17 +501,28 @@ Y.defineCore('fit', function (Y) {
       if (onB) atBound[P.free[q]] = 1; else idx.push(q);
     }
     if (idx.length && dof > 0 && chi2 < Infinity) {
-      var J = getJ(), sub = idx.length, A = new Float64Array(sub * sub);
+      var J = getJ(), s2 = P.sigma ? Math.max(1, chi2red) : chi2red, diag = new Float64Array(nf), maxd = 0;
       P.setX(x);
-      for (a = 0; a < sub; a++) for (c = 0; c <= a; c++) {
-        var ca = idx[a] * m, cb = idx[c] * m, t = 0;
-        for (i = 0; i < m; i++) t += J[ca + i] * J[cb + i];
-        A[a * sub + c] = t; A[c * sub + a] = t;
-      }
-      var inv = LA.invSPD(A, sub);
-      if (inv) for (a = 0; a < sub; a++) {
-        q = idx[a];
-        var j = P.free[q], vv = chi2red * inv[a * sub + a];
+      for (q = 0; q < nf; q++) { var cq = q * m, tq = 0; for (i = 0; i < m; i++) tq += J[cq + i] * J[cq + i]; diag[q] = tq; if (tq > maxd) maxd = tq; }
+      var cov = function (cols) {
+        var sub = cols.length, A = new Float64Array(sub * sub);
+        for (a = 0; a < sub; a++) for (c = 0; c <= a; c++) {
+          var ca = cols[a] * m, cb = cols[c] * m, t = 0;
+          for (i = 0; i < m; i++) t += J[ca + i] * J[cb + i];
+          A[a * sub + c] = t; A[c * sub + a] = t;
+        }
+        return LA.invSPD(A, sub);
+      };
+      // with the parameters on a limit that the data determine (the others have no effect: nothing to add); when
+      // that matrix cannot be inverted, as if they were held fixed
+      var wide = [];
+      for (q = 0; q < nf; q++) if (!atBound[P.free[q]] || diag[q] > 1e-10 * maxd) wide.push(q);
+      var cols = wide, inv = wide.length > idx.length ? cov(wide) : null;
+      if (!inv) { cols = idx; inv = cov(idx); }
+      if (inv) for (a = 0; a < cols.length; a++) {
+        q = cols[a];
+        var j = P.free[q], vv = s2 * inv[a * cols.length + a];
+        if (atBound[j]) continue;
         if (vv >= 0) se[j] = P.isLog[q] ? 100 * Math.sqrt(vv) : 100 * Math.sqrt(vv) * P.sc[q] / Math.abs(P.p[j]);
       }
     }
@@ -542,13 +579,11 @@ Y.defineCore('fit', function (Y) {
     }
     var d = LA.solveSPD(M, b, nF), better = false;
     if (d) {
-      var xn = Float64Array.from(x), scl = 1;
+      var xn = Float64Array.from(x), maxd = 0;
+      for (a = 0; a < nF; a++) maxd = Math.max(maxd, A[F[a] * nf + F[a]]);
+      capStep(P, x, F, d, A, nf, maxd);
       for (a = 0; a < nF; a++) {
-        var cap = P.isLog[F[a]] ? 3 : 0.5 * Math.max(Math.abs(x[F[a]]), 1);
-        if (Math.abs(d[a]) * scl > cap) scl = cap / Math.abs(d[a]);
-      }
-      for (a = 0; a < nF; a++) {
-        q = F[a]; var v = x[q] + scl * d[a];
+        q = F[a]; var v = x[q] + d[a];
         if (P.bounded) v = Math.min(P.hi[q], Math.max(P.lo[q], v));
         xn[q] = v;
       }
@@ -561,7 +596,10 @@ Y.defineCore('fit', function (Y) {
 
   // fit status from the message: 'ok' converged (or statistics only, nothing fitted); 'warn' every other end:
   // iteration limit, stalled, singular system, all fitted parameters at their limits. Failures are told by ok: false.
-  function status(msg) { return /^(converged|no free parameters)/.test(msg || '') ? 'ok' : 'warn'; }
+  // A fit that converged with a parameter on a limit ("; at a limit: ...") is a warning as well: the minimum lies
+  // outside the limits, or the fit went to a wrong minimum.
+  var LIMIT_NOTE = '; at a limit: ';
+  function status(msg) { return /^(converged|no free parameters)/.test(msg || '') && (msg || '').indexOf(LIMIT_NOTE) < 0 ? 'ok' : 'warn'; }
 
   // ---------------------------------------------------------------- entry point (also used inside workers)
   function run(job) {
@@ -574,6 +612,8 @@ Y.defineCore('fit', function (Y) {
       if (!Number.isInteger(job.maxIter) || job.maxIter < 1 || job.maxIter > 65535) throw new Error('Maximum iterations must be an integer from 1 to 65535');
       var o = { maxIter: job.maxIter, tol: job.tol > 0 ? job.tol : 1e-12 };
       var x = P.initialX(), res;
+      // as many values (Zr and Zi of each point) as fitted parameters, or fewer: any curve fits, nothing is determined
+      if (x.length && 2 * P.n <= x.length) throw new Error(P.n + ' point' + (P.n === 1 ? '' : 's') + ' (' + 2 * P.n + ' values) cannot determine ' + x.length + ' fitted parameters; unmask points or hold parameters fixed');
       if (!x.length) res = { x: x, it: 0, msg: 'no free parameters: statistics only' };
       else if (job.method === 'NM') res = nelderMead(P, x, o);
       else if (job.method === 'LM' || job.method === 'LMB') res = lm(P, x, o);
@@ -584,6 +624,8 @@ Y.defineCore('fit', function (Y) {
         res.msg = STALL_MSG;
       var st = finalStats(P, res.x, chi2, r2, getJ);
       P.setX(res.x);
+      var onLimit = prog.names.filter(function (_, jj) { return st.atBound[jj]; });
+      if (onLimit.length && /^converged/.test(res.msg)) res.msg += LIMIT_NOTE + onLimit.join(', ');
       if (!res.fail && !isFinite(st.chi2w)) throw new Error('the model or weighted residuals are non-finite; check the parameter values and data');
       var out = { id: job.id, ok: !res.fail, p: Float64Array.from(P.p), se: st.se, atBound: st.atBound,
                chi2w: st.chi2w, chi2red: st.chi2red, r2: st.r2, dof: st.dof, n: P.n,
@@ -595,7 +637,7 @@ Y.defineCore('fit', function (Y) {
     }
   }
 
-  Y.fit = { run: run, naturalJtJ: naturalJtJ, status: status, stalled: stalled, STALL_MSG: STALL_MSG, getProg: getProg, weights: weights, Problem: Problem, normalEq: normalEq,
+  Y.fit = { run: run, naturalJtJ: naturalJtJ, status: status, r2Of: r2Of, LIMIT_NOTE: LIMIT_NOTE, stalled: stalled, STALL_MSG: STALL_MSG, getProg: getProg, weights: weights, Problem: Problem, normalEq: normalEq,
             methods: { TRDL: 'Trust-region dogleg (bounded)', LMB: 'Levenberg–Marquardt (bounded)',
                        LM: 'Levenberg–Marquardt (unbounded)', NM: 'Nelder–Mead (bounded)' },
             weightModes: { mod: '|Z|  (w = 1/|Z|)', mod2: '|Z|²  (w = 1/|Z|²)', unit: 'equal  (w = 1)' } };
