@@ -47,7 +47,8 @@ Y.datasetsPanel = (function () {
       if (r.classList.contains('on') !== on) { r.classList.toggle('on', on); r.setAttribute('aria-selected', String(on)); }
     }
     count();
-    if (cursor != null && !S.sel.has(cursor) && !free) cursor = null;       // the selection was changed elsewhere (← → in Parameters)
+    if (!own) free = false;                                                  // the selection was changed elsewhere (← → in Parameters, select>>):
+    if (cursor != null && !S.sel.has(cursor) && !free) cursor = null;       // the keys follow it again
     syncCursor();
   }
   function rowOf(id) { return list.querySelector('.ds[data-id="' + id + '"]'); }
@@ -77,8 +78,15 @@ Y.datasetsPanel = (function () {
     inp.addEventListener('dblclick', function (e) { e.stopPropagation(); });
   }
 
-  // free: the cursor was moved with Ctrl+arrows and may sit on a row that is not selected
-  var free = false;
+  // free: the cursor was moved with Ctrl+arrows and may sit on a row that is not selected. own: the list itself is
+  // changing the selection (the bus is synchronous), so updateSel keeps a free cursor
+  var free = false, own = false;
+  function mine(fn) { own = true; try { fn(); } finally { own = false; } }
+  // the row F2, Space and Alt+arrows act on: the cursor while it is free or selected, else the dataset shown in Parameters
+  function curId() {
+    var f = Y.state.first();
+    return cursor != null && Y.state.byId(cursor) && (free || S.sel.has(cursor)) ? cursor : (f ? f.id : null);
+  }
   function moveSel(dir, extend, only) {
     var arr = S.datasets;
     if (!arr.length) return;
@@ -86,13 +94,13 @@ Y.datasetsPanel = (function () {
     var i = arr.findIndex(function (d) { return d.id === ref; });
     var j = dir === 'first' ? 0 : dir === 'last' ? arr.length - 1 : Math.max(0, Math.min(arr.length - 1, i < 0 ? 0 : i + dir));
     cursor = arr[j].id; free = !!only;
-    if (only) syncCursor(); else if (extend) Y.state.range(cursor); else Y.state.selectIds([cursor]);
+    if (only) syncCursor(); else mine(function () { if (extend) Y.state.range(cursor); else Y.state.selectIds([cursor]); });
     var r = rowOf(cursor);
     if (r) r.scrollIntoView({ block: 'nearest' });
   }
   // Alt+arrows: the row under the cursor moves one place up or down (as dragging it there)
   function moveRow(dir) {
-    var arr = S.datasets, f = Y.state.first(), id = cursor != null ? cursor : (f ? f.id : null);
+    var arr = S.datasets, id = curId();
     var i = arr.findIndex(function (d) { return d.id === id; }), j = i + dir;
     if (i < 0 || j < 0 || j >= arr.length) return;
     if (S.busy) { Y.ui.toast('A fit is running. Wait for it to finish or press Stop.', 'warn'); return; }
@@ -119,19 +127,20 @@ Y.datasetsPanel = (function () {
     });
     list.addEventListener('dblclick', function (e) { var row = e.target.closest('.ds'); if (row) rename(+row.getAttribute('data-id')); });
     list.addEventListener('keydown', function (e) {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); Y.state.selectAll(); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); mine(Y.state.selectAll); }
       else if (e.key === 'Delete') { e.preventDefault(); Y.cmd.deleteDatasets(); }
       else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.altKey) { e.preventDefault(); moveRow(e.key === 'ArrowDown' ? 1 : -1); }
       else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); moveSel(e.key === 'ArrowDown' ? 1 : -1, e.shiftKey, (e.ctrlKey || e.metaKey) && !e.shiftKey); }
       else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); moveSel(e.key === 'Home' ? 'first' : 'last', e.shiftKey, (e.ctrlKey || e.metaKey) && !e.shiftKey); }
       else if (e.key === ' ' && e.target === list) {                         // adds or removes the row under the cursor
         e.preventDefault();
-        var f0 = Y.state.first(), cid = cursor != null ? cursor : (f0 ? f0.id : (S.datasets[0] ? S.datasets[0].id : null));
-        if (cid != null) { cursor = cid; free = true; Y.state.toggle(cid); }
+        var cid = curId();
+        if (cid == null && S.datasets[0]) cid = S.datasets[0].id;
+        if (cid != null) { cursor = cid; free = true; mine(function () { Y.state.toggle(cid); }); }
       }
       else if (e.key === 'F2') {                                             // renames the row under the cursor
         e.preventDefault();
-        var f = Y.state.first(), rid = cursor != null && S.datasets.some(function (d) { return d.id === cursor; }) ? cursor : (f ? f.id : null);
+        var rid = curId();
         if (rid != null) rename(rid);
       }
     });

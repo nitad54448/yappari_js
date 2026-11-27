@@ -473,16 +473,35 @@ Y.cmd = (function () {
   async function maskRange(f0, f1) {
     if (!idle() || !haveSel()) return;
     if (!(f0 > 0) || !(f1 > 0)) { ui.toast('mask>>f1&f2 needs two positive frequencies in Hz, for example mask>>1e5&1e6 or mask>>100k&1M; mask alone uses the plot view.', 'err'); return; }
-    var lo = Math.min(f0, f1), hi = Math.max(f0, f1), list = sel(), total = 0;
-    var flags = list.map(function (ds) {
-      var fl = new Uint8Array(ds.f.length);
-      for (var k = 0; k < ds.f.length; k++) if (!ds.mask[k] && ds.f[k] >= lo && ds.f[k] <= hi) { fl[k] = 1; total++; }
-      return fl;
-    });
-    var range = Y.plots.fmtF(lo, 4) + ' to ' + Y.plots.fmtF(hi, 4);
-    if (!total) { ui.toast('No unmasked point of the selected datasets from ' + range + '.', 'warn'); return; }
-    var unmasked = list.reduce(function (a, ds) { var c = 0; for (var k = 0; k < ds.mask.length; k++) if (!ds.mask[k]) c++; return a + c; }, 0);
-    if (total === unmasked && !(await ui.confirm('All ' + total + ' unmasked points are from ' + range + '. Narrow the range, or continue to mask them all.', 'Continue', true, 'Every point is in the range'))) return;
+    var lo = Math.min(f0, f1), hi = Math.max(f0, f1), range = Y.plots.fmtF(lo, 4) + ' to ' + Y.plots.fmtF(hi, 4);
+    // the points to mask, and the datasets that would have no unmasked point left
+    function scan() {
+      var list = sel(), total = 0, emptied = [];
+      var flags = list.map(function (ds) {
+        var fl = new Uint8Array(ds.f.length), n = 0, free = 0;
+        for (var k = 0; k < ds.f.length; k++) if (!ds.mask[k]) { free++; if (ds.f[k] >= lo && ds.f[k] <= hi) { fl[k] = 1; n++; } }
+        total += n;
+        if (n && n === free) emptied.push(ds);
+        return fl;
+      });
+      return { list: list, flags: flags, total: total, emptied: emptied,
+               key: list.map(function (ds, i) { return ds.id + ':' + ds.f.length + ':' + flags[i].join(''); }).join('|') };
+    }
+    var sc = scan();
+    if (!sc.total) { ui.toast('No unmasked point of the selected datasets from ' + range + '.', 'warn'); return; }
+    if (sc.emptied.length) {
+      var all = sc.emptied.length === sc.list.length;
+      var msg = all ? 'All ' + sc.total + ' unmasked points are from ' + range + '.'
+                    : 'Every unmasked point of ' + listNames(sc.emptied) + ' is from ' + range + '.';
+      if (!(await ui.confirm(msg + ' Fits and analyses of ' + (all ? 'these datasets' : plural(sc.emptied.length, 'dataset')) + ' would have no points left. Narrow the range, or continue to mask them all.',
+                             'Continue', true, 'Every point is in the range'))) return;
+      // the datasets, the selection or a fit may have changed while the question was open
+      if (!idle()) return;
+      var now = scan();
+      if (now.key !== sc.key) { ui.toast('The selected datasets changed while the question was open. Nothing was masked; run the command again.', 'warn'); return; }
+      sc = now;
+    }
+    var list = sc.list, flags = sc.flags, total = sc.total;
     snapshot('mask');
     list.forEach(function (ds, i) { for (var k = 0; k < ds.mask.length; k++) if (flags[i][k]) ds.mask[k] = 1; });
     changed(list, true);

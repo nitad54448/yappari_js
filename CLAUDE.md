@@ -1,0 +1,81 @@
+# Yappari JS
+
+Browser program for electrochemical impedance spectroscopy: reads data files, fits equivalent circuits, and runs
+DRT, Z-HIT, Kramers–Kronig and model search. It is a port of Yappari 5.1 (LabVIEW). It runs by opening
+`index.html` from `file://`: no server, no build step, no libraries, no package.json.
+
+README.md §18 lists what each file does. The user manual is `help.html`.
+
+## Tests
+
+Run from the project root. All are plain Node scripts with no dependencies:
+
+```sh
+node tests/run_core_tests.js          # core, IO, DRT, Z-HIT, fix tests (also runs run_fix_tests.js and run_io_tests.js)
+node tests/run_xml_tests.js
+node tests/run_plot_tests.js
+node tests/run_modelrank_tests.js
+node tests/run_model_search_tests.js
+node tests/run_worker_search_tests.js
+node tests/run_review9_tests.js
+node tests/run_review10_tests.js
+python tests/browser_test.py          # needs Python Playwright + Chromium (see README §18)
+```
+
+No Node test loads `js/ui/commands.js`, `js/ui/datasets_panel.js` or `js/app.js`. To check them, use the browser
+test, or a throwaway `vm` sandbox with a stub DOM and stubs for `Y.ui`, `Y.plots` and `Y.history`. The setup in
+`tests/run_plot_tests.js` is the model to copy. If a change could not be run, say so.
+
+## Code conventions
+
+- Each file sets one part of the global `Y` (`Y.foo = (function () { 'use strict'; ... })();`). Write `var` and
+  `function`; `async`/`await` is fine. Use no `let`/`const`, ES modules, imports, classes or arrow functions in
+  `js/` (tests may use them).
+- Core modules (`js/core/*`) are DOM-free and register through `Y.defineCore`. Their source is rebuilt inside
+  Web Workers, so a factory may use only its `Y` argument and standard JS globals (see `js/core/namespace.js`).
+- Colours, fonts and sizes live in `style.css` custom properties and are read through `Y.theme`. Do not
+  hard-code colours in JS.
+- `Y.bus` events are synchronous.
+
+## Rules for commands that change data (`js/ui/commands.js` and the panels)
+
+- Guard with `idle()` (no dataset edits while a fit runs, `S.busy`) and `haveSel()`.
+- Take a restore point before the change: `snapshot(label)`, which is `Y.history.take`. For bursts of key or
+  wheel edits, pass `{ merge: key }`, and make the key specific to the thing being edited (one parameter or one
+  row). A toast merge key that goes with it must match.
+- After any `await` (`ui.confirm`, `ui.prompt`), check the state again before acting. The page stays live while
+  a dialog is open (file drops, for example), so recompute or verify what was computed before the question.
+- Ask before an action that leaves a dataset with no unmasked points, or deletes data.
+- Parse a frequency typed by the user with `parseFreq` (SI prefixes k, M, m, u, µ, μ; case-sensitive), not
+  `ui.parseNum`.
+- Validate values read from `localStorage` (`Y.state.load`) before use; they may be missing or corrupt.
+
+## Accessibility (WCAG 2.1 AA is a project goal)
+
+- Every action works from the keyboard. Plots, the circuit drawing and the dataset list have key handling, and
+  their key help appears in four places (see below).
+- A command that cannot run now stays focusable: `Y.ui.able(el, reason)` sets `aria-disabled` and the reason
+  (from `Y.cmd.why`). Do not use the `disabled` attribute for these. A CSS hover rule for a button with its own
+  resting style needs an `[aria-disabled="true"]` counterpart.
+- Give controls accessible names and states (`aria-label`, `aria-pressed`, `aria-valuenow`, ...). Keep text
+  contrast at 4.5:1 and UI parts at 3:1 in both themes.
+
+## Keep user-facing text in sync
+
+A change to a command, key or menu item must reach every copy of its description:
+
+- `README.md` (command and key tables)
+- `help.html` (manual, "Mouse and keys")
+- `index.html` (the About dialog, "Mouse and keys")
+- the `HELP` list in `js/ui/commands.js` (the `help` command)
+- the header comment of the module (for example the key list at the top of `js/ui/plot2d.js`)
+
+UI messages are plain English in full sentences ending with a period. A message that refuses an action says why
+and what to do instead.
+
+## Commits
+
+- Every commit bumps `Y.version` in `js/core/namespace.js` (format `'1.22, 27 nov 2026'`).
+- Subject: `1.NN: <summary of the changes>`. Body: one bullet (`-`) per area changed.
+- `.gitattributes` has `* text=auto`. Leave line endings as they are; the LF→CRLF warnings on commit are
+  expected.

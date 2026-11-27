@@ -129,7 +129,7 @@
     // A stored width is written as it is; the grid column caps it at --side-max of the window (style.css), so it
     // comes back when the window grows. With none stored the CSS default applies. The ARIA values follow the drawn
     // width, once per frame while the window is resized.
-    if (w0) document.documentElement.style.setProperty('--side-w', Math.max(SIDE_MIN, w0) + 'px');
+    if (w0 != null && isFinite(+w0) && +w0 > 0) document.documentElement.style.setProperty('--side-w', Math.max(SIDE_MIN, +w0) + 'px');  // a bad stored value keeps the CSS default
     sideAria(sideWidth());
     var ariaRaf = 0;
     window.addEventListener('resize', function () {
