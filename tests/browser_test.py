@@ -289,7 +289,9 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
         let q = null; for (let i = 0; i < s.x.length && !q; i++) { const r = p._xy(s, i); if (r && r[0] >= b.x0 && r[0] <= b.x1 && r[1] >= b.y0 && r[1] <= b.y1) q = r; }
         if (!q) return 'no point of the first series inside the frame';
         p._hover(q);
-        return [Math.round(parseFloat(p.tip.style.left) - p.canvas.offsetLeft - q[0]), Math.round(parseFloat(p.tip.style.top) - q[1])]; }""")
+        const off = [Math.round(parseFloat(p.tip.style.left) - p.canvas.offsetLeft - q[0]), Math.round(parseFloat(p.tip.style.top) - q[1])];
+        p._mouse = null; p._leavePoint(); p.draw();          // no mouse is really there: later steps start without a hover
+        return off; }""")
     assert isinstance(tip, list), 'tooltip offset check: ' + str(tip)
     print('  tooltip offset from its point (12, or -(width + 12) near the edge):', tip)
     from PIL import Image as PILImage

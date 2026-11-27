@@ -20,8 +20,10 @@
  *  The highlighted point (_kbd from the keys, or _hov under the mouse; the mouse takes over when it hovers a point)
  *  is a data point, not a pixel: every draw() places its highlight and tooltip in the current view, and drops it
  *  when its series is hidden or cannot be drawn. It stays while the view pans or zooms, and setSeries() looks it up
- *  again in the new series. A mouse point stays only while it is under the resting mouse: when the view moves it
- *  away, the point now under the mouse is taken, or none. Only a keyboard point's tooltip is read out (aria-live).
+ *  again in the new series. A mouse point stays only while it is under the resting mouse (kept in page
+ *  coordinates, so a canvas that moves is followed): when the view or the series change, the point now under the
+ *  mouse is taken, or none. The visible tooltip is not read out; a hidden live region says the values of a point
+ *  when . or , chooses it, not again on each refresh.
  *  The canvas says what it shows in its aria-label (axes, series, ranges), kept up to date by draw().
  *  series.shape: 0 square (default), 1 circle, 2 triangle, 3 diamond, 4 triangle pointing down, so that datasets
  *         differ by more than their colour.
@@ -31,6 +33,8 @@ Y.Plot2D = (function () {
   var SUP = { '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
   function sup(n) { return String(n).split('').map(function (c) { return SUP[c] || c; }).join(''); }
 
+
+  var HIT = 100;                                         // hover and click radius, squared pixels (10 px)
 
   function niceStep(span, target) {
     var raw = span / Math.max(target, 1), mag = Math.pow(10, Math.floor(Math.log10(raw))), r = raw / mag;
@@ -91,9 +95,11 @@ Y.Plot2D = (function () {
       this.canvas.setAttribute('role', 'application'); this.canvas.setAttribute('aria-roledescription', 'plot');
       host.appendChild(this.canvas);
       this.tip = document.createElement('div'); this.tip.className = 'plot-tip'; this.tip.hidden = true;
-      this.tip.setAttribute('role', 'status');        // the values of a point reached with the keys are read out
-      this.tip.setAttribute('aria-live', 'off');      // set to polite by _placeTip for a keyboard point only
+      this.tip.setAttribute('aria-hidden', 'true');   // visual only: its values change with every refresh during a fit
       host.appendChild(this.tip);
+      this.live = document.createElement('div'); this.live.className = 'vh';
+      this.live.setAttribute('role', 'status');       // the values of a point chosen with . and , are read out once
+      host.appendChild(this.live);
       this._bind();
       var self = this;
       if (window.ResizeObserver) { this.ro = new ResizeObserver(function () { self.resize(); }); this.ro.observe(host); }
@@ -130,7 +136,10 @@ Y.Plot2D = (function () {
     // the chosen point (keys) and the point under the mouse are looked up again in the new series (the old ones are
     // no longer drawn), so a refresh during a fit keeps the tooltip the user is reading
     this._kbd = k ? this._findPoint(k) : null;
-    this._hov = h && !this._kbd ? this._findPoint(h) : null;
+    this._hov = h && h.s && !this._kbd ? this._findPoint(h) : null;
+    // the mouse point is gone from the new series, the mouse still rests on the plot: _syncPoint takes the point
+    // now under it (a point with no series is never drawable, so it falls through to _nearest), or none
+    if (!this._kbd && !this._hov && h && this._mouse) this._hov = { s: null, i: -1 };
     if (!this._kbd && !this._hov) this._leavePoint();
     if (!keep || this.auto || !this.view) this.autoscale(true); else this.draw();   // places the highlight and tooltip
   };
@@ -427,7 +436,7 @@ Y.Plot2D = (function () {
           if (self.auto) self.autoscale(true); else self.draw();
         }
         else if (self.o.onPointClick && (!self.o.pointClickActive || self.o.pointClickActive())) {
-          var nb = self._nearest([d.x, d.y], 144, true);  // as the hover: not a point hidden past the frame
+          var nb = self._nearest([d.x, d.y], HIT, true);  // as the hover: same radius, not a point hidden past the frame
           if (nb) self.o.onPointClick(nb.s, nb.i);
         } else if (self.o.onClick) { var dv = self.dataAt(d.x, d.y); self.o.onClick(dv[0], dv[1]); }
       }
@@ -495,8 +504,9 @@ Y.Plot2D = (function () {
 
   P._hover = function (p) {
     if (this.drag) return;
-    this._mouse = p;                                      // _syncPoint keeps the mouse point under it
-    var best = this._nearest(p, 100, true);                // points past the frame (in the margin) have no hover tooltip
+    var r = this.canvas.getBoundingClientRect();
+    this._mouse = [p[0] + r.left, p[1] + r.top];          // page coordinates: _syncPoint keeps the mouse point under it
+    var best = this._nearest(p, HIT, true);                // points past the frame (in the margin) have no hover tooltip
     if (!best) { if (this._hov) { this._hov = null; this.tip.hidden = true; this.draw(); } return; }   // a keyboard point stays
     if (this._hov && this._hov.s === best.s && this._hov.i === best.i) return;
     this._kbd = null;                                     // the mouse takes over: Enter, . and , start again from the keys
@@ -520,6 +530,13 @@ Y.Plot2D = (function () {
     if (!q) return;
     this._kbd = { s: list[si], i: i }; this._hov = null;
     this.draw();
+    // read out once, when chosen; the same text again (a single point stepped onto twice) is cleared first
+    if (this.live && this.tip && !this.tip.hidden) {
+      var raw = this.tip.innerText || this.tip.textContent || '', live = this.live;     // innerText keeps the line breaks
+      var text = raw.split(/\n/).map(function (t) { return t.trim(); }).filter(Boolean).join(', ');
+      if (live.textContent === text) { live.textContent = ''; setTimeout(function () { live.textContent = text; }, 50); }
+      else live.textContent = text;
+    }
   };
   P._leavePoint = function () { this._kbd = null; this._hov = null; this.hoverPt = null; if (this.tip) this.tip.hidden = true; };
 
@@ -528,17 +545,22 @@ Y.Plot2D = (function () {
   P._syncPoint = function () {
     var ref = this._kbd || this._hov;
     if (!ref) { this.hoverPt = null; return null; }
-    var q = this.visibleSeries().indexOf(ref.s) >= 0 ? this._xy(ref.s, ref.i) : null, b = this.box, m = this._mouse;
+    var q = this.visibleSeries().indexOf(ref.s) >= 0 ? this._xy(ref.s, ref.i) : null, b = this.box, m = null;
+    if (ref === this._hov && this._mouse) {               // the resting mouse, in canvas pixels now (the canvas may have moved)
+      var r = this.canvas.getBoundingClientRect();
+      m = [this._mouse[0] - r.left, this._mouse[1] - r.top];
+      if (m[0] < 0 || m[1] < 0 || m[0] > this.W || m[1] > this.H) { this._mouse = null; this._leavePoint(); return null; }
+    }
     // a refresh, zoom or resize moved the mouse point away from the resting mouse: the point now under it, or none
-    if (ref === this._hov && m && (!q || (q[0] - m[0]) * (q[0] - m[0]) + (q[1] - m[1]) * (q[1] - m[1]) > 100)) {
-      var nb = this._nearest(m, 100, true);
+    if (m && (!q || (q[0] - m[0]) * (q[0] - m[0]) + (q[1] - m[1]) * (q[1] - m[1]) > HIT)) {
+      var nb = this._nearest(m, HIT, true);
       if (!nb) { this._leavePoint(); return null; }
       ref = this._hov = { s: nb.s, i: nb.i }; q = [nb.X, nb.Yp];
     }
     var inside = !!q && q[0] >= b.x0 && q[0] <= b.x1 && q[1] >= b.y0 && q[1] <= b.y1;
     if (!q || (!inside && ref !== this._kbd)) { this._leavePoint(); return null; }
     this.hoverPt = inside ? q : null;
-    return { s: ref.s, i: ref.i, X: q[0], Yp: q[1], inside: inside, kbd: ref === this._kbd };
+    return { s: ref.s, i: ref.i, X: q[0], Yp: q[1], inside: inside };
   };
 
   // the tooltip of the point _syncPoint returned, next to it (clamped to the frame when it lies outside the view).
@@ -548,9 +570,6 @@ Y.Plot2D = (function () {
     var b = this.box, inside = pt.inside;
     var best = { X: Math.max(b.x0, Math.min(b.x1, pt.X)), Yp: Math.max(b.y0, Math.min(b.y1, pt.Yp)) };
     var html = this.o.tooltip(pt.s, pt.i) + (inside ? '' : '<br><span class="muted">outside the view</span>');
-    // a mouse tooltip is not read out: its values change with every refresh during a fit
-    var live = pt.kbd ? 'polite' : 'off';
-    if (this.tip.getAttribute('aria-live') !== live) this.tip.setAttribute('aria-live', live);
     if (html !== this._tipHtml || this.tip.hidden) { this.tip.innerHTML = html; this._tipHtml = html; }
     this.tip.hidden = false;
     // in host coordinates: a square plot sits centred in its host
