@@ -20,7 +20,7 @@
  *  The highlighted point (_kbd from the keys, or _hov under the mouse; the mouse takes over when it hovers a point)
  *  is a data point, not a pixel: every draw() places its highlight and tooltip in the current view, and drops it
  *  when its series is hidden or cannot be drawn. It stays while the view pans or zooms, and setSeries() looks it up
- *  again in the new series. A mouse point stays only while it is under the resting mouse (kept in page
+ *  again in the new series. A mouse point stays only while it is under the resting mouse (kept in viewport
  *  coordinates, so a canvas that moves is followed): when the view or the series change, the point now under the
  *  mouse is taken, or none. The visible tooltip is not read out; a hidden live region says the values of a point
  *  when . or , chooses it, not again on each refresh.
@@ -505,10 +505,11 @@ Y.Plot2D = (function () {
   P._hover = function (p) {
     if (this.drag) return;
     var r = this.canvas.getBoundingClientRect();
-    this._mouse = [p[0] + r.left, p[1] + r.top];          // page coordinates: _syncPoint keeps the mouse point under it
+    this._mouse = [p[0] + r.left, p[1] + r.top];          // viewport (client) coordinates: _syncPoint keeps the mouse point under it
     var best = this._nearest(p, HIT, true);                // points past the frame (in the margin) have no hover tooltip
     if (!best) { if (this._hov) { this._hov = null; this.tip.hidden = true; this.draw(); } return; }   // a keyboard point stays
     if (this._hov && this._hov.s === best.s && this._hov.i === best.i) return;
+    if (this._kbd && this.live) { clearTimeout(this._liveT); this.live.textContent = ''; }   // its values no longer apply
     this._kbd = null;                                     // the mouse takes over: Enter, . and , start again from the keys
     this._hov = { s: best.s, i: best.i };
     this.draw();
@@ -534,11 +535,16 @@ Y.Plot2D = (function () {
     if (this.live && this.tip && !this.tip.hidden) {
       var raw = this.tip.innerText || this.tip.textContent || '', live = this.live;     // innerText keeps the line breaks
       var text = raw.split(/\n/).map(function (t) { return t.trim(); }).filter(Boolean).join(', ');
-      if (live.textContent === text) { live.textContent = ''; setTimeout(function () { live.textContent = text; }, 50); }
+      clearTimeout(this._liveT);                          // a write still pending from a faster step is dropped
+      if (live.textContent === text) { live.textContent = ''; this._liveT = setTimeout(function () { live.textContent = text; }, 50); }
       else live.textContent = text;
     }
   };
-  P._leavePoint = function () { this._kbd = null; this._hov = null; this.hoverPt = null; if (this.tip) this.tip.hidden = true; };
+  P._leavePoint = function () {
+    this._kbd = null; this._hov = null; this.hoverPt = null;
+    if (this.tip) this.tip.hidden = true;
+    if (this.live) { clearTimeout(this._liveT); this.live.textContent = ''; }   // no values of a point no longer chosen
+  };
 
   // in draw(): the highlight of the chosen point in the current view. A point whose series is hidden or that cannot
   // be drawn is left, and so is a mouse point outside the view; a keyboard point outside the view keeps its tooltip.
@@ -549,7 +555,9 @@ Y.Plot2D = (function () {
     if (ref === this._hov && this._mouse) {               // the resting mouse, in canvas pixels now (the canvas may have moved)
       var r = this.canvas.getBoundingClientRect();
       m = [this._mouse[0] - r.left, this._mouse[1] - r.top];
-      if (m[0] < 0 || m[1] < 0 || m[0] > this.W || m[1] > this.H) { this._mouse = null; this._leavePoint(); return null; }
+      // a hidden or detached canvas has an empty rectangle: the mouse is not over it
+      var gone = this.canvas.isConnected === false || (r.width === 0 && r.height === 0);
+      if (gone || m[0] < 0 || m[1] < 0 || m[0] > this.W || m[1] > this.H) { this._mouse = null; this._leavePoint(); return null; }
     }
     // a refresh, zoom or resize moved the mouse point away from the resting mouse: the point now under it, or none
     if (m && (!q || (q[0] - m[0]) * (q[0] - m[0]) + (q[1] - m[1]) * (q[1] - m[1]) > HIT)) {
@@ -695,6 +703,7 @@ Y.Plot2D = (function () {
     if (this.ro) this.ro.disconnect();
     if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }   // a queued hover
     clearTimeout(this._wt);                                               // a pending onView
+    clearTimeout(this._liveT);                                            // a pending live-region write
   };
 
   // static helper for reports: render series offscreen and return a PNG data URL
