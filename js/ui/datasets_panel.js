@@ -102,7 +102,7 @@ Y.datasetsPanel = (function () {
     Y.state.move(id, before);
     var r = rowOf(id);
     if (r) r.scrollIntoView({ block: 'nearest' });
-    Y.ui.toast('Moved ' + name + ' to place ' + (j + 1) + ' of ' + arr.length + '.', 'info', 'reorder');
+    Y.ui.toast('Moved ' + name + ' to place ' + (j + 1) + ' of ' + arr.length + '.', 'info', 'reorder' + id);   // one log line per row, as the restore point
   }
 
   function init() {

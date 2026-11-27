@@ -414,7 +414,11 @@ Y.Plot2D = (function () {
         if (self.o.onView) self.o.onView(self.view);
       } else {
         var hit = self.legendHits.filter(function (h2) { return d.x >= h2.x0 && d.x <= h2.x1 && d.y >= h2.y0 && d.y <= h2.y1; })[0];
-        if (hit) { if (self.hidden.has(hit.group)) self.hidden.delete(hit.group); else self.hidden.add(hit.group); if (self.auto) self.autoscale(true); else self.draw(); }
+        if (hit) {
+          if (self.hidden.has(hit.group)) self.hidden.delete(hit.group); else self.hidden.add(hit.group);
+          if (self._kbd && self.visibleSeries().indexOf(self._kbd.s) < 0) self._leavePoint();   // its curve is now hidden
+          if (self.auto) self.autoscale(true); else self.draw();
+        }
         else if (self.o.onPointClick && (!self.o.pointClickActive || self.o.pointClickActive())) {
           var nb = self._nearest([d.x, d.y], 144);
           if (nb) self.o.onPointClick(nb.s, nb.i);

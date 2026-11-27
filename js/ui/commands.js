@@ -706,10 +706,11 @@ Y.cmd = (function () {
 
   // ---------------------------------------------------------------- frequency labels, DRT, Z-HIT, Kramers–Kronig test
   function parseFreq(t) {
-    // the prefix is case-sensitive (m milli, M mega; U is not a prefix), the unit Hz is not
-    var m = /^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*([kKMmuµ]?)\s*(?:[hH][zZ])?\s*$/.exec(String(t).replace(',', '.'));
+    // the prefix is case-sensitive (m milli, M mega; U is not a prefix), the unit Hz is not; micro is u, the micro
+    // sign µ (U+00B5) or the Greek mu μ (U+03BC), as in the file readers
+    var m = /^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*([kKMmuµμ]?)\s*(?:[hH][zZ])?\s*$/.exec(String(t).replace(',', '.'));
     if (!m) return NaN;
-    return Number(m[1]) * ({ k: 1e3, K: 1e3, M: 1e6, m: 1e-3, u: 1e-6, 'µ': 1e-6 }[m[2]] || 1);
+    return Number(m[1]) * ({ k: 1e3, K: 1e3, M: 1e6, m: 1e-3, u: 1e-6, 'µ': 1e-6, 'μ': 1e-6 }[m[2]] || 1);
   }
   function addLabels(fv) {
     if (!idle() || !haveSel()) return;

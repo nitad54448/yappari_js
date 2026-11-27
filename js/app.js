@@ -106,15 +106,19 @@
     var cs = getComputedStyle(document.documentElement), v = function (n) { return parseFloat(cs.getPropertyValue(n)); };
     SIDE_DEF = v('--side-w') || 0; SIDE_MIN = v('--side-min') || 0; SIDE_MAX = (v('--side-max') || 100) / 100;
   }
+  // the widest the panel may be: --side-max of the grid, as the min() of the grid column in style.css
+  function sideMax() { var wk = $('.work'); return (wk && wk.clientWidth ? wk.clientWidth : window.innerWidth) * SIDE_MAX; }
   function sideAria(w) {                          // a focusable separator states its position
     var g = $('#side-grip');
     if (!g) return;
-    w = Math.round(w);
-    g.setAttribute('aria-valuemin', Math.round(SIDE_MIN)); g.setAttribute('aria-valuemax', Math.round(window.innerWidth * SIDE_MAX));
+    var mx = Math.round(sideMax());
+    w = Math.min(Math.round(w), mx);
+    g.setAttribute('aria-valuemin', Math.round(SIDE_MIN)); g.setAttribute('aria-valuemax', mx);
     g.setAttribute('aria-valuenow', w); g.setAttribute('aria-valuetext', 'Side panel ' + w + ' pixels wide');
   }
+  function sideWidth() { var sd = $('.side'); return sd ? sd.getBoundingClientRect().width : 0; }
   function setSide(w, save) {
-    w = Math.round(Math.max(SIDE_MIN, Math.min(w, window.innerWidth * SIDE_MAX)));
+    w = Math.round(Math.max(SIDE_MIN, Math.min(w, sideMax())));
     document.documentElement.style.setProperty('--side-w', w + 'px');
     sideAria(w);
     if (save) Y.state.store('sidew', w);
@@ -122,22 +126,23 @@
   function initGrip() {
     sideVars();
     var g = $('#side-grip'), w0 = Y.state.load('sidew');
-    // with no stored width the CSS default stays in charge (no inline width clamped to the window of the moment);
-    // the ARIA values follow the drawn width; on a resize a stored width is clamped again to the new window
-    // (and comes back when the window grows), so the panel is never wider than the maximum the grip states
-    function fitSide() {
-      var ws = Y.state.load('sidew'), sd = $('.side');
-      if (ws) setSide(ws, false); else if (sd) sideAria(sd.getBoundingClientRect().width);
-    }
-    fitSide();
-    window.addEventListener('resize', fitSide);
+    // A stored width is written as it is; the grid column caps it at --side-max of the window (style.css), so it
+    // comes back when the window grows. With none stored the CSS default applies. The ARIA values follow the drawn
+    // width, once per frame while the window is resized.
+    if (w0) document.documentElement.style.setProperty('--side-w', Math.max(SIDE_MIN, w0) + 'px');
+    sideAria(sideWidth());
+    var ariaRaf = 0;
+    window.addEventListener('resize', function () {
+      if (!ariaRaf) ariaRaf = requestAnimationFrame(function () { ariaRaf = 0; sideAria(sideWidth()); });
+    });
     g.addEventListener('pointerdown', function (e) {
       e.preventDefault(); g.setPointerCapture(e.pointerId); document.body.classList.add('resizing');
-      function mv(ev) { setSide(window.innerWidth - ev.clientX, false); }
+      var moved = false;                          // a click without a drag keeps the stored width
+      function mv(ev) { moved = true; setSide(window.innerWidth - ev.clientX, false); }
       function up() {
         g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up);
         document.body.classList.remove('resizing');
-        setSide(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--side-w')), true);
+        if (moved) setSide(sideWidth(), true);
       }
       g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
     });
@@ -145,7 +150,7 @@
     g.addEventListener('keydown', function (e) {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       e.preventDefault();
-      var w = $('.side').getBoundingClientRect().width, d = e.shiftKey ? 50 : 10;
+      var w = sideWidth(), d = e.shiftKey ? 50 : 10;
       setSide(w + (e.key === 'ArrowLeft' ? d : -d), true);
     });
   }
