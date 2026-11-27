@@ -285,6 +285,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     print('square Nyquist:', sq)
     # a point inside the frame: the view may be zoomed, and a point past the frame has no hover tooltip
     tip = pg.evaluate("""() => { const p = Y.plots._plots.nyq, b = p.box, s = p.visibleSeries().find(x => x.hover && x.x.length);
+        if (!s) return 'no hoverable series on the Nyquist plot';
         let q = null; for (let i = 0; i < s.x.length && !q; i++) { const r = p._xy(s, i); if (r && r[0] >= b.x0 && r[0] <= b.x1 && r[1] >= b.y0 && r[1] <= b.y1) q = r; }
         if (!q) return 'no point of the first series inside the frame';
         p._hover(q);
