@@ -286,8 +286,10 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     # a point inside the frame: the view may be zoomed, and a point past the frame has no hover tooltip
     tip = pg.evaluate("""() => { const p = Y.plots._plots.nyq, b = p.box, s = p.visibleSeries().find(x => x.hover && x.x.length);
         let q = null; for (let i = 0; i < s.x.length && !q; i++) { const r = p._xy(s, i); if (r && r[0] >= b.x0 && r[0] <= b.x1 && r[1] >= b.y0 && r[1] <= b.y1) q = r; }
+        if (!q) return 'no point of the first series inside the frame';
         p._hover(q);
         return [Math.round(parseFloat(p.tip.style.left) - p.canvas.offsetLeft - q[0]), Math.round(parseFloat(p.tip.style.top) - q[1])]; }""")
+    assert isinstance(tip, list), 'tooltip offset check: ' + str(tip)
     print('  tooltip offset from its point (12, or -(width + 12) near the edge):', tip)
     from PIL import Image as PILImage
     with pg.expect_download() as dl:

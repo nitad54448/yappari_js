@@ -15,12 +15,12 @@
  *  Keys, when the plot has the focus (Tab): arrows = pan (Shift: small steps), + and - = zoom, x / y = zoom in on one
  *         axis (X / Y zoom out; both axes on an equal-scale plot, where one axis cannot zoom alone), 0 or Home =
  *         autoscale, . and , = next and previous point with its tooltip, Enter = click on that point (onPointClick,
- *         else onClick at its data coordinates), Esc = leave the points. The point stays chosen while the view
- *         pans or zooms and when setSeries() replaces the series, if the new series still hold it.
+ *         else onClick at its data coordinates), Esc = leave the points. legendGroups() and the hidden set serve a
+ *         list of series with tick boxes (Y.plots, Series…), the keyboard form of the click on the legend.
  *  The highlighted point (_kbd from the keys, or _hov under the mouse; the mouse takes over when it hovers a point)
  *  is a data point, not a pixel: every draw() places its highlight and tooltip in the current view, and drops it
- *  when its series is hidden or cannot be drawn. legendGroups() and the hidden set serve a list of
- *         series with tick boxes (Y.plots, Series…), the keyboard form of the click on the legend.
+ *  when its series is hidden or cannot be drawn. It stays while the view pans or zooms, and setSeries() looks it up
+ *  again in the new series.
  *  The canvas says what it shows in its aria-label (axes, series, ranges), kept up to date by draw().
  *  series.shape: 0 square (default), 1 circle, 2 triangle, 3 diamond, 4 triangle pointing down, so that datasets
  *         differ by more than their colour.
@@ -123,13 +123,13 @@ Y.Plot2D = (function () {
 
   P.setOptions = function (o) { Object.assign(this.o, o); this.resize(); };
   P.setSeries = function (list, keep) {
-    var k = this._kbd;
+    var k = this._kbd, h = this._hov;
     this.series = list || [];
-    // the point chosen with . and , is looked up again in the new series (the old ones are no longer drawn)
-    // the point under the mouse belonged to the old series: it comes back when the mouse moves
-    this._hov = null;
+    // the chosen point (keys) and the point under the mouse are looked up again in the new series (the old ones are
+    // no longer drawn), so a refresh during a fit keeps the tooltip the user is reading
     this._kbd = k ? this._findPoint(k) : null;
-    if (!this._kbd) this._leavePoint();
+    this._hov = h && !this._kbd ? this._findPoint(h) : null;
+    if (!this._kbd && !this._hov) this._leavePoint();
     if (!keep || this.auto || !this.view) this.autoscale(true); else this.draw();   // places the highlight and tooltip
   };
 
@@ -383,7 +383,8 @@ Y.Plot2D = (function () {
       if (self.o.onInteract) self.o.onInteract();
       var pan = e.button === 2 || e.shiftKey;
       self.drag = { mode: pan ? 'pan' : 'zoom', x: p[0], y: p[1], cx: p[0], cy: p[1], v: Object.assign({}, self.view), moved: false };
-      if (self._hov) { self._hov = null; self.tip.hidden = true; }   // no hover tooltip while dragging (a keyboard point stays)
+      if (self._raf) { cancelAnimationFrame(self._raf); self._raf = 0; }   // a hover queued before the press
+      if (self._hov) { self._hov = null; self.tip.hidden = true; self.draw(); }   // no hover tooltip while dragging (a keyboard point stays)
       e.preventDefault();
     });
     window.addEventListener('mousemove', self._winMove = function (e) {
@@ -483,12 +484,15 @@ Y.Plot2D = (function () {
       self._raf = requestAnimationFrame(function () { self._raf = 0; self._hover(p); });
     });
     // the mouse point goes with the mouse; a point chosen with the keys keeps its tooltip
-    cv.addEventListener('mouseleave', function () { if (self._hov) { self._hov = null; self.tip.hidden = true; self.draw(); } });
+    cv.addEventListener('mouseleave', function () {
+      if (self._raf) { cancelAnimationFrame(self._raf); self._raf = 0; }   // a hover queued before the mouse left
+      if (self._hov) { self._hov = null; self.tip.hidden = true; self.draw(); }
+    });
   };
 
   P._hover = function (p) {
-    var best = this._nearest(p, 100), b = this.box;
-    if (best && (best.X < b.x0 || best.X > b.x1 || best.Yp < b.y0 || best.Yp > b.y1)) best = null;   // in the margin, past the frame
+    if (this.drag) return;
+    var best = this._nearest(p, 100, true);                // points past the frame (in the margin) have no hover tooltip
     if (!best) { if (this._hov) { this._hov = null; this.tip.hidden = true; this.draw(); } return; }   // a keyboard point stays
     if (this._hov && this._hov.s === best.s && this._hov.i === best.i) return;
     this._kbd = null;                                     // the mouse takes over: Enter, . and , start again from the keys
@@ -630,14 +634,15 @@ Y.Plot2D = (function () {
       c.fillStyle = nt.color; c.fillText(nt.text, tx, ty);
     });
   };
-  P._nearest = function (p, maxD2) {
-    var best = null, bd = maxD2, self = this;
+  // inFrame: only points inside the frame, so a point just past the edge does not hide a nearer one inside it
+  P._nearest = function (p, maxD2, inFrame) {
+    var best = null, bd = maxD2, self = this, b = this.box;
     if (!this.view) return null;
     this.visibleSeries().forEach(function (s) {
       if (!s.hover) return;
       for (var i = 0; i < s.x.length; i++) {
         var q = self._xy(s, i);
-        if (!q) continue;
+        if (!q || (inFrame && (q[0] < b.x0 || q[0] > b.x1 || q[1] < b.y0 || q[1] > b.y1))) continue;
         var dx = q[0] - p[0], dy = q[1] - p[1], d = dx * dx + dy * dy;
         if (d < bd) { bd = d; best = { s: s, i: i, X: q[0], Yp: q[1] }; }
       }
