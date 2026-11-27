@@ -134,7 +134,7 @@ Y.Plot2D = (function () {
   // the point of the current series that shows the same measured point as k ({ s, i } of an earlier series):
   // series of a dataset by its id and the point's index in the dataset (idx), other series by group, name and index
   P._findPoint = function (k) {
-    var o = k.s, i = k.i, list = this.series.filter(function (s) { return s.hover && s.x.length; }), n;
+    var o = k.s, i = k.i, list = this.visibleSeries().filter(function (s) { return s.hover && s.x.length; }), n;   // hidden series: the point is left
     if (o.ds && o.idx) {
       var id = o.ds.id, j = o.idx[i];
       for (n = 0; n < list.length; n++) {

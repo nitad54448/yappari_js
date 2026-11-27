@@ -706,7 +706,8 @@ Y.cmd = (function () {
 
   // ---------------------------------------------------------------- frequency labels, DRT, Z-HIT, Kramers–Kronig test
   function parseFreq(t) {
-    var m = /^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)\s*([kKMmuµ]?)\s*(?:hz)?\s*$/i.exec(String(t).replace(',', '.'));
+    // the prefix is case-sensitive (m milli, M mega; U is not a prefix), the unit Hz is not
+    var m = /^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*([kKMmuµ]?)\s*(?:[hH][zZ])?\s*$/.exec(String(t).replace(',', '.'));
     if (!m) return NaN;
     return Number(m[1]) * ({ k: 1e3, K: 1e3, M: 1e6, m: 1e-3, u: 1e-6, 'µ': 1e-6 }[m[2]] || 1);
   }

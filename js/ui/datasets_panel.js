@@ -97,7 +97,7 @@ Y.datasetsPanel = (function () {
     if (i < 0 || j < 0 || j >= arr.length) return;
     if (S.busy) { Y.ui.toast('A fit is running. Wait for it to finish or press Stop.', 'warn'); return; }
     var before = dir < 0 ? arr[j].id : (arr[j + 1] ? arr[j + 1].id : null), name = arr[i].name;
-    Y.history.take('reorder datasets', { merge: 'reorder' });    // one restore point for a burst of Alt+arrow presses
+    Y.history.take('reorder datasets', { merge: 'reorder' + id });  // one restore point for a burst of Alt+arrow presses on one row
     cursor = id;
     Y.state.move(id, before);
     var r = rowOf(id);

@@ -123,9 +123,14 @@
     sideVars();
     var g = $('#side-grip'), w0 = Y.state.load('sidew');
     // with no stored width the CSS default stays in charge (no inline width clamped to the window of the moment);
-    // the ARIA values follow the drawn width, also when the window is resized
-    if (w0) setSide(w0, false); else sideAria($('.side').getBoundingClientRect().width);
-    window.addEventListener('resize', function () { var sd = $('.side'); if (sd) sideAria(sd.getBoundingClientRect().width); });
+    // the ARIA values follow the drawn width; on a resize a stored width is clamped again to the new window
+    // (and comes back when the window grows), so the panel is never wider than the maximum the grip states
+    function fitSide() {
+      var ws = Y.state.load('sidew'), sd = $('.side');
+      if (ws) setSide(ws, false); else if (sd) sideAria(sd.getBoundingClientRect().width);
+    }
+    fitSide();
+    window.addEventListener('resize', fitSide);
     g.addEventListener('pointerdown', function (e) {
       e.preventDefault(); g.setPointerCapture(e.pointerId); document.body.classList.add('resizing');
       function mv(ev) { setSide(window.innerWidth - ev.clientX, false); }

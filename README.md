@@ -819,7 +819,7 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 |---|---|
 | Anywhere | F9 fit selected (Individual or Global, as set in the Fit tab); Ctrl+S save project; drop files to read them |
 | Plots | Drag to zoom, Shift-drag or right-drag to pan, wheel to zoom, double-click to autoscale; click a legend entry to hide or show it (or use the Series… button) |
-| Plot with the focus (Tab) | Arrows pan (Shift: small steps); + and − zoom; x and y zoom in on one axis, X and Y zoom out; 0 autoscale; . and , step through the points and show their values; Enter labels the point (Nyquist, with “Click labels a point”); Esc leaves the points. 3D: arrows rotate, + and − zoom, 0 reset |
+| Plot with the focus (Tab) | Arrows pan (Shift: small steps); + and − zoom; x and y zoom in on one axis, X and Y zoom out (both axes on the Nyquist plot, whose axes keep the same scale); 0 autoscale; . and , step through the points and show their values; Enter labels the point (Nyquist, with “Click labels a point”) or chooses it (DRT λ search); Esc leaves the points. 3D: arrows rotate, + and − zoom, 0 reset |
 | Parameter value | Mouse wheel or ↑/↓ change the value; Shift for larger steps, Alt for smaller ones |
 | Parameters tab | ← → right of the dataset name: cycle through the selected datasets (selection kept), or select the previous/next dataset when one is selected |
 | Dataset list | ↑/↓ select, Ctrl+A all, Shift+click or Shift+↑/↓ range, Ctrl+click one more (keys: Ctrl+↑/↓ move the cursor, Space adds or removes its row), Delete, F2 or double-click to rename, drag or Alt+↑/↓ to reorder |
