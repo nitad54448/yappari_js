@@ -564,7 +564,7 @@ Y.Plot2D = (function () {
   };
 
   // the tooltip of the point _syncPoint returned, next to it (clamped to the frame when it lies outside the view).
-  // Its text is rewritten only when it changes: the tooltip is a live region, read out on each change.
+  // Its text is rewritten only when it changes. It is visual only (aria-hidden); _stepPoint writes the live region.
   P._placeTip = function (pt) {
     if (!this.tip || !this.host || !this.o.tooltip) return;
     var b = this.box, inside = pt.inside;
