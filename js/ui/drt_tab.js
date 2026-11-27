@@ -25,7 +25,7 @@ Y.drtTab = (function () {
     if (!q) return '';
     return q.n + ' points are inductive (Zi > 0' + (q.low ? ', at the low-frequency end: an inductive loop' : '') + (q.high ? (q.low ? ' and' : ',') + ' at the high-frequency end: lead inductance' : '') +
       '). The DRT has no inductive term, so it cannot describe them and they distort g and R∞: ' +
-      (q.low ? 'do not read the distribution in that range' + (q.high ? ', and ' : '.') : '') + (q.high ? 'delete those points, or mask them with “Analyses leave out masked points” on (Parameters tab).' : '');
+      (q.low ? 'do not read the distribution in that range' + (q.high ? ', and ' : '.') : '') + (q.high ? 'delete those points, or mask them with “Analyses leave out masked points” on (Settings tab).' : '');
   }
   function parText() { return gold() ? String(Math.round(Math.pow(10, S.settings.drtIter))) : fmt(Math.pow(10, S.settings.drtLambda)); }
 
@@ -110,9 +110,10 @@ Y.drtTab = (function () {
   // selection does not block the window. A newer update (selection, method, λ ...) cancels the slices still to run.
   var MAX_OVERLAY = 12, gen = 0;
   function update() {
-    var my = ++gen, sel = Y.plots.plotted(), ds = sel[0];
+    var my = ++gen, sel = Y.plots.plotted(), ds = Y.state.first() || sel[0];
     if (!ds) { current = null; lastId = null; clear('Select one or more datasets to see their distribution of relaxation times.'); return; }
-    var o = opts(), list = gold() ? [ds] : sel.slice(0, MAX_OVERLAY), all = [], t0 = performance.now(), i = 1;
+    var o = opts(), rest = sel.filter(function (d) { return d !== ds; });
+    var list = gold() ? [ds] : [ds].concat(rest).slice(0, MAX_OVERLAY), all = [], t0 = performance.now(), i = 1;
     try { ds.drt = calc(ds, o); all.push({ ds: ds, r: ds.drt }); }
     catch (e) { current = null; lastId = null; clear(ds.name + ': ' + e.message); return; }
     var key = list.map(function (d) { return d.id; }).join(','), fresh = key !== lastId;   // same datasets: keep the zoom
@@ -193,7 +194,8 @@ Y.drtTab = (function () {
       Y.state.setBusy(false); Y.ui.progress(0, 0);
       try {
         if (err) throw err;
-        if (items.length) Y.writers.download('yappari_drt_' + Y.writers.fileStamp() + '.txt', Y.writers.drtText(items, S.settings.sep, describe(o)));
+        if (!items.length) { Y.ui.toast('The DRT could not be saved: none could be computed, see Log.', 'err'); return; }
+        Y.writers.download('yappari_drt_' + Y.writers.fileStamp() + '.txt', Y.writers.drtText(items, S.settings.sep, describe(o)));
       } catch (e) { Y.ui.toast('The DRT could not be saved: ' + ((e && e.message) || e), 'err'); return; }
       Y.ui.toast('Saved the DRT of ' + items.length + ' dataset' + (items.length === 1 ? '' : 's') + ' (' + describe(o) + ')' +
         (bad ? '; ' + bad + ' not possible, see Log' : '') + '.', bad ? 'warn' : 'ok');

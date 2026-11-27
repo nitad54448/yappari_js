@@ -31,11 +31,11 @@ Y.report = (function () {
       var se = st && st.se ? st.se[n] : null, b = st && st.bound && st.bound[n];
       return '<tr><td>' + n + '</td><td>' + fmt(ds.p[n]) + ' ' + esc(Y.state.paramUnit(n, ds)) + '</td><td>' + (ds.fit[n] ? (b ? 'at its limit' : (Number.isFinite(se) ? '± ' + (+se.toPrecision(3)) + ' %' : '')) : 'fixed') + '</td></tr>';
     }).join('');
-    var stats = st && st.chi2w != null ?
+    var stats = st && st.ok !== false && st.chi2w != null && isFinite(st.chi2w) ?
       '<table><tr><th>χ²w</th><td>' + fmt(st.chi2w) + '</td><th>χ²red</th><td>' + fmt(st.chi2red) + '</td><th>R²</th><td>' +
       (Number.isFinite(st.r2) ? st.r2.toFixed(6) : '—') + '</td><th>Points</th><td>' + esc(st.n || '') + '</td></tr></table><p class="muted">' +
       (st.global ? 'Global fit. ' : '') + (st.method ? esc(Y.fit.methods[st.method] || st.method) + (st.maxIter != null ? ', at most ' + esc(st.maxIter) + ' iterations, tolerance ' + esc(st.tol) : '') + '. ' : '') + (st.weight === 'sigma' ? 'Weights 1/σ², ' + esc(st.sigma || 'measured') + '. ' : '') + esc(st.msg || '') + (st.iter != null ? ', ' + esc(st.iter) + ' iterations' : '') + '.</p>' :
-      '<p class="muted">Not fitted with these values.</p>';
+      '<p class="muted">' + (st && st.ok === false ? 'Fit failed: ' + esc(st.msg || '') + '.' : 'Not fitted with these values.') + '</p>';
     var pics = ['nyq', 'zr', 'zi', 'mod', 'ph', 'res'].filter(function (k) { return img[k]; })
       .map(function (k) { return '<img alt="" src="' + img[k] + '">'; }).join('');
     return '<section><h2>' + esc(ds.name) + '</h2>' + (ds.norm ? '<p class="muted">Normalized: ' + esc(Y.state.normText(ds.norm)) + '.</p>' : '') + stats + '<table><tr><th>Parameter</th><th>Value</th><th>Standard error</th></tr>' + rows +

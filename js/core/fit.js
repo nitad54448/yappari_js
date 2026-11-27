@@ -178,12 +178,15 @@ Y.defineCore('fit', function (Y) {
     }
   }
 
+  function atBoundLo(x, lo, tol) { return lo > -Infinity && x <= lo + tol * (1 + Math.abs(lo)); }
+  function atBoundHi(x, hi, tol) { return hi < Infinity && x >= hi - tol * (1 + Math.abs(hi)); }
+
   // variables sitting on a bound with the gradient pushing outwards are frozen for this step
   function activeSet(P, x, g, act) {
     var nfree = 0;
     for (var q = 0; q < x.length; q++) {
-      var atLo = P.bounded && x[q] <= P.lo[q] + 1e-12 * (1 + Math.abs(P.lo[q]));
-      var atHi = P.bounded && x[q] >= P.hi[q] - 1e-12 * (1 + Math.abs(P.hi[q]));
+      var atLo = P.bounded && atBoundLo(x[q], P.lo[q], 1e-12);
+      var atHi = P.bounded && atBoundHi(x[q], P.hi[q], 1e-12);
       act[q] = ((atLo && g[q] > 0) || (atHi && g[q] < 0)) ? 1 : 0;
       if (!act[q]) nfree++;
     }
@@ -242,7 +245,8 @@ Y.defineCore('fit', function (Y) {
       if (!activeSet(P, x, g, act)) { msg = 'all fitted parameters are at their limits'; break; }
       var F = [], gmax = 0, maxd = 0;
       for (q = 0; q < nf; q++) if (!act[q]) { F.push(q); gmax = Math.max(gmax, Math.abs(g[q])); maxd = Math.max(maxd, A[q * nf + q]); }
-      if (gmax <= 1e-14 * f) { msg = 'converged: zero gradient'; break; }
+      if (f === 0 || (maxd > 0 ? gmax <= 1e-14 * Math.sqrt(maxd * f) : f <= 1e-16 * dataScale(P))) { msg = 'converged: zero gradient'; break; }
+      if (!(maxd > 0)) { msg = 'zero sensitivity to the fitted parameters at these values'; break; }
       var nF = F.length, M = new Float64Array(nF * nF), b = new Float64Array(nF);
       for (a = 0; a < nF; a++) {
         b[a] = -g[F[a]];
@@ -298,8 +302,8 @@ Y.defineCore('fit', function (Y) {
     for (a = 0; a < n0; a++) {
       q = F0[a]; gmax = Math.max(gmax, Math.abs(g[q]));
       if (!P.bounded) continue;
-      if (x[q] <= P.lo[q] + 1e-12 * (1 + Math.abs(P.lo[q]))) side[a] = -1;
-      else if (x[q] >= P.hi[q] - 1e-12 * (1 + Math.abs(P.hi[q]))) side[a] = 1;
+      if (atBoundLo(x[q], P.lo[q], 1e-12)) side[a] = -1;
+      else if (atBoundHi(x[q], P.hi[q], 1e-12)) side[a] = 1;
       if (side[a]) any = true;
     }
     var plain = solve(F0), none = { plain: plain, F: F0, pg: plain };
@@ -388,7 +392,8 @@ Y.defineCore('fit', function (Y) {
       if (!activeSet(P, x, g, act)) { msg = 'all fitted parameters are at their limits'; break; }
       var F = [], gmax = 0, maxd = 0;
       for (q = 0; q < nf; q++) if (!act[q]) { F.push(q); gmax = Math.max(gmax, Math.abs(g[q])); maxd = Math.max(maxd, A[q * nf + q]); }
-      if (gmax <= 1e-14 * f) { msg = 'converged: zero gradient'; break; }
+      if (f === 0 || (maxd > 0 ? gmax <= 1e-14 * Math.sqrt(maxd * f) : f <= 1e-16 * dataScale(P))) { msg = 'converged: zero gradient'; break; }
+      if (!(maxd > 0)) { msg = 'zero sensitivity to the fitted parameters at these values'; break; }
       // The dogleg of the free variables; when a free variable sits on a limit that the Gauss-Newton step pushes out
       // of the box, also the dogleg of the others with that variable held there (gnStep), and the step with the larger
       // predicted decrease is taken (the usual step alone stops at such a limit after a tiny move). The step taken is
@@ -427,6 +432,7 @@ Y.defineCore('fit', function (Y) {
       var S = [], fs = [], j, i, it;
       var v0 = clip(Float64Array.from(start));
       S.push(v0); fs.push(F(v0));
+      if (!(fs[0] < Infinity)) return { x: v0, it: 0, fail: true, msg: 'the model gives non-finite values at the start values' };
       for (j = 0; j < n; j++) {
         var v = Float64Array.from(v0);
         var step = (P.isLog[j] ? 0.1 : 0.05 * Math.max(Math.abs(v0[j]), 0.1)) * scale;
@@ -497,7 +503,7 @@ Y.defineCore('fit', function (Y) {
     var dof = m - nf, chi2red = dof > 0 ? chi2 / dof : NaN;
     var np = P.p.length, se = new Float64Array(np).fill(NaN), atBound = new Uint8Array(np), idx = [];
     for (q = 0; q < nf; q++) {
-      var onB = P.bounded && (x[q] <= P.lo[q] + 1e-9 * (1 + Math.abs(P.lo[q])) || x[q] >= P.hi[q] - 1e-9 * (1 + Math.abs(P.hi[q])));
+      var onB = P.bounded && (atBoundLo(x[q], P.lo[q], 1e-9) || atBoundHi(x[q], P.hi[q], 1e-9));
       if (onB) atBound[P.free[q]] = 1; else idx.push(q);
     }
     if (idx.length && dof > 0 && chi2 < Infinity) {
@@ -519,11 +525,15 @@ Y.defineCore('fit', function (Y) {
       for (q = 0; q < nf; q++) if (!atBound[P.free[q]] || diag[q] > 1e-10 * maxd) wide.push(q);
       var cols = wide, inv = wide.length > idx.length ? cov(wide) : null;
       if (!inv) { cols = idx; inv = cov(idx); }
+      if (!inv && maxd > 0) {
+        var sens = idx.filter(function (q2) { return diag[q2] > 1e-12 * maxd; });
+        if (sens.length && sens.length < idx.length) { cols = sens; inv = cov(sens); }
+      }
       if (inv) for (a = 0; a < cols.length; a++) {
         q = cols[a];
         var j = P.free[q], vv = s2 * inv[a * cols.length + a];
         if (atBound[j]) continue;
-        if (vv >= 0) se[j] = P.isLog[q] ? 100 * Math.sqrt(vv) : 100 * Math.sqrt(vv) * P.sc[q] / Math.abs(P.p[j]);
+        if (vv >= 0 && P.p[j] !== 0) se[j] = P.isLog[q] ? 100 * Math.sqrt(vv) : 100 * Math.sqrt(vv) * P.sc[q] / Math.abs(P.p[j]);
       }
     }
     return { chi2w: chi2, chi2red: chi2red, r2: r2, dof: dof, se: se, atBound: atBound };
@@ -618,19 +628,20 @@ Y.defineCore('fit', function (Y) {
       else if (job.method === 'NM') res = nelderMead(P, x, o);
       else if (job.method === 'LM' || job.method === 'LMB') res = lm(P, x, o);
       else res = trdl(P, x, o);
+      if (res.fail) return { id: job.id, ok: false, msg: res.msg, iter: res.it, nev: P.nev, ms: Date.now() - t0 };
       var m = 2 * P.n, nf = res.x.length, r = new Float64Array(m), chi2 = P.resid(res.x, r), r2 = r2Of(P), J = null;
       function getJ() { if (!J) { J = new Float64Array(m * nf); P.jac(res.x, r, J, true); P.setX(res.x); } return J; }
-      if (/^converged/.test(res.msg) && !/zero gradient/.test(res.msg) && stalled(P, res.x, o.tol, r, chi2, getJ))
+      if (/^converged/.test(res.msg) && stalled(P, res.x, o.tol, r, chi2, getJ))
         res.msg = STALL_MSG;
       var st = finalStats(P, res.x, chi2, r2, getJ);
       P.setX(res.x);
       var onLimit = prog.names.filter(function (_, jj) { return st.atBound[jj]; });
       if (onLimit.length && /^converged/.test(res.msg)) res.msg += LIMIT_NOTE + onLimit.join(', ');
-      if (!res.fail && !isFinite(st.chi2w)) throw new Error('the model or weighted residuals are non-finite; check the parameter values and data');
-      var out = { id: job.id, ok: !res.fail, p: Float64Array.from(P.p), se: st.se, atBound: st.atBound,
+      if (!isFinite(st.chi2w)) throw new Error('the model or weighted residuals are non-finite; check the parameter values and data');
+      var out = { id: job.id, ok: true, p: Float64Array.from(P.p), se: st.se, atBound: st.atBound,
                chi2w: st.chi2w, chi2red: st.chi2red, r2: st.r2, dof: st.dof, n: P.n,
                iter: res.it, nev: P.nev, msg: res.msg, ms: Date.now() - t0 };
-      if (job.hessian && !res.fail && nf && chi2 < Infinity) { out.jtj = naturalJtJ(P, res.x, getJ()); out.free = Uint16Array.from(P.free); }
+      if (job.hessian && nf && chi2 < Infinity) { out.jtj = naturalJtJ(P, res.x, getJ()); out.free = Uint16Array.from(P.free); }
       return out;
     } catch (e) {
       return { id: job.id, ok: false, msg: String((e && e.message) || e) };

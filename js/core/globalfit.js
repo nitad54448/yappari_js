@@ -22,10 +22,12 @@ Y.defineCore('globalfit', function (Y) {
   // skips such columns (pivot not above 1e-12 of the diagonal). off: 1 = column already left out (on a limit); the
   // dependent columns are added to it. Returns und: 1 for each parameter of a dependency (the dependent column and
   // the earlier columns it is made of), whose value the data do not determine.
-  function dependent(M, n, off) {
+  function dependent(M, n, off, scale) {
     var L = new Float64Array(n * n), und = new Uint8Array(n), c = new Float64Array(n), j, k, r, m, t;
+    var floor = scale > 0 ? 1e-12 * scale : 0;
     for (j = 0; j < n; j++) {
       if (off[j]) continue;
+      if (!(M[j * n + j] > floor)) { off[j] = 1; und[j] = 1; continue; }
       var s = M[j * n + j];
       for (k = 0; k < j; k++) if (!off[k]) s -= L[j * n + k] * L[j * n + k];
       if (!(s > 1e-12 * M[j * n + j])) {
@@ -121,15 +123,23 @@ Y.defineCore('globalfit', function (Y) {
         }
       }
 
-      // gradient (JᵀR) of variable k of X
+      // gradient (JᵀR) and diagonal of JᵀJ of variable k of X
       function grad(k) { return k < nS ? gS[k] : gL[((k - nS) / nL) | 0][(k - nS) % nL]; }
+      function diagOf(k) { return k < nS ? A[k * nS + k] : D[((k - nS) / nL) | 0][((k - nS) % nL) * nL + (k - nS) % nL]; }
+      function dataScale() {
+        var s = 0;
+        probs.forEach(function (P) { for (var k = 0; k < P.n; k++) { var u = P.swr[k] * P.zr[k], w2 = P.swi[k] * P.zi[k]; s += u * u + w2 * w2; } });
+        return s;
+      }
+      function atBoundLo(x, l, tol) { return l > -Infinity && x <= l + tol * (1 + Math.abs(l)); }
+      function atBoundHi(x, h, tol) { return h < Infinity && x >= h - tol * (1 + Math.abs(h)); }
       // Variables on a limit whose gradient points outwards are held for the next step, as in a single fit (Y.fit):
       // their rows and columns leave the system, so the others take the best step with them held. 1 = held.
       function held() {
         var h = new Uint8Array(nX);
         if (!bounded) return h;
         for (var k = 0; k < nX; k++) {
-          var g = grad(k), atLo = X[k] <= lo[k] + 1e-12 * (1 + Math.abs(lo[k])), atHi = X[k] >= hi[k] - 1e-12 * (1 + Math.abs(hi[k]));
+          var g = grad(k), atLo = atBoundLo(X[k], lo[k], 1e-12), atHi = atBoundHi(X[k], hi[k], 1e-12);
           if ((atLo && g > 0) || (atHi && g < 0)) h[k] = 1;
         }
         return h;
@@ -138,15 +148,16 @@ Y.defineCore('globalfit', function (Y) {
       // damped step (Schur complement on the shared block) from X into Xn, the variables flagged in hold kept where
       // they are; false when the system is singular
       function step(mu, hold) {
-        var a, b, c, i;
+        var a, b, c, i, maxd = 0;
+        for (a = 0; a < nX; a++) if (!hold[a]) maxd = Math.max(maxd, diagOf(a));
         var M = Float64Array.from(A), rhs = new Float64Array(nS), chol = [], zg = [], Bh = [], ok = true;
         for (a = 0; a < nS; a++) {
-          rhs[a] = -gS[a]; M[a * nS + a] += mu * Math.max(A[a * nS + a], 1e-300);
+          rhs[a] = -gS[a]; M[a * nS + a] += mu * Math.max(A[a * nS + a], 1e-12 * maxd, 1e-300);
           if (hold[a]) { for (c = 0; c < nS; c++) { M[a * nS + c] = 0; M[c * nS + a] = 0; } M[a * nS + a] = 1; rhs[a] = 0; }
         }
         for (i = 0; i < nd && nL; i++) {
           var Dd = Float64Array.from(D[i]), Bi = Float64Array.from(B[i]), gi = Float64Array.from(gL[i]), off = nS + i * nL;
-          for (b = 0; b < nL; b++) Dd[b * nL + b] += mu * Math.max(D[i][b * nL + b], 1e-300);
+          for (b = 0; b < nL; b++) Dd[b * nL + b] += mu * Math.max(D[i][b * nL + b], 1e-12 * maxd, 1e-300);
           for (b = 0; b < nL; b++) if (hold[off + b]) {
             for (c = 0; c < nL; c++) { Dd[b * nL + c] = 0; Dd[c * nL + b] = 0; }
             Dd[b * nL + b] = 1; gi[b] = 0;
@@ -183,20 +194,23 @@ Y.defineCore('globalfit', function (Y) {
         // the step, projected into the limits, is capped as in a single fit (a factor e^3 for log-scaled parameters), so
         // that a poor start cannot fling parameters to 0 or infinity in one jump. The cap applies to the projected step:
         // a parameter held by its limit does not shorten the steps of all the others (of every dataset).
-        var scl = 1;
+        var scl = 1, weak = [];
         for (a = 0; a < nX; a++) {
           if (!(Math.abs(dX[a]) < Infinity)) return false;
           var d = bounded ? Math.min(hi[a], Math.max(lo[a], X[a] + dX[a])) - X[a] : dX[a];
           var cap = isLog[a] ? 3 : 0.5 * Math.max(Math.abs(X[a]), 1);
           dX[a] = d;
-          if (Math.abs(d) * scl > cap) scl = cap / Math.abs(d);
+          var w = diagOf(a) <= 1e-10 * maxd;
+          weak.push(w);
+          if (w) dX[a] = Math.max(-cap, Math.min(cap, d));
+          else if (Math.abs(d) * scl > cap) scl = cap / Math.abs(d);
         }
-        for (a = 0; a < nX; a++) Xn[a] = X[a] + scl * dX[a];
+        for (a = 0; a < nX; a++) Xn[a] = X[a] + (weak[a] ? dX[a] : scl * dX[a]);
         return true;
       }
 
       function onBound(k) {
-        return bounded && (X[k] <= lo[k] + 1e-9 * (1 + Math.abs(lo[k])) || X[k] >= hi[k] - 1e-9 * (1 + Math.abs(hi[k])));
+        return bounded && (atBoundLo(X[k], lo[k], 1e-9) || atBoundHi(X[k], hi[k], 1e-9));
       }
 
       var f = total(X, R);
@@ -209,10 +223,11 @@ Y.defineCore('globalfit', function (Y) {
           blocks(false); needJ = false;
           if (mu < 0) mu = 1e-3;          // dimensionless: the damping is mu × the diagonal of JᵀJ
           hold = held();
-          var gmax = 0, nFree = 0;
-          for (a = 0; a < nX; a++) if (!hold[a]) { nFree++; gmax = Math.max(gmax, Math.abs(grad(a))); }
+          var gmax = 0, nFree = 0, maxd = 0;
+          for (a = 0; a < nX; a++) if (!hold[a]) { nFree++; gmax = Math.max(gmax, Math.abs(grad(a))); maxd = Math.max(maxd, diagOf(a)); }
           if (!nFree) { msg = 'all fitted parameters are at their limits'; break; }
-          if (gmax <= 1e-14 * f) { msg = 'converged: zero gradient'; break; }
+          if (f === 0 || (maxd > 0 ? gmax <= 1e-14 * Math.sqrt(maxd * f) : f <= 1e-16 * dataScale())) { msg = 'converged: zero gradient'; break; }
+          if (!(maxd > 0)) { msg = 'zero sensitivity to the fitted parameters at these values'; break; }
         }
         if (!step(mu, hold)) { mu *= nu; nu *= 2; if (mu > 1e30) { msg = 'singular system'; break; } continue; }
         for (a = 0; a < nX; a++) st[a] = Xn[a] - X[a];
@@ -244,14 +259,10 @@ Y.defineCore('globalfit', function (Y) {
       f = total(X, R);
       var centralReady = false;
       // a stop that looks like convergence is checked with one nearly undamped step (see Y.fit.stalled)
-      if (/^converged/.test(msg) && !/zero gradient/.test(msg) && f > 0) {
-        var scale = 0;
-        probs.forEach(function (P) { for (var k = 0; k < P.n; k++) { var u = P.swr[k] * P.zr[k], w2 = P.swi[k] * P.zi[k]; scale += u * u + w2 * w2; } });
-        if (f > 1e-16 * scale) {
-          blocks(true); centralReady = true;
-          if (step(1e-9, held()) && total(Xn, Rn) < f * (1 - Math.max(1e-6, 100 * tol))) msg = Y.fit.STALL_MSG;
-          f = total(X, R);
-        }
+      if (/^converged/.test(msg) && f > 0 && f > 1e-16 * dataScale()) {
+        blocks(true); centralReady = true;
+        if (step(1e-9, held()) && total(Xn, Rn) < f * (1 - Math.max(1e-6, 100 * tol))) msg = Y.fit.STALL_MSG;
+        f = total(X, R);
       }
 
       // statistics. As for a single fit, a parameter that ends on a limit is left out of the covariance (held fixed)
@@ -277,7 +288,10 @@ Y.defineCore('globalfit', function (Y) {
         for (i = 0; i < nd && nL; i++) {
           var offI = new Uint8Array(nL);                           // local parameters of dataset i left out
           for (b = 0; b < nL; b++) if (onBound(nS + i * nL + b)) offI[b] = 1;
-          undL.push(dependent(D[i], nL, offI));                    // marks dependent columns in offI as well
+          var dMax = 0, mi = 2 * probs[i].n;
+          for (a = 0; a < nS; a++) if (!offS[a]) dMax = Math.max(dMax, dotCols(Js[i], mi, a, a));
+          for (b = 0; b < nL; b++) if (!offI[b]) dMax = Math.max(dMax, D[i][b * nL + b]);
+          undL.push(dependent(D[i], nL, offI, dMax));              // marks dependent columns in offI as well
           offL.push(offI);
           for (b = 0; b < nL; b++) if (offI[b]) {
             for (c = 0; c < nL; c++) { D[i][b * nL + c] = 0; D[i][c * nL + b] = 0; }
@@ -324,9 +338,9 @@ Y.defineCore('globalfit', function (Y) {
         var se = new Float64Array(np).fill(NaN), atBound = new Uint8Array(np);
         for (q = 0; q < nV; q++) {
           var jj = order[q], xv = xs[ii][q], sev = q < nS ? seS[q] : seL[ii][q - nS];
-          var onB = bounded && (xv <= P.lo[q] + 1e-9 * (1 + Math.abs(P.lo[q])) || xv >= P.hi[q] - 1e-9 * (1 + Math.abs(P.hi[q])));
+          var onB = bounded && (atBoundLo(xv, P.lo[q], 1e-9) || atBoundHi(xv, P.hi[q], 1e-9));
           if (onB) { atBound[jj] = 1; continue; }
-          se[jj] = P.isLog[q] ? 100 * sev : 100 * sev * P.sc[q] / Math.abs(P.p[jj]);
+          if (P.p[jj] !== 0) se[jj] = P.isLog[q] ? 100 * sev : 100 * sev * P.sc[q] / Math.abs(P.p[jj]);
         }
         var localDof = m - nL - nS / nd;
         return { id: job.sets[ii].id, p: Float64Array.from(P.p), se: se, atBound: atBound, chi2w: chi,

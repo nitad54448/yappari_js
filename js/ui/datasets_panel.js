@@ -11,14 +11,19 @@ Y.datasetsPanel = (function () {
   function $(s) { return document.querySelector(s); }
   function fmt(v) { return (typeof v === 'number' && isFinite(v)) ? v.toExponential(3) : '—'; }
 
+  function statusInfo(d) {
+    var st = d.stats, ok = st && st.ok !== false && st.chi2w != null && isFinite(st.chi2w);
+    return {
+      cls: st ? (ok ? Y.fit.status(st.msg) : 'bad') : '',
+      tip: st ? (!ok ? 'fit failed: ' + (st.msg || '') : 'χ²red ' + fmt(st.chi2red) + ', R² ' + (Number.isFinite(st.r2) ? st.r2.toFixed(5) : '—')) : 'not fitted'
+    };
+  }
   function rowHTML(d) {
-    var st = d.stats, on = S.sel.has(d.id);
-    var cls = st ? (st.chi2w == null || st.ok === false ? 'bad' : Y.fit.status(st.msg)) : '';
-    var tip = st ? (st.chi2w == null ? 'fit failed: ' + (st.msg || '') : 'χ²red ' + fmt(st.chi2red) + ', R² ' + (Number.isFinite(st.r2) ? st.r2.toFixed(5) : '—')) : 'not fitted';
+    var on = S.sel.has(d.id), s = statusInfo(d);
     return '<div class="ds' + (on ? ' on' : '') + '" id="ds-row-' + d.id + '" data-id="' + d.id + '" draggable="true" role="option" aria-selected="' + on + '">' +
       '<i class="sw" style="--dataset-color:' + Y.plots.colorVar(d) + '"></i><span class="nm" title="' + esc(d.name) + ', ' + d.f.length + ' points">' + esc(d.name) + '</span>' +
       (d.norm ? '<small class="du" title="Normalized: ' + esc(Y.state.normText(d.norm)) + '">' + (d.norm.type === 'factor' ? '×' + (+d.norm.k.toPrecision(4)) : Y.state.zUnit(d)) + '</small>' : '') +
-      '<span class="st ' + cls + '" role="img" aria-label="' + esc(tip) + '" title="' + esc(tip) + '"></span></div>';
+      '<span class="st ' + s.cls + '" role="img" aria-label="' + esc(s.tip) + '" title="' + esc(s.tip) + '"></span></div>';
   }
   function render() {
     if (!S.datasets.length) {
@@ -169,6 +174,7 @@ Y.datasetsPanel = (function () {
         if (cur >= 0 && toId !== dragId && nxt !== cur && nxt !== cur + 1) {
           Y.history.take('reorder datasets');
           Y.state.move(dragId, toId);
+          Y.ui.toast('Reordered datasets.', 'info');
         }
       }
       dragId = null;
@@ -177,9 +183,21 @@ Y.datasetsPanel = (function () {
       dragId = null;
       list.querySelectorAll('.drop').forEach(function (r) { r.classList.remove('drop'); });
     });
+    function syncStatus() {
+      S.datasets.forEach(function (d) {
+        var row = rowOf(d.id);
+        if (!row) return;
+        var s = statusInfo(d), dot = row.querySelector('.st'), nm = row.querySelector('.nm');
+        if (dot) { dot.className = 'st' + (s.cls ? ' ' + s.cls : ''); dot.setAttribute('aria-label', s.tip); dot.title = s.tip; }
+        if (nm) nm.title = d.name + ', ' + d.f.length + ' points';
+      });
+    }
     Y.bus.on('datasets', render);
     Y.bus.on('selection', updateSel);
-    Y.bus.on('stats', render);
+    Y.bus.on('stats', syncStatus);
+    Y.bus.on('model', syncStatus);
+    Y.bus.on('params', syncStatus);
+    Y.bus.on('data', render);
     render();
   }
 

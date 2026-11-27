@@ -215,7 +215,7 @@ Y.readers = (function () {
     var L = lines(text), out = [], base = baseName(fileName), i = 0, pendingName = null, pendingNorm = null, count = 0, skipped = 0;
     while (i < L.length) {
       var nm = nameLine(L[i].trim());
-      if (nm) { pendingName = nm; i++; continue; }
+      if (nm) { pendingName = nm; pendingNorm = null; i++; continue; }
       var nz = normLine(L[i].trim());
       if (nz) { pendingNorm = nz; i++; continue; }
       var h = parseHeader(L[i]);
@@ -398,6 +398,10 @@ Y.readers = (function () {
       var sep = line.indexOf('\t') >= 0 ? 'tab' : line.indexOf(';') >= 0 ? 'semicolon' : line.indexOf(',') >= 0 ? 'comma' : 'space';
       var vals = numericFields(line, sep);
       var numeric = vals.length >= 3 && vals.every(function (v) { return isFinite(v); });
+      if (!numeric && sep === 'comma' && /\s/.test(t)) {
+        var sp = numericFields(line, 'space');
+        if (sp.length >= 3 && sp.every(function (v) { return isFinite(v); })) { sep = 'space'; vals = sp; numeric = true; }
+      }
       if (numeric) { if (!cur) { cur = []; blocks.push(cur); } cur.push(vals); }
       else if (incomplete(line, sep)) skipped++;     // a bad row must not split the sweep
       else cur = null;

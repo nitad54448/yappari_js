@@ -244,8 +244,9 @@ Y.plots = (function () {
     Y.bus.on('settings', function (key) {
       syncScale();
       P.nyq.setOptions({ equal: S.settings.nyqEqual, square: !!S.settings.nyqSquare, legendMax: S.settings.legendMax });
+      [P.zr, P.zi, P.mod].forEach(function (p) { p.setOptions({ legendMax: S.settings.legendMax }); });
       P.zrRes.o.ylabel = residLabel('Zr'); P.ziRes.o.ylabel = residLabel('Zi'); P.ph.o.ylabel = phaseLabel();
-      refresh(key === 'maxPlots' || key === 'nyqEqual' || key === 'nyqSquare' || key === 'phase' || key === 'resid' || key === '*' || key === 'view3d');
+      refresh(key === 'maxPlots' || key === 'nyqEqual' || key === 'nyqSquare' || key === 'phase' || key === 'resid' || key === '*' || key === 'view3d' || key === 'legendMax');
     });
     document.querySelectorAll('[data-plot-action]').forEach(function (b) {
       b.addEventListener('click', function () {

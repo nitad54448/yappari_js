@@ -385,6 +385,7 @@ Y.Plot2D = (function () {
   // ---------------------------------------------------------------- interaction
   P._bind = function () {
     var self = this, cv = this.canvas;
+    function validView(v) { return !!(v && isFinite(v.x0) && isFinite(v.x1) && isFinite(v.y0) && isFinite(v.y1) && v.x1 > v.x0 && v.y1 > v.y0); }
     function pos(e) { var r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
     function inBox(p) { var b = self.box; return p[0] >= b.x0 && p[0] <= b.x1 && p[1] >= b.y0 && p[1] <= b.y1; }
     cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
@@ -419,9 +420,11 @@ Y.Plot2D = (function () {
       if (d.mode === 'zoom' && d.moved) {
         var w = Math.abs(d.cx - d.x), h = Math.abs(d.cy - d.y), v = self.view;
         var X0 = self.ix(Math.min(d.x, d.cx)), X1 = self.ix(Math.max(d.x, d.cx)), Y0 = self.iy(Math.max(d.y, d.cy)), Y1 = self.iy(Math.min(d.y, d.cy));
-        if (w >= 5 && h >= 5) self.view = { x0: X0, x1: X1, y0: Y0, y1: Y1 };
-        else if (w >= 5) self.view = { x0: X0, x1: X1, y0: v.y0, y1: v.y1 };
-        else if (h >= 5) self.view = { x0: v.x0, x1: v.x1, y0: Y0, y1: Y1 };
+        var nv = (w >= 5 && h >= 5) ? { x0: X0, x1: X1, y0: Y0, y1: Y1 }
+          : (w >= 5) ? { x0: X0, x1: X1, y0: v.y0, y1: v.y1 }
+          : (h >= 5) ? { x0: v.x0, x1: v.x1, y0: Y0, y1: Y1 } : null;
+        if (!validView(nv)) { self.draw(); return; }
+        self.view = nv;
         self.auto = false;
         if (self.o.onManualView) self.o.onManualView();
         if (self.o.equal) self._equalize('center');
@@ -429,7 +432,7 @@ Y.Plot2D = (function () {
         if (self.o.onView) self.o.onView(self.view);
       } else if (d.mode === 'pan' && d.moved) {
         if (self.o.onView) self.o.onView(self.view);
-      } else {
+      } else if (d.mode === 'zoom') {
         var hit = self.legendHits.filter(function (h2) { return d.x >= h2.x0 && d.x <= h2.x1 && d.y >= h2.y0 && d.y <= h2.y1; })[0];
         if (hit) {
           if (self.hidden.has(hit.group)) self.hidden.delete(hit.group); else self.hidden.add(hit.group);   // draw() drops a point on it
@@ -462,7 +465,7 @@ Y.Plot2D = (function () {
         else if (self.o.onClick) self.o.onClick(ks.x[ki], ks.y[ki]);
         return;
       } else if (k === 'Escape' && self._kbd) { e.preventDefault(); self._leavePoint(); self.draw(); return; }
-      if (!nv || !isFinite(nv.x0) || !isFinite(nv.x1) || !isFinite(nv.y0) || !isFinite(nv.y1)) return;
+      if (!validView(nv)) return;
       e.preventDefault();
       if (self.o.onInteract) self.o.onInteract();
       self.view = nv; self.auto = false;                  // a chosen point stays chosen, draw() places it in the new view
@@ -480,7 +483,9 @@ Y.Plot2D = (function () {
       e.preventDefault();
       if (self.o.onInteract) self.o.onInteract();
       var k = Math.exp(Math.max(-1, Math.min(1, e.deltaY * 0.0015))), ax = self.ix(p[0]), ay = self.iy(p[1]), v = self.view;
-      self.view = { x0: ax + (v.x0 - ax) * k, x1: ax + (v.x1 - ax) * k, y0: ay + (v.y0 - ay) * k, y1: ay + (v.y1 - ay) * k };
+      var nv = { x0: ax + (v.x0 - ax) * k, x1: ax + (v.x1 - ax) * k, y0: ay + (v.y0 - ay) * k, y1: ay + (v.y1 - ay) * k };
+      if (!validView(nv)) return;
+      self.view = nv;
       self.auto = false;
       if (self.o.onManualView) self.o.onManualView();
       if (self.o.equal) self._equalize('center');

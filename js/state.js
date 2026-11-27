@@ -322,7 +322,7 @@ Y.state = (function () {
   // { method, weight, iter: text, mixed: bool, fitted: count }; texts say 'mixed' when they differ
   var WEIGHT_TEXT = { mod: '|Z|  (w = 1/|Z|)', mod2: '|Z|²  (w = 1/|Z|²)', unit: 'equal  (w = 1)', sigma: '1/σ² (measured)' };
   function fitSummary(list) {
-    var fitted = list.filter(function (d) { return d.stats && d.stats.chi2w != null; });
+    var fitted = list.filter(function (d) { return d.stats && d.stats.ok !== false && d.stats.chi2w != null && isFinite(d.stats.chi2w); });
     function one(fn) {
       var v = fitted.map(fn).filter(function (x, i, a) { return a.indexOf(x) === i; });
       return !fitted.length ? 'not fitted' : v.length === 1 ? v[0] : 'mixed (' + v.join('; ') + ')';

@@ -203,7 +203,7 @@ Y.modelSearch = (function () {
     });
   }
   // a circuit being searched: its starts, the best fit, how many starts reached it, the best fit kept for the table
-  function newItem(c, seed) { return { c: c, rng: streamFor(seed, c.prog.cdc), started: 0, job0: null, best: null, hits: 0, kept: null, done: false }; }
+  function newItem(c, seed) { return { c: c, rng: streamFor(seed, c.prog.cdc), started: 0, job0: null, best: null, hits: 0, kept: null, retained: false, done: false }; }
   // one more fit of the item: the best minimum and the number of starts that reached it (relative χ² within SAME_MIN);
   // refined: the refinement of the best fit, which is not an independent start
   function consider(item, entry, q, refined) {
@@ -253,9 +253,11 @@ Y.modelSearch = (function () {
   async function open() {
     var reason = why(); if (reason) { Y.ui.toast(reason); return; }
     var setup = document.createElement('div'), seed0 = Math.floor(Math.random() * 1e9);
+    var DEFAULT_KINDS = { R: 1, C: 1, L: 1, Q: 1, W: 1 };
     setup.innerHTML = '<label>Maximum elements <select class="search-max">' + Array.from({ length: 7 }, function (_, i) {
       return '<option' + (i === 4 ? ' selected' : '') + '>' + (i + 1) + '</option>'; }).join('') + '</select></label><p>Allowed circuit elements</p><div class="search-kinds">' + kinds.map(function (k) {
-      return '<label><input type="checkbox" value="' + k + '" checked> ' + k + '</label>'; }).join(' ') + '</div>' +
+      return '<label><input type="checkbox" value="' + k + '"' + (DEFAULT_KINDS[k] ? ' checked' : '') + '> ' + k + '</label>'; }).join(' ') + '</div>' +
+      '<p class="hint">The shipped circuit catalogue covers combinations of R, C, L, Q and W.</p>' +
       '<p><label>Ranking <select class="search-mode"><option value="bayes" selected>Bayesian: evidence × literature prior (catalog/priors.txt)</option>' +
       '<option value="bic">BIC: fit + complexity penalty</option></select></label></p>' +
       '<p><label>BIC element penalty λ <input class="search-penalty" type="range" min="0" max="10" step="0.25" value="1" disabled> <output class="search-penalty-value">1</output></label></p>' +
@@ -323,11 +325,17 @@ Y.modelSearch = (function () {
     var buttons, timer;
     function retain(item) {
       var e = item.kept;
-      if (!e) return;
+      if (!e || item.retained) return;
+      item.retained = true;
       e.hits = e === item.best ? item.hits : 1; e.starts = item.started; e.lo = item.job0.lo; e.hi = item.job0.hi;
       if (Y.modelRank.addEntry(rows, e, 100, sink)) dirty = true;
     }
-    function stop() { stopped = true; controller.abort(); if (active) active.cancel(); activeModels.forEach(retain); label = 'Stopped — results retained'; dirty = true; render(); }
+    function stop() {
+      var wasStopped = stopped;
+      stopped = true; controller.abort(); if (active) active.cancel();
+      activeModels.forEach(retain); activeModels = [];
+      if (!wasStopped) { label = 'Stopped — results retained'; dirty = true; render(); }
+    }
     function render() {
       if (closed) return;
       body.querySelector('.search-status').textContent = label + ' · ' + scanned + ' models scanned · ' + fitted + ' circuits fitted · ' + attempts + ' fits completed · ' +
@@ -486,6 +494,7 @@ Y.modelSearch = (function () {
           if (data.sr) { meta.weight = 'sigma'; meta.sigma = data.sigma; }
           Y.state.applyResult(ds, chosen.result, meta);
           Y.bus.emit('params', {});
+          Y.bus.emit('stats');
           var L = (Y.state.S.model && Y.state.S.model.limits) || {}, outside = prog.names.filter(function (name, j) { var v = chosen.result.p[j]; return L[name] && (v < L[name].min || v > L[name].max); });
           if (outside.length) Y.ui.toast('Applied ' + chosen.cdc + '. Outside the parameter limits: ' + outside.join(', ') +
             ' (Settings); a bounded fit would move them back inside.', 'warn');

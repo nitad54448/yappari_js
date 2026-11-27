@@ -43,10 +43,15 @@ Y.drt = (function () {
   function prepare(ds) {
     var c = Y.dataops.cleanSorted(ds), n = c.f.length;
     if (n < 6) throw new Error('the DRT needs at least 6 points');
+    var k;
+    for (k = 0; k < n; k++) {
+      var mod = Math.hypot(c.zr[k], c.zi[k]);
+      if (!(mod > 0 && mod < Infinity)) throw new Error('Z must be finite and nonzero at every frequency for the DRT');
+    }
     // scale of the system: the span of Zr, close to Rpol, so that lambda does not depend on the size of Z
     var scale = c.zr[0] - c.zr[n - 1];
     if (!(scale > 0)) throw new Error('Zr(lowest f) − Zr(highest f) = ' + scale.toPrecision(3) + ' Ω is not positive, no DRT');
-    var w = new Float64Array(n), k;
+    var w = new Float64Array(n);
     for (k = 0; k < n; k++) w[k] = 2 * Math.PI * c.f[k];
     // τ points: the density of the data, at least 10 and at most TAU_PER_DECADE per decade (the cost grows as nt³)
     var lt0 = Math.log(1 / w[n - 1]), lt1 = Math.log(1 / w[0]), dec = (lt1 - lt0) / Math.LN10;
@@ -228,9 +233,10 @@ Y.drt = (function () {
     // frequencies (an inductive loop, lead inductance); null with fewer than 2 (noise).
     var ind = 0, low = false, high = false;
     for (var m = 0; m < n; m++) {
-      var mod2 = P.zr[m] * P.zr[m] + P.zi[m] * P.zi[m];
-      err += ((u.zr[m] - P.zr[m]) * (u.zr[m] - P.zr[m]) + (u.zi[m] - P.zi[m]) * (u.zi[m] - P.zi[m])) / mod2;
-      if (P.zi[m] > 0.02 * Math.sqrt(mod2)) { ind++; if (m < n / 4) low = true; if (m >= 3 * n / 4) high = true; }
+      var mod = Math.hypot(P.zr[m], P.zi[m]);
+      var de = mod > 0 ? Math.hypot(u.zr[m] - P.zr[m], u.zi[m] - P.zi[m]) / mod : 0;
+      err += de * de;
+      if (P.zi[m] > 0.02 * mod) { ind++; if (m < n / 4) low = true; if (m >= 3 * n / 4) high = true; }
     }
     return { inductive: ind >= 2 ? { n: ind, low: low, high: high } : null, f: P.f, tau: P.tau, g: u.g, zr: u.zr, zi: u.zi, zrExp: P.zr, ziExp: P.zi, rinf: u.rinf, rpol: u.rpol, peaks: peaks(P, u.g, u.rpol),
              err: Math.sqrt(err / n), area: u.area, method: o.method, source: o.source || 'both', lambda: o.lambda, iterations: o.iterations };
@@ -256,9 +262,12 @@ Y.drt = (function () {
     function score(k, xF, xI) {
       var uF = unpack(P, K, sF, xF), uI = unpack(P, K, sI, xI), e = 0, cv = 0;
       for (var m = 0; m < n; m++) {
-        var mod2 = P.zr[m] * P.zr[m] + P.zi[m] * P.zi[m];
-        e += ((uF.zr[m] - P.zr[m]) * (uF.zr[m] - P.zr[m]) + (uF.zi[m] - P.zi[m]) * (uF.zi[m] - P.zi[m])) / mod2;
-        cv += (uI.zr[m] - P.zr[m]) * (uI.zr[m] - P.zr[m]) / mod2;
+        var mod = Math.hypot(P.zr[m], P.zi[m]);
+        if (!(mod > 0)) continue;
+        var de = Math.hypot(uF.zr[m] - P.zr[m], uF.zi[m] - P.zi[m]) / mod;
+        var dc = (uI.zr[m] - P.zr[m]) / mod;
+        e += de * de;
+        cv += dc * dc;
       }
       res.err[k] = Math.sqrt(e / n); res.cv[k] = Math.sqrt(cv / n);
     }

@@ -59,12 +59,14 @@ Y.pool = (function () {
   function mainThread(jobs, idx, results, onResult, onProgress, state, done) {
     var i = 0;
     (function slice() {
+      if (state.cancelled) { done(); return; }
       var t0 = performance.now();
       while (i < idx.length && !state.cancelled && performance.now() - t0 < 25) {
         var k = idx[i++], r = Y.fit.run(jobs[k]);
+        if (state.cancelled) break;
         results[k] = r; onResult(r, k); state.done++;
       }
-      onProgress(state.done, jobs.length);
+      if (!state.cancelled) onProgress(state.done, jobs.length);
       if (i < idx.length && !state.cancelled) setTimeout(slice, 0); else done();
     })();
   }

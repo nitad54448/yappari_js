@@ -243,14 +243,15 @@
 
     var depth = 0;
     function hasFiles(e) { return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0; }
-    window.addEventListener('dragenter', function (e) { if (hasFiles(e)) { depth++; document.body.classList.add('dropping'); } });
+    function dlgOpen() { var d = $('#dlg'); return !!(d && d.open); }
+    window.addEventListener('dragenter', function (e) { if (hasFiles(e) && !dlgOpen()) { depth++; document.body.classList.add('dropping'); } });
     window.addEventListener('dragleave', function (e) { if (hasFiles(e) && --depth <= 0) { depth = 0; document.body.classList.remove('dropping'); } });
     window.addEventListener('dragover', function (e) { if (hasFiles(e)) e.preventDefault(); });
     window.addEventListener('drop', function (e) {
       if (!hasFiles(e)) return;
       e.preventDefault(); depth = 0;
       document.body.classList.remove('dropping');
-      Y.cmd.readFiles(Array.prototype.slice.call(e.dataTransfer.files), 'auto');
+      if (!dlgOpen()) Y.cmd.readFiles(Array.prototype.slice.call(e.dataTransfer.files), 'auto');
     });
 
     document.addEventListener('keydown', function (e) {

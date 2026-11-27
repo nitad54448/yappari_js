@@ -188,10 +188,10 @@ Y.ui = (function () {
     list.insertBefore(head, list.firstChild);
     while (list.children.length > 500) list.removeChild(list.lastChild);
   }
-  function toast(msg, kind, merge) {
+  function toast(msg, kind, merge, snap) {
     var el = $('#status-msg');
     if (el) { el.textContent = msg; el.className = 'msg ' + (kind || 'info'); el.title = msg; }
-    log(msg, kind, Y.history ? Y.history.takePending() : null, merge);
+    log(msg, kind, snap !== undefined ? snap : (Y.history ? Y.history.takePending() : null), merge);
   }
 
   // ---------------------------------------------------------------- drop-down menus

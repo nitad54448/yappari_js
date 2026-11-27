@@ -30,7 +30,7 @@ Y.cmd = (function () {
   }
   function warnOutside(list, isFit) {
     var moved = S.settings.method === 'LM' ? '' : outsideLimits(list, isFit);
-    if (moved) ui.toast('Start values outside their limits: ' + moved + '. The fit starts them from the limit (limits: Parameters tab).', 'warn');
+    if (moved) ui.toast('Start values outside their limits: ' + moved + '. The fit starts them from the limit (limits: Settings tab).', 'warn');
   }
 
   // ---------------------------------------------------------------- reading files
@@ -131,6 +131,7 @@ Y.cmd = (function () {
       } catch (e) { ui.toast(e.message, 'err'); }
     });
     if (all.length) {
+      if (!idle()) return;
       snapshot('reading ' + plural(nFiles, 'file'));
       Y.state.addDatasets(all);
       var pts = all.reduce(function (a, d) { return a + d.f.length; }, 0);
@@ -152,6 +153,7 @@ Y.cmd = (function () {
     try { doc = JSON.parse(text); } catch (e) { throw new Error('The project file is not valid JSON.'); }
     var pj = Y.state.prepareProject(doc);                 // throws on a bad file; nothing has changed yet
     if (S.datasets.length && !(await ui.confirm('Opening a project replaces the circuit and the ' + plural(S.datasets.length, 'dataset') + ' in memory.', 'Open project', false, 'Open project'))) return;
+    if (!idle()) return;
     snapshot('opening a project', { settings: true });
     Y.state.commitProject(pj);
     ui.logLoad(pj.log, 'Log saved with the project, ' + plural(pj.log.length, 'line') + ' (newest first):');
@@ -325,8 +327,9 @@ Y.cmd = (function () {
     }
     var b = Y.state.bounds(), cdc = S.model.cdc, jobs = list.map(function (ds) { return Y.state.jobFor(ds, b); });
     var nSig = jobs.filter(function (j) { return j.sr; }).length;
-    snapshot('fit of ' + plural(list.length, 'dataset'));
     warnOutside(list, function (ds, n) { return ds.fit[n]; });
+    var snapId = snapshot('fit of ' + plural(list.length, 'dataset'));
+    Y.history.takePending();
     var t0 = performance.now(), last = 0, nOk = 0, nMax = 0, nStall = 0, nOther = 0, nBad = 0, nLim = 0, results, job = null;
     Y.state.setBusy(true);
     ui.progress(0, jobs.length);
@@ -337,7 +340,11 @@ Y.cmd = (function () {
         if (!ds) return;
         var meta = Y.state.jobMeta(jobs[ji]);
         if (jobs[ji].sr) { meta.weight = 'sigma'; meta.sigma = jobs[ji].sigma; }
-        if (r.p) Y.state.applyResult(ds, r, meta); else ds.stats = { ok: false, msg: r.msg };
+        if (r.ok && r.p) Y.state.applyResult(ds, r, meta);
+        else {
+          ds.stats = { ok: false, msg: r.msg };
+          if (list.length > 1) ui.log(ds.name + ': fit failed (' + (r.msg || 'unknown error') + ').', 'err');
+        }
         if (!r.ok) nBad++; else if (/iteration limit/.test(r.msg)) nMax++; else if (/^stopped/.test(r.msg)) nStall++;
         else if (r.msg.indexOf(Y.fit.LIMIT_NOTE) >= 0) nLim++;
         else if (Y.fit.status(r.msg) === 'warn') nOther++; else nOk++;
@@ -353,10 +360,14 @@ Y.cmd = (function () {
       Y.bus.emit('stats');
     }
     var n = results.filter(Boolean).length, dt = ((performance.now() - t0) / 1000).toFixed(2), stopped = job.stopped();
-    if (list.length === 1 && results[0] && results[0].ok) {
+    if (list.length === 1 && results[0]) {
       var r = results[0];
-      ui.toast('Fit of ' + list[0].name + ': χ²red ' + fmt(r.chi2red) + ', R² ' + (Number.isFinite(r.r2) ? r.r2.toFixed(6) : '—') + ', ' +
-        r.iter + ' iterations, ' + r.msg + (nSig ? ', weights 1/σ² (' + jobs[0].sigma + ')' : '') + '.', Y.fit.status(r.msg));
+      if (r.ok) {
+        ui.toast('Fit of ' + list[0].name + ': χ²red ' + fmt(r.chi2red) + ', R² ' + (Number.isFinite(r.r2) ? r.r2.toFixed(6) : '—') + ', ' +
+          r.iter + ' iterations, ' + r.msg + (nSig ? ', weights 1/σ² (' + jobs[0].sigma + ')' : '') + '.', Y.fit.status(r.msg), false, snapId);
+      } else {
+        ui.toast('Fit of ' + list[0].name + ' failed: ' + (r.msg || 'unknown error') + '.', 'err', false, snapId);
+      }
     } else {
       ui.toast((stopped ? 'Stopped. ' : '') + 'Fitted ' + n + ' of ' + plural(list.length, 'dataset') + ' in ' + dt + ' s: ' + nOk + ' converged' +
         (nLim ? ', ' + nLim + ' converged with a parameter at a limit (the minimum lies outside the limits, or the fit went to a wrong one)' : '') +
@@ -364,7 +375,7 @@ Y.cmd = (function () {
         (nOther ? ', ' + nOther + ' ended otherwise (singular system, or all fitted parameters at their limits)' : '') +
         (nBad ? ', ' + nBad + ' failed' : '') +
         (S.settings.useSigma ? '; measured σ used for ' + nSig + ' of them' : '') + '.' +
-        (stopped && n < list.length ? ' The ' + (list.length - n) + ' not fitted keep their values.' : ''), stopped || nBad || nMax || nStall || nOther || nLim ? 'warn' : 'ok');
+        (stopped && n < list.length ? ' The ' + (list.length - n) + ' not fitted keep their values.' : ''), stopped || nBad || nMax || nStall || nOther || nLim ? 'warn' : 'ok', false, snapId);
     }
   }
 
@@ -391,9 +402,22 @@ Y.cmd = (function () {
     }
     // the global fit fits the parameters ticked in the first dataset: say so when the others disagree
     var mixed = names.filter(function (n) { return list.some(function (ds) { return !!ds.fit[n] !== !!first.fit[n]; }); });
-    if (mixed.length && !(await ui.confirm('The fit ticks differ between the selected datasets for ' + mixed.join(', ') + '. The global fit uses the ticks of ' +
+    if (mixed.length) {
+      if (!(await ui.confirm('The fit ticks differ between the selected datasets for ' + mixed.join(', ') + '. The global fit uses the ticks of ' +
         first.name + ' for all of them: ' + mixed.map(function (n) { return n + (first.fit[n] ? ' fitted' : ' held fixed'); }).join(', ') + '.',
         'Continue', false, 'Global fit'))) return;
+      if (!idle() || !haveModel() || !haveSel(2)) return;
+      first = Y.state.first(); list = [first].concat(sel().filter(function (ds) { return ds !== first; })); names = Y.state.names(); b = Y.state.bounds();
+      fit = Uint8Array.from(names, function (n) { return first.fit[n] ? 1 : 0; });
+      shared = Uint8Array.from(names, function (n) { return S.model.shared[n] ? 1 : 0; });
+      if (!fit.some(function (v) { return v; })) { ui.toast('Tick "fit" next to at least one parameter of ' + first.name + '.', 'warn'); return; }
+      k0 = first.norm ? first.norm.k : 1; sharedFit = names.filter(function (n, j) { return fit[j] && shared[j]; });
+      if (sharedFit.length && list.some(function (d) { return (d.norm ? d.norm.k : 1) !== k0 || Y.state.zUnit(d) !== Y.state.zUnit(first); })) {
+        ui.toast('The selected datasets are not normalized the same way, so a shared parameter (' + sharedFit.join(', ') + ') would have a different unit in each. ' +
+          'Normalize them the same way (Data, Normalize), or make every fitted parameter local.', 'err');
+        return;
+      }
+    }
     var sets = list.map(function (ds) { return Object.assign({ id: ds.id, p: Y.state.vector(ds) }, Y.state.unmasked(ds)); });
     // One χ² for all datasets: measured σ are used only when every dataset has them. With some datasets weighted by
     // 1/σ² and the others by the weight of Settings, terms in different units would be summed.
@@ -453,19 +477,44 @@ Y.cmd = (function () {
     var vf = Y.plots.viewFor(Y.app.tab());                 // the plot on screen, not one left zoomed in another tab
     if (!vf) { ui.toast('Open the Nyquist, Zr, Zi or |Z|, θ plot, zoom on the points, then run this again.', 'warn'); return; }
     // mask: the unmasked points in view; delete: every point in view, masked or not
-    var list = sel(), flags = list.map(function (ds) { return Y.dataops.inView(ds, vf.kind, vf.v, remove); });
-    var total = flags.reduce(function (a, f) { return a + f.count; }, 0), nMasked = 0;
-    var visible = list.reduce(function (a, ds) { var c = 0; for (var k = 0; k < ds.mask.length; k++) if (remove || !ds.mask[k]) c++; return a + c; }, 0);
-    list.forEach(function (ds, i) { for (var k = 0; k < ds.mask.length; k++) if (flags[i][k] && ds.mask[k]) nMasked++; });
-    if (!total) { ui.toast('No points of the selected datasets are inside the current view.', 'warn'); return; }
-    if (total === visible && !(await ui.confirm('All ' + total + (remove ? ' points' : ' unmasked points') + ' are inside the view. Zoom on the points to ' + (remove ? 'delete' : 'mask') + ' first, or continue to ' + (remove ? 'delete' : 'mask') + ' them all.', 'Continue', true, 'Every point is in view'))) return;
+    function scan() {
+      var list = sel(), total = 0, nMasked = 0, emptied = [];
+      var flags = list.map(function (ds) {
+        var fl = Y.dataops.inView(ds, vf.kind, vf.v, remove), free = 0;
+        total += fl.count;
+        for (var k = 0; k < ds.mask.length; k++) {
+          if (!ds.mask[k]) free++;
+          if (fl[k] && ds.mask[k]) nMasked++;
+        }
+        if (remove ? fl.count === ds.f.length : (fl.count && fl.count === free)) emptied.push(ds);
+        return fl;
+      });
+      return { list: list, flags: flags, total: total, nMasked: nMasked, emptied: emptied,
+               key: list.map(function (ds, i) { return ds.id + ':' + ds.f.length + ':' + flags[i].join(''); }).join('|') };
+    }
+    var sc = scan();
+    if (!sc.total) { ui.toast('No points of the selected datasets are inside the current view.', 'warn'); return; }
+    if (sc.emptied.length) {
+      var all = sc.emptied.length === sc.list.length;
+      var msg = all ? 'All ' + sc.total + (remove ? ' points' : ' unmasked points') + ' are inside the view.'
+                    : 'Every ' + (remove ? 'point' : 'unmasked point') + ' of ' + listNames(sc.emptied) + ' is inside the view.';
+      if (!(await ui.confirm(msg + ' Zoom on the points to ' + (remove ? 'delete' : 'mask') + ' first, or continue to ' + (remove ? 'delete' : 'mask') + ' all of them.', 'Continue', true, 'Every point is in view'))) return;
+      if (!idle()) return;
+      var now = scan();
+      if (now.key !== sc.key) { ui.toast('The selected datasets changed while the question was open. Nothing was changed; run the command again.', 'warn'); return; }
+      sc = now;
+    }
     if (remove) {
-      if (!(await ui.confirm('Delete ' + plural(total, 'point') + (nMasked ? ' (' + nMasked + ' of them masked)' : '') + ' from ' + plural(list.length, 'dataset') + '? Unlike masked points, deleted points are removed from the dataset (Undo brings them back).', 'Delete points', true, 'Delete points'))) return;
+      if (!(await ui.confirm('Delete ' + plural(sc.total, 'point') + (sc.nMasked ? ' (' + sc.nMasked + ' of them masked)' : '') + ' from ' + plural(sc.list.length, 'dataset') + '? Unlike masked points, deleted points are removed from the dataset (Undo brings them back).', 'Delete points', true, 'Delete points'))) return;
+      if (!idle()) return;
+      var now2 = scan();
+      if (now2.key !== sc.key) { ui.toast('The selected datasets changed while the question was open. Nothing was deleted; run the command again.', 'warn'); return; }
+      sc = now2;
       snapshot('delete points');
-      list.forEach(function (ds, i) { Y.dataops.removePoints(ds, flags[i]); });
-    } else { snapshot('mask'); list.forEach(function (ds, i) { for (var k = 0; k < ds.mask.length; k++) if (flags[i][k]) ds.mask[k] = 1; }); }
-    changed(list, !remove);
-    ui.toast((remove ? 'Deleted ' : 'Masked ') + plural(total, 'point') + ' in ' + plural(list.length, 'dataset') + '.', 'ok');
+      sc.list.forEach(function (ds, i) { Y.dataops.removePoints(ds, sc.flags[i]); });
+    } else { snapshot('mask'); sc.list.forEach(function (ds, i) { for (var k = 0; k < ds.mask.length; k++) if (sc.flags[i][k]) ds.mask[k] = 1; }); }
+    changed(sc.list, !remove);
+    ui.toast((remove ? 'Deleted ' : 'Masked ') + plural(sc.total, 'point') + ' in ' + plural(sc.list.length, 'dataset') + '.', 'ok');
   }
 
   // mask>>f1&f2: the unmasked points between two frequencies, whatever the plot shows. The way to mask points without
@@ -519,8 +568,10 @@ Y.cmd = (function () {
 
   async function deleteDatasets() {
     if (!idle() || !haveSel()) return;
-    var n = S.sel.size;
+    var key = Array.from(S.sel).join(','), n = S.sel.size;
     if (!(await ui.confirm('Delete ' + plural(n, 'selected dataset') + '? (Undo brings them back.)', 'Delete', true, 'Delete datasets'))) return;
+    if (!idle() || !haveSel()) return;
+    if (Array.from(S.sel).join(',') !== key) { ui.toast('The selection changed while the question was open. Nothing was deleted; run the command again.', 'warn'); return; }
     snapshot('delete datasets');
     Y.state.removeDatasets(Array.from(S.sel));
     ui.toast('Deleted ' + plural(n, 'dataset') + '.', 'info');
@@ -537,10 +588,14 @@ Y.cmd = (function () {
       { key: 'A', label: 'Electrode area A /cm²', type: 'number', value: n0.A || 1, when: 'type:area,resist' },
       { key: 'L', label: 'Thickness L /cm', type: 'number', value: n0.L || 0.1, when: 'type:resist', hint: 'Sample thickness between the electrodes' }],
       'Apply', 'For the ' + plural(list.length, 'selected dataset') + '. An earlier normalization is undone first, and the parameters are converted so the fit still matches: R in Ω·cm², C and Q per cm², and so on.');
-    if (!v) return;
+    if (!v || !idle() || !haveSel()) return;
+    if ((v.type === 'factor' && !(v.k > 0 && isFinite(v.k))) || (v.type === 'area' && !(v.A > 0 && isFinite(v.A))) ||
+        (v.type === 'resist' && (!(v.A > 0 && isFinite(v.A)) || !(v.L > 0 && isFinite(v.L))))) {
+      ui.toast('The factor, the area and the thickness must be positive.', 'err'); return;
+    }
     var norm = v.type === 'none' ? null : v.type === 'factor' ? { type: 'factor', k: v.k } :
       v.type === 'area' ? { type: 'area', k: v.A, A: v.A } : { type: 'resist', k: v.A / v.L, A: v.A, L: v.L };
-    if (norm && !(norm.k > 0 && isFinite(norm.k))) { ui.toast('The factor, the area and the thickness must be positive.', 'err'); return; }
+    list = sel();
     // The limits are common to all datasets: they are converted with the parameters when every dataset is converted
     // by the same factor. Otherwise they stay, and the parameters that leave them are reported.
     var kOld = list[0].norm ? list[0].norm.k : 1, ratio = (norm ? norm.k : 1) / kOld;
@@ -555,7 +610,7 @@ Y.cmd = (function () {
     ui.toast((norm ? 'Normalized ' : 'Back to the measured values for ') + plural(list.length, 'dataset') + (norm ? ': ' + Y.state.normText(norm) : '') + '.' +
       (scaled ? ' The parameter limits were converted as well.' : '') +
       (out ? ' Parameters of ' + plural(out, 'dataset') + ' are now outside their limits' + (scaled ? '' : ', which are common to all datasets and were not converted (not every dataset was normalized by the same factor)') +
-        ': adjust the limits in the Parameters tab, or a bounded fit starts those parameters from the limit.' : ''), out ? 'warn' : 'ok');
+        ': adjust the limits in the Settings tab, or a bounded fit starts those parameters from the limit.' : ''), out ? 'warn' : 'ok');
   }
 
   function simulate() {
@@ -678,7 +733,10 @@ Y.cmd = (function () {
     if (!v) return;
     if (!v.exp && !(v.calc && S.model.prog)) { ui.toast('Nothing to save: tick the measured or the model values (a model needs a circuit).', 'warn'); return; }
     if (v.contrib && !S.model.prog) { ui.toast('Contributions need a circuit; saved without them.', 'warn'); v.contrib = false; }
-    var list = sel(), drtCount = 0, drtBad = 0;
+    var list = sel();
+    if (!list.length) return;
+    if (v.drt && S.busy) { ui.toast('A fit is running; saved without DRT.', 'warn'); v.drt = false; }
+    var drtCount = 0, drtBad = 0;
     if (v.drt) list.forEach(function (d) {
       try { if (Y.drtTab && Y.drtTab.ensure) Y.drtTab.ensure(d); if (d.drt) drtCount++; }
       catch (e) { d.drt = null; drtBad++; ui.log(d.name + ' (DRT): ' + e.message, 'warn'); }
@@ -720,7 +778,7 @@ Y.cmd = (function () {
   // ---------------------------------------------------------------- history (js/history.js)
   // A restore point is taken before every command or action that changes datasets: "undo" goes back one step,
   // and the Log has a "Restore before" button on the line of each action still kept in memory.
-  function snapshot(label, opts) { Y.history.take(label, opts); }
+  function snapshot(label, opts) { return Y.history.take(label, opts); }
   function undo() { if (idle()) Y.history.undo(); }
 
   // ---------------------------------------------------------------- frequency labels, DRT, Z-HIT, Kramers–Kronig test
@@ -990,13 +1048,23 @@ Y.cmd = (function () {
     }
     m = /^([a-z_]+)(?:>>(.*))?$/i.exec(s.replace(/\s+/g, ''));
     if (!m) { ui.toast('Unknown command: ' + s + '. Type help for the list.', 'err'); return; }
-    var cmd = m[1].toLowerCase(), a = (m[2] || '').split('&').filter(Boolean).map(function (x) { return ui.parseNum(x); });
+    var cmd = m[1].toLowerCase(), rawArgs = (m[2] || '').split('&').filter(Boolean), a = rawArgs.map(function (x) { return ui.parseNum(x); });
     var noiseT = { rndz: 'z', rndzr: 'zr', rndzr_: 'zr', rndzi: 'zi', rndzi_: 'zi', rndf: 'f' };
-    if (cmd in noiseT) { applyNoise(isFinite(a[0]) ? a[0] : 1, noiseT[cmd]); return; }
+    if (cmd in noiseT) {
+      if (rawArgs.length && !isFinite(a[0])) { ui.toast('Give a number, for example ' + cmd + '>>1.', 'err'); return; }
+      applyNoise(rawArgs.length ? a[0] : 1, noiseT[cmd]);
+      return;
+    }
     switch (cmd) {
       case 'negate_zi': negateZi(); break;
-      case 'spline': if (haveSel()) splineN(isFinite(a[0]) ? a[0] : 128); break;
-      case 'smooth': if (haveSel()) smoothN(isFinite(a[0]) ? a[0] : 5, isFinite(a[1]) ? a[1] : 2); break;
+      case 'spline':
+        if (rawArgs.length && !isFinite(a[0])) { ui.toast('spline>>n needs a number of points.', 'err'); break; }
+        if (haveSel()) splineN(rawArgs.length ? a[0] : 128);
+        break;
+      case 'smooth':
+        if ((rawArgs.length >= 1 && !isFinite(a[0])) || (rawArgs.length >= 2 && !isFinite(a[1]))) { ui.toast('smooth>>points&order needs numeric arguments.', 'err'); break; }
+        if (haveSel()) smoothN(rawArgs.length >= 1 ? a[0] : 5, rawArgs.length >= 2 ? a[1] : 2);
+        break;
       case 'average': average(); break;
       case 'fit': fitSelected(); break;
       case 'globalfit': case 'global_fit': globalFit(); break;
