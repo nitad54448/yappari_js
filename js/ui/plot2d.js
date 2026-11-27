@@ -123,11 +123,16 @@ Y.Plot2D = (function () {
     var k = this._kbd;
     this.series = list || [];
     // the point chosen with . and , is looked up again in the new series (the old ones are no longer drawn)
+    // One draw per refresh: the draw below places the highlight from _kbd in the new view (_kbdSync), and the
+    // tooltip is then moved without drawing again.
     if (k) { this._kbd = this._findPoint(k); if (!this._kbd) { this.hoverPt = null; if (this.tip) this.tip.hidden = true; } }
+    this._kbdSync = !!this._kbd;
     if (!keep || this.auto || !this.view) this.autoscale(true); else this.draw();
+    this._kbdSync = false;
     if (this._kbd) {
       var q = this.view && this._xy(this._kbd.s, this._kbd.i);
-      if (q) this._showTip({ s: this._kbd.s, i: this._kbd.i, X: q[0], Yp: q[1] }); else { this._leavePoint(); this.draw(); }
+      if (q) this._showTip({ s: this._kbd.s, i: this._kbd.i, X: q[0], Yp: q[1] }, true);
+      else this._leavePoint();                            // not drawable in this view: the frame was drawn without it
     }
   };
 
@@ -308,6 +313,10 @@ Y.Plot2D = (function () {
     vis.forEach(function (s) { if (s.mode !== 'lines' && s.mode !== 'area') self._markers(c, s); });
     c.restore();
     this._notes(c, T);
+    if (this._kbdSync && this._kbd) {                       // setSeries: the keyboard point in the new view
+      var kq = this._xy(this._kbd.s, this._kbd.i);
+      this.hoverPt = kq && kq[0] >= b.x0 && kq[0] <= b.x1 && kq[1] >= b.y0 && kq[1] <= b.y1 ? kq : null;
+    }
     if (this.hoverPt) {
       var hb = 4.5 * T.ms;
       c.strokeStyle = T.ink; c.lineWidth = 1.5 * T.ls;
@@ -507,11 +516,12 @@ Y.Plot2D = (function () {
   };
   P._leavePoint = function () { this._kbd = null; this.hoverPt = null; if (this.tip) this.tip.hidden = true; };
 
-  P._showTip = function (best) {
+  // drawn: the frame already shows this highlight (setSeries), only the tooltip moves
+  P._showTip = function (best, drawn) {
     var b = this.box, inside = best.X >= b.x0 && best.X <= b.x1 && best.Yp >= b.y0 && best.Yp <= b.y1;
     this.hoverPt = inside ? [best.X, best.Yp] : null;      // a point reached with the keys can lie outside the view
     best = { s: best.s, i: best.i, X: Math.max(b.x0, Math.min(b.x1, best.X)), Yp: Math.max(b.y0, Math.min(b.y1, best.Yp)) };
-    this.draw();
+    if (!drawn) this.draw();
     this.tip.innerHTML = this.o.tooltip(best.s, best.i) + (inside ? '' : '<br><span class="muted">outside the view</span>');
     this.tip.hidden = false;
     // in host coordinates: a square plot sits centred in its host
