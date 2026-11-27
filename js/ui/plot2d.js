@@ -15,8 +15,11 @@
  *  Keys, when the plot has the focus (Tab): arrows = pan (Shift: small steps), + and - = zoom, x / y = zoom in on one
  *         axis (X / Y zoom out; both axes on an equal-scale plot, where one axis cannot zoom alone), 0 or Home =
  *         autoscale, . and , = next and previous point with its tooltip, Enter = click on that point (onPointClick,
- *         else onClick at its data coordinates), Esc = leave the points. The point stays chosen when setSeries()
- *         replaces the series, if the new series still hold it. legendGroups() and the hidden set serve a list of
+ *         else onClick at its data coordinates), Esc = leave the points. The point stays chosen while the view
+ *         pans or zooms and when setSeries() replaces the series, if the new series still hold it.
+ *  The highlighted point (_kbd from the keys, or _hov under the mouse; the mouse takes over when it hovers a point)
+ *  is a data point, not a pixel: every draw() places its highlight and tooltip in the current view, and drops it
+ *  when its series is hidden or cannot be drawn. legendGroups() and the hidden set serve a list of
  *         series with tick boxes (Y.plots, Series…), the keyboard form of the click on the legend.
  *  The canvas says what it shows in its aria-label (axes, series, ranges), kept up to date by draw().
  *  series.shape: 0 square (default), 1 circle, 2 triangle, 3 diamond, 4 triangle pointing down, so that datasets
@@ -123,17 +126,11 @@ Y.Plot2D = (function () {
     var k = this._kbd;
     this.series = list || [];
     // the point chosen with . and , is looked up again in the new series (the old ones are no longer drawn)
-    // One draw per refresh: the draw below places the highlight from _kbd in the new view (_kbdSync), and the
-    // tooltip is then moved without drawing again.
-    if (k) { this._kbd = this._findPoint(k); if (!this._kbd) { this.hoverPt = null; if (this.tip) this.tip.hidden = true; } }
-    this._kbdSync = !!this._kbd;
-    if (!keep || this.auto || !this.view) this.autoscale(true); else this.draw();
-    this._kbdSync = false;
-    if (this._kbd) {
-      var q = this.view && this._xy(this._kbd.s, this._kbd.i);
-      if (q) this._showTip({ s: this._kbd.s, i: this._kbd.i, X: q[0], Yp: q[1] }, true);
-      else this._leavePoint();                            // not drawable in this view: the frame was drawn without it
-    }
+    // the point under the mouse belonged to the old series: it comes back when the mouse moves
+    this._hov = null;
+    this._kbd = k ? this._findPoint(k) : null;
+    if (!this._kbd) this._leavePoint();
+    if (!keep || this.auto || !this.view) this.autoscale(true); else this.draw();   // places the highlight and tooltip
   };
 
   // the point of the current series that shows the same measured point as k ({ s, i } of an earlier series):
@@ -313,10 +310,7 @@ Y.Plot2D = (function () {
     vis.forEach(function (s) { if (s.mode !== 'lines' && s.mode !== 'area') self._markers(c, s); });
     c.restore();
     this._notes(c, T);
-    if (this._kbdSync && this._kbd) {                       // setSeries: the keyboard point in the new view
-      var kq = this._xy(this._kbd.s, this._kbd.i);
-      this.hoverPt = kq && kq[0] >= b.x0 && kq[0] <= b.x1 && kq[1] >= b.y0 && kq[1] <= b.y1 ? kq : null;
-    }
+    var pt = this._syncPoint();
     if (this.hoverPt) {
       var hb = 4.5 * T.ms;
       c.strokeStyle = T.ink; c.lineWidth = 1.5 * T.ls;
@@ -334,6 +328,7 @@ Y.Plot2D = (function () {
       if (rh < 5) { ry = b.y0; rh = b.y1 - b.y0; } else if (rw < 5) { rx = b.x0; rw = b.x1 - b.x0; }
       c.fillRect(rx, ry, rw, rh); c.strokeRect(rx + 0.5, ry + 0.5, rw, rh);
     }
+    if (pt) this._placeTip(pt);
     this._describe();
   };
 
@@ -388,6 +383,7 @@ Y.Plot2D = (function () {
       if (self.o.onInteract) self.o.onInteract();
       var pan = e.button === 2 || e.shiftKey;
       self.drag = { mode: pan ? 'pan' : 'zoom', x: p[0], y: p[1], cx: p[0], cy: p[1], v: Object.assign({}, self.view), moved: false };
+      if (self._hov) { self._hov = null; self.tip.hidden = true; }   // no hover tooltip while dragging (a keyboard point stays)
       e.preventDefault();
     });
     window.addEventListener('mousemove', self._winMove = function (e) {
@@ -424,8 +420,7 @@ Y.Plot2D = (function () {
       } else {
         var hit = self.legendHits.filter(function (h2) { return d.x >= h2.x0 && d.x <= h2.x1 && d.y >= h2.y0 && d.y <= h2.y1; })[0];
         if (hit) {
-          if (self.hidden.has(hit.group)) self.hidden.delete(hit.group); else self.hidden.add(hit.group);
-          if (self._kbd && self.visibleSeries().indexOf(self._kbd.s) < 0) self._leavePoint();   // its curve is now hidden
+          if (self.hidden.has(hit.group)) self.hidden.delete(hit.group); else self.hidden.add(hit.group);   // draw() drops a point on it
           if (self.auto) self.autoscale(true); else self.draw();
         }
         else if (self.o.onPointClick && (!self.o.pointClickActive || self.o.pointClickActive())) {
@@ -446,7 +441,7 @@ Y.Plot2D = (function () {
       else if (k === '+' || k === '=') nv = zoom(0.8, 0.8); else if (k === '-' || k === '_') nv = zoom(1.25, 1.25);
       else if (k === 'x' || k === 'y') nv = eq ? zoom(0.8, 0.8) : k === 'x' ? zoom(0.8, 1) : zoom(1, 0.8);
       else if (k === 'X' || k === 'Y') nv = eq ? zoom(1.25, 1.25) : k === 'X' ? zoom(1.25, 1) : zoom(1, 1.25);
-      else if (k === '0' || k === 'Home') { e.preventDefault(); self._leavePoint(); self.hidden.clear(); self.autoscale(); return; }
+      else if (k === '0' || k === 'Home') { e.preventDefault(); self.hidden.clear(); self.autoscale(); return; }
       else if (k === '.' || k === ',') { e.preventDefault(); self._stepPoint(k === '.' ? 1 : -1); return; }
       else if (k === 'Enter' && self._kbd) {
         e.preventDefault();
@@ -458,8 +453,7 @@ Y.Plot2D = (function () {
       if (!nv || !isFinite(nv.x0) || !isFinite(nv.x1) || !isFinite(nv.y0) || !isFinite(nv.y1)) return;
       e.preventDefault();
       if (self.o.onInteract) self.o.onInteract();
-      self._leavePoint();
-      self.view = nv; self.auto = false;
+      self.view = nv; self.auto = false;                  // a chosen point stays chosen, draw() places it in the new view
       if (self.o.onManualView) self.o.onManualView();
       if (self.o.equal) self._equalize('center');
       self.draw();
@@ -488,13 +482,18 @@ Y.Plot2D = (function () {
       if (self._raf) return;
       self._raf = requestAnimationFrame(function () { self._raf = 0; self._hover(p); });
     });
-    cv.addEventListener('mouseleave', function () { self.tip.hidden = true; if (self.hoverPt) { self.hoverPt = null; self.draw(); } });
+    // the mouse point goes with the mouse; a point chosen with the keys keeps its tooltip
+    cv.addEventListener('mouseleave', function () { if (self._hov) { self._hov = null; self.tip.hidden = true; self.draw(); } });
   };
 
   P._hover = function (p) {
-    var best = this._nearest(p, 100);
-    if (!best) { this.tip.hidden = true; if (this.hoverPt) { this.hoverPt = null; this.draw(); } return; }
-    this._showTip(best);
+    var best = this._nearest(p, 100), b = this.box;
+    if (best && (best.X < b.x0 || best.X > b.x1 || best.Yp < b.y0 || best.Yp > b.y1)) best = null;   // in the margin, past the frame
+    if (!best) { if (this._hov) { this._hov = null; this.tip.hidden = true; this.draw(); } return; }   // a keyboard point stays
+    if (this._hov && this._hov.s === best.s && this._hov.i === best.i) return;
+    this._kbd = null;                                     // the mouse takes over: Enter, . and , start again from the keys
+    this._hov = { s: best.s, i: best.i };
+    this.draw();
   };
 
   // . and , : the next or previous point of the series that have tooltips, one series after the other
@@ -511,18 +510,31 @@ Y.Plot2D = (function () {
       q = this._xy(list[si], i);
     }
     if (!q) return;
-    this._kbd = { s: list[si], i: i };
-    this._showTip({ s: list[si], i: i, X: q[0], Yp: q[1] });
+    this._kbd = { s: list[si], i: i }; this._hov = null;
+    this.draw();
   };
-  P._leavePoint = function () { this._kbd = null; this.hoverPt = null; if (this.tip) this.tip.hidden = true; };
+  P._leavePoint = function () { this._kbd = null; this._hov = null; this.hoverPt = null; if (this.tip) this.tip.hidden = true; };
 
-  // drawn: the frame already shows this highlight (setSeries), only the tooltip moves
-  P._showTip = function (best, drawn) {
-    var b = this.box, inside = best.X >= b.x0 && best.X <= b.x1 && best.Yp >= b.y0 && best.Yp <= b.y1;
-    this.hoverPt = inside ? [best.X, best.Yp] : null;      // a point reached with the keys can lie outside the view
-    best = { s: best.s, i: best.i, X: Math.max(b.x0, Math.min(b.x1, best.X)), Yp: Math.max(b.y0, Math.min(b.y1, best.Yp)) };
-    if (!drawn) this.draw();
-    this.tip.innerHTML = this.o.tooltip(best.s, best.i) + (inside ? '' : '<br><span class="muted">outside the view</span>');
+  // in draw(): the highlight of the chosen point in the current view. A point whose series is hidden or that cannot
+  // be drawn is left, and so is a mouse point outside the view; a keyboard point outside the view keeps its tooltip.
+  P._syncPoint = function () {
+    var ref = this._kbd || this._hov;
+    if (!ref) { this.hoverPt = null; return null; }
+    var q = this.visibleSeries().indexOf(ref.s) >= 0 ? this._xy(ref.s, ref.i) : null, b = this.box;
+    var inside = !!q && q[0] >= b.x0 && q[0] <= b.x1 && q[1] >= b.y0 && q[1] <= b.y1;
+    if (!q || (!inside && ref !== this._kbd)) { this._leavePoint(); return null; }
+    this.hoverPt = inside ? q : null;
+    return { s: ref.s, i: ref.i, X: q[0], Yp: q[1], inside: inside };
+  };
+
+  // the tooltip of the point _syncPoint returned, next to it (clamped to the frame when it lies outside the view).
+  // Its text is rewritten only when it changes: the tooltip is a live region, read out on each change.
+  P._placeTip = function (pt) {
+    if (!this.tip || !this.host || !this.o.tooltip) return;
+    var b = this.box, inside = pt.inside;
+    var best = { X: Math.max(b.x0, Math.min(b.x1, pt.X)), Yp: Math.max(b.y0, Math.min(b.y1, pt.Yp)) };
+    var html = this.o.tooltip(pt.s, pt.i) + (inside ? '' : '<br><span class="muted">outside the view</span>');
+    if (html !== this._tipHtml || this.tip.hidden) { this.tip.innerHTML = html; this._tipHtml = html; }
     this.tip.hidden = false;
     // in host coordinates: a square plot sits centred in its host
     var tw = this.tip.offsetWidth, th = this.tip.offsetHeight, ox = this.canvas.offsetLeft, oy = this.canvas.offsetTop;

@@ -283,7 +283,10 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
         return { canvas: [p.W, p.H], frame: [Math.round(b.x1 - b.x0), Math.round(b.y1 - b.y0)], host: [h.clientWidth, h.clientHeight], left: p.canvas.offsetLeft,
                  settingsBox: document.getElementById('set_nyqSquare').checked, spans: [+(p.view.x1 - p.view.x0).toPrecision(4), +(p.view.y1 - p.view.y0).toPrecision(4)] }; }""")
     print('square Nyquist:', sq)
-    tip = pg.evaluate("""() => { const p = Y.plots._plots.nyq, s = p.visibleSeries().find(x => x.hover && x.x.length), q = p._xy(s, 0); p._hover(q);
+    # a point inside the frame: the view may be zoomed, and a point past the frame has no hover tooltip
+    tip = pg.evaluate("""() => { const p = Y.plots._plots.nyq, b = p.box, s = p.visibleSeries().find(x => x.hover && x.x.length);
+        let q = null; for (let i = 0; i < s.x.length && !q; i++) { const r = p._xy(s, i); if (r && r[0] >= b.x0 && r[0] <= b.x1 && r[1] >= b.y0 && r[1] <= b.y1) q = r; }
+        p._hover(q);
         return [Math.round(parseFloat(p.tip.style.left) - p.canvas.offsetLeft - q[0]), Math.round(parseFloat(p.tip.style.top) - q[1])]; }""")
     print('  tooltip offset from its point (12, or -(width + 12) near the edge):', tip)
     from PIL import Image as PILImage
