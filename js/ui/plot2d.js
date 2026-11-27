@@ -12,6 +12,13 @@
  *  The view is stored in axis units (log10 for log axes).
  *  Mouse: drag = zoom box (thin box = one axis), shift-drag or right-drag = pan, wheel = zoom,
  *         double-click = autoscale, click on a legend entry = hide/show that group (data, Fit, a contribution).
+ *  Keys, when the plot has the focus (Tab): arrows = pan (Shift: small steps), + and - = zoom, x / y = zoom in on one
+ *         axis (X / Y zoom out), 0 or Home = autoscale, . and , = next and previous point with its tooltip,
+ *         Enter = click on that point, Esc = leave the points. legendGroups() and the hidden set serve a list of
+ *         series with tick boxes (Y.plots, Series…), the keyboard form of the click on the legend.
+ *  The canvas says what it shows in its aria-label (axes, series, ranges), kept up to date by draw().
+ *  series.shape: 0 square (default), 1 circle, 2 triangle, 3 diamond, 4 triangle pointing down, so that datasets
+ *         differ by more than their colour.
  */
 Y.Plot2D = (function () {
   'use strict';
@@ -74,8 +81,11 @@ Y.Plot2D = (function () {
     this.legendHits = []; this.drag = null;
     if (host) {
       this.canvas.className = 'plot-canvas';
+      this.canvas.tabIndex = 0;                       // keys, see the top of this file
+      this.canvas.setAttribute('role', 'application'); this.canvas.setAttribute('aria-roledescription', 'plot');
       host.appendChild(this.canvas);
       this.tip = document.createElement('div'); this.tip.className = 'plot-tip'; this.tip.hidden = true;
+      this.tip.setAttribute('role', 'status');        // the values of a point reached with the keys are read out
       host.appendChild(this.tip);
       this._bind();
       var self = this;
@@ -118,6 +128,34 @@ Y.Plot2D = (function () {
   P.py = function (a) { var b = this.box, v = this.view; return b.y1 - (a - v.y0) / (v.y1 - v.y0) * (b.y1 - b.y0); };
   P.ix = function (p) { var b = this.box, v = this.view; return v.x0 + (p - b.x0) / (b.x1 - b.x0) * (v.x1 - v.x0); };
   P.iy = function (p) { var b = this.box, v = this.view; return v.y0 + (b.y1 - p) / (b.y1 - b.y0) * (v.y1 - v.y0); };
+
+  // the groups a user can hide or show, in the order of the series: [{ group, parent, name, off }]
+  P.legendGroups = function () {
+    var out = [], seen = new Set(), h = this.hidden;
+    this.series.forEach(function (s) {
+      if (s.group == null || !s.name || seen.has(s.group)) return;
+      seen.add(s.group);
+      out.push({ group: s.group, parent: s.parent, name: s.name, off: h.has(s.group) });
+    });
+    return out;
+  };
+
+  // what the plot shows, in words, for screen readers
+  var KEYS = 'Keys: arrows pan, plus and minus zoom, X and Y zoom one axis, 0 autoscales, period and comma step through the points.';
+  function short(v) { return isFinite(v) ? String(+v.toPrecision(3)) : '?'; }
+  P._describe = function () {
+    if (!this.host || this.drag) return;
+    var o = this.o, names = [], seen = new Set();
+    this.visibleSeries().forEach(function (s) { if (s.name && s.group != null && !seen.has(s.group)) { seen.add(s.group); names.push(s.name); } });
+    var t = (o.ylabel || 'y') + (o.xlabel ? ' versus ' + o.xlabel : '') + ' plot. ';
+    if (names.length) {
+      var v = this.dataView();
+      t += names.length + ' series: ' + names.slice(0, 6).join(', ') + (names.length > 6 ? ' and ' + (names.length - 6) + ' more' : '') +
+        '. Horizontal axis from ' + short(v.x0) + ' to ' + short(v.x1) + ', vertical axis from ' + short(v.y0) + ' to ' + short(v.y1) + '. ';
+    } else t += (o.empty || 'No data') + '. ';
+    t += KEYS;
+    if (t !== this._label) { this._label = t; this.canvas.setAttribute('aria-label', t); }
+  };
 
   // a series with a parent (contributions of a dataset) is hidden with it
   P.visibleSeries = function () { var h = this.hidden; return this.series.filter(function (s) { return !h.has(s.group) && !(s.parent != null && h.has(s.parent)); }); };
@@ -259,6 +297,7 @@ Y.Plot2D = (function () {
       if (rh < 5) { ry = b.y0; rh = b.y1 - b.y0; } else if (rw < 5) { rx = b.x0; rw = b.x1 - b.x0; }
       c.fillRect(rx, ry, rw, rh); c.strokeRect(rx + 0.5, ry + 0.5, rw, rh);
     }
+    this._describe();
   };
 
   P._legend = function (c, T) {
@@ -268,7 +307,7 @@ Y.Plot2D = (function () {
     this.series.forEach(function (s) {
       if (!s.legend || seen[s.group]) return;
       seen[s.group] = true;
-      groups.push({ group: s.group, parent: s.parent, name: s.name, color: s.color, dash: s.dash, marker: s.mode !== 'lines' && s.mode !== 'area' });
+      groups.push({ group: s.group, parent: s.parent, name: s.name, color: s.color, dash: s.dash, marker: s.mode !== 'lines' && s.mode !== 'area', shape: s.shape || 0 });
     });
     if (!groups.length) return;
     var max = this.o.legendMax, more = groups.length - max;
@@ -286,7 +325,10 @@ Y.Plot2D = (function () {
       var yy = y + 4 + i * lh + lh / 2, off = self.hidden.has(g.group) || (g.parent != null && self.hidden.has(g.parent));
       c.globalAlpha = off ? 0.35 : 1;
       c.strokeStyle = g.color; c.lineWidth = 1.5 * T.ls; c.setLineDash((g.dash || []).map(function (v) { return v * T.ls; })); c.beginPath(); c.moveTo(x + 6, yy); c.lineTo(x + 20, yy); c.stroke(); c.setLineDash([]);
-      if (g.marker) { var mk = 3.5 * T.ms; c.fillStyle = g.color; c.fillRect(x + 13.25 - mk / 2, yy - mk / 2, mk, mk); }
+      if (g.marker) {
+        var mk = 3.5 * T.ms; c.fillStyle = g.color;
+        if (g.shape) { c.beginPath(); markPath(c, g.shape, x + 13.25, yy, mk / 2); c.fill(); } else c.fillRect(x + 13.25 - mk / 2, yy - mk / 2, mk, mk);
+      }
       c.fillStyle = T.ink;
       var name = g.name;
       while (c.measureText(name).width > w - 30 && name.length > 4) name = name.slice(0, -2);
@@ -352,6 +394,35 @@ Y.Plot2D = (function () {
       }
     });
     cv.addEventListener('dblclick', function () { self.hidden.clear(); self.autoscale(); });
+    cv.addEventListener('keydown', function (e) {
+      if (!self.view || e.ctrlKey || e.metaKey || e.altKey) return;
+      var v = self.view, k = e.key, dx = v.x1 - v.x0, dy = v.y1 - v.y0, st = e.shiftKey ? 0.02 : 0.1, nv = null;
+      function zoom(kx, ky) { var cx = (v.x0 + v.x1) / 2, cy = (v.y0 + v.y1) / 2; return { x0: cx - dx * kx / 2, x1: cx + dx * kx / 2, y0: cy - dy * ky / 2, y1: cy + dy * ky / 2 }; }
+      function pan(mx, my) { return { x0: v.x0 + mx * dx * st, x1: v.x1 + mx * dx * st, y0: v.y0 + my * dy * st, y1: v.y1 + my * dy * st }; }
+      if (k === 'ArrowLeft') nv = pan(-1, 0); else if (k === 'ArrowRight') nv = pan(1, 0);
+      else if (k === 'ArrowUp') nv = pan(0, 1); else if (k === 'ArrowDown') nv = pan(0, -1);
+      else if (k === '+' || k === '=') nv = zoom(0.8, 0.8); else if (k === '-' || k === '_') nv = zoom(1.25, 1.25);
+      else if (k === 'x') nv = zoom(0.8, 1); else if (k === 'X') nv = zoom(1.25, 1);
+      else if (k === 'y') nv = zoom(1, 0.8); else if (k === 'Y') nv = zoom(1, 1.25);
+      else if (k === '0' || k === 'Home') { e.preventDefault(); self._leavePoint(); self.hidden.clear(); self.autoscale(); return; }
+      else if (k === '.' || k === ',') { e.preventDefault(); self._stepPoint(k === '.' ? 1 : -1); return; }
+      else if (k === 'Enter' && self._kbd) {
+        e.preventDefault();
+        if (self.o.onPointClick && (!self.o.pointClickActive || self.o.pointClickActive())) self.o.onPointClick(self._kbd.s, self._kbd.i);
+        return;
+      } else if (k === 'Escape' && self._kbd) { e.preventDefault(); self._leavePoint(); self.draw(); return; }
+      if (!nv || !isFinite(nv.x0) || !isFinite(nv.x1) || !isFinite(nv.y0) || !isFinite(nv.y1)) return;
+      e.preventDefault();
+      if (self.o.onInteract) self.o.onInteract();
+      self._leavePoint();
+      self.view = nv; self.auto = false;
+      if (self.o.onManualView) self.o.onManualView();
+      if (self.o.equal) self._equalize('center');
+      self.draw();
+      clearTimeout(self._wt);
+      self._wt = setTimeout(function () { if (self.o.onView) self.o.onView(self.view); }, 120);
+    });
+    cv.addEventListener('blur', function () { if (self._kbd) { self._leavePoint(); self.draw(); } });
     cv.addEventListener('wheel', function (e) {
       if (!self.view) return;
       var p = pos(e);
@@ -379,9 +450,34 @@ Y.Plot2D = (function () {
   P._hover = function (p) {
     var best = this._nearest(p, 100);
     if (!best) { this.tip.hidden = true; if (this.hoverPt) { this.hoverPt = null; this.draw(); } return; }
-    this.hoverPt = [best.X, best.Yp];
+    this._showTip(best);
+  };
+
+  // . and , : the next or previous point of the series that have tooltips, one series after the other
+  P._stepPoint = function (dir) {
+    if (!this.o.tooltip || !this.view) return;
+    var list = this.visibleSeries().filter(function (s) { return s.hover && s.x.length; });
+    if (!list.length) return;
+    var total = list.reduce(function (a, s) { return a + s.x.length; }, 0), k = this._kbd, si = k ? list.indexOf(k.s) : -1, i, q = null;
+    if (si < 0) { si = dir > 0 ? 0 : list.length - 1; i = dir > 0 ? -1 : list[si].x.length; } else i = k.i;
+    for (var t = 0; t < total && !q; t++) {                 // points that cannot be drawn (log of a negative value) are passed over
+      i += dir;
+      if (i < 0) { si = (si - 1 + list.length) % list.length; i = list[si].x.length - 1; }
+      else if (i >= list[si].x.length) { si = (si + 1) % list.length; i = 0; }
+      q = this._xy(list[si], i);
+    }
+    if (!q) return;
+    this._kbd = { s: list[si], i: i };
+    this._showTip({ s: list[si], i: i, X: q[0], Yp: q[1] });
+  };
+  P._leavePoint = function () { this._kbd = null; this.hoverPt = null; if (this.tip) this.tip.hidden = true; };
+
+  P._showTip = function (best) {
+    var b = this.box, inside = best.X >= b.x0 && best.X <= b.x1 && best.Yp >= b.y0 && best.Yp <= b.y1;
+    this.hoverPt = inside ? [best.X, best.Yp] : null;      // a point reached with the keys can lie outside the view
+    best = { s: best.s, i: best.i, X: Math.max(b.x0, Math.min(b.x1, best.X)), Yp: Math.max(b.y0, Math.min(b.y1, best.Yp)) };
     this.draw();
-    this.tip.innerHTML = this.o.tooltip(best.s, best.i);
+    this.tip.innerHTML = this.o.tooltip(best.s, best.i) + (inside ? '' : '<br><span class="muted">outside the view</span>');
     this.tip.hidden = false;
     // in host coordinates: a square plot sits centred in its host
     var tw = this.tip.offsetWidth, th = this.tip.offsetHeight, ox = this.canvas.offsetLeft, oy = this.canvas.offsetTop;
@@ -442,15 +538,25 @@ Y.Plot2D = (function () {
       }
       c.stroke(); c.globalAlpha = 1;
     }
+    var shape = s.shape || 0;
     if (s.hollow) {                                          // masked points: hollow and pale
       c.strokeStyle = s.color; c.lineWidth = 1; c.globalAlpha = s.alpha != null ? s.alpha : T.masked;
-      for (i = 0; i < s.x.length; i++) { p = this._xy(s, i); if (p) c.strokeRect(p[0] - h - 0.5, p[1] - h - 0.5, sz + 1, sz + 1); }
+      if (shape) { c.beginPath(); for (i = 0; i < s.x.length; i++) { p = this._xy(s, i); if (p) markPath(c, shape, p[0], p[1], h + 0.5); } c.stroke(); }
+      else for (i = 0; i < s.x.length; i++) { p = this._xy(s, i); if (p) c.strokeRect(p[0] - h - 0.5, p[1] - h - 0.5, sz + 1, sz + 1); }
       c.globalAlpha = 1;
       return;
     }
     c.fillStyle = s.color;
+    if (shape) { c.beginPath(); for (i = 0; i < s.x.length; i++) { p = this._xy(s, i); if (p) markPath(c, shape, p[0], p[1], h); } c.fill(); return; }
     for (i = 0; i < s.x.length; i++) { p = this._xy(s, i); if (p) c.fillRect(p[0] - h, p[1] - h, sz, sz); }
   };
+  // one marker added to the current path; h: half the side of the square marker, the other shapes have about its area
+  function markPath(c, shape, x, y, h) {
+    var a;
+    if (shape === 1) { a = h * 1.13; c.moveTo(x + a, y); c.arc(x, y, a, 0, 2 * Math.PI); }
+    else if (shape === 3) { a = h * 1.41; c.moveTo(x, y - a); c.lineTo(x + a, y); c.lineTo(x, y + a); c.lineTo(x - a, y); c.closePath(); }
+    else { a = h * 1.5; var d = shape === 4 ? -1 : 1; c.moveTo(x, y - d * a); c.lineTo(x + a, y + d * a * 0.8); c.lineTo(x - a, y + d * a * 0.8); c.closePath(); }
+  }
   // labels attached to data points (frequency labels on Nyquist plots): {x, y, text, color}
   P._notes = function (c, T) {
     if (!this.notes || !this.notes.length) return;

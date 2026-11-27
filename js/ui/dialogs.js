@@ -36,7 +36,8 @@ Y.ui = (function () {
     dlg.innerHTML = '';
     dlg.className = o.size === 'xl' ? 'xl' : (o.wide ? 'wide' : '');
     var box = h('div', { class: 'dlg' });
-    box.appendChild(h('h2', { text: o.title || '' }));
+    box.appendChild(h('h2', { id: 'dlg-title', text: o.title || '' }));
+    dlg.setAttribute('aria-labelledby', 'dlg-title');
     var body = h('div', { class: 'body' });
     if (typeof o.body === 'string') body.innerHTML = o.body; else if (o.body) body.appendChild(o.body);
     box.appendChild(body);
@@ -86,7 +87,8 @@ Y.ui = (function () {
     }
     // a checkbox keeps its hint on its right, so the label lines up with the box
     var cls = f.type === 'checkbox' && f.hint ? ' class="check-hint"' : '';
-    return '<label for="' + id + '"' + w + '>' + esc(f.label) + '</label><div' + w + cls + '>' + ctl + (f.hint ? '<small>' + esc(f.hint) + '</small>' : '') + '</div>';
+    if (f.hint) ctl = ctl.replace(' id="' + id + '"', ' id="' + id + '" aria-describedby="' + id + '_hint"');
+    return '<label for="' + id + '"' + w + '>' + esc(f.label) + '</label><div' + w + cls + '>' + ctl + (f.hint ? '<small id="' + id + '_hint">' + esc(f.hint) + '</small>' : '') + '</div>';
   }
   function collect(body, fields) {
     var out = {}, bad = false;
@@ -96,12 +98,26 @@ Y.ui = (function () {
       if (f.type === 'checkbox') out[f.key] = e.checked;
       else if (f.type === 'number') {
         var v = parseNum(e.value);
-        e.classList.toggle('invalid', !isFinite(v));
-        if (!isFinite(v)) bad = true;
+        fieldError(e, isFinite(v) ? '' : (e.value.trim() ? 'Not a number: ' + e.value.trim() + '.' : 'Enter a number.'));
+        if (!isFinite(v)) { if (!bad) { e.focus(); if (e.select) e.select(); } bad = true; }
         out[f.key] = v;
       } else out[f.key] = e.value;
     });
     return bad ? null : out;
+  }
+  // marks a field as wrong and says why in a line under it (msg ''  clears it). The line is read by screen readers
+  // with the field (aria-describedby) and when it appears (role alert); the red border is not the only sign.
+  function fieldError(e, msg) {
+    var id = (e.id || 'f') + '_err', line = document.getElementById(id), base = (e.getAttribute('aria-describedby') || '').split(' ').filter(function (x) { return x && x !== id; });
+    e.classList.toggle('invalid', !!msg);
+    if (!msg) {
+      e.removeAttribute('aria-invalid'); if (line) line.remove();
+      if (base.length) e.setAttribute('aria-describedby', base.join(' ')); else e.removeAttribute('aria-describedby');
+      return;
+    }
+    if (!line) { line = h('small', { id: id, class: 'field-err', role: 'alert' }); e.insertAdjacentElement('afterend', line); }
+    line.textContent = msg;
+    e.setAttribute('aria-invalid', 'true'); e.setAttribute('aria-describedby', base.concat(id).join(' '));
   }
   function showWhen(body) {
     body.querySelectorAll('[data-when]').forEach(function (el) {
@@ -196,7 +212,9 @@ Y.ui = (function () {
       if (it.sep) { pop.appendChild(h('hr')); return; }
       var b = h('button', { type: 'button', role: 'menuitem', text: it.label });
       if (it.off) { b.setAttribute('aria-disabled', 'true'); b.title = it.off; }
-      b.addEventListener('click', function () { if (it.off) return; closeMenu(); it.act(); });
+      // the item disappears with the menu: the focus goes back to the menu button first, so that it is not lost
+      // (a dialog opened by the command returns it there when it closes)
+      b.addEventListener('click', function () { if (it.off) { toastOnly(it.off); return; } var a = openFor; closeMenu(); if (a) a.focus(); it.act(); });
       pop.appendChild(b);
     });
     pop.hidden = false;
@@ -205,6 +223,7 @@ Y.ui = (function () {
     pop.style.left = Math.round(Math.max(8, Math.min(window.innerWidth - pw - 8, r.left))) + 'px';
     openFor = anchor;
     anchor.setAttribute('aria-expanded', 'true');
+    pop.setAttribute('aria-label', anchor.textContent.trim() + ' commands');
     var first = pop.querySelector('button:not([aria-disabled="true"])') || pop.querySelector('button');
     if (first) first.focus();
   }
@@ -213,22 +232,41 @@ Y.ui = (function () {
   });
   document.addEventListener('keydown', function (e) {
     if (!openFor) return;
-    if (e.key === 'Escape') { var a = openFor; closeMenu(); a.focus(); }
+    var a = openFor, bs = Array.prototype.slice.call($('#menu-pop').querySelectorAll('button'));
+    if (e.key === 'Escape') { e.preventDefault(); closeMenu(); a.focus(); }
+    else if (e.key === 'Tab') { closeMenu(); a.focus(); }                 // Tab then goes on from the menu button
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      var bs = Array.prototype.slice.call($('#menu-pop').querySelectorAll('button'));
       var i = bs.indexOf(document.activeElement);
       bs[(i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length].focus();
+    } else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); if (bs.length) bs[e.key === 'Home' ? 0 : bs.length - 1].focus(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {            // the menu of the next or previous menu button
+      var ms = Array.prototype.slice.call(document.querySelectorAll('[data-menu]')), k = ms.indexOf(a);
+      if (k < 0 || ms.length < 2) return;
+      e.preventDefault();
+      var nx = ms[(k + (e.key === 'ArrowRight' ? 1 : -1) + ms.length) % ms.length];
+      closeMenu(); nx.focus(); nx.click();
     }
   });
 
   // a button that runs a command: enabled, or disabled with the reason as tooltip (its own tooltip comes back later)
+  // The button stays in the Tab order (aria-disabled, not disabled), so that keyboard and screen-reader users can reach
+  // it and learn the reason: activating it shows the reason in the status line and does nothing else.
   function able(el, reason) {
     if (!el) return;
     if (el.dataset.tip == null) el.dataset.tip = el.getAttribute('title') || '';
-    el.disabled = !!reason;
+    if (reason) el.setAttribute('aria-disabled', 'true'); else el.removeAttribute('aria-disabled');
     if (reason) el.title = reason; else if (el.dataset.tip) el.title = el.dataset.tip; else el.removeAttribute('title');
   }
+  function isOff(el) { return !!el && (el.disabled || el.getAttribute('aria-disabled') === 'true'); }
+  // the status line only: these lines are reminders, not actions, and stay out of the log
+  function toastOnly(msg) { var el = $('#status-msg'); if (el) { el.textContent = ''; el.textContent = msg; el.className = 'msg warn'; el.title = msg; } }
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('button[aria-disabled="true"]') : null;
+    if (!b || b.getAttribute('role') === 'menuitem') return;                 // menu items answer for themselves
+    e.preventDefault(); e.stopImmediatePropagation();
+    toastOnly(b.title || 'Not available now.');
+  }, true);
 
   // ---------------------------------------------------------------- files
   function pickFiles(o) {
@@ -261,9 +299,11 @@ Y.ui = (function () {
     p.classList.toggle('indet', total < 0);
     bar.style.width = total > 0 ? (100 * done / total).toFixed(1) + '%' : (total < 0 ? '' : '0');
     lab.textContent = total > 0 ? done + ' / ' + total : (total < 0 ? 'working' : '');
+    if (total > 0) { p.setAttribute('aria-valuemax', total); p.setAttribute('aria-valuenow', done); p.setAttribute('aria-valuetext', done + ' of ' + total); }
+    else { p.removeAttribute('aria-valuemax'); p.removeAttribute('aria-valuenow'); p.setAttribute('aria-valuetext', total < 0 ? 'working' : ''); }
   }
 
   return { modal: modal, prompt: prompt, confirm: confirm, fieldHTML: fieldHTML, collect: collect, toast: toast, log: log, logEntries: logEntries, logLoad: logLoad,
-           menu: menu, closeMenu: closeMenu, able: able, pickFiles: pickFiles, readText: readText, progress: progress,
+           menu: menu, closeMenu: closeMenu, able: able, isOff: isOff, fieldError: fieldError, pickFiles: pickFiles, readText: readText, progress: progress,
            esc: esc, h: h, parseNum: parseNum };
 })();

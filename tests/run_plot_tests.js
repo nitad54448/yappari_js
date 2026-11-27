@@ -7,7 +7,7 @@ const ctx = new Proxy({}, {
 });
 function element() {
   return { clientWidth: 600, clientHeight: 400, style: {}, events: {},
-    appendChild() {}, getContext: () => ctx, getBoundingClientRect: () => ({ left: 0, top: 0 }),
+    appendChild() {}, setAttribute(k, v) { (this.attrs = this.attrs || {})[k] = v; }, getContext: () => ctx, getBoundingClientRect: () => ({ left: 0, top: 0 }),
     addEventListener(k, fn) { this.events[k] = fn; } };
 }
 const elements = new Map(), frames = [], storage = new Map();

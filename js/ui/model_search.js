@@ -347,7 +347,8 @@ Y.modelSearch = (function () {
       var best = rows.length ? rows[0].lw : 0, logTotal = Y.modelRank.logTotal(rows, logOther);
       displayRows(rows, sortKey, ascending).forEach(function (cl) {
         var r = cl.rep, tr = document.createElement('tr'); tr.tabIndex = 0; tr.className = cl === selected ? 'selected' : '';
-        tr.setAttribute('aria-selected', String(cl === selected));
+        if (cl === selected) tr.setAttribute('aria-current', 'true');      // the row chosen for Apply (aria-selected is for grids)
+        tr.setAttribute('aria-label', 'Rank ' + (rows.indexOf(cl) + 1) + ', circuit ' + r.cdc + (cl === selected ? ', chosen' : '') + '. Enter chooses it.');
         function cell(text, title) { var td = document.createElement('td'); td.textContent = text; if (title) td.title = title; td.className = columns[tr.children.length][2]; tr.appendChild(td); return td; }
         cell(rows.indexOf(cl) + 1); cell(r.cdc);
         var eq = cell(cl.members.length > 1 ? '' : '—');
@@ -370,7 +371,7 @@ Y.modelSearch = (function () {
         cell(mode === 'bayes' ? String(cw) : '—', mode === 'bayes' ? ((Y.modelRank && metric.priors.circuits[pCanon]) ? 'Listed in catalog/priors.txt: ' + (metric.priors.circuits[pCanon].note || metric.priors.circuits[pCanon].code) : 'Not listed: default weight') : '');
         cell(r.rms.toPrecision(4)); cell((r.hits || 0) + ' / ' + (r.starts || 0)); cell(r.result.msg); cell((r.notes || []).join('; '));
         var td = document.createElement('td'); td.className = 'c-res';
-        var canvas = document.createElement('canvas'); canvas.setAttribute('aria-label', 'Zr and Zi relative residuals'); td.appendChild(canvas); tr.appendChild(td); plot(canvas, r.samples);
+        var canvas = document.createElement('canvas'); canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'Zr and Zi relative residuals of ' + r.cdc); td.appendChild(canvas); tr.appendChild(td); plot(canvas, r.samples);
         function choose() { selected = cl; dirty = true; render(); }
         tr.onclick = choose; tr.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } }; table.appendChild(tr);
       });

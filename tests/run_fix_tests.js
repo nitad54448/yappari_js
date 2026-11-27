@@ -182,7 +182,7 @@ module.exports = function (Y, ok, close) {
   {
     const vm = require('vm'), fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
     const ctx2d = new Proxy({}, { get: (t, k) => k === 'measureText' ? () => ({ width: 10 }) : (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
-    const el = () => ({ getContext: () => ctx2d, style: {}, addEventListener() {}, appendChild() {}, toDataURL: () => '' });
+    const el = () => ({ getContext: () => ctx2d, style: {}, addEventListener() {}, appendChild() {}, setAttribute() {}, toDataURL: () => '' });
     const T = { fontSize: 11, titleSize: 12, ms: 1, ls: 1, font: 'sans-serif', series: ['#00f'], parts: ['#f00'] };
     const sb = vm.createContext({ Y: { theme: { get: () => T } }, document: { createElement: el }, window: { addEventListener() {}, devicePixelRatio: 1 }, requestAnimationFrame: () => 0 });
     ['js/ui/plot2d.js', 'js/ui/plot3d.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), sb, { filename: f }));

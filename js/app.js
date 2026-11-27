@@ -17,8 +17,13 @@
       var on = b.getAttribute('data-tab') === top;
       b.setAttribute('aria-selected', String(on));
       b.tabIndex = on ? 0 : -1;
+      if (b.getAttribute('data-tab') === 'eis') b.setAttribute('aria-controls', 'pane-' + lastView);
     });
-    document.querySelectorAll('[data-view]').forEach(function (b) { b.setAttribute('aria-selected', String(b.getAttribute('data-view') === tab)); });
+    // plot views: one Tab stop (the view shown last), ← → move between them
+    document.querySelectorAll('[data-view]').forEach(function (b) {
+      var v = b.getAttribute('data-view');
+      b.setAttribute('aria-selected', String(v === tab)); b.tabIndex = v === lastView ? 0 : -1;
+    });
     document.querySelectorAll('.pane').forEach(function (p) { p.classList.toggle('on', p.id === 'pane-' + tab); });
     var isPlot = !!VIEWS[tab] || tab === 'drt';
     $('#ptools').hidden = !VIEWS[tab];            // the DRT tab has its own toolbar
@@ -30,12 +35,31 @@
     $('#pt-nyq').hidden = tab !== 'nyq';
     $('#phint').textContent = tab === 'd3' ? 'Drag to rotate, wheel to zoom, double-click to reset.' :
       tab === 'drt' ? 'Distributions of the selected datasets; spectra, residuals and peaks of the first one. Drag to zoom, double-click to reset.' :
-      'Drag to zoom, shift-drag to pan, double-click to reset. Click a legend entry (data, Fit or a contribution) to hide or show it.';
+      'Drag to zoom, shift-drag to pan, double-click to reset. Click a legend entry (data, Fit or a contribution) to hide or show it. Keys, with the plot focused: arrows, + −, 0.';
     if (isPlot) Y.plots.show(tab);
     if (tab === 'drt') Y.drtTab.show();
     Y.state.store('tab', tab);
   }
   Y.app = { showTab: showTab, tab: function () { return curTab; }, fitMode: fitMode };
+
+  // tabs and their panes name each other, for screen readers: a plot pane belongs to its view button (Nyquist, Zr ...),
+  // the other panes to their tab in the header
+  function linkTabs() {
+    document.querySelectorAll('[data-tab]').forEach(function (b) {
+      var n = b.getAttribute('data-tab');
+      if (!b.id) b.id = 'tab-' + n;
+      if (n !== 'eis') b.setAttribute('aria-controls', 'pane-' + n);
+    });
+    document.querySelectorAll('[data-view]').forEach(function (b) {
+      var v = b.getAttribute('data-view');
+      b.id = 'view-' + v; b.setAttribute('aria-controls', 'pane-' + v);
+    });
+    document.querySelectorAll('.pane').forEach(function (p) {
+      var n = p.id.replace(/^pane-/, '');
+      p.setAttribute('role', 'tabpanel');
+      p.setAttribute('aria-labelledby', VIEWS[n] ? 'view-' + n : 'tab-' + n);
+    });
+  }
 
   // Fit mode; the controls in the Fit panel share the Settings form binding.
   function fitMode() {
@@ -85,12 +109,17 @@
   function setSide(w, save) {
     w = Math.round(Math.max(SIDE_MIN, Math.min(w, window.innerWidth * SIDE_MAX)));
     document.documentElement.style.setProperty('--side-w', w + 'px');
+    var g = $('#side-grip');                      // a focusable separator states its position
+    if (g) {
+      g.setAttribute('aria-valuemin', Math.round(SIDE_MIN)); g.setAttribute('aria-valuemax', Math.round(window.innerWidth * SIDE_MAX));
+      g.setAttribute('aria-valuenow', w); g.setAttribute('aria-valuetext', 'Side panel ' + w + ' pixels wide');
+    }
     if (save) Y.state.store('sidew', w);
   }
   function initGrip() {
     sideVars();
     var g = $('#side-grip'), w0 = Y.state.load('sidew');
-    if (w0) setSide(w0, false);
+    setSide(w0 || SIDE_DEF || $('.side').getBoundingClientRect().width, false);
     g.addEventListener('pointerdown', function (e) {
       e.preventDefault(); g.setPointerCapture(e.pointerId); document.body.classList.add('resizing');
       function mv(ev) { setSide(window.innerWidth - ev.clientX, false); }
@@ -136,6 +165,7 @@
     Y.cmd.init();
     Y.history.init();
 
+    linkTabs();
     var tabs = Array.prototype.slice.call(document.querySelectorAll('[data-tab]'));
     tabs.forEach(function (b) { b.addEventListener('click', function () { showTab(b.getAttribute('data-tab')); }); });
     $('.top').addEventListener('keydown', function (e) {
@@ -162,7 +192,15 @@
     });
     $('#clone-all').addEventListener('click', function () { Y.cmd.cloneTo(true); });
     $('#clone-sel').addEventListener('click', function () { Y.cmd.cloneTo(false); });
-    document.querySelectorAll('[data-view]').forEach(function (b) { b.addEventListener('click', function () { showTab(b.getAttribute('data-view')); }); });
+    var viewTabs = Array.prototype.slice.call(document.querySelectorAll('[data-view]'));
+    viewTabs.forEach(function (b) { b.addEventListener('click', function () { showTab(b.getAttribute('data-view')); }); });
+    $('#view-seg').addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
+      var i = viewTabs.indexOf(document.activeElement); if (i < 0) return;
+      e.preventDefault();
+      var j = e.key === 'Home' ? 0 : e.key === 'End' ? viewTabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + viewTabs.length) % viewTabs.length;
+      showTab(viewTabs[j].getAttribute('data-view')); viewTabs[j].focus();
+    });
     initGrip();
     initDrtView();
     $('#cmd-help').addEventListener('click', function () { Y.cmd.showHelp(); });

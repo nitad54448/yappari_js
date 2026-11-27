@@ -50,7 +50,7 @@ Y.paramsPanel = (function () {
       return '<div class="prow" data-name="' + pp.name + '"><span class="pn" title="' + esc(E.title + ', ' + pp.label + (pp.unit ? ' /' + pp.unit : '')) + '">' + pp.name + '</span>' +
         '<input class="pv" aria-label="' + pp.name + '" spellcheck="false" autocomplete="off"' + dis + '>' +
         '<span class="pu" title="' + esc(pp.unit) + '">' + esc(pp.unit) + '</span><span class="ps"></span>' +
-        '<button type="button" class="pl" aria-label="Shared or local ' + pp.name + '"></button>' +
+        '<button type="button" class="pl" aria-label="' + pp.name + ' shared in the global fit" aria-pressed="false"></button>' +
         '<input class="pf" type="checkbox" title="Fit ' + pp.name + '" aria-label="Fit ' + pp.name + '"' + dis + '></div>';
     }).join('') + (ds ? '' : '<p class="hint">Start values for new datasets. Select a dataset to edit its values.</p>');
     renderValues();
@@ -82,6 +82,7 @@ Y.paramsPanel = (function () {
         pl.className = 'pl ' + (sh ? 'shared' : 'local');
         pl.title = (sh ? 'Shared: one value of ' + n + ' for all selected datasets in the global fit.' : 'Local: each dataset gets its own value of ' + n + ' in the global fit.') +
           ' Click to make it ' + (sh ? 'local.' : 'shared.');
+        pl.setAttribute('aria-label', n + ' shared in the global fit'); pl.setAttribute('aria-pressed', String(sh));   // a toggle: pressed = shared
         pl.disabled = S.busy;
       }
       var se = row.querySelector('.ps'), st = ds && ds.stats;
@@ -288,14 +289,14 @@ Y.paramsPanel = (function () {
   function renderLimits() {
     var host = $('#limits'), prog = S.model.prog;
     if (!prog) { host.innerHTML = '<p class="hint">No circuit yet.</p>'; return; }
-    host.innerHTML = '<table class="grid"><thead><tr><th>Parameter</th><th>Min</th><th>Max</th>' +
-      '<th title="Global fit: one value for all datasets (ticked) or one value per dataset">Shared in global fit</th></tr></thead><tbody>' +
+    host.innerHTML = '<table class="grid"><thead><tr><th scope="col">Parameter</th><th scope="col">Min</th><th scope="col">Max</th>' +
+      '<th scope="col" title="Global fit: one value for all datasets (ticked) or one value per dataset">Shared in global fit</th></tr></thead><tbody>' +
       prog.params.map(function (pp) {
         var L = S.model.limits[pp.name];
-        return '<tr data-name="' + pp.name + '"><td>' + pp.name + ' <small>' + esc(Y.state.unitFor(pp.unit, Y.state.first())) + '</small></td>' +
-          '<td><input data-lim="min" value="' + fmtVal(L.min) + '" inputmode="decimal"></td>' +
-          '<td><input data-lim="max" value="' + fmtVal(L.max) + '" inputmode="decimal"></td>' +
-          '<td><input type="checkbox" data-shared' + (S.model.shared[pp.name] ? ' checked' : '') + '></td></tr>';
+        return '<tr data-name="' + pp.name + '"><th scope="row">' + pp.name + ' <small>' + esc(Y.state.unitFor(pp.unit, Y.state.first())) + '</small></th>' +
+          '<td><input id="lim_' + pp.name + '_min" data-lim="min" aria-label="' + pp.name + ' minimum" value="' + fmtVal(L.min) + '" inputmode="decimal" spellcheck="false" autocomplete="off"></td>' +
+          '<td><input id="lim_' + pp.name + '_max" data-lim="max" aria-label="' + pp.name + ' maximum" value="' + fmtVal(L.max) + '" inputmode="decimal" spellcheck="false" autocomplete="off"></td>' +
+          '<td><input type="checkbox" data-shared aria-label="' + pp.name + ' shared in the global fit"' + (S.model.shared[pp.name] ? ' checked' : '') + '></td></tr>';
       }).join('') + '</tbody></table>';
   }
   function onLimit(e) {
@@ -313,7 +314,7 @@ Y.paramsPanel = (function () {
     if (!which) return;
     var v = Y.ui.parseNum(e.target.value), L = S.model.limits[n];
     var bad = !isFinite(v) || (which === 'min' ? v >= L.max : v <= L.min);
-    e.target.classList.toggle('invalid', bad);
+    Y.ui.fieldError(e.target, !bad ? '' : !isFinite(v) ? 'Not a number.' : which === 'min' ? 'Must be below the maximum, ' + fmtVal(L.max) + '.' : 'Must be above the minimum, ' + fmtVal(L.min) + '.');
     if (bad) { Y.ui.toast('Limits of ' + n + ': min must be below max.', 'warn'); return; }
     if (v === L[which]) return;
     Y.history.take('limits of ' + n);
@@ -322,13 +323,14 @@ Y.paramsPanel = (function () {
   }
 
   function renderElementDefaults() {
-    $('#elem-defaults').innerHTML = '<table class="grid"><thead><tr><th>Element</th><th>Parameter</th><th>Start value</th><th>Min</th><th>Max</th><th>Fit</th></tr></thead><tbody>' +
+    $('#elem-defaults').innerHTML = '<table class="grid"><thead><tr><th scope="col">Element</th><th scope="col">Parameter</th><th scope="col">Start value</th><th scope="col">Min</th><th scope="col">Max</th><th scope="col">Fit</th></tr></thead><tbody>' +
       Y.elementKinds.map(function (k) {
         return Y.elements[k].params.map(function (p, i) {
-          var d = Y.paramDefault(k, i);
-          return '<tr data-kind="' + k + '" data-i="' + i + '"><td>' + (i ? '' : '<b>' + k + '</b>') + '</td><td>' + p.label + (p.unit ? ' <small>' + esc(p.unit) + '</small>' : '') + '</td>' +
-            '<td><input data-ef="def" value="' + fmtVal(d.def) + '"></td><td><input data-ef="min" value="' + fmtVal(d.min) + '"></td>' +
-            '<td><input data-ef="max" value="' + fmtVal(d.max) + '"></td><td><input type="checkbox" data-ef="fit"' + (d.fit ? ' checked' : '') + '></td></tr>';
+          var d = Y.paramDefault(k, i), nm = esc(k + ' ' + p.label), id = 'ef_' + k + '_' + i;      // the names say element and parameter: R resistance start value
+          function fld(f, what) { return '<td><input id="' + id + '_' + f + '" data-ef="' + f + '" aria-label="' + nm + ', ' + what + '" value="' + fmtVal(d[f]) + '" inputmode="decimal" spellcheck="false" autocomplete="off"></td>'; }
+          return '<tr data-kind="' + k + '" data-i="' + i + '"><td>' + (i ? '' : '<b>' + k + '</b>') + '</td><th scope="row">' + p.label + (p.unit ? ' <small>' + esc(p.unit) + '</small>' : '') + '</th>' +
+            fld('def', 'start value') + fld('min', 'minimum') + fld('max', 'maximum') +
+            '<td><input type="checkbox" data-ef="fit" aria-label="' + nm + ', fitted by default"' + (d.fit ? ' checked' : '') + '></td></tr>';
         }).join('');
       }).join('') + '</tbody></table>';
   }
@@ -343,12 +345,12 @@ Y.paramsPanel = (function () {
     else {
       next[f] = Y.ui.parseNum(e.target.value);
       var why = isFinite(next[f]) ? Y.state.elementDefaultProblem(k, i, next) : 'not a number';
-      e.target.classList.toggle('invalid', !!why);
+      Y.ui.fieldError(e.target, why ? why.charAt(0).toUpperCase() + why.slice(1) + '.' : '');
       if (why) { Y.ui.toast('Start values of ' + k + (Y.elements[k].params.length > 1 ? ' ' + Y.elements[k].params[i].label : '') + ': ' + why + '. Not saved.', 'warn'); return; }
     }
     var ov = Y.elementOverrides[k] = Y.elementOverrides[k] || [];
     ov[i] = next;
-    tr.querySelectorAll('[data-ef]').forEach(function (x) { x.classList.remove('invalid'); });
+    tr.querySelectorAll('[data-ef]').forEach(function (x) { if (x.type !== 'checkbox') Y.ui.fieldError(x, ''); });
     Y.state.saveElementOverrides();
     Y.ui.toast('Saved: new ' + k + ' elements start with these values.', 'info');
   }

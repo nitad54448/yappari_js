@@ -304,6 +304,7 @@ param    Q_n       normal  0.85  0.15</code></pre>
   <tr><td><code>fit</code>, <code>globalfit</code></td><td>fit the selected datasets one by one, or together</td></tr>
   <tr><td><code>clone_all</code>, <code>clone_active</code></td><td>copy the parameters of the first selected dataset to all, or to the selected ones</td></tr>
   <tr><td><code>mask</code>, <code>unmask</code></td><td>mask the points inside the current plot view, or show them all again</td></tr>
+  <tr><td><code>mask&gt;&gt;f1&amp;f2</code></td><td>mask the points from frequency f1 to f2 (Hz), whatever the plot shows</td></tr>
   <tr><td><code>simulate</code></td><td>new dataset from the circuit and the current parameters</td></tr>
   <tr><td><code>select&gt;&gt;text</code></td><td>select the datasets whose name contains text (regular expressions work)</td></tr>
   <tr><td><code>demo</code></td><td>add 24 simulated spectra</td></tr>
@@ -319,13 +320,15 @@ param    Q_n       normal  0.85  0.15</code></pre>
 <h2 id="keys">Mouse and keys</h2>
 <table>
   <tr><th>Where</th><th></th></tr>
-  <tr><td>Plots</td><td>drag to zoom, <kbd>Shift</kbd>-drag or right-drag to pan, wheel to zoom, double-click to autoscale</td></tr>
+  <tr><td>Plots</td><td>drag to zoom, <kbd>Shift</kbd>-drag or right-drag to pan, wheel to zoom, double-click to autoscale; click a legend entry, or use <i>Series…</i>, to hide or show a curve</td></tr>
+  <tr><td>Plot with the focus</td><td>reach a plot with <kbd>Tab</kbd>: arrows pan (<kbd>Shift</kbd> small steps), <kbd>+</kbd> and <kbd>−</kbd> zoom, <kbd>x</kbd> and <kbd>y</kbd> zoom in on one axis (<kbd>X</kbd>, <kbd>Y</kbd> zoom out), <kbd>0</kbd> autoscale; <kbd>.</kbd> and <kbd>,</kbd> step through the points and show their values, <kbd>Enter</kbd> labels the point (Nyquist, with <i>Click labels a point</i>), <kbd>Esc</kbd> leaves the points. 3D: arrows rotate</td></tr>
   <tr><td>Parameter</td><td>mouse wheel or arrow keys change the value; <kbd>Shift</kbd> larger steps, <kbd>Alt</kbd> smaller ones</td></tr>
   <tr><td>Parameters panel</td><td>← → next to the dataset name show the previous or next dataset</td></tr>
-  <tr><td>Dataset list</td><td><kbd>Ctrl</kbd>+<kbd>A</kbd> all, <kbd>Shift</kbd>+click range, <kbd>Ctrl</kbd>+click one more, <kbd>Delete</kbd>, <kbd>F2</kbd> or double-click to rename, drag to reorder</td></tr>
-  <tr><td>Circuit drawing</td><td>click to select, <kbd>Delete</kbd> to remove, <kbd>Ctrl</kbd>+<kbd>Z</kbd> to undo, <kbd>Esc</kbd> to deselect</td></tr>
+  <tr><td>Dataset list</td><td><kbd>↑</kbd> <kbd>↓</kbd> select, <kbd>Ctrl</kbd>+<kbd>A</kbd> all, <kbd>Shift</kbd>+click or <kbd>Shift</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> range, <kbd>Ctrl</kbd>+click one more (keys: <kbd>Ctrl</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> move the cursor, <kbd>Space</kbd> adds or removes its row), <kbd>Delete</kbd>, <kbd>F2</kbd> or double-click to rename, drag or <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> to reorder</td></tr>
+  <tr><td>Circuit drawing</td><td>click to select, or <kbd>←</kbd> <kbd>→</kbd> next and previous element or group, <kbd>↑</kbd> the group around it, <kbd>↓</kbd> its first part; <kbd>Delete</kbd> to remove, <kbd>Ctrl</kbd>+<kbd>Z</kbd> to undo, <kbd>Esc</kbd> to deselect</td></tr>
   <tr><td>Anywhere</td><td><kbd>F9</kbd> fit the selected datasets, <kbd>Ctrl</kbd>+<kbd>S</kbd> save the project</td></tr>
-  <tr><td>Side panel</td><td>drag its left edge to resize, double-click to reset</td></tr>
+  <tr><td>Side panel</td><td>drag its left edge to resize (<kbd>←</kbd> <kbd>→</kbd> when it has the focus), double-click to reset</td></tr>
+  <tr><td>Menus, tabs</td><td><kbd>↑</kbd> <kbd>↓</kbd> in a menu, <kbd>←</kbd> <kbd>→</kbd> the next menu or tab, <kbd>Esc</kbd> closes a menu. A greyed button or menu entry says why it cannot run when it is activated</td></tr>
 </table>
 
 <h2 id="settings">Settings</h2>

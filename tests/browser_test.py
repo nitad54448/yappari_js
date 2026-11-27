@@ -32,7 +32,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
         return r
     items = [m for n in ('file', 'data', 'analysis') for m in menu_state(n)]
     print('no data: available', [m[0] for m in items if not m[1]], '| greyed out: %d' % sum(1 for m in items if m[1]))
-    print('  Fit button disabled:', pg.evaluate("document.getElementById('btn-fit').disabled"), '|', pg.get_attribute('#btn-fit', 'title'))
+    print('  Fit button disabled:', pg.evaluate("Y.ui.isOff(document.getElementById('btn-fit'))"), '|', pg.get_attribute('#btn-fit', 'title'))
     # Use current menu labels, the samples included in this project, and local
     # generated fixtures. Imports must add data (or report the expected error).
     FILES = os.path.join(ROOT, 'files')
@@ -263,7 +263,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     a = unm(); pg.evaluate("Y.state.first().mask[2] = 1; Y.bus.emit('data')"); pg.wait_for_timeout(50); b2 = unm()
     pg.evaluate("Y.state.first().mask[2] = 0; Y.bus.emit('data')")
     print('Unmask without masked points: %s (%s); with one: %s' % ('greyed' if a[1] else 'available', a[2], 'greyed' if b2[1] else 'available'))
-    lab = lambda: pg.evaluate("document.querySelector('[data-plot-action=unlabel]').disabled")
+    lab = lambda: pg.evaluate("Y.ui.isOff(document.querySelector('[data-plot-action=unlabel]'))")
     l0 = lab(); pg.evaluate("Y.cmd.runCommand('label>>1k')"); pg.wait_for_timeout(100); l1 = lab()
     print('Clear labels disabled without labels: %s, with one: %s' % (l0, l1))
     pg.evaluate("Y.app.showTab('model')")
@@ -271,12 +271,12 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     pg.evaluate("void Y.cmd.inView(false)"); pg.wait_for_timeout(150)
     print('mask with the Model tab open: %s (%s) | command: %s' % ('greyed' if mk[1] else 'available', mk[2], status(pg)))
     pg.evaluate("Y.app.showTab('nyq')"); pg.evaluate("Y.app.showSide('fit')"); pg.click('[data-fitmode="global"]'); pg.wait_for_timeout(100)
-    print('global fit, one dataset: Fit disabled %s |' % pg.evaluate("document.getElementById('btn-fit').disabled"), pg.inner_text('#fit-target').split('\n')[-1])
+    print('global fit, one dataset: Fit disabled %s |' % pg.evaluate("Y.ui.isOff(document.getElementById('btn-fit'))"), pg.inner_text('#fit-target').split('\n')[-1])
     pg.click('[data-fitmode="single"]')
     pg.evaluate("window._f = Object.assign({}, Y.state.first().fit); Y.state.names().forEach(n => Y.state.setFit(n, false))"); pg.wait_for_timeout(100)
-    print('no parameter ticked: Fit disabled %s |' % pg.evaluate("document.getElementById('btn-fit').disabled"), pg.get_attribute('#btn-fit', 'title'))
+    print('no parameter ticked: Fit disabled %s |' % pg.evaluate("Y.ui.isOff(document.getElementById('btn-fit'))"), pg.get_attribute('#btn-fit', 'title'))
     pg.evaluate("Object.keys(window._f).forEach(n => Y.state.setFit(n, window._f[n]))"); pg.wait_for_timeout(100)
-    print('  ticked again: Fit disabled', pg.evaluate("document.getElementById('btn-fit').disabled"))
+    print('  ticked again: Fit disabled', pg.evaluate("Y.ui.isOff(document.getElementById('btn-fit'))"))
     # square Nyquist plot: square canvas and frame, centred in the pane; the saved PNG and the report image are square too
     pg.check('#nyq-square'); pg.wait_for_timeout(300)
     sq = pg.evaluate("""() => { const p = Y.plots._plots.nyq, b = p.box, h = document.getElementById('nyq-host');

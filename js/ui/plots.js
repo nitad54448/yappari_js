@@ -76,15 +76,18 @@ Y.plots = (function () {
         ey = Float64Array.from(idx, function (kk) { return kind === 'zr' ? ds.sr[kk] : ds.si[kk]; });
         if (kind === 'nyq') ex = Float64Array.from(idx, function (kk) { return ds.sr[kk]; });
       }
+      // marker shape, in turn like the colours (5 shapes, 12 colours: 60 distinct pairs), so that datasets can be told
+      // apart without relying on colour; report images hold one dataset and keep the square
+      var shape = opts.report ? 0 : (ds.id - 1) % 5;
       main.push({ name: ds.name, group: ds.id, x: X, y: Yv, color: col, mode: 'markers', scaleRole: 'data', hover: true,
-                  legend: n < lmax, ds: ds, idx: idx, size: opts.size, ex: ex, ey: ey });
+                  legend: n < lmax, ds: ds, idx: idx, size: opts.size, ex: ex, ey: ey, shape: shape });
       var midx = [];                                         // masked points stay visible, hollow and pale
       for (k = 0; k < ds.f.length; k++) if (ds.mask[k]) midx.push(k);
       if (midx.length) {
         var MX = new Float64Array(midx.length), MY = new Float64Array(midx.length);
         midx.forEach(function (kk, i) { var c = Y.dataops.coords(ds, kk, kind); MX[i] = c[0]; MY[i] = kind === 'phase' ? c[1] * ps : c[1]; });
         main.push({ name: ds.name, group: ds.id, x: MX, y: MY, color: col, mode: 'markers', hollow: true, noAuto: true,
-                    hover: true, masked: true, ds: ds, idx: midx, size: opts.size });
+                    hover: true, masked: true, ds: ds, idx: midx, size: opts.size, shape: shape });
       }
       var cv = Y.state.curveFor(ds);
       if (cv) {
@@ -101,12 +104,12 @@ Y.plots = (function () {
           ry[i] = rel ? 100 * (obs - mod) / Math.hypot(ds.zr[kk], ds.zi[kk]) : obs - mod;
         });
         var rey = ey ? Float64Array.from(idx, function (kk, i) { return rel ? 100 * ey[i] / Math.hypot(ds.zr[kk], ds.zi[kk]) : ey[i]; }) : null;
-        res.push({ name: ds.name, group: ds.id, x: rx, y: ry, color: col, mode: 'markers', hover: true, ds: ds, idx: idx, size: 3, ey: rey });
+        res.push({ name: ds.name, group: ds.id, x: rx, y: ry, color: col, mode: 'markers', hover: true, ds: ds, idx: idx, size: 3, ey: rey, shape: shape });
         if (midx.length) res.push({ name: ds.name, group: ds.id, x: Float64Array.from(midx, function (kk) { return ds.f[kk]; }),
           y: Float64Array.from(midx, function (kk) {
             var obs = kind === 'zr' ? ds.zr[kk] : ds.zi[kk], mod = kind === 'zr' ? calc.re[kk] : calc.im[kk];
             return rel ? 100 * (obs - mod) / Math.hypot(ds.zr[kk], ds.zi[kk]) : obs - mod;
-          }), color: col, mode: 'markers', hollow: true, noAuto: true, hover: true, masked: true, ds: ds, idx: midx, size: 3 });
+          }), color: col, mode: 'markers', hollow: true, noAuto: true, hover: true, masked: true, ds: ds, idx: midx, size: 3, shape: shape });
       }
     });
     return { main: main, res: res };
@@ -249,6 +252,7 @@ Y.plots = (function () {
         var a = b.getAttribute('data-plot-action');
         if (a === 'auto') autoscale(current);
         if (a === 'png') exportPNG(current);
+        if (a === 'series') seriesDialog(current);
         if (a === 'label') Y.cmd.labelDialog();
         if (a === 'unlabel') Y.cmd.clearLabels();
       });
@@ -351,6 +355,23 @@ Y.plots = (function () {
   function autoscale(tab) {
     ({ nyq: [P.nyq], zr: [P.zr, P.zrRes], zi: [P.zi, P.ziRes], bode: [P.mod, P.ph], drt: Y.drtTab.plots() }[tab] || []).forEach(function (p) { p.hidden.clear(); p.autoscale(true); });
     if (tab === 'd3') { P.d3.reset(); P.d3.draw(); }
+  }
+
+  // Series…: the legend as a list of tick boxes, to hide or show data, fit and contributions without the mouse
+  function seriesDialog(tab) {
+    var parts = ({ nyq: [P.nyq], zr: [P.zr, P.zrRes], zi: [P.zi, P.ziRes], bode: [P.mod, P.ph], drt: Y.drtTab.plots() }[tab] || []);
+    if (tab === 'drt') { var open = parts.filter(function (p) { return p.canvas.offsetParent !== null; }); if (open.length) parts = open; }
+    var groups = [], seen = new Set();
+    parts.forEach(function (p) { p.legendGroups().forEach(function (g) { if (!seen.has(g.group)) { seen.add(g.group); groups.push(g); } }); });
+    if (!groups.length) { Y.ui.toast(tab === 'd3' ? 'The 3D view has no series to hide.' : 'Nothing is plotted yet. Select a dataset first.', 'warn'); return; }
+    Y.ui.prompt('Show or hide series', groups.map(function (g, i) { return { key: 'g' + i, label: g.name, type: 'checkbox', value: !g.off }; }), 'Apply',
+      'Ticked series are drawn. This is the same as clicking their entry in the legend of the plot.').then(function (v) {
+      if (!v) return;
+      parts.forEach(function (p) {
+        groups.forEach(function (g, i) { if (v['g' + i]) p.hidden.delete(g.group); else p.hidden.add(g.group); });
+        if (p.auto) p.autoscale(true); else p.draw();
+      });
+    });
   }
 
   // visible rectangle of the current 2D plot, in data units, for mask / delete

@@ -25,10 +25,30 @@ Y.modelEditor = (function () {
     return nd.t === 'e' ? nd.k + nd.n : (nd.t === 's' ? 'the series group ' : 'the parallel group ') + Y.circuit.toCDC(nd, true);
   }
   function hint() {
-    var h = $('#model-hint'), nd = nodeFromKey(selKey);
-    if (!S.model.tree) h.textContent = 'Pick an element to start, or type a code such as R(RQ)(Q[RW]) and press Enter.';
-    else if (!nd) h.textContent = 'Click an element or a group in the drawing to choose where the next element goes. With nothing selected, new elements are added at the end.';
-    else h.textContent = 'Selected ' + describe(nd) + '. The next element goes ' + { s: 'in series with it', p: 'in parallel with it', r: 'in its place' }[mode] + '.';
+    var h = $('#model-hint'), nd = nodeFromKey(selKey), t;
+    if (!S.model.tree) t = 'Pick an element to start, or type a code such as R(RQ)(Q[RW]) and press Enter.';
+    else if (!nd) t = 'Click an element or a group in the drawing (or use the arrow keys there) to choose where the next element goes. With nothing selected, new elements are added at the end.';
+    else t = 'Selected ' + describe(nd) + '. The next element goes ' + { s: 'in series with it', p: 'in parallel with it', r: 'in its place' }[mode] + '.';
+    if (h.textContent !== t) h.textContent = t;            // a status line: read out when it changes, and only then
+    $('#schematic-box').setAttribute('aria-label', 'Circuit drawing' + (S.model.cdc ? ' of ' + S.model.cdc + (nd ? ', selected ' + describe(nd) : ', nothing selected') : ', empty'));
+  }
+  // every element and group of the circuit, as the keys of the drawing, in reading order (a group before its parts)
+  function allKeys() {
+    var out = [];
+    (function walk(nd, path) { out.push(path.join('.')); if (nd.c) nd.c.forEach(function (k, i) { walk(k, path.concat(i)); }); })(S.model.tree, []);
+    return out;
+  }
+  // arrow keys in the drawing: → ← the next or previous element or group, ↑ the group around the selection, ↓ its first part
+  function moveSelection(key) {
+    if (!S.model.tree) return;
+    var keys = allKeys(), i = selKey == null ? -1 : keys.indexOf(selKey), nd = nodeFromKey(selKey);
+    if (key === 'ArrowRight') selKey = keys[(i + 1) % keys.length];
+    else if (key === 'ArrowLeft') selKey = keys[(i <= 0 ? keys.length : i) - 1];
+    else if (key === 'ArrowUp') { if (selKey == null || selKey === '') return; selKey = selKey.split('.').slice(0, -1).join('.'); }
+    else if (key === 'ArrowDown') { if (selKey == null) selKey = keys[0]; else if (nd && nd.c && nd.c.length) selKey = selKey === '' ? '0' : selKey + '.0'; else return; }
+    draw();
+    var el = $('#schematic').querySelector('.sel');
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   function draw() {
     if (!nodeFromKey(selKey)) selKey = null;
@@ -91,7 +111,7 @@ Y.modelEditor = (function () {
   }
   function del() {
     if (!guard()) return;
-    if (selKey == null) { Y.ui.toast('Select an element or group in the drawing first.', 'warn'); return; }
+    if (selKey == null) { Y.ui.toast('Select an element or group in the drawing first (click it, or use the arrow keys in the drawing).', 'warn'); return; }
     commit(Y.circuit.remove(Y.circuit.clone(S.model.tree), keyToPath(selKey)), null);
     msg('', '');
   }
@@ -110,7 +130,7 @@ Y.modelEditor = (function () {
   function init() {
     $('#palette').innerHTML = Y.elementKinds.map(function (k) {
       var E = Y.elements[k];
-      return '<button type="button" data-kind="' + k + '" title="' + E.title + ': ' + E.formula + '">' + Y.schematic.icon(k) + '<span>' + k + '</span></button>';
+      return '<button type="button" data-kind="' + k + '" title="' + E.title + ': ' + E.formula + '" aria-label="' + k + ', ' + E.title + '">' + Y.schematic.icon(k) + '<span>' + k + '</span></button>';
     }).join('');
     $('#palette').addEventListener('click', function (e) {
       var b = e.target.closest('[data-kind]');
@@ -154,7 +174,11 @@ Y.modelEditor = (function () {
       }).observe(box);
     }
     box.addEventListener('keydown', function (e) {
-      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); del(); }
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        e.preventDefault(); moveSelection(e.key);
+      }
+      else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); del(); }
       else if (e.key === 'Escape') { selKey = null; draw(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
     });

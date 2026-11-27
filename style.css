@@ -10,7 +10,7 @@
   --panel: #ffffff;
   --ink: #1f2933;
   --ink-2: #52606d;
-  --ink-3: #657587;
+  --ink-3: #5a6a7b;
   --rule: #d3d9de;
   --rule-2: #e7ebee;
   --blue: #2457a6;
@@ -19,13 +19,16 @@
   --on-blue: #ffffff;
   --amber: #f2b231;
   --amber-tint: #fdf3d9;
-  --ok: #2f855a;
-  --warn: #b7791f;
+  --ok: #276f4b;
+  --warn: #8a5a00;
   --err: #c53030;
+  --on-err: #ffffff;          /* text on the red of a destructive button */
+  --field-border: #76838f;    /* edge of text fields and of the switch: at least 3:1 on the page */
+  --sel-stroke: #a66a00;      /* outline of the selected element in the circuit drawing */
   --plot-bg: #ffffff;
   --plot-grid: #e4e8eb;
   --plot-minor: #f2f4f6;
-  --plot-axis: #9aa5b1;
+  --plot-axis: #84909c;
   --grid-major: rgba(36, 87, 166, 0.11);
   --grid-minor: rgba(36, 87, 166, 0.05);
   --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
@@ -49,14 +52,14 @@
   --plot-errorbar-opacity: 0.5;
   /* dataset colours, used in turn (add or remove entries, numbered from 1 without gaps) */
   --series-1: #2457a6; --series-2: #d1495b; --series-3: #2e9e6a; --series-4: #7a4fb5;
-  --series-5: #d98a00; --series-6: #00999a; --series-7: #b0368c; --series-8: #5c7a29;
+  --series-5: #b87400; --series-6: #00999a; --series-7: #b0368c; --series-8: #5c7a29;
   --series-9: #c2571a; --series-10: #3a86ff; --series-11: #8d6e63; --series-12: #556270;
   /* contributions of the parts in series, on the plots and in the circuit drawing, used in turn */
-  --part-1: #d1495b; --part-2: #2e9e6a; --part-3: #7a4fb5; --part-4: #d98a00;
+  --part-1: #d1495b; --part-2: #2e9e6a; --part-3: #7a4fb5; --part-4: #b87400;
   --part-5: #00999a; --part-6: #b0368c; --part-7: #3a86ff; --part-8: #8d6e63;
   /* DRT tab: distribution of one dataset, Zr and Zi, λ search curves and the chosen value */
   --drt-g: #2e9e6a; --drt-zr: #d1495b; --drt-zi: #2457a6;
-  --drt-misfit: #00999a; --drt-cv: #d98a00; --drt-chosen: #d1495b;
+  --drt-misfit: #00999a; --drt-cv: #b87400; --drt-chosen: #d1495b;
   /* report: residuals of Zr and Zi */
   --report-zr: #2457a6; --report-zi: #d1495b;
   /* circuit drawing: line widths and text sizes */
@@ -68,11 +71,20 @@
   --paper: #14181c; --panel: #1b2025; --ink: #e3e7ea; --ink-2: #a7b2bc; --ink-3: #96a5b4;
   --rule: #2f363d; --rule-2: #252b31; --blue: #7ea6e6; --blue-2: #9bbbee; --blue-tint: #1f2b3d; --on-blue: #0f1620;
   --amber: #f2b231; --amber-tint: #3b3017; --ok: #5cb88a; --warn: #e0a740; --err: #f07a7a;
-  --plot-bg: #1b2025; --plot-grid: #2b3238; --plot-minor: #22282e; --plot-axis: #5d6873;
+  --on-err: #0f1620; --field-border: #70808f; --sel-stroke: #f2b231;
+  --plot-bg: #1b2025; --plot-grid: #2b3238; --plot-minor: #22282e; --plot-axis: #73808c;
   --grid-major: rgba(126, 166, 230, 0.13); --grid-minor: rgba(126, 166, 230, 0.05);
   --control-bg: #233246; --control-border: #405771; --control-ink: #bed6f4;
   --chrome: #172330; --selection: #263e58; --selection-ink: #e0edff;
   --shadow: rgba(0, 0, 0, 0.28);
+  /* dataset, contribution and DRT colours light enough for the dark plot background (at least 3:1) */
+  --series-1: #7ea6e6; --series-2: #ef7d8c; --series-3: #4fc08d; --series-4: #b394ea;
+  --series-5: #f0a830; --series-6: #2fc4c4; --series-7: #e37cc6; --series-8: #9cc04f;
+  --series-9: #f08a4a; --series-10: #6fa8ff; --series-11: #c4a497; --series-12: #9aa8b6;
+  --part-1: #ef7d8c; --part-2: #4fc08d; --part-3: #b394ea; --part-4: #f0a830;
+  --part-5: #2fc4c4; --part-6: #e37cc6; --part-7: #6fa8ff; --part-8: #c4a497;
+  --drt-g: #4fc08d; --drt-zr: #ef7d8c; --drt-zi: #7ea6e6;
+  --drt-misfit: #2fc4c4; --drt-cv: #f0a830; --drt-chosen: #ef7d8c;
   color-scheme: dark;
 }
 
@@ -93,18 +105,26 @@ button {
 }
 button:enabled:hover { border-color: var(--blue); background: var(--blue-tint); }
 button:disabled { opacity: 0.5; cursor: default; }
+/* a command that cannot run now: still reachable with Tab; the reason is its tooltip and is shown when it is activated */
+button[aria-disabled="true"]:not([role="menuitem"]) { opacity: 0.5; cursor: default; }
+button[aria-disabled="true"]:not([role="menuitem"]):not(.primary):hover { border-color: var(--control-border); background: var(--control-bg); }
 button.primary { background: var(--blue); border-color: var(--blue); color: var(--on-blue); font-weight: 600; }
 button.primary:hover { background: var(--blue-2); border-color: var(--blue-2); }
-button.danger { background: var(--err); border-color: var(--err); color: #fff; font-weight: 600; }
+button.danger { background: var(--err); border-color: var(--err); color: var(--on-err); font-weight: 600; }
 button.link { border: 0; background: none; padding: 0; color: var(--blue); text-decoration: underline; }
 input, select, textarea {
-  font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--rule);
+  font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--field-border);
   border-radius: 3px; padding: 4px 7px; min-width: 0;
 }
 input:disabled { background: var(--paper); color: var(--ink-3); }
 input.invalid { border-color: var(--err); background: color-mix(in srgb, var(--err) 8%, var(--panel)); }
 input[type=checkbox] { accent-color: var(--blue); width: 14px; height: 14px; margin: 0; }
+::placeholder { color: var(--ink-3); opacity: 1; }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+/* read by screen readers, not shown */
+.vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+/* why a field was refused, under it (Y.ui.fieldError) */
+small.field-err, .form-grid small.field-err, table.grid small.field-err { display: block; color: var(--err); font-size: 12px; margin-top: 2px; text-align: left; }
 
 /* ---------- header ---------- */
 .top {
@@ -140,6 +160,7 @@ input[type=checkbox] { accent-color: var(--blue); width: 14px; height: 14px; mar
 .plot-host { position: relative; flex: 1 1 0; min-height: 140px; overflow: hidden; }
 .plot-host.res { flex: 0 0 27%; min-height: 110px; }
 .plot-canvas { display: block; cursor: crosshair; }
+.plot-canvas:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 body.busy .plot-canvas { cursor: progress; }
 .plot-tip {
   position: absolute; z-index: 5; pointer-events: none; white-space: nowrap;
@@ -194,10 +215,10 @@ body.busy .plot-canvas { cursor: progress; }
 .schematic .empty { fill: var(--ink-2); font: 13px var(--font-ui); text-anchor: middle; }
 .schematic .hit { fill: transparent; cursor: pointer; }
 .schematic .el:hover .hit { fill: var(--blue-tint); }
-.schematic .el.sel .hit { fill: var(--amber-tint); stroke: var(--amber); stroke-width: 1.5; }
+.schematic .el.sel .hit { fill: var(--amber-tint); stroke: var(--sel-stroke); stroke-width: 1.5; }
 .schematic .grp { fill: transparent; stroke: transparent; cursor: pointer; }
 .schematic .grp:hover { stroke: var(--ink-3); stroke-dasharray: 3 3; }
-.schematic .grp.sel { stroke: var(--amber); stroke-width: 1.6; stroke-dasharray: 5 3; fill: color-mix(in srgb, var(--amber) 8%, transparent); }
+.schematic .grp.sel { stroke: var(--sel-stroke); stroke-width: 1.6; stroke-dasharray: 5 3; fill: color-mix(in srgb, var(--amber) 8%, transparent); }
 .eqs { color: var(--ink-2); }
 .eqs summary { cursor: pointer; padding: 4px 0; }
 .eq .f { font-family: var(--font-code); font-size: 12px; white-space: nowrap; color: var(--ink); }
@@ -255,19 +276,20 @@ table.grid small { color: var(--ink-3); }
 .side-h .sub { color: var(--ink-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .side-params { display: flex; flex-direction: column; flex: 0 1 auto; max-height: 55%; min-height: 110px; border-top: 1px solid var(--rule); }
 .param-list { overflow: auto; padding: 0 10px 4px; min-height: 0; }
-.prow { display: grid; grid-template-columns: 62px minmax(0, 1fr) 46px 52px 16px; align-items: center; gap: 6px; padding: 1px 0; }
+.prow { display: grid; grid-template-columns: 62px minmax(0, 1fr) 46px 52px 24px; align-items: center; gap: 6px; padding: 1px 0; }
 .prow .pn { font-weight: 600; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prow .pv { width: 100%; text-align: right; font-variant-numeric: tabular-nums; padding: 3px 6px; }
 .prow .pu { color: var(--ink-3); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prow .ps { color: var(--ink-2); font-size: 11.5px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .prow .ps.lim { color: var(--warn); }
 .prow.fixed .pn, .prow.fixed .pv { color: var(--ink-3); }
-.prow .pl { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 16px; padding: 0; border: 0; background: none; cursor: pointer; color: var(--ink-3); }
+.prow .pl { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; color: var(--ink-3); }
 .prow .pl[hidden] { display: none; }
 .prow .pl.local { color: var(--warn); }
 .prow .pl:disabled { cursor: default; opacity: .5; }
 .prow.fixed .pl { opacity: .45; }
-.param-list.global .prow { grid-template-columns: 62px minmax(0, 1fr) 46px 52px 14px 16px; }
+.param-list.global .prow { grid-template-columns: 62px minmax(0, 1fr) 46px 52px 24px 24px; }
+.prow .pf { justify-self: center; }
 .prow .pf:indeterminate { accent-color: var(--warn); }
 .param-stats { padding: 2px 10px 8px; }
 .param-stats dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1px 10px; margin: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -279,12 +301,17 @@ table.grid small { color: var(--ink-3); }
 .side-data { display: flex; flex-direction: column; flex: 1 1 0; min-height: 120px; }
 .ds-list { flex: 1 1 auto; overflow: auto; min-height: 0; outline: none; border-top: 1px solid var(--rule-2); }
 .ds-list:focus-visible { box-shadow: inset 0 0 0 2px var(--blue); }
-.ds { display: flex; align-items: center; gap: 8px; height: 23px; padding: 0 10px; cursor: default; user-select: none; border-bottom: 1px solid var(--rule-2); }
+.ds { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 10px; cursor: default; user-select: none; border-bottom: 1px solid var(--rule-2); }
 .ds:hover { background: var(--blue-tint); }
 .ds.on { background: var(--selection); color: var(--selection-ink); box-shadow: inset 3px 0 0 var(--blue); }
 .ds .sw { width: 8px; height: 8px; flex: none; }
 .ds .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ds .st { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+/* fit state, by shape as well as colour: round fitted, triangle iteration limit, square failed */
+.ds .st { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.ds .st.warn { width: 10px; height: 9px; border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.ds .st.bad { border-radius: 0; }
+/* keyboard cursor of the list (Ctrl+arrows move it without changing the selection) */
+.ds-list:focus-visible .ds.cur { outline: 2px solid var(--blue); outline-offset: -2px; }
 .ds .st.ok { background: var(--ok); }
 .ds .st.warn { background: var(--warn); }
 .ds .st.bad { background: var(--err); }
@@ -311,7 +338,7 @@ table.grid small { color: var(--ink-3); }
 }
 .cmd { display: flex; align-items: center; gap: 6px; color: var(--ink-3); }
 .cmd input { flex: 1; border: 0; border-radius: 0; background: transparent; font: 12.5px var(--font-code); padding: 4px 2px; }
-.cmd input:focus { outline: none; box-shadow: inset 0 -1px 0 var(--blue); }
+.cmd input:focus { outline: none; box-shadow: inset 0 -2px 0 var(--blue); }
 .msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
 .msg.ok { color: var(--ok); }
 .msg.warn { color: var(--warn); }
@@ -332,7 +359,8 @@ dialog::backdrop { background: rgba(20, 26, 32, 0.38); }
   background: var(--panel); border: 1px solid var(--rule); box-shadow: 0 6px 18px rgba(20, 26, 32, 0.14);
 }
 .menu-pop button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: none; padding: 6px 14px; }
-.menu-pop button:hover, .menu-pop button:focus { background: var(--blue-tint); outline: none; }
+.menu-pop button:hover { background: var(--blue-tint); }
+.menu-pop button:focus { background: var(--blue-tint); outline: 2px solid var(--blue); outline-offset: -2px; }
 .menu-pop hr { border: 0; border-top: 1px solid var(--rule-2); margin: 4px 0; }
 .drop-hint {
   display: none; position: fixed; inset: 10px; z-index: 80; pointer-events: none;
@@ -344,8 +372,8 @@ body.dropping .drop-hint { display: flex; }
 /* ---------- dark-mode switch ---------- */
 .theme-switch { margin-left: auto; align-self: center; display: flex; align-items: center; gap: 8px; border: 0; background: none; color: var(--ink-2); padding: 6px 2px; }
 .theme-switch:hover { color: var(--ink); }
-.theme-switch .track { position: relative; width: 30px; height: 16px; border-radius: 8px; background: var(--rule); transition: background .15s; }
-.theme-switch .track i { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); transition: left .15s; }
+.theme-switch .track { position: relative; width: 30px; height: 16px; border-radius: 8px; background: var(--field-border); transition: background .15s; }
+.theme-switch .track i { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--panel); box-shadow: 0 1px 2px rgba(0, 0, 0, .3); transition: left .15s; }
 .theme-switch[aria-checked="true"] .track { background: var(--blue); }
 .theme-switch[aria-checked="true"] .track i { left: 16px; }
 @media (prefers-reduced-motion: reduce) { .theme-switch .track, .theme-switch .track i { transition: none; } }
@@ -420,7 +448,7 @@ dialog.xl { width: min(1000px, 96vw); }
 
 /* command line help button */
 .cmd-help {
-  flex: none; width: 22px; height: 22px; padding: 0; border-radius: 50%;
+  flex: none; width: 24px; height: 24px; padding: 0; border-radius: 50%;
   font-weight: 600; font-size: 12px; color: var(--ink-2); line-height: 1;
 }
 .cmd-help:hover { color: var(--blue); border-color: var(--blue); }
@@ -514,7 +542,7 @@ body.resizing .plot-canvas { pointer-events: none; }
 /* commands that cannot run now: greyed menu items (still reachable with the arrow keys), reason in the tooltip */
 .menu-pop button[aria-disabled="true"] { color: var(--ink-3); cursor: default; }
 .menu-pop button[aria-disabled="true"]:hover { background: none; }
-.menu-pop button[aria-disabled="true"]:focus { background: var(--rule-2); }
+.menu-pop button[aria-disabled="true"]:focus { background: var(--rule-2); outline-color: var(--ink-3); }
 button.primary:disabled:hover { background: var(--blue); border-color: var(--blue); }
 button:not(.primary):disabled:hover { border-color: var(--rule); }
 .fit-target .why-not { color: var(--warn); }
@@ -543,13 +571,13 @@ button:not(.primary):disabled:hover { border-color: var(--rule); }
   --report-css: "body{font:14px/1.45 var(--font-ui);color:var(--ink);background:var(--panel);max-width:1180px;margin:24px auto;padding:0 20px}h1{font-size:22px;margin:0 0 2px}h2{font-size:17px;margin:30px 0 6px;padding-top:12px;border-top:1px solid var(--rule)}table{border-collapse:collapse;margin:6px 0 12px}td,th{padding:3px 14px 3px 0;text-align:left;font-variant-numeric:tabular-nums;vertical-align:top}th{color:var(--ink-2);font-weight:600}.imgs{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}.imgs img{display:block;width:100%;max-width:560px;height:auto;box-sizing:border-box;border:1px solid var(--rule-2)}.muted{color:var(--ink-2)}code{font-family:var(--font-code);font-size:15px}svg{max-width:100%;height:auto}@media print{section{break-inside:auto}.imgs img{break-inside:avoid-page}}";
   --schematic-css: ".w{stroke:var(--ink-2);stroke-width:var(--schematic-wire)}.sym{fill:var(--blue)}.sym-line{stroke:var(--blue);stroke-width:var(--schematic-line);fill:none;stroke-linecap:round;stroke-linejoin:round}.sym-box{fill:var(--panel);stroke:var(--blue);stroke-width:var(--schematic-box)}.sym-txt{fill:var(--blue);font:600 var(--schematic-symbol-size) var(--font-ui);text-anchor:middle}.lbl{fill:var(--ink);font:var(--schematic-font-size) var(--font-ui);text-anchor:middle}.hit,.grp{fill:none;stroke:none}.node{fill:var(--ink-2)}.term{fill:var(--panel);stroke:var(--ink-2);stroke-width:var(--schematic-wire)}";
 }
-button.danger:enabled:hover { background: color-mix(in srgb, var(--err) 88%, var(--ink)); border-color: var(--err); color: #fff; }
+button.danger:enabled:hover { background: color-mix(in srgb, var(--err) 88%, var(--ink)); border-color: var(--err); color: var(--on-err); }
 
 /* Custom XML editor: keep its action buttons accessible on narrow screens. */
 dialog.custom-format-dialog { width: min(860px, 94vw); }
 .custom-format-dialog .btns { flex-wrap: wrap; }
 
-#cdc::placeholder { color: var(--ink-3); opacity: .55; font-style: italic; }
+#cdc::placeholder { color: var(--ink-3); opacity: 1; font-style: italic; }
 
 /* ---------- model search (Analysis, Search models) ---------- */
 .search-setup .search-kinds { display: flex; gap: 6px 16px; flex-wrap: wrap; margin: 0 0 10px; }
@@ -579,6 +607,7 @@ dialog.search-dialog { width: min(1480px, 98vw); }
 .search-results td.c-code { font-family: var(--font-code); white-space: nowrap; color: var(--ink); }
 .search-results td.c-prob { font-weight: 600; color: var(--ink); }
 .search-results td.c-eq { color: var(--ink-3); }
+.search-results tr.selected td.c-eq { color: var(--selection-ink); }
 .search-results td.c-eq select { max-width: 230px; font-family: var(--font-code); font-size: 11.5px; padding: 2px 4px; }
 .search-results td.c-status { min-width: 150px; color: var(--ink-2); }
 .search-results td.c-notes { min-width: 160px; color: var(--warn); }

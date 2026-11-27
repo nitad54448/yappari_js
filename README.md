@@ -799,6 +799,7 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 | `fit`, `globalfit` | Fit the selected datasets one by one, or together |
 | `clone_all`, `clone_active` | Copy the parameters of the dataset shown in the Parameters panel to all, or to the selected datasets |
 | `mask`, `unmask` | Mask the points inside the current plot view, or show them all again |
+| `mask>>f1&f2` | Mask the points from frequency f1 to f2 (Hz), whatever the plot shows |
 | `simulate` | New dataset from the circuit and the current parameters |
 | `select>>text` | Select the datasets whose name contains text (regular expressions work) |
 | `label>>f`, `unlabel` | Label the point nearest to f on the Nyquist plot; remove the labels |
@@ -817,12 +818,14 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 | Where | Action |
 |---|---|
 | Anywhere | F9 fit selected (Individual or Global, as set in the Fit tab); Ctrl+S save project; drop files to read them |
-| Plots | Drag to zoom, Shift-drag or right-drag to pan, wheel to zoom, double-click to autoscale; click a legend entry to hide or show it |
+| Plots | Drag to zoom, Shift-drag or right-drag to pan, wheel to zoom, double-click to autoscale; click a legend entry to hide or show it (or use the Series… button) |
+| Plot with the focus (Tab) | Arrows pan (Shift: small steps); + and − zoom; x and y zoom in on one axis, X and Y zoom out; 0 autoscale; . and , step through the points and show their values; Enter labels the point (Nyquist, with “Click labels a point”); Esc leaves the points. 3D: arrows rotate, + and − zoom, 0 reset |
 | Parameter value | Mouse wheel or ↑/↓ change the value; Shift for larger steps, Alt for smaller ones |
 | Parameters tab | ← → right of the dataset name: cycle through the selected datasets (selection kept), or select the previous/next dataset when one is selected |
-| Dataset list | Ctrl+A all, Shift+click range, Ctrl+click one more, Delete, F2 or double-click to rename, drag to reorder |
-| Circuit drawing | Click to select, Delete to remove, Ctrl+Z to undo, Esc to deselect |
-| Tabs | ←/→ move between tabs when a tab has the focus |
+| Dataset list | ↑/↓ select, Ctrl+A all, Shift+click or Shift+↑/↓ range, Ctrl+click one more (keys: Ctrl+↑/↓ move the cursor, Space adds or removes its row), Delete, F2 or double-click to rename, drag or Alt+↑/↓ to reorder |
+| Circuit drawing | Click to select, or ←/→ next and previous element or group, ↑ the group around it, ↓ its first part; Delete to remove, Ctrl+Z to undo, Esc to deselect |
+| Tabs, plot views | ←/→ move between tabs, or between Nyquist, Zr, Zi, \|Z\|, θ and 3D, when one has the focus |
+| Menus | ↑/↓ move, ←/→ open the next menu, Home/End, Esc closes |
 | Side panel edge | Drag to resize, ←/→ when focused, double-click to reset |
 | Command line | Enter to run, ↑/↓ history |
 

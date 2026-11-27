@@ -43,6 +43,9 @@ Y.drtTab = (function () {
     RANGE[k] = widen(RANGE[k], v, gold() ? [0, Math.log10(L.goldIter)] : L.lambdaLog);
     sl.min = RANGE[k][0]; sl.max = RANGE[k][1]; sl.step = 0.05; sl.value = v;
     $('#drt-par-name').textContent = gold() ? 'Iterations' : 'λ';
+    sl.setAttribute('aria-label', gold() ? 'Gold iterations, power of ten' : 'Regularisation λ, power of ten');
+    sl.setAttribute('aria-valuetext', parText());          // the value itself, not its logarithm
+    $('#drt-par').setAttribute('aria-label', gold() ? 'Gold iterations' : 'Regularisation λ');
     if (document.activeElement !== $('#drt-par')) $('#drt-par').value = parText();
     $('#drt-search').textContent = gold() ? 'Search iterations…' : 'Search λ…';
   }

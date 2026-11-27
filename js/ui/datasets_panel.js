@@ -1,6 +1,9 @@
 /*  Dataset list: click selects, Ctrl+click toggles, Shift+click selects a range, Ctrl+A all,
  *  arrows move, Delete removes, double-click or F2 renames, drag a row to reorder.
- *  The dot on the right shows the fit state (green fitted, amber iteration limit, red failed).
+ *  Keys only: Shift+arrows extend the selection, Ctrl+arrows move the cursor without selecting and Space (or
+ *  Ctrl+Space) then adds or removes the row under it, Alt+arrows move that row up or down the list.
+ *  The mark on the right shows the fit state by colour and shape (green dot fitted, amber triangle iteration limit,
+ *  red square failed). The list is an ARIA listbox: the row under the cursor is its active descendant.
  */
 Y.datasetsPanel = (function () {
   'use strict';
@@ -12,17 +15,27 @@ Y.datasetsPanel = (function () {
     var st = d.stats, on = S.sel.has(d.id);
     var cls = st ? (st.chi2w == null || st.ok === false ? 'bad' : Y.fit.status(st.msg)) : '';
     var tip = st ? (st.chi2w == null ? 'fit failed: ' + (st.msg || '') : 'χ²red ' + fmt(st.chi2red) + ', R² ' + (Number.isFinite(st.r2) ? st.r2.toFixed(5) : '—')) : 'not fitted';
-    return '<div class="ds' + (on ? ' on' : '') + '" data-id="' + d.id + '" draggable="true" role="option" aria-selected="' + on + '">' +
+    return '<div class="ds' + (on ? ' on' : '') + '" id="ds-row-' + d.id + '" data-id="' + d.id + '" draggable="true" role="option" aria-selected="' + on + '">' +
       '<i class="sw" style="--dataset-color:' + Y.plots.colorVar(d) + '"></i><span class="nm" title="' + esc(d.name) + ', ' + d.f.length + ' points">' + esc(d.name) + '</span>' +
       (d.norm ? '<small class="du" title="Normalized: ' + esc(Y.state.normText(d.norm)) + '">' + (d.norm.type === 'factor' ? '×' + (+d.norm.k.toPrecision(4)) : Y.state.zUnit(d)) + '</small>' : '') +
-      '<span class="st ' + cls + '" title="' + esc(tip) + '"></span></div>';
+      '<span class="st ' + cls + '" role="img" aria-label="' + esc(tip) + '" title="' + esc(tip) + '"></span></div>';
   }
   function render() {
     if (!S.datasets.length) {
       list.innerHTML = '<div class="empty-list"><p>No datasets yet.</p><p>Use File, drop files on this window, or ' +
         '<button type="button" class="link" data-act="demo">load 24 demo spectra</button>.</p></div>';
     } else list.innerHTML = S.datasets.map(rowHTML).join('');
+    list.setAttribute('role', S.datasets.length ? 'listbox' : 'group');     // the empty list holds a text and a button, not options
+    if (S.datasets.length) list.setAttribute('aria-multiselectable', 'true'); else list.removeAttribute('aria-multiselectable');
     count();
+    syncCursor();
+  }
+  // the row the keys act on: the cursor when it still exists, else the dataset shown in Parameters
+  function syncCursor() {
+    if (cursor != null && !Y.state.byId(cursor)) cursor = null;
+    var f = Y.state.first(), id = cursor != null ? cursor : (f ? f.id : null), row = id != null ? rowOf(id) : null;
+    list.querySelectorAll('.ds.cur').forEach(function (r) { if (r !== row) r.classList.remove('cur'); });
+    if (row) { row.classList.add('cur'); list.setAttribute('aria-activedescendant', row.id); } else list.removeAttribute('aria-activedescendant');
   }
   function count() { $('#ds-count').textContent = S.datasets.length ? S.sel.size + ' of ' + S.datasets.length + ' selected' : ''; }
   function updateSel() {
@@ -34,6 +47,8 @@ Y.datasetsPanel = (function () {
       if (r.classList.contains('on') !== on) { r.classList.toggle('on', on); r.setAttribute('aria-selected', String(on)); }
     }
     count();
+    if (cursor != null && !S.sel.has(cursor) && !free) cursor = null;       // the selection was changed elsewhere (← → in Parameters)
+    syncCursor();
   }
   function rowOf(id) { return list.querySelector('.ds[data-id="' + id + '"]'); }
 
@@ -62,16 +77,32 @@ Y.datasetsPanel = (function () {
     inp.addEventListener('dblclick', function (e) { e.stopPropagation(); });
   }
 
-  function moveSel(dir, extend) {
+  // free: the cursor was moved with Ctrl+arrows and may sit on a row that is not selected
+  var free = false;
+  function moveSel(dir, extend, only) {
     var arr = S.datasets;
     if (!arr.length) return;
-    var ref = cursor != null && S.sel.has(cursor) ? cursor : S.anchor;      // the selection can change elsewhere (← → in Parameters)
+    var ref = cursor != null && (free || S.sel.has(cursor)) ? cursor : S.anchor;      // the selection can change elsewhere (← → in Parameters)
     var i = arr.findIndex(function (d) { return d.id === ref; });
-    var j = Math.max(0, Math.min(arr.length - 1, i < 0 ? 0 : i + dir));
-    cursor = arr[j].id;
-    if (extend) Y.state.range(cursor); else Y.state.selectIds([cursor]);
+    var j = dir === 'first' ? 0 : dir === 'last' ? arr.length - 1 : Math.max(0, Math.min(arr.length - 1, i < 0 ? 0 : i + dir));
+    cursor = arr[j].id; free = !!only;
+    if (only) syncCursor(); else if (extend) Y.state.range(cursor); else Y.state.selectIds([cursor]);
     var r = rowOf(cursor);
     if (r) r.scrollIntoView({ block: 'nearest' });
+  }
+  // Alt+arrows: the row under the cursor moves one place up or down (as dragging it there)
+  function moveRow(dir) {
+    var arr = S.datasets, f = Y.state.first(), id = cursor != null ? cursor : (f ? f.id : null);
+    var i = arr.findIndex(function (d) { return d.id === id; }), j = i + dir;
+    if (i < 0 || j < 0 || j >= arr.length) return;
+    if (S.busy) { Y.ui.toast('A fit is running. Wait for it to finish or press Stop.', 'warn'); return; }
+    var before = dir < 0 ? arr[j].id : (arr[j + 1] ? arr[j + 1].id : null), name = arr[i].name;
+    Y.history.take('reorder datasets');
+    cursor = id;
+    Y.state.move(id, before);
+    var r = rowOf(id);
+    if (r) r.scrollIntoView({ block: 'nearest' });
+    Y.ui.toast('Moved ' + name + ' to place ' + (j + 1) + ' of ' + arr.length + '.', 'info', 'reorder');
   }
 
   function init() {
@@ -81,7 +112,7 @@ Y.datasetsPanel = (function () {
       var row = e.target.closest('.ds');
       if (!row) return;
       var id = +row.getAttribute('data-id');
-      cursor = id;
+      cursor = id; free = false;
       if (e.shiftKey) Y.state.range(id);
       else if (e.ctrlKey || e.metaKey) Y.state.toggle(id);
       else Y.state.selectIds([id]);
@@ -90,7 +121,14 @@ Y.datasetsPanel = (function () {
     list.addEventListener('keydown', function (e) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); Y.state.selectAll(); }
       else if (e.key === 'Delete') { e.preventDefault(); Y.cmd.deleteDatasets(); }
-      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); moveSel(e.key === 'ArrowDown' ? 1 : -1, e.shiftKey); }
+      else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.altKey) { e.preventDefault(); moveRow(e.key === 'ArrowDown' ? 1 : -1); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); moveSel(e.key === 'ArrowDown' ? 1 : -1, e.shiftKey, (e.ctrlKey || e.metaKey) && !e.shiftKey); }
+      else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); moveSel(e.key === 'Home' ? 'first' : 'last', e.shiftKey, (e.ctrlKey || e.metaKey) && !e.shiftKey); }
+      else if (e.key === ' ' && e.target === list) {                         // adds or removes the row under the cursor
+        e.preventDefault();
+        var f0 = Y.state.first(), cid = cursor != null ? cursor : (f0 ? f0.id : (S.datasets[0] ? S.datasets[0].id : null));
+        if (cid != null) { cursor = cid; free = true; Y.state.toggle(cid); }
+      }
       else if (e.key === 'F2') { e.preventDefault(); var f = Y.state.first(); if (f) rename(f.id); }
     });
     list.addEventListener('dragstart', function (e) {

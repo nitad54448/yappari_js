@@ -468,6 +468,25 @@ Y.cmd = (function () {
     ui.toast((remove ? 'Deleted ' : 'Masked ') + plural(total, 'point') + ' in ' + plural(list.length, 'dataset') + '.', 'ok');
   }
 
+  // mask>>f1&f2: the unmasked points between two frequencies, whatever the plot shows. The way to mask points without
+  // zooming on them with the mouse (the plots can also be zoomed with the keys, see js/ui/plot2d.js).
+  function maskRange(f0, f1) {
+    if (!idle() || !haveSel()) return;
+    if (!(f0 > 0) || !(f1 > 0)) { ui.toast('mask>>f1&f2 needs two positive frequencies in Hz, for example mask>>1e5&1e6; mask alone uses the plot view.', 'err'); return; }
+    var lo = Math.min(f0, f1), hi = Math.max(f0, f1), list = sel(), total = 0;
+    var flags = list.map(function (ds) {
+      var fl = new Uint8Array(ds.f.length);
+      for (var k = 0; k < ds.f.length; k++) if (!ds.mask[k] && ds.f[k] >= lo && ds.f[k] <= hi) { fl[k] = 1; total++; }
+      return fl;
+    });
+    var range = Y.plots.fmtF(lo, 4) + ' to ' + Y.plots.fmtF(hi, 4);
+    if (!total) { ui.toast('No unmasked point of the selected datasets from ' + range + '.', 'warn'); return; }
+    snapshot('mask');
+    list.forEach(function (ds, i) { for (var k = 0; k < ds.mask.length; k++) if (flags[i][k]) ds.mask[k] = 1; });
+    changed(list, true);
+    ui.toast('Masked ' + plural(total, 'point') + ' from ' + range + ' in ' + plural(list.length, 'dataset') + '.', 'ok');
+  }
+
   function unmask() {
     if (!idle() || !haveSel()) return;
     var list = sel(), n = 0;
@@ -903,6 +922,7 @@ Y.cmd = (function () {
     ['fit, globalfit', 'fit the selected datasets one by one, or together'],
     ['clone_all, clone_active', 'copy the parameters of the first selected dataset'],
     ['mask, unmask', 'mask the points inside the current plot view, or show them all again'],
+    ['mask>>f1&f2', 'mask the points from frequency f1 to f2 (Hz), whatever the plot shows'],
     ['simulate', 'new dataset from the circuit and the current parameters'],
     ['select>>text', 'select the datasets whose name contains text (regular expressions work)'],
     ['demo', 'add 24 simulated spectra'],
@@ -959,7 +979,7 @@ Y.cmd = (function () {
       case 'globalfit': case 'global_fit': globalFit(); break;
       case 'clone_all': cloneTo(true); break;
       case 'clone_active': cloneTo(false); break;
-      case 'mask': inView(false); break;
+      case 'mask': if (m[2]) maskRange(a[0], a[1]); else inView(false); break;
       case 'unmask': unmask(); break;
       case 'simulate': simulate(); break;
       case 'demo': demo(); break;

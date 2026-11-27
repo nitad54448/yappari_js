@@ -31,6 +31,8 @@ Y.Plot3D = (function () {
   function Plot3D(host) {
     this.host = host; this.data = null;
     this.canvas = document.createElement('canvas'); this.canvas.className = 'plot-canvas';
+    this.canvas.tabIndex = 0;                         // keys: arrows rotate, + and - zoom, 0 resets the view
+    this.canvas.setAttribute('role', 'application'); this.canvas.setAttribute('aria-roledescription', 'plot');
     host.appendChild(this.canvas);
     this.ctx = this.canvas.getContext('2d');
     this.reset();
@@ -93,6 +95,10 @@ Y.Plot3D = (function () {
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     c.fillStyle = bg; c.fillRect(0, 0, this.W, this.H);
     c.font = fs + font;
+    var has = this.data && this.data.x.length, L = has ? this.data.labels : null;
+    var label = 'Three-dimensional plot. ' + (has ? L.z + ' against ' + L.x + ' and ' + L.y + ', ' + this.data.x.length + ' points, coloured by ' + L.z + '. ' :
+      ((this.data && this.data.empty) || 'Select datasets to see them in 3D') + '. ') + 'Keys: arrows rotate, plus and minus zoom, 0 resets the view.';
+    if (label !== this._label) { this._label = label; this.canvas.setAttribute('aria-label', label); }
     if (!this.data || !this.data.x.length) {
       c.fillStyle = ink2; c.textAlign = 'center'; c.textBaseline = 'middle';
       c.fillText((this.data && this.data.empty) || 'Select datasets to see them in 3D', this.W / 2, this.H / 2);
@@ -173,6 +179,19 @@ Y.Plot3D = (function () {
       self.draw();
     }, { passive: false });
     cv.addEventListener('dblclick', function () { self.reset(); self.draw(); });
+    cv.addEventListener('keydown', function (e) {
+      if (!self.data || !self.data.x.length || e.ctrlKey || e.metaKey || e.altKey) return;
+      var k = e.key, st = e.shiftKey ? 0.02 : 0.1;
+      if (k === 'ArrowLeft') self.az -= st; else if (k === 'ArrowRight') self.az += st;
+      else if (k === 'ArrowUp') self.el = Math.max(-1.5, Math.min(1.5, self.el + st));
+      else if (k === 'ArrowDown') self.el = Math.max(-1.5, Math.min(1.5, self.el - st));
+      else if (k === '+' || k === '=') self.zoom = Math.min(5, self.zoom * 1.15);
+      else if (k === '-' || k === '_') self.zoom = Math.max(0.3, self.zoom / 1.15);
+      else if (k === '0' || k === 'Home') self.reset();
+      else return;
+      e.preventDefault();
+      self.draw();
+    });
   };
 
   P.destroy = function () {

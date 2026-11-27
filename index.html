@@ -9,20 +9,21 @@
 </head>
 <body>
 <header class="top">
-  <nav class="tabs" role="tablist" aria-label="Views">
+  <h1 class="vh">Yappari JS</h1>
+  <nav class="tabs" role="tablist" aria-label="Views" aria-owns="tab-params">
     <button role="tab" data-tab="eis" title="Measured and model spectra">Plots</button>
     <button role="tab" data-tab="model" title="Equivalent circuit">Model</button>
     <button role="tab" data-tab="drt" title="Distribution of relaxation times">DRT</button>
     <button role="tab" data-tab="log">Log</button>
     <button role="tab" data-tab="about">About</button>
   </nav>
-  <div class="menus" role="menubar" aria-label="Commands">
-    <button type="button" class="menu-btn" data-menu="file" aria-haspopup="menu" aria-expanded="false">File</button>
-    <button type="button" class="menu-btn" data-menu="data" aria-haspopup="menu" aria-expanded="false">Data</button>
-    <button type="button" class="menu-btn" data-menu="analysis" aria-haspopup="menu" aria-expanded="false">Analysis</button>
+  <div class="menus" role="group" aria-label="Commands">
+    <button type="button" class="menu-btn" data-menu="file" aria-haspopup="menu" aria-controls="menu-pop" aria-expanded="false">File</button>
+    <button type="button" class="menu-btn" data-menu="data" aria-haspopup="menu" aria-controls="menu-pop" aria-expanded="false">Data</button>
+    <button type="button" class="menu-btn" data-menu="analysis" aria-haspopup="menu" aria-controls="menu-pop" aria-expanded="false">Analysis</button>
   </div>
   <button type="button" id="btn-fit" class="fit-btn" title="Fit selected datasets (F9)" aria-keyshortcuts="F9"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M4 2.5v11L13 8z"/></svg><span>Fit</span></button>
-  <button type="button" role="tab" data-tab="params" class="settings-btn" title="Fit, data and plot settings, parameter limits, start values"><svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M11.3 1.5l.4 2.3c.6.2 1.1.5 1.6.9l2.2-.8 1.3 2.2-1.8 1.5c.1.6.1 1.2 0 1.8l1.8 1.5-1.3 2.2-2.2-.8c-.5.4-1 .7-1.6.9l-.4 2.3H8.7l-.4-2.3c-.6-.2-1.1-.5-1.6-.9l-2.2.8-1.3-2.2L5 9.4c-.1-.6-.1-1.2 0-1.8L3.2 6.1l1.3-2.2 2.2.8c.5-.4 1-.7 1.6-.9l.4-2.3h2.6zM10 6.3a2.2 2.2 0 100 4.4 2.2 2.2 0 000-4.4z" transform="translate(0 1.5)"/></svg><span>Settings</span></button>
+  <button type="button" role="tab" id="tab-params" data-tab="params" class="settings-btn" title="Fit, data and plot settings, parameter limits, start values"><svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M11.3 1.5l.4 2.3c.6.2 1.1.5 1.6.9l2.2-.8 1.3 2.2-1.8 1.5c.1.6.1 1.2 0 1.8l1.8 1.5-1.3 2.2-2.2-.8c-.5.4-1 .7-1.6.9l-.4 2.3H8.7l-.4-2.3c-.6-.2-1.1-.5-1.6-.9l-2.2.8-1.3-2.2L5 9.4c-.1-.6-.1-1.2 0-1.8L3.2 6.1l1.3-2.2 2.2.8c.5-.4 1-.7 1.6-.9l.4-2.3h2.6zM10 6.3a2.2 2.2 0 100 4.4 2.2 2.2 0 000-4.4z" transform="translate(0 1.5)"/></svg><span>Settings</span></button>
   <button type="button" id="theme-toggle" class="theme-switch" role="switch" aria-checked="false"><span class="track" aria-hidden="true"><i></i></span><span>Dark</span></button>
 </header>
 
@@ -38,6 +39,7 @@
           <option value="data">Scale to data</option><option value="model">Scale to model</option><option value="both">Scale to both</option>
         </select>
         <label class="chk" title="Update axis limits automatically. Zooming or panning turns this off; double-clicking the plot turns it on."><input type="checkbox" id="plot-auto" checked> Autoscale</label>
+        <button type="button" data-plot-action="series" title="Show or hide the data, the fit and the contributions of this plot (same as clicking the legend)">Series…</button>
       </span>
       <button type="button" id="plot-reset3d" data-plot-action="auto" hidden>Reset view</button>
       <label class="v3d" id="v3d-wrap" hidden>View
@@ -66,12 +68,13 @@
       <div class="drt-tools">
         <label>Method <select id="drt-method"><option value="tikhonov">Tikhonov (NNLS)</option><option value="fisk">Fisk</option><option value="gold">Gold</option></select></label>
         <label>Data <select id="drt-source"><option value="both">Zr and Zi</option><option value="im">Zi only</option><option value="re">Zr only</option></select></label>
-        <label class="drt-par"><span id="drt-par-name">λ</span><input type="range" id="drt-slider" aria-label="Regularisation"><input id="drt-par" class="num" spellcheck="false" autocomplete="off" aria-label="Regularisation value"></label>
+        <label class="drt-par"><span id="drt-par-name">λ</span><input type="range" id="drt-slider" aria-label="Regularisation λ, power of ten"><input id="drt-par" class="num" spellcheck="false" autocomplete="off" aria-label="Regularisation value"></label>
       </div>
       <div class="drt-tools">
         <label>Show <select id="drt-view"><option value="g">g, distribution</option><option value="z">Spectrum</option><option value="res">Residuals</option><option value="peaks">Peaks</option></select></label>
         <label title="Used by all three plots: g(τ) is placed at f = 1/(2πτ), the spectra at τ = 1/(2πf)">Axis <select id="drt-x"><option value="f">f /Hz</option><option value="tau">τ /s</option></select></label>
         <button type="button" data-plot-action="auto" title="Distributions of the selected datasets; spectra, residuals and peaks of the first one. Drag to zoom, double-click to reset.">Autoscale</button>
+        <button type="button" data-plot-action="series" title="Show or hide the curves of the open plot (same as clicking the legend)">Series…</button>
         <button type="button" id="drt-search">Search λ…</button>
         <span class="tool-gap"></span>
         <button type="button" id="drt-all" title="Computes the DRT of every selected dataset with these settings and saves the distributions, the rebuilt spectra and the peaks to a text file">Save DRT…</button>
@@ -97,7 +100,7 @@
         <div class="seg" id="mode-seg" role="group" aria-label="Where new elements go">
           <button type="button" data-mode="s" aria-pressed="true">In series</button><button type="button" data-mode="p" aria-pressed="false">In parallel</button><button type="button" data-mode="r" aria-pressed="false">Replace</button>
         </div>
-        <div class="palette" id="palette" aria-label="Elements"></div>
+        <div class="palette" id="palette" role="group" aria-label="Add an element"></div>
         <select id="templates" aria-label="Templates"></select>
         <label class="chk" title="Each part of the series chain in its own colour: dashed curves on the Nyquist, Zr and Zi plots, coloured in this drawing"><input type="checkbox" id="contrib-model"> Show contributions</label>
         <span class="tool-gap"></span>
@@ -105,8 +108,9 @@
         <button type="button" id="node-undo">Undo last action</button>
         <button type="button" id="node-clear">Clear</button>
       </div>
-      <p class="model-hint" id="model-hint"></p>
-      <div class="schematic" id="schematic-box" tabindex="0" aria-label="Circuit drawing"><svg id="schematic" xmlns="http://www.w3.org/2000/svg"></svg></div>
+      <p class="model-hint" id="model-hint" role="status"></p>
+      <div class="schematic" id="schematic-box" tabindex="0" role="application" aria-roledescription="circuit drawing" aria-label="Circuit drawing" aria-describedby="schematic-keys"><svg id="schematic" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg></div>
+      <p class="vh" id="schematic-keys">Arrow right and left select the next or previous element or group, arrow up the group around it, arrow down its first part. Delete removes the selection, Escape deselects, Control Z undoes.</p>
       <details class="eqs"><summary>Element equations and parameter names</summary><div id="eq-table"></div></details>
     </div>
 
@@ -151,11 +155,12 @@
         <h2>Mouse and keys</h2>
         <table class="grid">
           <tr><td>Plots</td><td>drag to zoom, shift-drag or right-drag to pan, wheel to zoom, double-click to autoscale</td></tr>
+          <tr><td>Plot with the focus</td><td>arrows pan, + and − zoom, X and Y zoom one axis (Shift to zoom out), 0 autoscale; . and , step through the points, Enter labels the point (Nyquist, with “Click labels a point”); 3D: arrows rotate</td></tr>
           <tr><td>Parameter</td><td>mouse wheel or arrow keys change the value; Shift for larger steps, Alt for smaller ones</td></tr>
           <tr><td>Parameters panel</td><td>← → next to the dataset name show the previous or next dataset</td></tr>
-          <tr><td>Dataset list</td><td>Ctrl+A all, Shift+click range, Ctrl+click one more, Delete, F2 or double-click to rename, drag to reorder</td></tr>
+          <tr><td>Dataset list</td><td>Ctrl+A all, Shift+click or Shift+↑ ↓ range, Ctrl+click one more (keys: Ctrl+↑ ↓ then Space), Delete, F2 or double-click to rename, drag or Alt+↑ ↓ to reorder</td></tr>
           <tr><td>Anywhere</td><td>F9 fit selected, Ctrl+S save project</td></tr>
-          <tr><td>Drawing</td><td>click to select, Delete to remove, Ctrl+Z to undo, Esc to deselect</td></tr>
+          <tr><td>Drawing</td><td>click or arrow keys to select, Delete to remove, Ctrl+Z to undo, Esc to deselect</td></tr>
         </table>
         <h2>Citing</h2>
         <p>N. Dragoe, Materials Lab 2024, 3, 230031, <a href="https://doi.org/10.54227/mlab.20230031" target="_blank" rel="noopener">doi.org/10.54227/mlab.20230031</a>. The full help is in Analysis, Help (help.html); documentation also on the github repository. You can also use an older but faster version in LabVIEW: <a href="https://nitad54448.github.io/yappari-5-1/" target="_blank" rel="noopener">nitad54448.github.io/yappari-5-1</a>.</p>
@@ -207,11 +212,11 @@
   <button type="button" class="cmd-help" id="cmd-help" title="Command line help" aria-label="Command line help">?</button>
   <label class="cmd"><span aria-hidden="true">›</span><input id="cmdline" placeholder="Command, e.g. rndz>>1, undo, help" spellcheck="false" autocomplete="off" aria-label="Command line"></label>
   <div id="status-msg" class="msg" role="status" aria-live="polite"></div>
-  <div class="progress" id="fit-progress" hidden><div class="track"><i></i></div><span></span></div>
+  <div class="progress" id="fit-progress" role="progressbar" aria-label="Progress of the calculation" aria-valuemin="0" hidden><div class="track"><i></i></div><span></span></div>
 </footer>
 
 <dialog id="dlg"></dialog>
-<div id="menu-pop" class="menu-pop" role="menu" hidden></div>
+<div id="menu-pop" class="menu-pop" role="menu" aria-label="Commands" hidden></div>
 <div class="drop-hint" aria-hidden="true">Drop impedance files to read them</div>
 
 <script src="js/core/namespace.js"></script>
