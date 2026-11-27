@@ -97,7 +97,7 @@ Y.datasetsPanel = (function () {
     if (i < 0 || j < 0 || j >= arr.length) return;
     if (S.busy) { Y.ui.toast('A fit is running. Wait for it to finish or press Stop.', 'warn'); return; }
     var before = dir < 0 ? arr[j].id : (arr[j + 1] ? arr[j + 1].id : null), name = arr[i].name;
-    Y.history.take('reorder datasets');
+    Y.history.take('reorder datasets', { merge: 'reorder' });    // one restore point for a burst of Alt+arrow presses
     cursor = id;
     Y.state.move(id, before);
     var r = rowOf(id);
@@ -129,7 +129,11 @@ Y.datasetsPanel = (function () {
         var f0 = Y.state.first(), cid = cursor != null ? cursor : (f0 ? f0.id : (S.datasets[0] ? S.datasets[0].id : null));
         if (cid != null) { cursor = cid; free = true; Y.state.toggle(cid); }
       }
-      else if (e.key === 'F2') { e.preventDefault(); var f = Y.state.first(); if (f) rename(f.id); }
+      else if (e.key === 'F2') {                                             // renames the row under the cursor
+        e.preventDefault();
+        var f = Y.state.first(), rid = cursor != null && S.datasets.some(function (d) { return d.id === cursor; }) ? cursor : (f ? f.id : null);
+        if (rid != null) rename(rid);
+      }
     });
     list.addEventListener('dragstart', function (e) {
       var row = e.target.closest('.ds');

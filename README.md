@@ -799,7 +799,7 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 | `fit`, `globalfit` | Fit the selected datasets one by one, or together |
 | `clone_all`, `clone_active` | Copy the parameters of the dataset shown in the Parameters panel to all, or to the selected datasets |
 | `mask`, `unmask` | Mask the points inside the current plot view, or show them all again |
-| `mask>>f1&f2` | Mask the points from frequency f1 to f2 (Hz), whatever the plot shows |
+| `mask>>f1&f2` | Mask the points from frequency f1 to f2 (Hz; 1k, 2.5M, 10m allowed), whatever the plot shows |
 | `simulate` | New dataset from the circuit and the current parameters |
 | `select>>text` | Select the datasets whose name contains text (regular expressions work) |
 | `label>>f`, `unlabel` | Label the point nearest to f on the Nyquist plot; remove the labels |

@@ -106,20 +106,26 @@
     var cs = getComputedStyle(document.documentElement), v = function (n) { return parseFloat(cs.getPropertyValue(n)); };
     SIDE_DEF = v('--side-w') || 0; SIDE_MIN = v('--side-min') || 0; SIDE_MAX = (v('--side-max') || 100) / 100;
   }
+  function sideAria(w) {                          // a focusable separator states its position
+    var g = $('#side-grip');
+    if (!g) return;
+    w = Math.round(w);
+    g.setAttribute('aria-valuemin', Math.round(SIDE_MIN)); g.setAttribute('aria-valuemax', Math.round(window.innerWidth * SIDE_MAX));
+    g.setAttribute('aria-valuenow', w); g.setAttribute('aria-valuetext', 'Side panel ' + w + ' pixels wide');
+  }
   function setSide(w, save) {
     w = Math.round(Math.max(SIDE_MIN, Math.min(w, window.innerWidth * SIDE_MAX)));
     document.documentElement.style.setProperty('--side-w', w + 'px');
-    var g = $('#side-grip');                      // a focusable separator states its position
-    if (g) {
-      g.setAttribute('aria-valuemin', Math.round(SIDE_MIN)); g.setAttribute('aria-valuemax', Math.round(window.innerWidth * SIDE_MAX));
-      g.setAttribute('aria-valuenow', w); g.setAttribute('aria-valuetext', 'Side panel ' + w + ' pixels wide');
-    }
+    sideAria(w);
     if (save) Y.state.store('sidew', w);
   }
   function initGrip() {
     sideVars();
     var g = $('#side-grip'), w0 = Y.state.load('sidew');
-    setSide(w0 || SIDE_DEF || $('.side').getBoundingClientRect().width, false);
+    // with no stored width the CSS default stays in charge (no inline width clamped to the window of the moment);
+    // the ARIA values follow the drawn width, also when the window is resized
+    if (w0) setSide(w0, false); else sideAria($('.side').getBoundingClientRect().width);
+    window.addEventListener('resize', function () { var sd = $('.side'); if (sd) sideAria(sd.getBoundingClientRect().width); });
     g.addEventListener('pointerdown', function (e) {
       e.preventDefault(); g.setPointerCapture(e.pointerId); document.body.classList.add('resizing');
       function mv(ev) { setSide(window.innerWidth - ev.clientX, false); }

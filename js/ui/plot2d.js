@@ -13,8 +13,10 @@
  *  Mouse: drag = zoom box (thin box = one axis), shift-drag or right-drag = pan, wheel = zoom,
  *         double-click = autoscale, click on a legend entry = hide/show that group (data, Fit, a contribution).
  *  Keys, when the plot has the focus (Tab): arrows = pan (Shift: small steps), + and - = zoom, x / y = zoom in on one
- *         axis (X / Y zoom out), 0 or Home = autoscale, . and , = next and previous point with its tooltip,
- *         Enter = click on that point, Esc = leave the points. legendGroups() and the hidden set serve a list of
+ *         axis (X / Y zoom out; both axes on an equal-scale plot, where one axis cannot zoom alone), 0 or Home =
+ *         autoscale, . and , = next and previous point with its tooltip, Enter = click on that point (onPointClick,
+ *         else onClick at its data coordinates), Esc = leave the points. The point stays chosen when setSeries()
+ *         replaces the series, if the new series still hold it. legendGroups() and the hidden set serve a list of
  *         series with tick boxes (Y.plots, Series…), the keyboard form of the click on the legend.
  *  The canvas says what it shows in its aria-label (axes, series, ranges), kept up to date by draw().
  *  series.shape: 0 square (default), 1 circle, 2 triangle, 3 diamond, 4 triangle pointing down, so that datasets
@@ -118,8 +120,33 @@ Y.Plot2D = (function () {
 
   P.setOptions = function (o) { Object.assign(this.o, o); this.resize(); };
   P.setSeries = function (list, keep) {
+    var k = this._kbd;
     this.series = list || [];
+    // the point chosen with . and , is looked up again in the new series (the old ones are no longer drawn)
+    if (k) { this._kbd = this._findPoint(k); if (!this._kbd) { this.hoverPt = null; if (this.tip) this.tip.hidden = true; } }
     if (!keep || this.auto || !this.view) this.autoscale(true); else this.draw();
+    if (this._kbd) {
+      var q = this.view && this._xy(this._kbd.s, this._kbd.i);
+      if (q) this._showTip({ s: this._kbd.s, i: this._kbd.i, X: q[0], Yp: q[1] }); else { this._leavePoint(); this.draw(); }
+    }
+  };
+
+  // the point of the current series that shows the same measured point as k ({ s, i } of an earlier series):
+  // series of a dataset by its id and the point's index in the dataset (idx), other series by group, name and index
+  P._findPoint = function (k) {
+    var o = k.s, i = k.i, list = this.series.filter(function (s) { return s.hover && s.x.length; }), n;
+    if (o.ds && o.idx) {
+      var id = o.ds.id, j = o.idx[i];
+      for (n = 0; n < list.length; n++) {
+        var s = list[n];
+        if (!s.ds || s.ds.id !== id || !s.idx || !s.masked !== !o.masked) continue;
+        var p = Array.prototype.indexOf.call(s.idx, j);
+        if (p >= 0) return { s: s, i: p };
+      }
+      return null;
+    }
+    for (n = 0; n < list.length; n++) if (list[n].group === o.group && list[n].name === o.name && i < list[n].x.length) return { s: list[n], i: i };
+    return null;
   };
 
   P.tx = function (v) { return this.o.xlog ? (v > 0 ? Math.log10(v) : NaN) : v; };
@@ -142,6 +169,7 @@ Y.Plot2D = (function () {
 
   // what the plot shows, in words, for screen readers
   var KEYS = 'Keys: arrows pan, plus and minus zoom, X and Y zoom one axis, 0 autoscales, period and comma step through the points.';
+  var KEYS_EQ = 'Keys: arrows pan, plus and minus zoom (X and Y zoom too, both axes keep the same scale), 0 autoscales, period and comma step through the points.';
   function short(v) { return isFinite(v) ? String(+v.toPrecision(3)) : '?'; }
   P._describe = function () {
     if (!this.host || this.drag) return;
@@ -153,7 +181,7 @@ Y.Plot2D = (function () {
       t += names.length + ' series: ' + names.slice(0, 6).join(', ') + (names.length > 6 ? ' and ' + (names.length - 6) + ' more' : '') +
         '. Horizontal axis from ' + short(v.x0) + ' to ' + short(v.x1) + ', vertical axis from ' + short(v.y0) + ' to ' + short(v.y1) + '. ';
     } else t += (o.empty || 'No data') + '. ';
-    t += KEYS;
+    t += o.equal && !o.xlog && !o.ylog ? KEYS_EQ : KEYS;
     if (t !== this._label) { this._label = t; this.canvas.setAttribute('aria-label', t); }
   };
 
@@ -397,18 +425,21 @@ Y.Plot2D = (function () {
     cv.addEventListener('keydown', function (e) {
       if (!self.view || e.ctrlKey || e.metaKey || e.altKey) return;
       var v = self.view, k = e.key, dx = v.x1 - v.x0, dy = v.y1 - v.y0, st = e.shiftKey ? 0.02 : 0.1, nv = null;
+      var eq = self.o.equal && !self.o.xlog && !self.o.ylog;  // one axis alone would be undone by _equalize: zoom both
       function zoom(kx, ky) { var cx = (v.x0 + v.x1) / 2, cy = (v.y0 + v.y1) / 2; return { x0: cx - dx * kx / 2, x1: cx + dx * kx / 2, y0: cy - dy * ky / 2, y1: cy + dy * ky / 2 }; }
       function pan(mx, my) { return { x0: v.x0 + mx * dx * st, x1: v.x1 + mx * dx * st, y0: v.y0 + my * dy * st, y1: v.y1 + my * dy * st }; }
       if (k === 'ArrowLeft') nv = pan(-1, 0); else if (k === 'ArrowRight') nv = pan(1, 0);
       else if (k === 'ArrowUp') nv = pan(0, 1); else if (k === 'ArrowDown') nv = pan(0, -1);
       else if (k === '+' || k === '=') nv = zoom(0.8, 0.8); else if (k === '-' || k === '_') nv = zoom(1.25, 1.25);
-      else if (k === 'x') nv = zoom(0.8, 1); else if (k === 'X') nv = zoom(1.25, 1);
-      else if (k === 'y') nv = zoom(1, 0.8); else if (k === 'Y') nv = zoom(1, 1.25);
+      else if (k === 'x' || k === 'y') nv = eq ? zoom(0.8, 0.8) : k === 'x' ? zoom(0.8, 1) : zoom(1, 0.8);
+      else if (k === 'X' || k === 'Y') nv = eq ? zoom(1.25, 1.25) : k === 'X' ? zoom(1.25, 1) : zoom(1, 1.25);
       else if (k === '0' || k === 'Home') { e.preventDefault(); self._leavePoint(); self.hidden.clear(); self.autoscale(); return; }
       else if (k === '.' || k === ',') { e.preventDefault(); self._stepPoint(k === '.' ? 1 : -1); return; }
       else if (k === 'Enter' && self._kbd) {
         e.preventDefault();
-        if (self.o.onPointClick && (!self.o.pointClickActive || self.o.pointClickActive())) self.o.onPointClick(self._kbd.s, self._kbd.i);
+        var ks = self._kbd.s, ki = self._kbd.i;            // as a mouse click on the point: onPointClick, else onClick
+        if (self.o.onPointClick && (!self.o.pointClickActive || self.o.pointClickActive())) self.o.onPointClick(ks, ki);
+        else if (self.o.onClick) self.o.onClick(ks.x[ki], ks.y[ki]);
         return;
       } else if (k === 'Escape' && self._kbd) { e.preventDefault(); self._leavePoint(); self.draw(); return; }
       if (!nv || !isFinite(nv.x0) || !isFinite(nv.x1) || !isFinite(nv.y0) || !isFinite(nv.y1)) return;
