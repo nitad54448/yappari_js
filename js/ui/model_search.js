@@ -319,10 +319,25 @@ Y.modelSearch = (function () {
       return '<th data-sort="' + c[0] + '" class="' + c[2] + '"><button type="button">' + c[1] + '</button></th>'; }).join('') + '</tr></thead><tbody></tbody></table></div>';
     body.querySelectorAll('th[data-sort]').forEach(function (th) {
       th.querySelector('button').onclick = function () {
-        var key = th.getAttribute('data-sort'); ascending = sortKey === key ? !ascending : ['score', 'prob', 'prior'].indexOf(key) < 0; sortKey = key; dirty = true; render();
+        var key = th.getAttribute('data-sort'); ascending = sortKey === key ? !ascending : ['score', 'prob', 'prior'].indexOf(key) < 0; sortKey = key; dirty = true; holdSelect = null; selectMouse = false; render();
       };
     });
-    var buttons, timer;
+    var buttons, timer, holdSelect = null, selectMouse = false;
+    function selectActive(table) {
+      if (!holdSelect) return false;
+      if (table && table.contains && !table.contains(holdSelect)) { holdSelect = null; selectMouse = false; return false; }
+      return true;
+    }
+    function syncSelection(table) {
+      if (buttons) buttons[2].disabled = rows.indexOf(selected) < 0;
+      if (!table || !table.children) return;
+      for (var i = 0; i < table.children.length; i++) {
+        var row = table.children[i], on = row._cl === selected;
+        row.className = on ? 'selected' : '';
+        if (on) row.setAttribute('aria-current', 'true');
+        else if (row.removeAttribute) row.removeAttribute('aria-current');
+      }
+    }
     function retain(item) {
       var e = item.kept;
       if (!e || item.retained) return;
@@ -345,8 +360,11 @@ Y.modelSearch = (function () {
       if (total !== null) { progress.max = Math.max(1, total); progress.value = total ? fitted : 1; }
       body.querySelector('.search-count').textContent = total === null ? 'Counting eligible models…' : fitted + ' / ' + total + ' models done · ' + (total - fitted) + ' remaining · ' + attempts + ' fits';
       if (buttons) { buttons[0].disabled = stopped; buttons[2].disabled = rows.indexOf(selected) < 0; }
-      if (!dirty) return; dirty = false;
-      var table = body.querySelector('tbody'); table.textContent = '';
+      if (!dirty) return;
+      var table = body.querySelector('tbody');
+      if (selectActive(table)) return;
+      dirty = false;
+      table.textContent = '';
       body.querySelectorAll('th[data-sort]').forEach(function (th) {
         var key = th.getAttribute('data-sort'), col = columns.find(function (c) { return c[0] === key; });
         th.setAttribute('aria-sort', key === sortKey ? (ascending ? 'ascending' : 'descending') : 'none');
@@ -354,7 +372,7 @@ Y.modelSearch = (function () {
       });
       var best = rows.length ? rows[0].lw : 0, logTotal = Y.modelRank.logTotal(rows, logOther);
       displayRows(rows, sortKey, ascending).forEach(function (cl) {
-        var r = cl.rep, tr = document.createElement('tr'); tr.tabIndex = 0; tr.className = cl === selected ? 'selected' : '';
+        var r = cl.rep, tr = document.createElement('tr'); tr._cl = cl; tr.tabIndex = 0; tr.className = cl === selected ? 'selected' : '';
         if (cl === selected) tr.setAttribute('aria-current', 'true');      // the row chosen for Apply (aria-selected is for grids)
         tr.setAttribute('aria-label', 'Rank ' + (rows.indexOf(cl) + 1) + ', circuit ' + r.cdc + (cl === selected ? ', chosen' : '') + '. Enter chooses it.');
         function cell(text, title) { var td = document.createElement('td'); td.textContent = text; if (title) td.title = title; td.className = columns[tr.children.length][2]; tr.appendChild(td); return td; }
@@ -367,7 +385,18 @@ Y.modelSearch = (function () {
             var o = document.createElement('option'); o.value = m.cdc;
             o.textContent = m.cdc + (m === r ? '' : ' (Δ ln P ' + (m.lw - r.lw).toFixed(1) + ')'); o.selected = m.cdc === (cl.pick || r.cdc); sel.appendChild(o);
           });
-          sel.onchange = function () { cl.pick = sel.value; selected = cl; dirty = true; };
+          sel.onmousedown = function () { holdSelect = sel; selectMouse = true; };
+          sel.onfocus = function () { holdSelect = sel; };
+          sel.onblur = function () { if (holdSelect === sel) { holdSelect = null; selectMouse = false; render(); } };
+          sel.onkeydown = function (ev) {
+            if (ev && ev.stopPropagation) ev.stopPropagation();
+            if (ev && ev.key === 'Escape' && holdSelect === sel) { holdSelect = null; selectMouse = false; render(); }
+          };
+          sel.onchange = function () {
+            cl.pick = sel.value; selected = cl; dirty = true;
+            if (selectMouse) { holdSelect = null; selectMouse = false; render(); }
+            else syncSelection(table);
+          };
           sel.onclick = function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); };
           eq.appendChild(sel);
         }
@@ -380,8 +409,8 @@ Y.modelSearch = (function () {
         cell(r.rms.toPrecision(4)); cell((r.hits || 0) + ' / ' + (r.starts || 0)); cell(r.result.msg); cell((r.notes || []).join('; '));
         var td = document.createElement('td'); td.className = 'c-res';
         var canvas = document.createElement('canvas'); canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'Zr and Zi relative residuals of ' + r.cdc); td.appendChild(canvas); tr.appendChild(td); plot(canvas, r.samples);
-        function choose() { selected = cl; dirty = true; render(); }
-        tr.onclick = choose; tr.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } }; table.appendChild(tr);
+        function choose() { selected = cl; dirty = true; holdSelect = null; selectMouse = false; render(); }
+        tr.onclick = choose; tr.onkeydown = function (e) { if (e.target && (e.target.tagName === 'SELECT' || e.target.tag === 'select')) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } }; table.appendChild(tr);
       });
     }
     Y.state.setBusy(true);

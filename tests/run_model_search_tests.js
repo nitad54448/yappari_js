@@ -86,9 +86,10 @@ test('final fit clones the best parameters and keeps user settings and all flags
 });
 // Exercise both fit phases and cancellation with a controlled worker pool.
 class Node {
- constructor(tag){this.tag=tag;this.children=[];this.textContent='';this.className='';this.controls={'.search-penalty':{value:'1'}};}
+ constructor(tag){this.tag=tag;this.tagName=tag.toUpperCase();this.children=[];this.textContent='';this.className='';this.attrs={};this.controls={'.search-penalty':{value:'1'}};}
  appendChild(n){this.children.push(n);return n;}
- setAttribute(){} getContext(){return null;} querySelector(s){return this.controls[s]||null;}
+ contains(n){return this===n||this.children.some(c=>c===n||(c.contains&&c.contains(n)));}
+ setAttribute(k,v){this.attrs[k]=String(v);} removeAttribute(k){delete this.attrs[k];} getContext(){return null;} querySelector(s){return this.controls[s]||null;}
  querySelectorAll(s){return this.controls[s]||[];}
  closest(){return {querySelectorAll:()=>[{},{},{}],classList:{add(){}}};}
 }
@@ -151,5 +152,75 @@ async function lifecycle(action){
  assert.equal(calls,['cancel','stopApply'].includes(action)?1:2);
  console.log('PASS lifecycle '+action);
 }
-(async()=>{for(const action of ['cancel','apply','stopApply','completeApply','applySigma','reject','failedFinal','noSeed'])await lifecycle(action);})().catch(e=>{console.error(e);process.exitCode=1});
+async function equivSelectHold(){
+ const css=fs.readFileSync(path.join(__dirname,'../style.css'),'utf8');
+ assert(/\.search-results\s+td\.c-eq\s+select\s*\{[^}]*\bwidth:\s*230px\b/.test(css),'equivalent select should have uniform width: 230px');
+ let ds={id:'eq',fit:{},p:{}},applied=null,busy=false,calls=0,finished,finish=new Promise(r=>finished=r),body;
+ const f=Float64Array.from([1,10,100,1000,1e4]), pV=[10,100,1e-5,200,1e-4], pL=[10,9.090909090909098e-6,120.39800995024875,179.60199004975124,1.0174011583983883e-4];
+ const z=Y.circuit.impedance(Y.circuit.compile(Y.circuit.parse('R(RC)(RC)')),f,Float64Array.from(pV)), eqData={f,zr:z.re,zi:z.im};
+ global.fetch=async url=>({ok:true,status:200,text:async()=>/models_5_elements/.test(url)?'R(RC)(RC)\nR(C[R(RC)])\n':/models_3_elements/.test(url)?'R(RC)\n':/priors/.test(url)?'default\t1\n':''});
+ global.document={createElement:tag=>new Node(tag)};
+ Y.ui={toast:(msg,kind)=>{if(kind==='err')throw Error(msg)},modal:async opts=>{
+  body=opts.body;
+  if(opts.title==='Search models'){
+   body.controls['.search-max']={value:'5'};body.controls['.search-mode']={value:'bic'};body.controls['.search-kinds input[type=checkbox]:checked']=[{value:'R'},{value:'C'}];
+   body.controls['.search-starts']={value:'4'};body.controls['.search-seed']={value:'1'};body.controls['.search-maxse']={value:'50'};
+   body.controls['.search-drop-bounds']={checked:false};body.controls['.search-drop-se']={checked:false};return true;
+  }
+  body.controls['.search-status']=new Node('p');body.controls['.search-progress']=new Node('progress');body.controls['.search-count']=new Node('p');body.controls['tbody']=new Node('tbody');
+  opts.onOpen(body);return finish;
+ }};
+ Y.app={fitMode:()=>'single'};
+ Y.state={S:{busy:false,datasets:[ds],settings:{method:'TRDL',weight:'mod',maxIter:50,tol:1e-8}},selected:()=>[ds],fitData:()=>eqData,
+  setBusy:v=>{busy=v;Y.state.S.busy=v},setModel:t=>{applied=Y.circuit.compile(t).cdc},applyResult:()=>{}};
+ Y.history={take:()=>{}};Y.bus={emit:()=>{}};
+ const findSel=()=>{const tb=body&&body.controls['tbody'];if(!tb)return null;for(const r of tb.children){if(r.children[2]&&r.children[2].children.length)return r.children[2].children[0];}return null;};
+ const findEqRow=()=>{const tb=body&&body.controls['tbody'];return tb&&tb.children.find(r=>r.children[2]&&r.children[2].children.length)||null;};
+ function mockFit(cdc){
+  const five=!/1\(C1R2\)|R1\(C1R2\)/.test(cdc)&&cdc.length>8;
+  if(!five){const j=new Float64Array(9);j[0]=j[4]=j[8]=1e4;return {ok:true,p:Float64Array.from([10,1e-5,300]),msg:'converged',se:[1,1,1],atBound:[0,0,0],jtj:j,free:Uint16Array.from([0,1,2])};}
+  const j=new Float64Array(25);for(let k=0;k<5;k++)j[k*6]=1e6;
+  return {ok:true,p:Float64Array.from(/\[/.test(cdc)?pL:pV),msg:'converged',se:[1,1,1,1,1],atBound:[0,0,0,0,0],jtj:j,free:Uint16Array.from([0,1,2,3,4])};
+ }
+ Y.pool={fitMany:(batch,callback)=>{
+  calls++;const my=calls;let resolve;const promise=new Promise(r=>resolve=r);
+  setTimeout(()=>{
+   const five=batch.some(j=>j.p.length===5);
+   if(five&&my>2){ // Hold back one 5-element circuit completion until after mouse hold begins
+    batch.forEach((j,i)=>{if(i===0)callback(mockFit(j.cdc),i);});
+    setTimeout(()=>{batch.forEach((j,i)=>{if(i>0)callback(mockFit(j.cdc),i);});resolve([]);},550);
+   }else{batch.forEach((j,i)=>callback(mockFit(j.cdc),i));resolve([]);}
+  },0);
+  return {promise,cancel:()=>{resolve([])}};
+ }};
+ const pOpen=M.open();
+ try{
+  for(let w=0;w<80&&!findSel();w++)await new Promise(r=>setTimeout(r,30));
+  const sel=findSel(), tr=findEqRow(), tbody=body.controls['tbody'];
+  assert(sel,'expected multi-member equivalent select to render: '+(body&&body.controls['.search-status']&&body.controls['.search-status'].textContent));
+  assert.equal(sel.children.length,2,'two equivalent members rendered');
+  // 1. Mouse hold: keep exact sel node intact when render timer ticks while dirty
+  sel.onmousedown();sel.onfocus();
+  tr._cl.rep.hits=99;
+  // Trigger a live progress update during hold via another render tick
+  await new Promise(r=>setTimeout(r,500));
+  assert.strictEqual(findEqRow(),tr,'row must not be rebuilt while select is held open');
+  assert.strictEqual(findSel(),sel,'exact select element must survive progress timer tick');
+  // Mouse onchange releases hold and selects the chosen option (and flushes deferred renders)
+  sel.value=sel.children[1].value;sel.onchange();
+  assert.equal(tr._cl.pick,sel.children[1].value);
+  // 2. Keyboard hold: Space on select target must NOT trigger row choose(), onchange syncs selection without destroying sel, Escape flushes
+  const sel2=findSel(), tr2=findEqRow();
+  sel2.onfocus();
+  tr2.onkeydown({key:' ',target:sel2,preventDefault(){}});
+  assert.strictEqual(findSel(),sel2,'Space on focused select must keep select alive');
+  sel2.value=sel2.children[0].value;sel2.onchange();
+  assert.strictEqual(findSel(),sel2,'keyboard Arrow change must keep select alive while focused');
+  assert.equal(tr2.attrs['aria-current'],'true');
+  sel2.onkeydown({key:'Escape',stopPropagation(){}});
+  await new Promise(r=>setTimeout(r,20));
+  finished('apply');await pOpen;assert(applied);console.log('PASS equivSelectHold');
+ }finally{finished(null);await pOpen.catch(()=>{});}
+}
+(async()=>{for(const action of ['cancel','apply','stopApply','completeApply','applySigma','reject','failedFinal','noSeed'])await lifecycle(action);await equivSelectHold();})().catch(e=>{console.error(e);process.exitCode=1});
 console.log(checks+' model search tests passed');

@@ -265,9 +265,12 @@
     // dark mode: the switch sets light or dark; the first choice follows the system
     function isDark() { var t = S.settings.theme; return t === 'dark' || (t !== 'light' && !!window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); }
     function applyTheme() {
+      var dark = isDark();
       // "follow the system" is resolved here, so the page always carries data-theme and style.css has one dark block
-      document.documentElement.setAttribute('data-theme', isDark() ? 'dark' : 'light');
-      $('#theme-toggle').setAttribute('aria-checked', String(isDark()));
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      var btn = $('#theme-toggle');
+      btn.setAttribute('aria-pressed', String(dark));
+      btn.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
       Y.theme.refresh(); Y.bus.emit('theme');
       Y.plots.redrawAll();
     }

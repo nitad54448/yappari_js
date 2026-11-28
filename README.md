@@ -77,7 +77,7 @@ Open the [program](https://nitad54448.github.io/yappari_js/index.html) in Chrome
 | **About** | Short help, mouse and keys, citation. |
 | **⚙ Settings** | Fit, data files, simulation and plot settings; parameter limits and *shared* flags; start values of new elements; settings file. |
 
-The **Dark** switch toggles dark mode; the first choice follows the system setting.
+The moon/sun button at the top right toggles dark and light mode; the first choice follows the system setting.
 
 All colours, fonts and sizes come from the variables at the top of `style.css`: the page, the plots (dataset colours
 `--series-1…`, contributions `--part-1…`, DRT `--drt-…`, font sizes, marker size, line width), the circuit drawing and the
