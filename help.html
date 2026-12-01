@@ -120,7 +120,7 @@ td:first-child { white-space: nowrap; }
   <tr><td>BioLogic MPT</td><td>EC-Lab ASCII exports (.mpt; binary .mpr is not supported); cycles become datasets.</td></tr>
   <tr><td>Gamry DTA</td><td>ZCURVE tables of Gamry .DTA files.</td></tr>
   <tr><td>VersaStudio .par</td><td>Segments with Z, or with E and I (Z = E/I).</td></tr>
-  <tr><td>Custom format, xml</td><td>A dialog to choose or write an XML definition (columns, units, separators, polar or Cartesian, repeated headers, end markers …), preview it on a file, save it, and read files with it. Presets are listed in <code>config/definitions/index.json</code>; see <code>config/definitions/README.md</code> for the schema.</td></tr>
+  <tr><td>Custom format, xml</td><td>A dialog to choose or write an XML definition (columns, units, separators, polar or Cartesian, repeated headers, end markers …), preview it on a file, save it, and read files with it. With the layout <i>Table with column headers</i>, <i>Group rows by column</i> splits the rows into datasets by the value of a column, and <i>Name datasets by column</i> with <i>Name suffix</i> names them, e.g. <code>file_0V</code>, <code>file_1.5V</code> for the bias steps of the HP 4192A workbench CSV (preset <code>SP2M_HP4192a.xml</code>). A workbench file without a bias sweep gives one dataset: <code>file_1.5V</code> at a fixed bias, <code>file</code> without bias. Presets are listed in <code>config/definitions/index.json</code>; see <code>config/definitions/README.md</code> for the schema.</td></tr>
 </table>
 <p>Zi is stored as measured: negative for capacitive behaviour. Files written in UTF-16 (“Unicode text” from Excel) are decoded automatically. Rows with a missing or non-numeric value are skipped and reported.</p>
 

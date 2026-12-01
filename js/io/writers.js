@@ -175,6 +175,10 @@ Y.writers = (function () {
     var head = ['<?xml version="1.0" encoding="UTF-8"?>',
       '<impedanceFormat version="3"' + (d.reader !== 'table' ? ' reader="' + d.reader + '"' : '') + (d.reader === 'yappariJS' ? ' source="' + d.data_source + '"' : '') + '>',
       '  <description>' + x(d.description) + '</description>'].concat(det);
+    if (d.reader === 'columnHeaders' && d.group_column) {
+      head.push('  <groupBy heading="' + x(d.group_column) + '"' + (d.group_label ? ' labelHeading="' + x(d.group_label) + '"' : '') +
+                (d.group_suffix ? ' labelSuffix="' + x(d.group_suffix) + '"' : '') + '/>');
+    }
     if (d.reader !== 'table') return head.concat(['</impedanceFormat>', '']).join('\n');
     return head.concat([
       '  <table delimiter="' + x(d.separator) + '" decimalSeparator="' + x(d.decimal_separator) + '" commentPrefix="' + x(d.comment_prefix) + '" missingValues="' + x(d.missing_values) + '"/>',

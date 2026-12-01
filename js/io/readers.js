@@ -211,8 +211,18 @@ Y.readers = (function () {
     return o.k > 0 ? o : null;
   }
   function headerTable(text, fileName) { return isMfliCsv(text) ? mfliCsv(text, fileName) : tableRows(text, fileName); }
-  function tableRows(text, fileName, groupHeading) {
-    var L = lines(text), out = [], base = baseName(fileName), i = 0, pendingName = null, pendingNorm = null, count = 0, skipped = 0;
+  // A label value for a dataset name: a number is shortened to 6 significant digits (1.5000000000000002 -> 1.5).
+  function labelText(s) {
+    var t = String(s == null ? '' : s).trim().replace(/^"|"$/g, '').trim(), v = t && Number(t);
+    return t && isFinite(v) ? String(Number(v.toPrecision(6))) : t;
+  }
+  // groupHeading: rows with the same value in that column form one dataset (an empty value is a value too).
+  // opts (definitions with <groupBy>): label, the heading whose value (first row of a dataset) names it
+  // base_<value><suffix>, or base_<number> when that value is empty; strict, a missing group or label column is an
+  // error instead of one dataset per table, and a single unlabelled dataset is named base.
+  function tableRows(text, fileName, groupHeading, opts) {
+    opts = opts || {};
+    var L = lines(text), out = [], base = baseName(fileName), i = 0, pendingName = null, pendingNorm = null, count = 0, skipped = 0, used = Object.create(null);
     while (i < L.length) {
       var nm = nameLine(L[i].trim());
       if (nm) { pendingName = nm; pendingNorm = null; i++; continue; }
@@ -220,9 +230,16 @@ Y.readers = (function () {
       if (nz) { pendingNorm = nz; i++; continue; }
       var h = parseHeader(L[i]);
       if (!h) { i++; continue; }
+      var labelColumn = -1;
       if (groupHeading) {
         var groupCols = splitter(h.sep)(L[i]).map(colName), groupColumn = groupCols.indexOf(groupHeading);
         if (groupColumn >= 0) { h.cc = groupColumn; h.maxCol = Math.max(h.maxCol, groupColumn); }
+        else if (opts.strict) throw new Error(base + ': no column headed ' + groupHeading + ' to group the rows by.');
+        if (opts.label) {
+          labelColumn = groupCols.indexOf(opts.label);
+          if (labelColumn < 0) throw new Error(base + ': no column headed ' + opts.label + ' to name the datasets by.');
+        } else if (opts.strict) labelColumn = groupColumn;
+        if (labelColumn >= 0) h.maxCol = Math.max(h.maxCol, labelColumn);
       }
       var j, sep = h.sep;
       for (j = i + 1; j < L.length; j++) {
@@ -254,7 +271,8 @@ Y.readers = (function () {
         if (ok) {
           rows.push([fv, rv, h.neg ? -iv : iv, h.cc >= 0 ? String(fields[h.cc]).trim() : '',
                      h.sr >= 0 && fields.length > h.sr ? num(fields[h.sr], dc) * h.ssr : NaN, h.si >= 0 && fields.length > h.si ? num(fields[h.si], dc) * h.ssi : NaN,
-                     h.cm >= 0 && fields.length > h.cm && num(fields[h.cm], dc) > 0 ? 1 : 0]);
+                     h.cm >= 0 && fields.length > h.cm && num(fields[h.cm], dc) > 0 ? 1 : 0,
+                     labelColumn >= 0 ? labelText(fields[labelColumn]) : '']);
           continue;
         }
         if (sectionLine(t) || parseHeader(L[j])) break;
@@ -266,7 +284,9 @@ Y.readers = (function () {
           groups[byKey[r[3]]].push(r);
         });
         groups.forEach(function (g) {
-          var name = pendingName && groups.length === 1 ? pendingName : base + '_' + count;
+          var name = pendingName && groups.length === 1 ? pendingName : g[0][7] ? base + '_' + g[0][7] + (opts.suffix || '') : base + '_' + count;
+          if (g[0][7] && used[name]) name += '_' + count;     // the same label twice (a bias repeated in a later sweep)
+          used[name] = true;
           var o = pack(name, g.map(function (r) { return r[0]; }), g.map(function (r) { return r[1]; }), g.map(function (r) { return r[2]; }),
                         g.map(function (r) { return r[4]; }), g.map(function (r) { return r[5]; }));
           if (pendingNorm && groups.length === 1) o.norm = pendingNorm;
@@ -279,6 +299,8 @@ Y.readers = (function () {
       i = j;
     }
     if (!out.length) throw new Error(base + ': no column header with frequency, real and imaginary impedance found');
+    // <groupBy> with an empty group and label column (a run without a sweep or bias): one dataset named after the file
+    if (opts.strict && out.length === 1 && out[0].name === base + '_0') out[0].name = base;
     out.skipped = skipped;
     return out;
   }
@@ -459,7 +481,11 @@ Y.readers = (function () {
   var SPECIAL = {
     mfliCsv: function (t, n) { return mfliCsv(t, n); }, zview: function (t, n) { return zview(t, n); },
     gamryDTA: function (t, n) { return gamryDTA(t, n); }, biologicMPT: function (t, n) { return biologicMPT(t, n); },
-    versaPar: function (t, n) { return versa(t, n); }, columnHeaders: function (t, n) { return headerTable(t, n); },
+    versaPar: function (t, n) { return versa(t, n); },
+    columnHeaders: function (t, n, d) {
+      if (!d.group_column) return headerTable(t, n);
+      return tableRows(t, n, colName(d.group_column), { label: d.group_label ? colName(d.group_label) : '', suffix: d.group_suffix, strict: true });
+    },
     yappariJS: function (t, n, d) { return yappariExport(t, n, d.data_source); }
   };
   function custom(text, fileName, def) {
@@ -473,7 +499,8 @@ Y.readers = (function () {
     label_source: 'afterHeader', label_length: 0, end_marker: '', ignore_first: 0, ignore_last: 0,
     footer_policy: 'keepNumeric', separator: 'tab', decimal_separator: 'auto', comment_prefix: '',
     missing_values: 'NA;NaN;N/A', representation: 'cartesian', column_freq: 1, column_zr: 2, column_zi: 3,
-    frequency_unit: 'Hz', impedance_unit: 'ohm', phase_unit: 'deg', negate_zi: false, invalid_rows: 'skipAndReport', detect: null
+    frequency_unit: 'Hz', impedance_unit: 'ohm', phase_unit: 'deg', negate_zi: false, invalid_rows: 'skipAndReport', detect: null,
+    group_column: '', group_label: '', group_suffix: ''          // columnHeaders reader only (<groupBy>)
   };
   var READERS = ['table'].concat(Object.keys(SPECIAL)), V3_READERS = ['gamryDTA', 'biologicMPT', 'versaPar', 'columnHeaders'];
   // <detect> rules (XML version 3): fileName globs (any may match), contains / matches (all must hold),
@@ -517,12 +544,18 @@ Y.readers = (function () {
     if (V3_READERS.indexOf(d.reader) >= 0 && d.format_version < 3) throw new Error('Reader ' + d.reader + ' requires XML version 3.');
     d.detect = normalizeDetect(d.detect);
     if (d.detect && d.format_version < 3) throw new Error('<detect> requires XML version 3.');
+    ['group_column', 'group_label', 'group_suffix'].forEach(function (k) { d[k] = String(d[k] == null ? '' : d[k]).trim(); });
     if (d.reader !== 'table') {
       if (d.format_version < 2) throw new Error('Specialized readers require XML version 2 or later.');
       var profile = { format_version: d.format_version, reader: d.reader, description: String(d.description), detect: d.detect };
       if (d.reader === 'yappariJS') profile.data_source = d.data_source;
+      if (d.reader === 'columnHeaders') {
+        if (!d.group_column && (d.group_label || d.group_suffix)) throw new Error('A dataset label or suffix needs a column to group the rows by.');
+        profile.group_column = d.group_column; profile.group_label = d.group_label; profile.group_suffix = d.group_suffix;
+      }
       return profile;
     }
+    d.group_column = d.group_label = d.group_suffix = '';
     var choices = {
       mode: ['single', 'repeatedHeader', 'blankLines'], header_match: ['contains', 'startsWith', 'exact'],
       label_source: ['afterHeader', 'index'], footer_policy: ['keepNumeric', 'always'],
@@ -676,7 +709,7 @@ Y.readers = (function () {
       var node = found[0]; if (node) check(node, attrs, children || []); return node;
     }
     function attr(el, name, fallback) { return el && el.hasAttribute(name) ? el.getAttribute(name) : fallback; }
-    check(root, ['version', 'reader', 'source'], ['description', 'detect', 'table', 'datasets', 'columns', 'invalidRows']);
+    check(root, ['version', 'reader', 'source'], ['description', 'detect', 'groupBy', 'table', 'datasets', 'columns', 'invalidRows']);
     var d = { format_version: attr(root, 'version', ''), reader: attr(root, 'reader', 'table'), data_source: attr(root, 'source', 'auto') };
     var desc = child(root, 'description', [], []); d.description = desc ? desc.textContent : '';
     var det = child(root, 'detect', ['priority'], ['fileName', 'contains', 'matches', 'excludes']);
@@ -685,12 +718,22 @@ Y.readers = (function () {
       d.detect = { priority: attr(det, 'priority', 0), file_names: all('fileName'), contains: all('contains'), matches: all('matches'), excludes: all('excludes') };
       if (!d.detect.file_names.length && !d.detect.contains.length && !d.detect.matches.length) throw new Error('<detect> needs a fileName, contains or matches rule.');
     }
+    if (d.reader === 'columnHeaders') {
+      var g = child(root, 'groupBy', ['heading', 'labelHeading', 'labelSuffix'], []);
+      if (g) {
+        if (!attr(g, 'heading', '').trim()) throw new Error('<groupBy> needs a heading.');
+        d.group_column = attr(g, 'heading', ''); d.group_label = attr(g, 'labelHeading', ''); d.group_suffix = attr(g, 'labelSuffix', '');
+      }
+    }
     if (d.reader !== 'table') {
-      if (Array.from(root.children).some(function (c) { return c.tagName !== 'description' && c.tagName !== 'detect'; })) throw new Error('Specialized definitions accept description and detect only; their layout is fixed.');
+      if (Array.from(root.children).some(function (c) { return c.tagName !== 'description' && c.tagName !== 'detect' && !(c.tagName === 'groupBy' && d.reader === 'columnHeaders'); })) {
+        throw new Error('Specialized definitions accept description and detect only (and groupBy for columnHeaders); their layout is fixed.');
+      }
       if (d.reader !== 'yappariJS' && root.hasAttribute('source')) throw new Error('Source applies only to the Yappari JS reader.');
       return normalizeModern(d);
     }
     if (root.hasAttribute('source')) throw new Error('Source applies only to the Yappari JS reader.');
+    if (root.querySelector('groupBy')) throw new Error('groupBy applies only to the columnHeaders reader.');
     var table = child(root, 'table', ['delimiter', 'decimalSeparator', 'commentPrefix', 'missingValues'], []);
     d.separator = attr(table, 'delimiter', 'tab'); d.decimal_separator = attr(table, 'decimalSeparator', 'auto');
     d.comment_prefix = attr(table, 'commentPrefix', ''); d.missing_values = attr(table, 'missingValues', MODERN_DEFAULTS.missing_values);

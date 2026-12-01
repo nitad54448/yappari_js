@@ -65,24 +65,27 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     with pg.expect_file_chooser() as fc:
         pg.locator('#dlg').get_by_role('button', name='Load definition…', exact=True).click()
     fc.value.set_files(os.path.join(DEFS, 'SP2M_HP4192a.xml'))
-    pg.wait_for_function('document.getElementById("f_header").value.includes("cycle :")')
-    print('custom definition:', pg.input_value('#f_header'))
+    pg.wait_for_function('document.getElementById("f_group_column").value === "outer_index"')
+    print('custom definition, group by:', pg.input_value('#f_group_column'), pg.input_value('#f_group_label'), pg.input_value('#f_group_suffix'))
     shot(pg, '0_custom_dialog')
+    hp_csv = os.path.join(FILES, 'sp2m_hp4192a-20261201.csv')
     before = pg.evaluate('Y.state.S.datasets.length')
     with pg.expect_file_chooser() as fc:
         pg.locator('#dlg').get_by_role('button', name='Choose data files…', exact=True).click()
-    fc.value.set_files(os.path.join(FILES, 'HP_4192a.dat'))
-    pg.wait_for_function('(n) => Y.state.S.datasets.length > n', arg=before)
+    fc.value.set_files(hp_csv)
+    pg.wait_for_function('(n) => Y.state.S.datasets.length >= n + 3', arg=before)
     print('custom HP 4192A:', status(pg))
+    assert pg.evaluate('Y.state.S.datasets.slice(-3).map(d => d.name).join()') == \
+        'sp2m_hp4192a-20261201_0V,sp2m_hp4192a-20261201_1.5V,sp2m_hp4192a-20261201_3V', status(pg)
     before = pg.evaluate('Y.state.S.datasets.length')
     print('drop XML + data:', pg.evaluate('''async (t) => {
-        await Y.cmd.readFiles([new File([t.x], 'SP2M_HP4192a.xml'), new File([t.d], 'HP_4192a.dat')], 'auto');
+        await Y.cmd.readFiles([new File([t.x], 'SP2M_HP4192a.xml'), new File([t.d], 'sp2m_hp4192a-20261201.csv')], 'auto');
         return document.getElementById('status-msg').textContent;
-    }''', {'x': Path(DEFS, 'SP2M_HP4192a.xml').read_text(), 'd': Path(FILES, 'HP_4192a.dat').read_text()}))
+    }''', {'x': Path(DEFS, 'SP2M_HP4192a.xml').read_text(), 'd': Path(hp_csv).read_text()}))
     assert pg.evaluate('Y.state.S.datasets.length') > before, status(pg)
-    print('HP 4192A, Auto:', read_menu('Auto: detect the format…', os.path.join(FILES, 'HP_4192a.dat')))
+    print('HP 4192A, Auto:', read_menu('Auto: detect the format…', hp_csv))
     for pattern, view, name in [('^3_columns', 'nyq', '0_table_nyq'),
-                                 ('^HP_4192a', 'zr', '0_hp_zr'),
+                                 ('^sp2m_hp4192a', 'zr', '0_hp_zr'),
                                  ('^Zview', 'nyq', '0_zview_nyq')]:
         pg.evaluate('(s) => Y.cmd.runCommand("select>>" + s)', pattern)
         assert pg.evaluate('Y.state.S.sel.size') > 0, 'No datasets match ' + pattern

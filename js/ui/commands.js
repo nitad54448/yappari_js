@@ -165,6 +165,9 @@ Y.cmd = (function () {
     { key: 'reader', label: 'File layout', type: 'select', options: [['table', 'Custom table'], ['columnHeaders', 'Table with column headers'], ['mfliCsv', 'MFLI CSV (LabOne)'],
       ['zview', 'MFLI ZView / ZView'], ['gamryDTA', 'Gamry DTA'], ['biologicMPT', 'BioLogic MPT'], ['versaPar', 'VersaStudio .par'], ['yappariJS', 'Yappari JS Save data']] },
     { key: 'data_source', label: 'Impedance to load', type: 'select', options: [['auto', 'Measured if present, otherwise model'], ['measured', 'Measured Zr, Zi'], ['model', 'Model Zr, Zi']] },
+    { key: 'group_column', label: 'Group rows by column', type: 'text', hint: 'Optional column heading. Rows with the same value in it form one dataset, e.g. outer_index.' },
+    { key: 'group_label', label: 'Name datasets by column', type: 'text', hint: 'Optional column heading. Its value in the first row of each dataset is added to the file name, e.g. bias_v. When empty, the group value is used.' },
+    { key: 'group_suffix', label: 'Name suffix', type: 'text', hint: 'Optional text after that value, e.g. V gives file_0V, file_1.5V.' },
     { key: 'description', label: 'Description', type: 'text' },
     { key: 'detect_file_names', label: 'Detect: file names', type: 'text', hint: 'File, Auto. Optional globs separated by spaces, e.g. *.txt *.dat; one must match.' },
     { key: 'detect_contains', label: 'Detect: text contains', type: 'textarea', hint: 'One literal per line; all must occur in the first 64 kB. Spaces are significant.' },
@@ -225,7 +228,8 @@ Y.cmd = (function () {
     function showLayout() {
       var kind = body.querySelector('[data-key="reader"]').value;
       DEF_FIELDS.forEach(function (f) {
-        var visible = f.key === 'reader' || f.key === 'description' || f.key.indexOf('detect_') === 0 || (f.key === 'data_source' ? kind === 'yappariJS' : kind === 'table');
+        var visible = f.key === 'reader' || f.key === 'description' || f.key.indexOf('detect_') === 0 ||
+          (f.key === 'data_source' ? kind === 'yappariJS' : f.key.indexOf('group_') === 0 ? kind === 'columnHeaders' : kind === 'table');
         var e = body.querySelector('[data-key="' + f.key + '"]');
         e.parentElement.hidden = !visible;
         body.querySelector('label[for="f_' + f.key + '"]').hidden = !visible;

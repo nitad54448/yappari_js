@@ -1,20 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<impedanceFormat version="3">
-  <description>SP2M HP 4192A cycles</description>
+<impedanceFormat version="3" reader="columnHeaders">
+  <description>SP2M HP 4192A workbench CSV, one dataset per sweep, named by bias</description>
   <detect priority="50">
-    <contains>Frequency /Hz, Z_r, Z_im, cycle :</contains>
+    <contains>"softwareName":"hp4192a-workbench"</contains>
+    <matches>^index,outer_index,inner_index,frequency_hz,bias_v,</matches>
   </detect>
-  <table delimiter="tab" decimalSeparator="auto" commentPrefix="" missingValues="NA;NaN;N/A"/>
-  <datasets mode="repeatedHeader">
-    <header match="contains">Frequency /Hz, Z_r, Z_im, cycle :</header>
-    <label source="afterHeader" length="4"/>
-    <endMarker></endMarker>
-    <skipLines afterHeader="0" beforeEnd="0" footerPolicy="keepNumeric"/>
-  </datasets>
-  <columns numbering="1" representation="cartesian">
-    <frequency column="1" unit="Hz"/>
-    <real column="2" unit="ohm"/>
-    <imaginary column="3" unit="ohm" sign="Zi"/>
-  </columns>
-  <invalidRows action="skipAndReport"/>
+  <groupBy heading="outer_index" labelHeading="bias_v" labelSuffix="V"/>
 </impedanceFormat>

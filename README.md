@@ -157,7 +157,11 @@ Notepad, recognised from the start of the file).
   `<detect>` rules for *Auto* and the Gamry, BioLogic, VersaStudio and column-header layouts. The dialog supports single datasets,
   repeated literal headers, blank-line blocks, full or truncated labels, end markers, line skipping,
   Cartesian/polar impedance, unit conversions, imaginary sign reversal, explicit delimiters and decimal
-  separators, comments, missing values and invalid-row policies. Preview data before importing it.
+  separators, comments, missing values and invalid-row policies. With the column-header layout, rows can be
+  split into datasets by the value of a column and named after another column plus a suffix (`<groupBy>`);
+  the `SP2M_HP4192a.xml` preset reads the CSV files of the HP 4192A workbench this way: one dataset per bias of a
+  bias sweep (`file_0V`, `file_1.5V` …), one dataset `file_1.5V` for a sweep at a fixed bias, and one dataset
+  named `file` for a sweep without bias. Preview data before importing it.
   Save definition downloads XML version 3. LabVIEW XML, INI and JSON definitions of Yappari 5.1 are no longer read.
 
   Presets require HTTP(S) hosting (including GitHub Pages). Add your XML to `config/definitions/` and

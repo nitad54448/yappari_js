@@ -22,8 +22,36 @@ test('detect validation: empty rules, bad regex, unknown children',()=>{for(cons
 const presets=files.map(f=>({label:defs[f].description,name:f,def:defs[f]}));
 const zm='Temp /K before measurement : 449.810\nmeasure started : 26/07/2023 18:33:58\nT34B descente\ntemp /K : 0.000\nfrequency /Hz, Real Z /Ohm, Im Z /Ohm\n1.000000E+6\t9.414706E+5\t-2.383074E+5\n8.154407E+5\t1.130474E+5\t-6.121182E+4\n\nend of measure : 26/07/2023 18:35:34\nTemp /K after measurement : 449.670 K\n----------\nTemp /K before measurement : 449.660\nmeasure started : 26/07/2023 18:36:07\nT34B descente\ntemp /K : 0.000\nfrequency /Hz, Real Z /Ohm, Im Z /Ohm\n1.000000E+6\t9.664908E+5\t-2.747448E+5\n8.154407E+5\t1.126409E+5\t-6.080259E+4\n6.649436E+5\t9.169096E+4\t-5.206284E+4\n\nend of measure : 26/07/2023 18:37:34\nTemp /K after measurement : 449.600 K\n----------\n';
 test('Auto picks the SP2M Z-MFLI preset (labels from the header)',()=>{const d=R.autoRead(zm.replace(/\n/g,'\r\n'),'run.dat',presets);assert.equal(d.format,defs['SP2M_ZHT_Mfli.xml'].description);assert.deepStrictEqual(d.map(x=>x.name),['run_449.81','run_449.66']);assert.equal(d[1].zi[2],-5.206284E+4);});
-const hp='Frequency /Hz, Z_r, Z_im, cycle :0001\n1000\t10\t-5\n100\t20\t-8\nFrequency /Hz, Z_r, Z_im, cycle :0002\n1000\t11\t-6\n100\t21\t-9\n';
-test('Auto picks the HP 4192A preset',()=>{const d=R.autoRead(hp,'hp.txt',presets);assert.equal(d.format,defs['SP2M_HP4192a.xml'].description);assert.deepStrictEqual(d.map(x=>x.name),['hp_0001','hp_0002']);});
+const hpHead='# header: {"config":{"biasV":0.0},"softwareName":"hp4192a-workbench","note":"a; b"}\n# footer: {"status":"complete"}\nindex,outer_index,inner_index,frequency_hz,bias_v,acquisition_valid,z_re_ohm,z_im_ohm,raw\n';
+const hpRow=(i,o,b,f,r,x)=>[i,o,i%2,f,b,'true',r,x,'"NCPN+0.1E-09,NGFN+01.0E-03,K+1.0"'].join(',')+'\n';
+const hp=hpHead+hpRow(0,0,0,1000,10,-5)+hpRow(1,0,0,100,20,-8)+hpRow(2,1,0.30000000000000004,1000,11,-6)+hpRow(3,1,0.30000000000000004,100,21,-9);
+test('Auto picks the HP 4192A preset, one dataset per bias',()=>{const d=R.autoRead(hp,'hp.csv',presets);assert.equal(d.format,defs['SP2M_HP4192a.xml'].description);assert.deepStrictEqual(d.map(x=>x.name),['hp_0V','hp_0.3V']);assert.equal(d[1].zi[1],-9);assert.equal(d.skipped,0);});
+test('groupBy: a repeated bias keeps its sweeps apart; missing headings are errors',()=>{
+  const again=hp+hpRow(4,2,0,1000,12,-7)+hpRow(5,2,0,100,22,-10);
+  assert.deepStrictEqual(R.custom(again,'hp.csv',defs['SP2M_HP4192a.xml']).map(x=>x.name),['hp_0V','hp_0.3V','hp_0V_2']);
+  assert.throws(()=>R.custom(hp.replace(',outer_index,',',outer,'),'hp.csv',defs['SP2M_HP4192a.xml']),/outer_index/);
+  assert.throws(()=>R.custom(hp.replace(',bias_v,',',bias,'),'hp.csv',defs['SP2M_HP4192a.xml']),/bias_v/);
+  const byValue=R.normalizeModern({format_version:3,reader:'columnHeaders',group_column:'BIAS_V'});
+  assert.deepStrictEqual(R.custom(hp,'hp.csv',byValue).map(x=>x.name),['hp_0','hp_0.3']);
+});
+// the workbench writes outer_index and bias_v empty when there is no outer sweep and no bias
+test('HP 4192A without a bias sweep: one dataset, named by its spot bias if any',()=>{
+  const noBias=hpHead+hpRow(0,'','',1000,10,-5)+hpRow(1,'','',100,20,-8)+hpRow(2,'','',10,30,-12);
+  const d=R.autoRead(noBias,'hp4192a-run.csv',presets);assert.equal(d.format,defs['SP2M_HP4192a.xml'].description);
+  assert.deepStrictEqual(d.map(x=>x.name),['hp4192a-run']);assert.equal(d[0].f.length,3);assert.equal(d[0].zi[2],-12);assert.equal(d.skipped,0);
+  const spot=hpHead+hpRow(0,'',1.5,1000,10,-5)+hpRow(1,'',1.5,100,20,-8);
+  assert.deepStrictEqual(R.autoRead(spot,'run.csv',presets).map(x=>x.name),['run_1.5V']);
+  const level=hpHead+hpRow(0,0,'',1000,10,-5)+hpRow(1,0,'',100,20,-8)+hpRow(2,1,'',1000,11,-6)+hpRow(3,1,'',100,21,-9);
+  assert.deepStrictEqual(R.autoRead(level,'run.csv',presets).map(x=>x.name),['run_0','run_1']);
+});
+test('groupBy validation',()=>{
+  assert.throws(()=>R.normalizeModern({format_version:3,reader:'columnHeaders',group_label:'bias_v'}),/group/);
+  assert.throws(()=>R.parseDefinition('<impedanceFormat version="3" reader="columnHeaders"><groupBy heading=" "/></impedanceFormat>'),/heading/);
+  assert.throws(()=>R.parseDefinition('<impedanceFormat version="3" reader="zview"><groupBy heading="x"/></impedanceFormat>'),/groupBy/);
+  assert.throws(()=>R.parseDefinition(W.definitionXML({...R.modernDefaults,mode:'single'}).replace('</impedanceFormat>','<groupBy heading="x"/></impedanceFormat>')),/groupBy/);
+  assert.throws(()=>R.parseDefinition('<impedanceFormat version="3" reader="columnHeaders"><groupBy heading="x" bogus="1"/></impedanceFormat>'),/bogus/);
+  const plain=R.parseDefinition('<impedanceFormat version="3" reader="columnHeaders"/>');assert.equal(plain.group_column,'');assert.deepStrictEqual(R.parseDefinition(W.definitionXML(plain)),plain);
+});
 const mf='chunk;timestamp;size;fieldname;v1;v2\n0;0;2;frequency;100;10\n0;0;2;realz;20;30\n0;0;2;imagz;-2;-3\n';
 test('Auto picks MFLI CSV',()=>{const d=R.autoRead(mf,'m.csv',presets);assert.equal(d.format,defs['MFLI_csv.xml'].description);assert.equal(d[0].zr[1],30);});
 const sample={name:'my cell',f:[100,10],zr:[20,30],zi:[-2,-3],sr:[1,2],si:[3,4],mask:[0,1],norm:{type:'area',k:2,A:2}};
@@ -47,7 +75,7 @@ test('Higher priority wins; a failing match falls back with a warning',()=>{
 test('detect rules: fileName glob, excludes, (?i) patterns',()=>{const d=R.normalizeModern({...R.modernDefaults,format_version:3,mode:'single',detect:{file_names:['*.dat','run_??.txt'],matches:['(?i)^hello$'],excludes:['skip']}});
   assert(R.detects('x\r\nHELLO\r\n','a.DAT',d));assert(R.detects('hello','run_01.txt',d));assert(!R.detects('hello','run_1.txt',d));assert(!R.detects('hello\nskip','a.dat',d));assert(!R.detects('hi','a.dat',d));});
 testFile('Z_MFLI.txt via Auto','files/Z_MFLI.txt',()=>{const d=R.autoRead(read('files/Z_MFLI.txt'),'Z_MFLI.txt',presets);assert.equal(d.map(x=>x.f.length).join(),'19,14');assert.equal(d[0].name,'Z_MFLI_449.81');});
-testFile('hp4192a.txt via Auto','files/hp4192a.txt',()=>{const d=R.autoRead(read('files/hp4192a.txt'),'hp4192a.txt',presets);assert.equal(d.map(x=>x.f.length).join(),'14,9,9');});
+testFile('sp2m_hp4192a-20261201.csv via Auto','files/sp2m_hp4192a-20261201.csv',()=>{const d=R.autoRead(read('files/sp2m_hp4192a-20261201.csv'),'sp2m_hp4192a-20261201.csv',presets);assert.equal(d.format,defs['SP2M_HP4192a.xml'].description);assert.deepStrictEqual(d.map(x=>x.name),['sp2m_hp4192a-20261201_0V','sp2m_hp4192a-20261201_1.5V','sp2m_hp4192a-20261201_3V']);assert.equal(d.map(x=>x.f.length).join(),'60,60,60');});
 const base={...R.modernDefaults,mode:'single'};
 test('polar kHz/kohm/degrees conversion',()=>{const d=R.custom('1\t2\t-90','x',{...base,representation:'polar',frequency_unit:'kHz',impedance_unit:'kohm'});assert.equal(d[0].f[0],1000);assert(Math.abs(d[0].zr[0])<1e-9);assert.equal(d[0].zi[0],-2000);});
 test('angular frequency, sign reversal, milliohms',()=>{const d=R.custom((2*Math.PI)+'\t2000\t3000','x',{...base,frequency_unit:'rad/s',impedance_unit:'mohm',negate_zi:true});assert.equal(d[0].f[0],1);assert.equal(d[0].zr[0],2);assert.equal(d[0].zi[0],-3);});

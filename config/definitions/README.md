@@ -70,7 +70,7 @@ Quoted fields and doubled quotes are supported with tab, comma and semicolon del
 
 The root and columns are required. Other elements may be omitted to use defaults. Representation is inferred from a magnitude element if not explicitly set. Unknown elements/attributes, duplicate elements and incompatible columns are rejected. DTDs are not accepted. Escape XML special characters (`&amp;`, `&lt;`, etc.). Use the dialog's preview to verify dataset boundaries and first-point values.
 
-The generic table layout does not support column-name mapping, grouping by column values, metadata extraction, uncertainty/mask columns, or arbitrary formulas. Specialized layouts below handle their own fixed structures. These can be added in a later schema revision; they must not be inserted as unrecognized fields.
+The generic table layout does not support column-name mapping, grouping by column values (use the `columnHeaders` reader with `<groupBy>`, below), metadata extraction, uncertainty/mask columns, or arbitrary formulas. Specialized layouts below handle their own fixed structures. These can be added in a later schema revision; they must not be inserted as unrecognized fields.
 
 Only this native XML is read; the LabVIEW XML, INI and JSON definitions of Yappari 5.1 are rejected. XML parsing uses the browser DOMParser; the numerical readers are DOM-free.
 
@@ -96,6 +96,7 @@ Reader values:
 - `biologicMPT` (v3): BioLogic EC-Lab ASCII `.mpt`, split by cycle number.
 - `versaPar` (v3): VersaStudio `.par`, each `<Segment>` with impedance (or E and I) columns.
 - `columnHeaders` (v3): any table whose headings name frequency and Zr/Zi or |Z|/phase (File → Table with column headers).
+  An optional `<groupBy>` splits the rows into datasets by the value of a column (see below).
 - `table` (default when reader is absent): the generic schema above.
 
 ```xml
@@ -104,9 +105,57 @@ Reader values:
 </impedanceFormat>
 ```
 
-Specialized layouts allow only the description and detect elements, not generic table/columns/datasets settings.
 The Yappari JS reader restores names, normalization and masks, retains uncertainties for measured data,
 and excludes DRT sections. Its heading-based selection handles optional sigma columns and model-only exports.
+
+### Grouping rows by a column (`columnHeaders`)
+
+Specialized layouts allow only the description and detect elements, not generic table/columns/datasets settings.
+The one exception is `<groupBy>` in a `columnHeaders` definition:
+
+```xml
+<impedanceFormat version="3" reader="columnHeaders">
+  <description>SP2M HP 4192A workbench CSV, one dataset per sweep, named by bias</description>
+  <groupBy heading="outer_index" labelHeading="bias_v" labelSuffix="V"/>
+</impedanceFormat>
+```
+
+| Attribute | Meaning |
+|---|---|
+| `heading` | Required. Rows with the same value in this column form one dataset, in the order the values first appear. An empty field is a value too, so a file whose column is empty on every row gives one dataset |
+| `labelHeading` | Optional. The value of this column in the first row of each dataset names it `<file name>_<value><labelSuffix>`. When absent, the `heading` value is used |
+| `labelSuffix` | Optional text after the value, e.g. `V` for `run_0V`, `run_1.5V` |
+
+Naming rules:
+
+- Headings are compared like the column-header reader does: case and spaces are ignored.
+- Numeric values are written with at most 6 significant digits (`1.5000000000000002` gives `1.5`).
+- A label met a second time (the same bias in a later sweep) gets the dataset number added (`run_0V_2`).
+- A dataset whose label field is empty is numbered (`run_0`, `run_1` …); when it is the only dataset of the
+  file, it takes the file name alone (`run`).
+- A missing `heading` or `labelHeading` column is an error.
+
+In the dialog these are the fields **Group rows by column**, **Name datasets by column** and **Name suffix**.
+
+### HP 4192A workbench CSV (`SP2M_HP4192a.xml`)
+
+The preset reads the `.csv` files written by the HP 4192A workbench software (the `hp4192a-workbench` program of
+the HP4192A repository). Such a file starts with `# header:` and `# footer:` JSON lines, then the column headings
+`index,outer_index,inner_index,frequency_hz,bias_v,…,z_re_ohm,z_im_ohm,…` and one row per point. Frequency, Zr
+and Zi are taken from `frequency_hz`, `z_re_ohm` and `z_im_ohm`; the other columns (uncertainties,
+`acquisition_valid`, raw replies …) are not read. File, Auto recognises the file from `"softwareName":"hp4192a-workbench"`
+and the heading line.
+
+| Measurement | `outer_index`, `bias_v` in the file | Datasets |
+|---|---|---|
+| Frequency sweep, bias off | both empty | one, named after the file: `run` |
+| Frequency sweep at a fixed bias | `outer_index` empty, `bias_v` the bias | one: `run_1.5V` |
+| Frequency sweep inside a bias sweep | sweep number, bias of the sweep | one per bias: `run_0V`, `run_1.5V`, `run_3V` |
+| Frequency sweep inside a level sweep | sweep number, empty (or the fixed bias) | one per level: `run_0`, `run_1` … (or `run_1.5V`, `run_1.5V_1` …) |
+
+`run` stands for the file name without its extension, e.g. `sp2m_hp4192a-20261201_0V`.
+
+### Presets and local use
 
 There are eight indexed presets, all version 3 with detection rules. Older app versions cannot read version 3.
 
@@ -146,4 +195,4 @@ candidate, then the built-in recognisers. Use specific text rules: a definition 
 will be tried on every file with that extension. In the dialog, the Detect fields hold one rule per line; Preview
 data reports whether the rules match the chosen file.
 
-Bundled priorities: the SP2M tables use 50 (their header text is very specific), vendor layouts 20, ZView 10.
+Bundled priorities: the SP2M layouts use 50 (their header text is very specific), vendor layouts 20, ZView 10.
