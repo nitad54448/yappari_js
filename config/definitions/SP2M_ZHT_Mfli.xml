@@ -1,20 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<impedanceFormat version="3">
-  <description>SP2M Z-MFLI temperature series</description>
+<impedanceFormat version="3" reader="columnHeaders">
+  <description>SP2M Z-MFLI-HT4 points CSV, one dataset per spectrum, named by temperature and bias</description>
   <detect priority="50">
-    <contains>Temp /K before measurement : </contains>
+    <matches>^run,seq,spectrum,label,step,repeat,measurement,point,</matches>
   </detect>
-  <table delimiter="tab" decimalSeparator="auto" commentPrefix="" missingValues="NA;NaN;N/A"/>
-  <datasets mode="repeatedHeader">
-    <header match="contains">Temp /K before measurement : </header>
-    <label source="afterHeader" length="6"/>
-    <endMarker></endMarker>
-    <skipLines afterHeader="4" beforeEnd="4" footerPolicy="keepNumeric"/>
-  </datasets>
-  <columns numbering="1" representation="cartesian">
-    <frequency column="1" unit="Hz"/>
-    <real column="2" unit="ohm"/>
-    <imaginary column="3" unit="ohm" sign="Zi"/>
-  </columns>
-  <invalidRows action="skipAndReport"/>
+  <groupBy heading="spectrum" labelHeading="label"/>
 </impedanceFormat>

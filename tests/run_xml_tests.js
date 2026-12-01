@@ -20,8 +20,17 @@ test('detect validation: empty rules, bad regex, unknown children',()=>{for(cons
 
 // ---------- detection and File, Auto
 const presets=files.map(f=>({label:defs[f].description,name:f,def:defs[f]}));
-const zm='Temp /K before measurement : 449.810\nmeasure started : 26/07/2023 18:33:58\nT34B descente\ntemp /K : 0.000\nfrequency /Hz, Real Z /Ohm, Im Z /Ohm\n1.000000E+6\t9.414706E+5\t-2.383074E+5\n8.154407E+5\t1.130474E+5\t-6.121182E+4\n\nend of measure : 26/07/2023 18:35:34\nTemp /K after measurement : 449.670 K\n----------\nTemp /K before measurement : 449.660\nmeasure started : 26/07/2023 18:36:07\nT34B descente\ntemp /K : 0.000\nfrequency /Hz, Real Z /Ohm, Im Z /Ohm\n1.000000E+6\t9.664908E+5\t-2.747448E+5\n8.154407E+5\t1.126409E+5\t-6.080259E+4\n6.649436E+5\t9.169096E+4\t-5.206284E+4\n\nend of measure : 26/07/2023 18:37:34\nTemp /K after measurement : 449.600 K\n----------\n';
-test('Auto picks the SP2M Z-MFLI preset (labels from the header)',()=>{const d=R.autoRead(zm.replace(/\n/g,'\r\n'),'run.dat',presets);assert.equal(d.format,defs['SP2M_ZHT_Mfli.xml'].description);assert.deepStrictEqual(d.map(x=>x.name),['run_449.81','run_449.66']);assert.equal(d[1].zi[2],-5.206284E+4);});
+// the SP2M Z-MFLI-HT4 workstation: CSV points, one row per point, label = what tells the spectrum apart (T, bias)
+const htHead='run,seq,spectrum,label,step,repeat,measurement,point,time_utc,temperature_K,bias_V,f_Hz,Z_re_ohm,Z_im_ohm,sd_re_ohm,sd_im_ohm,left_out,flags,flag_names\n';
+const htRow=(q,s,l,f,r,x,out)=>['mfia-x',q,s,l,0,0,0,q%2,'2026-12-01T21:50:40Z','2.0e2','0.0e0',f,r,x,'0.0e0','0.0e0',out?'true':'false','0x00000001','"compensation interpolated; low DUT 2T"'].join(',')+'\n';
+const ht=htHead+htRow(0,0,'200K_0V','1.0e3','1.0e4','-5.0e3')+htRow(1,0,'200K_0V','1.0e2','2.0e4','-8.0e3',true)+htRow(2,1,'200K_1.5V','1.0e3','1.1e4','-6.0e3')+htRow(3,1,'200K_1.5V','1.0e2','2.1e4','-9.0e3');
+test('Auto picks the SP2M Z-MFLI-HT4 preset, one dataset per spectrum named by its label',()=>{const d=R.autoRead(ht.replace(/\n/g,'\r\n'),'T34B.csv',presets);assert.equal(d.format,defs['SP2M_ZHT_Mfli.xml'].description);assert.deepStrictEqual(d.map(x=>x.name),['T34B_200K_0V','T34B_200K_1.5V']);assert.equal(d[1].zi[1],-9000);assert.equal(d.skipped,0);assert.deepStrictEqual(Array.from(d[0].mask),[0,1],'left_out true: masked');assert.equal(d[1].mask,undefined);});
+test('Z-MFLI-HT4: no label (repeats) numbers the spectra; a single spectrum takes the file name',()=>{
+  const rep=htHead+htRow(0,0,'','1.0e3','1.0e4','-5.0e3')+htRow(1,1,'','1.0e3','1.1e4','-6.0e3');
+  assert.deepStrictEqual(R.autoRead(rep,'T34B.csv',presets).map(x=>x.name),['T34B_0','T34B_1']);
+  const one=htHead+htRow(0,0,'','1.0e3','1.0e4','-5.0e3')+htRow(1,0,'','1.0e2','2.0e4','-8.0e3');
+  assert.deepStrictEqual(R.autoRead(one,'T34B.csv',presets).map(x=>x.name),['T34B']);
+});
 const hpHead='# header: {"config":{"biasV":0.0},"softwareName":"hp4192a-workbench","note":"a; b"}\n# footer: {"status":"complete"}\nindex,outer_index,inner_index,frequency_hz,bias_v,acquisition_valid,z_re_ohm,z_im_ohm,raw\n';
 const hpRow=(i,o,b,f,r,x)=>[i,o,i%2,f,b,'true',r,x,'"NCPN+0.1E-09,NGFN+01.0E-03,K+1.0"'].join(',')+'\n';
 const hp=hpHead+hpRow(0,0,0,1000,10,-5)+hpRow(1,0,0,100,20,-8)+hpRow(2,1,0.30000000000000004,1000,11,-6)+hpRow(3,1,0.30000000000000004,100,21,-9);

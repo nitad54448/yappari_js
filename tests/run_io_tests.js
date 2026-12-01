@@ -122,20 +122,21 @@ module.exports = function (Y, ok, close) {
   const DEFS = path.join(__dirname, '..', 'config', 'definitions'), rdef = f => fs.readFileSync(path.join(DEFS, f), 'utf8');
   if (typeof DOMParser === 'undefined') require('./xml_shim.js');
   const dz = R.parseDefinition(rdef('SP2M_ZHT_Mfli.xml')), dh = R.parseDefinition(rdef('SP2M_HP4192a.xml'));
-  ok(dz.header === 'Temp /K before measurement : ' && dz.label_length === 6 && dz.separator === 'tab' && dz.ignore_first === 4 && dz.ignore_last === 4, 'Z-MFLI XML definition');
+  ok(dz.reader === 'columnHeaders' && dz.group_column === 'spectrum' && dz.group_label === 'label' && dz.group_suffix === '', 'Z-MFLI-HT4 XML definition');
   ok(dh.reader === 'columnHeaders' && dh.group_column === 'outer_index' && dh.group_label === 'bias_v' && dh.group_suffix === 'V', 'HP 4192A XML definition');
-  ok(Y.writers.definitionXML(dz).includes('<impedanceFormat version="3">') && Y.writers.definitionXML(dz).includes('<frequency column="1" unit="Hz"/>') &&
+  ok(Y.writers.definitionXML(dz).includes('<impedanceFormat version="3" reader="columnHeaders">') && Y.writers.definitionXML(dz).includes('<groupBy heading="spectrum" labelHeading="label"/>') &&
      Y.writers.definitionXML(dh).includes('<groupBy heading="outer_index" labelHeading="bias_v" labelSuffix="V"/>'), 'definitions export as native XML version 3');
   if (has('sp2m_hp4192a-20261201.csv')) {
     const bias = R.custom(rd('sp2m_hp4192a-20261201.csv'), 'sp2m_hp4192a-20261201.csv', dh);
     ok(bias.map(x => x.name).join() === 'sp2m_hp4192a-20261201_0V,sp2m_hp4192a-20261201_1.5V,sp2m_hp4192a-20261201_3V' && counts(bias) === '60,60,60' &&
        bias[0].f[0] === 13000000 && bias[0].zr[0] === 39.41967753301676 && bias[0].zi[6] === -6.541751754333429 && !bias.skipped, 'HP 4192A workbench CSV split by bias');
   }
-  if (has('Z_MFLI.txt')) {
-    const zmf = R.custom(rd('Z_MFLI.txt'), 'Z_MFLI.txt', dz);
-    ok(zmf.map(x => x.name).join() === 'Z_MFLI_449.81,Z_MFLI_449.66' && counts(zmf) === '19,14' && zmf[1].zi[13] === -9479.804, 'Z_MFLI with its definition, cut-short last dataset kept whole');
-    ok(counts(R.auto(rd('Z_MFLI.txt'), 'Z_MFLI.txt')) === '19,14', 'Z_MFLI dropped without definition');
+  if (has('mfia-20261201T215038Z-0273.csv')) {
+    const ht = R.custom(rd('mfia-20261201T215038Z-0273.csv'), 'mfia-20261201T215038Z-0273.csv', dz);
+    ok(ht.map(x => x.name).join() === 'mfia-20261201T215038Z-0273_0,mfia-20261201T215038Z-0273_1,mfia-20261201T215038Z-0273_2' && counts(ht) === '120,120,120' &&
+       ht[0].f[0] === 1e6 && ht[0].zr[0] === 17939.704882 && ht[0].zi[0] === -24091.712842 && !ht[0].mask && !ht.skipped, 'Z-MFLI-HT4 points CSV, one dataset per spectrum');
   }
+  if (has('Z_MFLI.txt')) ok(counts(R.auto(rd('Z_MFLI.txt'), 'Z_MFLI.txt')) === '19,14', 'Z_MFLI dropped without definition');
   let legacy = false; try { R.parseDefinition('[header]=Freq /Hz\n'); } catch (e) { legacy = true; }
   ok(legacy, 'old .ini definitions are rejected');
   ok(R.lines('a\r\r\nb\r\nc\rd').join('|') === 'a|b|c|d', 'line endings \\r\\r\\n, \\r\\n and \\r');

@@ -156,7 +156,8 @@ Y.readers = (function () {
         return;
       }
       if (h.cc < 0 && s === 'chunk') { h.cc = k; return; }
-      if (h.cm < 0 && /^mask(ed)?$/.test(s)) { h.cm = k; return; }     // 1 = masked point (written by Save data)
+      // 1 = masked point (masked, written by Save data); true = left out (left_out, SP2M Z-MFLI-HT4 points CSV)
+      if (h.cm < 0 && /^(mask(ed)?|left_?out)$/.test(s)) { h.cm = k; return; }
       if (h.cf < 0 && isFreq(s)) { h.cf = k; return; }
       if (h.ci < 0 && isImag(s)) { h.ci = k; h.neg = s.charAt(0) === '-'; return; }
       if (h.cr < 0 && isReal(s)) { h.cr = k; return; }
@@ -271,7 +272,7 @@ Y.readers = (function () {
         if (ok) {
           rows.push([fv, rv, h.neg ? -iv : iv, h.cc >= 0 ? String(fields[h.cc]).trim() : '',
                      h.sr >= 0 && fields.length > h.sr ? num(fields[h.sr], dc) * h.ssr : NaN, h.si >= 0 && fields.length > h.si ? num(fields[h.si], dc) * h.ssi : NaN,
-                     h.cm >= 0 && fields.length > h.cm && num(fields[h.cm], dc) > 0 ? 1 : 0,
+                     h.cm >= 0 && fields.length > h.cm && (num(fields[h.cm], dc) > 0 || /^\s*"?true"?\s*$/i.test(fields[h.cm])) ? 1 : 0,
                      labelColumn >= 0 ? labelText(fields[labelColumn]) : '']);
           continue;
         }
