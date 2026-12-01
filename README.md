@@ -151,6 +151,39 @@ Notepad, recognised from the start of the file).
   multiple impedance sections as separate datasets. Non-impedance tables are ignored. Files without an impedance
   section are rejected; numerical data is not guessed by column position.
 * **VersaStudio .par**: each `<Segment>` with frequency and impedance (or E and I) columns.
+* **SP2M formats**: the CSV files of two impedance setups of the SP2M laboratory, read by *Auto* (or *Custom format,
+  xml* with their preset). Frequency, Zr and Zi are taken by column heading; the other columns are not read.
+  In the dataset names below, `file` is the file name without its extension.
+  * **HP 4192A workbench CSV** (preset `SP2M_HP4192a.xml`), written by the `hp4192a-workbench` program: `# header:`
+    and `# footer:` JSON lines, then the headings `index,outer_index,inner_index,frequency_hz,bias_v,…,z_re_ohm,z_im_ohm,…`
+    and one row per point. Recognised from `"softwareName":"hp4192a-workbench"` and the heading line. One dataset per
+    frequency sweep (`outer_index`), named by its bias (`bias_v`):
+
+    | Measurement | Datasets |
+    |---|---|
+    | Frequency sweep, bias off | one: `file` |
+    | Frequency sweep at a fixed bias | one: `file_1.5V` |
+    | Frequency sweep inside a bias sweep | one per bias: `file_0V`, `file_1.5V`, `file_3V` |
+    | Frequency sweep inside a level sweep | one per level: `file_0`, `file_1` … (or `file_1.5V`, `file_1.5V_1` … at a fixed bias) |
+
+  * **Z-MFLI-HT4 workstation CSV points** (preset `SP2M_ZHT_Mfli.xml`), saved with *CSV points* on the Data page of
+    the MFIA impedance workstation (Z_MFLI_HT4, MFIA with Lake Shore temperature control): the headings
+    `run,seq,spectrum,label,step,repeat,measurement,point,…,f_Hz,Z_re_ohm,Z_im_ohm,…,left_out,…` and one row per
+    point. Recognised from the heading line. One dataset per spectrum (`spectrum`), named `file_<label>`: the
+    workstation writes in `label` the mean temperature measured during the spectrum (to 0.1 K) when there is one,
+    the bias (`0V` with the bias off), and the measurement step (`m1`, `m2`) when the plan has several. Points left
+    out by the workstation's revision in force (`left_out` true) are read as masked points.
+
+    | Measurement | Datasets |
+    |---|---|
+    | Setpoints 200 and 220 K, bias list 0 and 1.5 V | `file_200.0K_0V`, `file_200.0K_1.5V`, `file_220.0K_0V` … |
+    | Temperature ramp, bias off | `file_250.2K_0V`, `file_260.4K_0V` … |
+    | Three spectra at a steady temperature, bias off | `file_294.2K_0V`, `file_294.2K_0V_1`, `file_294.2K_0V_2` |
+    | Two measurement steps at 300 K, 1 V | `file_300.0K_1V_m1`, `file_300.0K_1V_m2` |
+    | No temperature controller, bias list | `file_0V`, `file_1.5V` … |
+
+  In both, a name met a second time gets the dataset number added (`_1`, `_2` …). The presets and their options are
+  described in `config/definitions/README.md`.
 * **Custom format, xml** (Yappari JS 1.5 and later): select a filename from
   `config/definitions/index.json`, load a definition, or edit the fields. Definitions use the
   application-native XML format (versions 1 to 3). Version 2 adds specialized file layouts; version 3 adds
@@ -158,14 +191,8 @@ Notepad, recognised from the start of the file).
   repeated literal headers, blank-line blocks, full or truncated labels, end markers, line skipping,
   Cartesian/polar impedance, unit conversions, imaginary sign reversal, explicit delimiters and decimal
   separators, comments, missing values and invalid-row policies. With the column-header layout, rows can be
-  split into datasets by the value of a column and named after another column plus a suffix (`<groupBy>`);
-  the `SP2M_HP4192a.xml` preset reads the CSV files of the HP 4192A workbench this way: one dataset per bias of a
-  bias sweep (`file_0V`, `file_1.5V` …), one dataset `file_1.5V` for a sweep at a fixed bias, and one dataset
-  named `file` for a sweep without bias. The `SP2M_ZHT_Mfli.xml` preset reads the CSV points of the MFIA
-  impedance workstation (Z_MFLI_HT4) the same way: one dataset per spectrum, named by its mean temperature and its
-  bias (`file_200.0K_1.5V`, `file_294.2K_0V`, `file_294.2K_0V_1` for a repeat …; `file_0V` without a temperature);
-  points left out on the workstation (`left_out` true) are masked. Preview data before
-  importing it.
+  split into datasets by the value of a column and named after another column plus a suffix (`<groupBy>`), as
+  the two SP2M presets do (see *SP2M formats* above). Preview data before importing it.
   Save definition downloads XML version 3. LabVIEW XML, INI and JSON definitions of Yappari 5.1 are no longer read.
 
   Presets require HTTP(S) hosting (including GitHub Pages). Add your XML to `config/definitions/` and

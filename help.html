@@ -120,9 +120,31 @@ td:first-child { white-space: nowrap; }
   <tr><td>BioLogic MPT</td><td>EC-Lab ASCII exports (.mpt; binary .mpr is not supported); cycles become datasets.</td></tr>
   <tr><td>Gamry DTA</td><td>ZCURVE tables of Gamry .DTA files.</td></tr>
   <tr><td>VersaStudio .par</td><td>Segments with Z, or with E and I (Z = E/I).</td></tr>
-  <tr><td>Custom format, xml</td><td>A dialog to choose or write an XML definition (columns, units, separators, polar or Cartesian, repeated headers, end markers …), preview it on a file, save it, and read files with it. With the layout <i>Table with column headers</i>, <i>Group rows by column</i> splits the rows into datasets by the value of a column, and <i>Name datasets by column</i> with <i>Name suffix</i> names them, e.g. <code>file_0V</code>, <code>file_1.5V</code> for the bias steps of the HP 4192A workbench CSV (preset <code>SP2M_HP4192a.xml</code>). A workbench file without a bias sweep gives one dataset: <code>file_1.5V</code> at a fixed bias, <code>file</code> without bias. The CSV points of the MFIA impedance workstation (preset <code>SP2M_ZHT_Mfli.xml</code>) give one dataset per spectrum, named by its mean temperature and its bias (<code>file_200.0K_1.5V</code>, <code>file_294.2K_0V</code>, <code>file_294.2K_0V_1</code> for a repeat; <code>file_0V</code> without a temperature); points left out on the workstation are masked. Presets are listed in <code>config/definitions/index.json</code>; see <code>config/definitions/README.md</code> for the schema.</td></tr>
+  <tr><td>SP2M HP 4192A workbench CSV</td><td>Read by Auto (preset <code>SP2M_HP4192a.xml</code>). See <a href="#sp2m">SP2M formats</a> below.</td></tr>
+  <tr><td>SP2M Z-MFLI-HT4 workstation CSV points</td><td>Read by Auto (preset <code>SP2M_ZHT_Mfli.xml</code>). See <a href="#sp2m">SP2M formats</a> below.</td></tr>
+  <tr><td>Custom format, xml</td><td>A dialog to choose or write an XML definition (columns, units, separators, polar or Cartesian, repeated headers, end markers …), preview it on a file, save it, and read files with it. With the layout <i>Table with column headers</i>, <i>Group rows by column</i> splits the rows into datasets by the value of a column, and <i>Name datasets by column</i> with <i>Name suffix</i> names them, as the two SP2M presets do (see <a href="#sp2m">SP2M formats</a>). Presets are listed in <code>config/definitions/index.json</code>; see <code>config/definitions/README.md</code> for the schema.</td></tr>
 </table>
 <p>Zi is stored as measured: negative for capacitive behaviour. Files written in UTF-16 (“Unicode text” from Excel) are decoded automatically. Rows with a missing or non-numeric value are skipped and reported.</p>
+
+<h3 id="sp2m">SP2M formats</h3>
+<p>The CSV files of two impedance setups of the SP2M laboratory are recognised by <i>Auto</i> (also <i>Custom format, xml</i> with their preset). Frequency, Zr and Zi are taken by column heading; the other columns are not read. Below, <code>file</code> is the file name without its extension; a name met a second time gets the dataset number added (<code>_1</code>, <code>_2</code> …).</p>
+<p><b>HP 4192A workbench CSV</b> (preset <code>SP2M_HP4192a.xml</code>), written by the <code>hp4192a-workbench</code> program: <code># header:</code> and <code># footer:</code> JSON lines, then the headings <code>index,outer_index,inner_index,frequency_hz,bias_v,…,z_re_ohm,z_im_ohm,…</code> and one row per point. One dataset per frequency sweep (<code>outer_index</code>), named by its bias (<code>bias_v</code>).</p>
+<table>
+  <tr><th>Measurement</th><th>Datasets</th></tr>
+  <tr><td>Frequency sweep, bias off</td><td>one: <code>file</code></td></tr>
+  <tr><td>Frequency sweep at a fixed bias</td><td>one: <code>file_1.5V</code></td></tr>
+  <tr><td>Frequency sweep inside a bias sweep</td><td>one per bias: <code>file_0V</code>, <code>file_1.5V</code>, <code>file_3V</code></td></tr>
+  <tr><td>Frequency sweep inside a level sweep</td><td>one per level: <code>file_0</code>, <code>file_1</code> … (or <code>file_1.5V</code>, <code>file_1.5V_1</code> … at a fixed bias)</td></tr>
+</table>
+<p><b>Z-MFLI-HT4 workstation CSV points</b> (preset <code>SP2M_ZHT_Mfli.xml</code>), saved with <i>CSV points</i> on the Data page of the MFIA impedance workstation (MFIA with Lake Shore temperature control): the headings <code>run,seq,spectrum,label,step,repeat,measurement,point,…,f_Hz,Z_re_ohm,Z_im_ohm,…,left_out,…</code> and one row per point. One dataset per spectrum (<code>spectrum</code>), named <code>file_&lt;label&gt;</code>: the workstation writes in <code>label</code> the mean temperature measured during the spectrum (to 0.1 K) when there is one, the bias (<code>0V</code> with the bias off), and the measurement step (<code>m1</code>, <code>m2</code>) when the plan has several. Points left out on the workstation (<code>left_out</code> true) are read as masked points.</p>
+<table>
+  <tr><th>Measurement</th><th>Datasets</th></tr>
+  <tr><td>Setpoints 200 and 220 K, bias list 0 and 1.5 V</td><td><code>file_200.0K_0V</code>, <code>file_200.0K_1.5V</code>, <code>file_220.0K_0V</code> …</td></tr>
+  <tr><td>Temperature ramp, bias off</td><td><code>file_250.2K_0V</code>, <code>file_260.4K_0V</code> …</td></tr>
+  <tr><td>Three spectra at a steady temperature, bias off</td><td><code>file_294.2K_0V</code>, <code>file_294.2K_0V_1</code>, <code>file_294.2K_0V_2</code></td></tr>
+  <tr><td>Two measurement steps at 300 K, 1 V</td><td><code>file_300.0K_1V_m1</code>, <code>file_300.0K_1V_m2</code></td></tr>
+  <tr><td>No temperature controller, bias list</td><td><code>file_0V</code>, <code>file_1.5V</code> …</td></tr>
+</table>
 
 <h2 id="datasets">Datasets</h2>
 <p>The Datasets side panel lists the spectra, newest first. Click to select, <kbd>Ctrl</kbd>+click to add one, <kbd>Shift</kbd>+click for a range, <kbd>Ctrl</kbd>+<kbd>A</kbd> for all; arrows move the selection. Double-click or <kbd>F2</kbd> renames, <kbd>Delete</kbd> deletes, drag a row to reorder. The dot on the right shows the fit state: green converged, amber a warning (iteration limit, stalled, singular, at limits), red failed. Commands act on the selected datasets.</p>
