@@ -162,9 +162,9 @@ Notepad, recognised from the start of the file).
   the `SP2M_HP4192a.xml` preset reads the CSV files of the HP 4192A workbench this way: one dataset per bias of a
   bias sweep (`file_0V`, `file_1.5V` …), one dataset `file_1.5V` for a sweep at a fixed bias, and one dataset
   named `file` for a sweep without bias. The `SP2M_ZHT_Mfli.xml` preset reads the CSV points of the MFIA
-  impedance workstation (Z_MFLI_HT4) the same way: one dataset per spectrum, named by its temperature and/or bias
-  when they vary in the run (`file_200K_1.5V`, `file_250.2K` …), `file_0`, `file_1` … when nothing varies, `file`
-  for a single spectrum; points left out on the workstation (`left_out` true) are masked. Preview data before
+  impedance workstation (Z_MFLI_HT4) the same way: one dataset per spectrum, named by its mean temperature and its
+  bias (`file_200.0K_1.5V`, `file_294.2K_0V`, `file_294.2K_0V_1` for a repeat …; `file_0V` without a temperature);
+  points left out on the workstation (`left_out` true) are masked. Preview data before
   importing it.
   Save definition downloads XML version 3. LabVIEW XML, INI and JSON definitions of Yappari 5.1 are no longer read.
 

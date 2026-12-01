@@ -162,22 +162,21 @@ The preset reads the **CSV points** file saved on the Data page of the MFIA impe
 `run,seq,spectrum,label,step,repeat,measurement,point,…,f_Hz,Z_re_ohm,Z_im_ohm,…,left_out,…`. Frequency, Zr and
 Zi are taken from `f_Hz`, `Z_re_ohm` and `Z_im_ohm`; the other columns (temperatures, bias, drive, flags …)
 are not read. Each spectrum (`spectrum`) is one dataset, named `<file name>_<label>`. The workstation writes in
-`label` what tells the spectrum apart from the others of the run: its temperature (the setpoint of a step
-program, else the mean measured temperature to 0.1 K), its bias and its measurement step, each only when it
-varies in the run. A point with `left_out` = `true` (left out by the revision in force on the workstation) is
+`label` the temperature of the spectrum (the mean of the temperatures measured during it, else the one at its
+start, to 0.1 K) when it has one, its bias (`0V` with the bias off), and its measurement step when the plan has
+several. A point with `left_out` = `true` (left out by the revision in force on the workstation) is
 read as a masked point. File, Auto recognises the file from its heading line.
 
 | Run | `label` | Datasets |
 |---|---|---|
-| Setpoints 200, 220 K, bias list 0 and 1.5 V | `200K_0V`, `200K_1.5V` … | `run_200K_0V`, `run_200K_1.5V`, `run_220K_0V` … |
-| Temperature ramp, one bias | `250.2K`, `260.2K` … | `run_250.2K`, `run_260.2K` … |
-| No temperature control, bias list | `0V`, `1.5V` … | `run_0V`, `run_1.5V` … |
-| Two measurement steps, nothing else varies | `m1`, `m2` | `run_m1`, `run_m2` |
-| Repeats only | empty | `run_0`, `run_1` … |
-| One spectrum | empty | one, named after the file: `run` |
+| Setpoints 200, 220 K, bias list 0 and 1.5 V | `200.0K_0V`, `200.0K_1.5V` … | `run_200.0K_0V`, `run_200.0K_1.5V`, `run_220.0K_0V` … |
+| Temperature ramp, bias off | `250.2K_0V`, `260.4K_0V` … | `run_250.2K_0V`, `run_260.4K_0V` … |
+| Three spectra at a steady temperature, bias off | `294.2K_0V` (each) | `run_294.2K_0V`, `run_294.2K_0V_1`, `run_294.2K_0V_2` |
+| Two measurement steps at 300 K, 1 V | `300.0K_1V_m1`, `300.0K_1V_m2` | `run_300.0K_1V_m1`, `run_300.0K_1V_m2` |
+| No controller, bias list | `0V`, `1.5V` … | `run_0V`, `run_1.5V` … |
 
 `run` stands for the file name without its extension (the workstation proposes the sample name). A label met a
-second time (a repeat at the same temperature and bias) gets the dataset number added (`run_200K_0V_4`).
+second time (the same temperature and bias) gets the dataset number added (`run_294.2K_0V_1`, `run_200.0K_0V_4`).
 
 ### Presets and local use
 

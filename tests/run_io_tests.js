@@ -133,7 +133,7 @@ module.exports = function (Y, ok, close) {
   }
   if (has('mfia-20261201T215038Z-0273.csv')) {
     const ht = R.custom(rd('mfia-20261201T215038Z-0273.csv'), 'mfia-20261201T215038Z-0273.csv', dz);
-    ok(ht.map(x => x.name).join() === 'mfia-20261201T215038Z-0273_0,mfia-20261201T215038Z-0273_1,mfia-20261201T215038Z-0273_2' && counts(ht) === '120,120,120' &&
+    ok(ht.map(x => x.name).join() === 'mfia-20261201T215038Z-0273_294.2K_0V,mfia-20261201T215038Z-0273_294.2K_0V_1,mfia-20261201T215038Z-0273_294.2K_0V_2' && counts(ht) === '120,120,120' &&
        ht[0].f[0] === 1e6 && ht[0].zr[0] === 17939.704882 && ht[0].zi[0] === -24091.712842 && !ht[0].mask && !ht.skipped, 'Z-MFLI-HT4 points CSV, one dataset per spectrum');
   }
   if (has('Z_MFLI.txt')) ok(counts(R.auto(rd('Z_MFLI.txt'), 'Z_MFLI.txt')) === '19,14', 'Z_MFLI dropped without definition');
