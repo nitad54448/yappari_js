@@ -138,32 +138,32 @@
     <div class="pane about-pane" id="pane-about">
       <article class="about">
         <p class="kana-big" lang="ja">やっぱり</p>
-        <h1>Yappari_JS <small id="about-version"></small></h1>
-        <p>Yet Another Program for Analysis and Research in Impedance. One equivalent circuit is fitted to one or to thousands of impedance spectra. Browser version of Yappari 5.1 (LabVIEW) by Nita Dragoe, Université Paris-Saclay, ICMMO.</p>
+        <h1>Yappari JS <small id="about-version"></small></h1>
+        <p>Yet Another Program for Analysis and Research in Impedance. One equivalent circuit is fitted to one or to thousands of impedance spectra. Browser version of <a href="https://nitad54448.github.io/yappari-5-1/" target="_blank" rel="noopener">Yappari 5.1</a> (LabVIEW) by Nita Dragoe, Université Paris-Saclay, ICMMO. All calculations run locally in your browser (in parallel Web Workers when available); nothing is uploaded, and settings and the last circuit are remembered by this browser.</p>
         <h2>Working with it</h2>
         <ol>
-          <li>File, read data, or drop files on the window. New datasets appear at the top of the list.</li>
-          <li>Build the circuit in the Model tab by clicking elements, or type a circuit code.</li>
-          <li>Select a dataset, set start values (mouse wheel over a parameter), tick the parameters to fit, then click Fit in the top bar (or press F9). Switch the mode to Global for one fit with shared parameters.</li>
-          <li>For many spectra: in Parameters, copy the values to all datasets; select all with Ctrl+A in the list; click Fit in the top bar.</li>
-          <li>Save the project from File, parameters and data from Data, and a report from Analysis.</li>
+          <li>Drop impedance files on the window, or read them from File (BioLogic <code>.mpt</code>, Gamry <code>.dta</code>, ZView <code>.z</code>, VersaStudio <code>.par</code>, Zurich Instruments MFLI, SP2M <code>hp4192a</code> and <code>Z-MFLI-HT4</code> CSVs, tables with column headers, three columns, or custom XML presets). To try the program right away, choose File, Load 24 demo spectra (or type <code>demo</code> in the command line at the bottom).</li>
+          <li>Build the circuit in the Model tab by clicking elements or picking a template, type a circuit code, or run Analysis, Search models on one dataset.</li>
+          <li>Select a dataset, set start values (mouse wheel over a parameter), tick the parameters to fit, then click Fit in the top bar (or press <kbd>F9</kbd>). Switch the mode to Global for one fit with shared parameters.</li>
+          <li>For many spectra: in Parameters, copy the values to all datasets; select all with <kbd>Ctrl</kbd>+<kbd>A</kbd> in the list; click Fit in the top bar to fit them in parallel.</li>
+          <li>Save the project from File (<kbd>Ctrl</kbd>+<kbd>S</kbd>), parameters and data from Data, and an HTML report from Analysis. Every change keeps a restore point: undo from Data, with <code>undo</code> in the command line, or with Restore before in the Log tab.</li>
         </ol>
         <h2>Circuit code</h2>
-        <p>Elements written next to each other are in series. Round brackets put their content in parallel, square brackets put their content in series inside a parallel group. <code>R(RQ)(Q[RW])</code> is Rs + (R‖Q) + (Q‖(R + W)). Elements: R, C, L, Q (constant phase element), W, Wo, Ws (Warburg), G (Gerischer), HN (Havriliak–Negami). Numbers name the elements (R1, Q2) and are added for you.</p>
-        <h2>Checks and relaxation times</h2>
-        <p>The DRT tab shows the distribution of relaxation times of the selected datasets (Tikhonov with non-negativity, Fisk or Gold; R∞ and Rpol from the data), with peak estimates of R and C. For spectra with inductive features, mask inductive points before computing DRT, or use the Kramers–Kronig test. Analysis, Z-HIT checks a spectrum: |Z| rebuilt from the phase should match the measured |Z|. Analysis, Kramers–Kronig test fits a chain of RC elements that obeys the Kramers–Kronig relations (Lin-KK) and gives the residuals: above the noise level they point to drift or non-linearity. Show contributions, in the Model tab, colours each part of the series chain, on the plots and in the circuit drawing.</p>
+        <p>Elements written next to each other are in series. Round brackets put their content in parallel, square brackets put their content in series inside a parallel group: <code>R(RQ)(Q[RW])</code> is Rs + (R‖Q) + (Q‖(R + W)). Elements: <code>R</code>, <code>C</code>, <code>L</code>, <code>Q</code> (constant phase element), <code>W</code>, <code>Wo</code>, <code>Ws</code> (Warburg), <code>G</code> (Gerischer), <code>HN</code> (Havriliak–Negami). Numbers name the elements (R1, Q2) and are added for you. Show contributions, in the Model tab, colours each part of the series chain on the plots and in the circuit drawing.</p>
+        <h2>DRT, checks and model search</h2>
+        <p>The DRT tab computes the distribution of relaxation times of the selected datasets (Tikhonov with non-negativity, Fisk or Gold, with a λ search and peak estimates of R and C). For spectra with inductive features, mask inductive points before computing DRT, or use the Kramers–Kronig test. Analysis, Z-HIT rebuilds |Z| from the phase to check stationarity; Analysis, Kramers–Kronig test fits a chain of RC elements (Lin-KK) whose residuals above the noise level point to drift or non-linearity. Analysis, Search models fits a catalogue of circuits (1 to 7 elements, multi-start in parallel workers) to one dataset, groups equivalent topologies and ranks them by Bayesian posterior probability (Laplace evidence and literature priors) or by BIC with an element penalty.</p>
         <h2>Mouse and keys</h2>
         <table class="grid">
-          <tr><td>Plots</td><td>drag to zoom, shift-drag or right-drag to pan, wheel to zoom, double-click to autoscale</td></tr>
-          <tr><td>Plot with the focus</td><td>arrows pan, + and − zoom, X and Y zoom one axis (both on the Nyquist plot with “Same scale on both Nyquist axes”; Shift to zoom out), 0 autoscale; . and , step through the points, Enter labels the point (Nyquist, with “Click labels a point”) or chooses it (DRT λ search); 3D: arrows rotate</td></tr>
-          <tr><td>Parameter</td><td>mouse wheel or arrow keys change the value; Shift for larger steps, Alt for smaller ones</td></tr>
-          <tr><td>Parameters panel</td><td>← → next to the dataset name show the previous or next dataset</td></tr>
-          <tr><td>Dataset list</td><td>Ctrl+A all, Shift+click or Shift+↑ ↓ range, Ctrl+click one more (keys: Ctrl+↑ ↓ then Space), Delete, F2 or double-click to rename, drag or Alt+↑ ↓ to reorder</td></tr>
-          <tr><td>Anywhere</td><td>F9 fit selected, Ctrl+S save project</td></tr>
-          <tr><td>Drawing</td><td>click or arrow keys to select, Delete to remove, Ctrl+Z to undo, Esc to deselect</td></tr>
+          <tr><td>Plots</td><td>drag to zoom, <kbd>Shift</kbd>-drag or right-drag to pan, wheel to zoom, double-click to autoscale; click a legend entry or use Series… to hide or show a curve</td></tr>
+          <tr><td>Plot with the focus</td><td>reach with <kbd>Tab</kbd>: arrows pan (<kbd>Shift</kbd> small steps), <kbd>+</kbd> and <kbd>−</kbd> zoom, <kbd>x</kbd> and <kbd>y</kbd> zoom in on one axis (<kbd>X</kbd>, <kbd>Y</kbd> zoom out; both on the Nyquist plot while “Same scale on both Nyquist axes” is on), <kbd>0</kbd> autoscale; <kbd>.</kbd> and <kbd>,</kbd> step through the points, <kbd>Enter</kbd> labels the point (Nyquist, with “Click labels a point”) or chooses it (DRT λ search), <kbd>Esc</kbd> leaves the points; 3D: arrows rotate</td></tr>
+          <tr><td>Parameter</td><td>mouse wheel or arrow keys change the value; <kbd>Shift</kbd> for larger steps, <kbd>Alt</kbd> for smaller ones</td></tr>
+          <tr><td>Parameters panel</td><td><kbd>←</kbd> <kbd>→</kbd> next to the dataset name show the previous or next dataset</td></tr>
+          <tr><td>Dataset list</td><td><kbd>↑</kbd> <kbd>↓</kbd> select, <kbd>Ctrl</kbd>+<kbd>A</kbd> all, <kbd>Shift</kbd>+click or <kbd>Shift</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> range, <kbd>Ctrl</kbd>+click one more (keys: <kbd>Ctrl</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> move the cursor, <kbd>Space</kbd> adds or removes its row), <kbd>Delete</kbd>, <kbd>F2</kbd> or double-click to rename, drag or <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> to reorder</td></tr>
+          <tr><td>Drawing</td><td>click to select, or <kbd>←</kbd> <kbd>→</kbd> next and previous element or group, <kbd>↑</kbd> the group around it, <kbd>↓</kbd> its first part; <kbd>Delete</kbd> to remove, <kbd>Ctrl</kbd>+<kbd>Z</kbd> to undo, <kbd>Esc</kbd> to deselect</td></tr>
+          <tr><td>Anywhere</td><td><kbd>F9</kbd> fit selected, <kbd>Ctrl</kbd>+<kbd>S</kbd> save project; command line at the bottom (<kbd>?</kbd> or <code>help</code> lists commands, <kbd>↑</kbd> <kbd>↓</kbd> history); drag the left edge of the side panel to resize (<kbd>←</kbd> <kbd>→</kbd> when focused, double-click to reset)</td></tr>
         </table>
-        <h2>Citing</h2>
-        <p>N. Dragoe, Materials Lab 2024, 3, 230031, <a href="https://doi.org/10.54227/mlab.20230031" target="_blank" rel="noopener">doi.org/10.54227/mlab.20230031</a>. The full help is in Analysis, Help (help.html); documentation also on the github repository. You can also use an older but faster version in LabVIEW: <a href="https://nitad54448.github.io/yappari-5-1/" target="_blank" rel="noopener">nitad54448.github.io/yappari-5-1</a>.</p>
+        <h2>Citing and manual</h2>
+        <p>N. Dragoe, Materials Lab 2024, 3, 230031, <a href="https://doi.org/10.54227/mlab.20230031" target="_blank" rel="noopener">doi.org/10.54227/mlab.20230031</a>. Full manual: <a href="help.html" target="_blank" rel="noopener">help.html</a> (also Analysis, Help). Source and documentation: <a href="https://github.com/nitad54448/yappari_js" target="_blank" rel="noopener">github.com/nitad54448/yappari_js</a>.</p>
       </article>
     </div>
   </section>

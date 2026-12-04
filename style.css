@@ -255,14 +255,17 @@ table.grid small { color: var(--ink-3); }
 .log li.warn span { color: var(--warn); }
 .log li.err span { color: var(--err); }
 .log li.cmd span { font-family: var(--font-code); color: var(--ink-2); }
-.about { max-width: none; padding: 22px clamp(18px, 3vw, 48px) 44px; font-size: 14px; line-height: 1.55; }
+.about { max-width: none; padding: 22px clamp(18px, 3vw, 48px) 44px; font-size: 14px; line-height: 1.58; }
+.about li + li { margin-top: 4px; }
 .about table.grid { width: 100%; }
+.about table.grid td { vertical-align: top; padding: 5px 10px 5px 0; }
 .kana-big { font-family: var(--font-kana); font-size: 56px; line-height: 1; color: var(--blue); margin: 0 0 8px; letter-spacing: 0.04em; }
 .about h1 { font-size: 20px; margin: 0 0 6px; }
-.about h1 small { font-size: 12px; font-weight: 400; color: var(--ink-3); }
-.about h2 { font-size: 14px; margin: 22px 0 6px; }
-.about code { font-size: 13px; background: var(--blue-tint); padding: 1px 4px; }
-.about table.grid td:first-child { white-space: nowrap; color: var(--ink-2); }
+.about h1 small { font-size: 12px; font-weight: 400; color: var(--ink-3); margin-left: 6px; }
+.about h2 { font-size: 14px; margin: 22px 0 6px; padding-top: 8px; border-top: 1px solid var(--rule-2); }
+.about code, .about kbd { font: 12.5px/1.4 var(--font-code); background: var(--blue-tint); padding: 1px 5px; border-radius: 3px; }
+.about kbd { border: 1px solid var(--rule); border-bottom-width: 2px; }
+.about table.grid td:first-child { white-space: nowrap; color: var(--ink-2); padding-right: 16px; }
 
 /* ---------- side panel ---------- */
 .side { display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
