@@ -301,7 +301,17 @@ param    Q_n       normal  0.85  0.15</code></pre>
 <p>Parameter names: R, C, L, Q, Q_n, W, Wo_A, Wo_B, Ws_A, Ws_B, G_R, G_tau, HN_R, HN_tau, HN_a, HN_b. Lines that cannot be read are reported in the status line of the search and skipped.</p>
 <p>The shipped draft weights each circuit as 1 + its occurrences in the literature list of Van Haeverbeke et al. (circuits from published studies in seven domains, with their DOIs in the comments) + 2 × the reviews and benchmarks that present it as a standard model (Lazanas &amp; Prodromidis; Gamry; Zhang et al.; Schaeffer, Gasper et al.). Adapt it to your field: raise the circuits your community uses, set 0 for those that make no physical sense for your system.</p>
 
-<h2 id="saving">Saving and reports</h2>
+<h2 id="saving">Saving and opening data</h2>
+<p>The program does not keep the datasets between sessions: save before closing the page. Saved files are downloaded by the browser.</p>
+<table>
+  <tr><th>You want to</th><th>Save</th><th>Open again</th></tr>
+  <tr><td>continue your work later</td><td>File, <i>Save project</i> (<kbd>Ctrl</kbd>+<kbd>S</kbd>)</td><td>File, <i>Open project</i>, or drop the <code>.json</code> file on the window. It replaces the circuit and datasets.</td></tr>
+  <tr><td>plot or exchange the spectra</td><td>Data, <i>Save data of selected…</i></td><td>File, <i>Auto</i> or <i>Table with column headers</i>, or drop the <code>.txt</code> file. Names, masked points and normalisation come back; the circuit and parameters do not.</td></tr>
+  <tr><td>use the fitted values</td><td>Data, <i>Save parameters of selected</i></td><td>in a spreadsheet; Yappari does not read it back</td></tr>
+</table>
+<p><b>Decimal point or comma.</b> The parameters, data and DRT files use the <i>Local</i> decimal mark unless you choose Point or Comma (Settings, <i>Data files</i>; also in the Save data dialog). <i>Local</i> follows the language of the browser, which can differ from the regional settings of the computer: if Excel does not take the values as numbers, choose Comma or Point explicitly. Project files are not affected.</p>
+<p><b>Opening a text file in Excel.</b> Use File, Open (in French Excel, <i>Fichier, Ouvrir</i>), choose the <code>.txt</code> file, then <i>Delimited</i> and the separator used to save it (TAB by default). If the decimal mark of the file is not that of your Excel, set it under <i>Advanced</i> in the last step of the import wizard. A data file holds one block per dataset, so make one chart series per block, and plot −Zi in a new column for the usual Nyquist orientation.</p>
+<h3>What each entry writes</h3>
 <table>
   <tr><th>Entry</th><th>Writes</th></tr>
   <tr><td>Save project</td><td>a <code>.json</code> file with the circuit, limits, settings, all datasets (data, masks, σ, labels, values, fit statistics, normalisation) and the Log; File, Open project or a drop reads it back</td></tr>
@@ -354,7 +364,7 @@ param    Q_n       normal  0.85  0.15</code></pre>
 </table>
 
 <h2 id="settings">Settings</h2>
-<p>The Settings button (top right) opens fit settings (method, weights, iterations, tolerance), data settings (column separator, measured standard deviations), simulation range and points, plot settings, the parameter limits and shared flags of the current circuit, and the start values and limits used for new elements. Settings are stored in this browser; <i>Save settings</i> writes them to a file. The switch next to it chooses a light or dark theme.</p>
+<p>The Settings button (top right) opens fit settings (method, weights, iterations, tolerance), data settings (column separator, decimal mark, measured standard deviations), simulation range and points, plot settings, the parameter limits and shared flags of the current circuit, and the start values and limits used for new elements. Settings are stored in this browser; <i>Save settings</i> writes them to a file. The switch next to it chooses a light or dark theme.</p>
 
 <h2 id="cite">Citing and references</h2>
 <p>N. Dragoe, Materials Lab 2024, 3, 230031, <a href="https://doi.org/10.54227/mlab.20230031">doi:10.54227/mlab.20230031</a>. Browser version of Yappari 5.1 (LabVIEW), Université Paris-Saclay, ICMMO.<br>This Help file and major parts of the Web version are written by an AI. </p>

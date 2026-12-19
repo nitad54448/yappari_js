@@ -26,7 +26,7 @@ Y.state = (function () {
   var LS = 'yappari.';
 
   function defaults() {
-    return { sep: 'auto', method: 'TRDL', weight: 'mod', maxIter: 2500, tol: 1e-12,
+    return { sep: 'auto', decimal: 'local', method: 'TRDL', weight: 'mod', maxIter: 2500, tol: 1e-12,
              simStart: 1e-3, simEnd: 1e6, simPoints: 128, maxPlots: 60, legendMax: 24,
              nyqEqual: true, nyqSquare: false, plotScale: 'data', plotAuto: true, resid: 'abs', phase: 'deg', view3d: 'nyq', useSigma: false, analysisMasked: false, theme: 'system', contrib: false,
              drtMethod: 'tikhonov', drtSource: 'both', drtLambda: -3, drtIter: Math.log10(5e4), drtX: 'f' };   // Gold: 50 000 iterations
@@ -67,6 +67,7 @@ Y.state = (function () {
   // the values each setting may take (the type is checked against the default as well)
   var VALID = {
     sep: oneOf('auto', 'tab', 'space', 'comma', 'semicolon'),
+    decimal: oneOf('local', 'point', 'comma'),
     method: function (v) { return own(Y.fit.methods, v); },
     weight: function (v) { return own(Y.fit.weightModes, v); },
     maxIter: validMaxIter, tol: positive, simStart: positive, simEnd: positive,

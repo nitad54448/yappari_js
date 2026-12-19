@@ -195,7 +195,7 @@ Y.drtTab = (function () {
       try {
         if (err) throw err;
         if (!items.length) { Y.ui.toast('The DRT could not be saved: none could be computed, see Log.', 'err'); return; }
-        Y.writers.download('yappari_drt_' + Y.writers.fileStamp() + '.txt', Y.writers.drtText(items, S.settings.sep, describe(o)));
+        Y.writers.download('yappari_drt_' + Y.writers.fileStamp() + '.txt', Y.writers.drtText(items, S.settings.sep, describe(o), Y.writers.decimalMark(S.settings.decimal, S.settings.sep)));
       } catch (e) { Y.ui.toast('The DRT could not be saved: ' + ((e && e.message) || e), 'err'); return; }
       Y.ui.toast('Saved the DRT of ' + items.length + ' dataset' + (items.length === 1 ? '' : 's') + ' (' + describe(o) + ')' +
         (bad ? '; ' + bad + ' not possible, see Log' : '') + '.', bad ? 'warn' : 'ok');

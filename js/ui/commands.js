@@ -717,7 +717,7 @@ Y.cmd = (function () {
   // ---------------------------------------------------------------- saving
   function saveParams() {
     if (!haveModel() || !haveSel()) return;
-    var txt = Y.writers.paramsText(sel(), Y.state.names(), Object.assign({ cdc: S.model.cdc }, Y.state.fitSummary(sel())));
+    var txt = Y.writers.paramsText(sel(), Y.state.names(), Object.assign({ cdc: S.model.cdc, dec: Y.writers.decimalMark(S.settings.decimal) }, Y.state.fitSummary(sel())));
     Y.writers.download('yappari_parameters_' + Y.writers.fileStamp() + '.txt', txt);
     ui.toast('Saved the parameters of ' + plural(S.sel.size, 'dataset') + '.', 'ok');
   }
@@ -732,7 +732,10 @@ Y.cmd = (function () {
       { key: 'drt', label: 'DRT', type: 'checkbox', value: hasDrt,
         hint: 'Appends the DRT distribution and spectrum (#drt block) with the current DRT settings.' },
       { key: 'sep', label: 'Separator', type: 'select', value: S.settings.sep === 'auto' ? 'tab' : S.settings.sep,
-        options: [['tab', 'TAB'], ['semicolon', 'Semicolon'], ['comma', 'Comma'], ['space', 'Space']] }
+        options: [['tab', 'TAB'], ['semicolon', 'Semicolon'], ['comma', 'Comma'], ['space', 'Space']] },
+      { key: 'decimal', label: 'Decimal mark', type: 'select', value: S.settings.decimal,
+        options: [['local', 'Local (' + (Y.writers.decimalMark('local') === ',' ? 'comma' : 'point') + ')'], ['point', 'Point'], ['comma', 'Comma']],
+        hint: 'Excel reads numbers written with the decimal mark of your computer. A comma separator always gets points.' }
     ], 'Save', 'One block per dataset; File, Auto (or Table with column headers) reads the file back.');
     if (!v) return;
     if (!v.exp && !(v.calc && S.model.prog)) { ui.toast('Nothing to save: tick the measured or the model values (a model needs a circuit).', 'warn'); return; }
@@ -745,7 +748,9 @@ Y.cmd = (function () {
       try { if (Y.drtTab && Y.drtTab.ensure) Y.drtTab.ensure(d); if (d.drt) drtCount++; }
       catch (e) { d.drt = null; drtBad++; ui.log(d.name + ' (DRT): ' + e.message, 'warn'); }
     });
-    var txt = Y.writers.dataText(list, { sep: v.sep, exp: v.exp, calc: v.calc && !!S.model.prog, contrib: v.contrib, drt: v.drt },
+    var dec = Y.writers.decimalMark(v.decimal, v.sep);
+    if (dec !== Y.writers.decimalMark(v.decimal)) ui.log('Saved with decimal points: decimal commas cannot be used with the comma separator. Choose TAB or Semicolon to have commas.', 'warn');
+    var txt = Y.writers.dataText(list, { dec: dec, sep: v.sep, exp: v.exp, calc: v.calc && !!S.model.prog, contrib: v.contrib, drt: v.drt },
       function (ds) { return Y.state.calcFor(ds); }, function (ds) { return Y.state.partsFor(ds); });
     Y.writers.download('yappari_data_' + Y.writers.fileStamp() + '.txt', txt);
     ui.toast('Saved the data of ' + plural(list.length, 'dataset') + (v.contrib ? ', with contributions' : '') +

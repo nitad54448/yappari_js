@@ -3,6 +3,7 @@
  *    #dataset <name>
  *    freq/Hz <sep> Zr <sep> Zi [<sep> sigma_Zr <sep> sigma_Zi] [<sep> Zr_calc <sep> Zi_calc] [<sep> masked]
  *    rows ...   (every point; masked ones have 1 in the masked column, which reading restores)
+ *  The numbers of the columns are written with a decimal point or comma (decimalMark); "#" lines keep the point.
  */
 Y.writers = (function () {
   'use strict';
@@ -17,6 +18,14 @@ Y.writers = (function () {
   }
   // numbers of the text files: 9 significant digits, so data and parameters read back almost unchanged
   function e(v) { return (typeof v === 'number' && isFinite(v)) ? v.toExponential(8).toUpperCase() : 'NaN'; }
+  // choice: the decimal setting ('local', 'point' or 'comma'). 'local' is what the browser's language writes.
+  // A comma separator leaves no room for decimal commas, so it always gets points.
+  function localDecimal() { return (1.5).toLocaleString().indexOf(',') >= 0 ? ',' : '.'; }
+  function decimalMark(choice, sep) {
+    if (sep === 'comma') return '.';
+    return choice === 'comma' ? ',' : choice === 'point' ? '.' : localDecimal();
+  }
+  function numberText(mark) { return mark === ',' ? function (v) { return e(v).replace('.', ','); } : e; }
   function stamp(d) {
     d = d || new Date();
     function two(n) { return (n < 10 ? '0' : '') + n; }
@@ -25,7 +34,7 @@ Y.writers = (function () {
   function fileStamp() { return stamp().replace(/[-: ]/g, '').slice(0, 12); }
 
   // list: datasets; calcFor(ds) -> {re, im} at the data frequencies or null
-  // opts: {sep, exp, calc, drt}; standard deviations are written when a dataset has them
+  // opts: {sep, exp, calc, drt, dec (decimal mark, '.' or ',')}; standard deviations are written when a dataset has them
   // opts.contrib with partsFor(ds): after the other columns, partK_freq/Hz, partK_Zr, partK_Zi for each part of the
   // series chain (#contributions line names them). Values below 1e-9 of the part's largest |Z| are written as 0.
   // The part columns match no heading the readers look for, so the file reads back as before.
@@ -36,7 +45,7 @@ Y.writers = (function () {
     return { label: p.label, re: Array.from(p.re, tiny), im: Array.from(p.im, tiny) };
   }
   function dataText(list, opts, calcFor, partsFor) {
-    var s = SEP[opts.sep] || '\t', out = [], exp = opts.exp !== false;
+    var s = SEP[opts.sep] || '\t', out = [], exp = opts.exp !== false, num = numberText(opts.dec);
     var anySig = exp && list.some(function (d) { return d.sr && d.si; });
     var anyMask = list.some(function (d) { return d.mask && d.mask.some(function (m) { return m; }); });
     list.forEach(function (ds) {
@@ -54,12 +63,12 @@ Y.writers = (function () {
       parts.forEach(function (p, j) { head.push('part' + (j + 1) + '_freq/Hz', 'part' + (j + 1) + '_Zr', 'part' + (j + 1) + '_Zi'); });
       out.push(head.join(s));
       for (var k = 0; k < ds.f.length; k++) {
-        var row = [e(ds.f[k])];
-        if (exp) row.push(e(ds.zr[k]), e(ds.zi[k]));
-        if (anySig) row.push(sig ? e(ds.sr[k]) : 'NaN', sig ? e(ds.si[k]) : 'NaN');
-        if (calc) row.push(e(calc.re[k]), e(calc.im[k]));
+        var row = [num(ds.f[k])];
+        if (exp) row.push(num(ds.zr[k]), num(ds.zi[k]));
+        if (anySig) row.push(sig ? num(ds.sr[k]) : 'NaN', sig ? num(ds.si[k]) : 'NaN');
+        if (calc) row.push(num(calc.re[k]), num(calc.im[k]));
         if (anyMask) row.push(ds.mask && ds.mask[k] ? '1' : '0');
-        parts.forEach(function (p) { row.push(e(ds.f[k]), e(p.re[k]), e(p.im[k])); });
+        parts.forEach(function (p) { row.push(num(ds.f[k]), num(p.re[k]), num(p.im[k])); });
         out.push(row.join(s));
       }
       out.push('');
@@ -70,8 +79,8 @@ Y.writers = (function () {
         out.push(['tau/s', 'f_tau/Hz', 'g(tau)', 'freq/Hz', 'drt_Zr', 'drt_Zi'].join(s));
         var nt = r.tau.length, nf = r.f.length;
         for (var j = 0; j < Math.max(nt, nf); j++) {
-          out.push([j < nt ? e(r.tau[j]) : '', j < nt ? e(1 / (2 * Math.PI * r.tau[j])) : '', j < nt ? e(r.g[j]) : '',
-                    j < nf ? e(r.f[j]) : '', j < nf ? e(r.zr[j]) : '', j < nf ? e(r.zi[j]) : ''].join(s));
+          out.push([j < nt ? num(r.tau[j]) : '', j < nt ? num(1 / (2 * Math.PI * r.tau[j])) : '', j < nt ? num(r.g[j]) : '',
+                    j < nf ? num(r.f[j]) : '', j < nf ? num(r.zr[j]) : '', j < nf ? num(r.zi[j]) : ''].join(s));
         }
         out.push('');
       }
@@ -82,6 +91,7 @@ Y.writers = (function () {
   // one line per dataset: name, R^2 (coefficient of determination; not "R2", which can be a parameter), chi2_w, chi2_red,
   // then value and SE% of every parameter
   function paramsText(list, names, info) {
+    var num = numberText(info.dec);
     var out = ['Yappari JS - parameters saved : ' + stamp(),
                '# circuit: ' + info.cdc + '   method: ' + info.method + '   weight: ' + info.weight +
                (info.iter ? '   iterations, tolerance: ' + info.iter : '') + '   SE in % of the value'];
@@ -90,11 +100,11 @@ Y.writers = (function () {
     names.forEach(function (n) { head.push(n, 'SE%_' + n); });
     out.push(head.join('\t'));
     list.forEach(function (ds) {
-      var st = ds.stats, row = [ds.name].concat(units ? [zu(ds.norm)] : [], [st ? e(st.r2) : '', st ? e(st.chi2w) : '', st ? e(st.chi2red) : '']);
+      var st = ds.stats, row = [ds.name].concat(units ? [zu(ds.norm)] : [], [st ? num(st.r2) : '', st ? num(st.chi2w) : '', st ? num(st.chi2red) : '']);
       names.forEach(function (n) {
-        row.push(e(ds.p[n]));
+        row.push(num(ds.p[n]));
         var se = st && st.se ? st.se[n] : undefined;
-        row.push(st ? (st.bound && st.bound[n] ? 'at limit' : (se != null && isFinite(se) ? e(se) : (ds.fit[n] ? 'NaN' : 'fixed'))) : '');
+        row.push(st ? (st.bound && st.bound[n] ? 'at limit' : (se != null && isFinite(se) ? num(se) : (ds.fit[n] ? 'NaN' : 'fixed'))) : '');
       });
       out.push(row.join('\t'));
     });
@@ -136,7 +146,8 @@ Y.writers = (function () {
 
   // DRT of several datasets: a summary line per dataset (peaks side by side), then for each dataset the
   // distribution g(tau), the spectrum rebuilt from it and its peaks. items: [{name, r}]
-  function drtText(items, sep, how) {
+  function drtText(items, sep, how, dec) {
+    var num = numberText(dec);
     var s = SEP[sep] || '\t', out = ['Yappari JS - DRT saved : ' + stamp(), '# ' + how + '; Rinf fitted with g (with Zi alone: mean of what remains of Zr), Rpol = area of g; peak R = Rpol x area of the peak, C = tau/R'], most = 0;
     items.forEach(function (it) { most = Math.max(most, it.r.peaks.length); });
     var U = zu(items[0] && items[0].norm), same = items.every(function (it) { return zu(it.norm) === U; }), ru = same ? '/' + U : '', fu = same ? '/' + cu(items[0] && items[0].norm) : '';
@@ -144,18 +155,18 @@ Y.writers = (function () {
     for (var q = 1; q <= most; q++) head.push('f' + q + '/Hz', 'R' + q + ru, 'C' + q + fu);
     out.push('', '#summary', head.join(s));
     items.forEach(function (it) {
-      var r = it.r, row = [it.name].concat(same ? [] : [zu(it.norm)], [e(r.rinf), e(r.rpol), e(r.err), String(r.peaks.length)]);
-      r.peaks.forEach(function (p) { row.push(e(p.f), e(p.R), e(p.C)); });
+      var r = it.r, row = [it.name].concat(same ? [] : [zu(it.norm)], [num(r.rinf), num(r.rpol), num(r.err), String(r.peaks.length)]);
+      r.peaks.forEach(function (p) { row.push(num(p.f), num(p.R), num(p.C)); });
       out.push(row.join(s));
     });
     items.forEach(function (it) {
       var r = it.r, j;
       out.push('', '#drt ' + it.name, ['tau/s', 'f_tau/Hz', 'g(tau)'].join(s));
-      for (j = 0; j < r.tau.length; j++) out.push([e(r.tau[j]), e(1 / (2 * Math.PI * r.tau[j])), e(r.g[j])].join(s));
+      for (j = 0; j < r.tau.length; j++) out.push([num(r.tau[j]), num(1 / (2 * Math.PI * r.tau[j])), num(r.g[j])].join(s));
       out.push('', '#drt spectrum ' + it.name, ['freq/Hz', 'Zr', 'Zi', 'drt_Zr', 'drt_Zi'].join(s));
-      for (j = 0; j < r.f.length; j++) out.push([e(r.f[j]), e(r.zrExp[j]), e(r.ziExp[j]), e(r.zr[j]), e(r.zi[j])].join(s));
+      for (j = 0; j < r.f.length; j++) out.push([num(r.f[j]), num(r.zrExp[j]), num(r.ziExp[j]), num(r.zr[j]), num(r.zi[j])].join(s));
       out.push('', '#drt peaks ' + it.name, ['f/Hz', 'tau/s', 'R/' + zu(it.norm), 'C/' + cu(it.norm), 'share_of_Rpol'].join(s));
-      r.peaks.forEach(function (p) { out.push([e(p.f), e(p.tau), e(p.R), e(p.C), e(p.share)].join(s)); });
+      r.peaks.forEach(function (p) { out.push([num(p.f), num(p.tau), num(p.R), num(p.C), num(p.share)].join(s)); });
     });
     return out.join('\n') + '\n';
   }
@@ -204,5 +215,5 @@ Y.writers = (function () {
   }
 
   return { dataText: dataText, paramsText: paramsText, projectJSON: projectJSON, definitionXML: definitionXML, drtText: drtText, download: download,
-           stamp: stamp, fileStamp: fileStamp, e: e };
+           stamp: stamp, fileStamp: fileStamp, decimalMark: decimalMark, e: e };
 })();

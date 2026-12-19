@@ -46,6 +46,14 @@ module.exports = function (Y, ok, close) {
   ok(d.length === 2 && d[0].name === 'first set' && d[1].name === 'second' && d[1].f.length === 4 && d[1].mask && d[1].mask[2] === 1 &&
      d[1].mask.reduce((a, m) => a + m, 0) === 1 && !d[0].mask && d[0].zi[2] === -3, 'Save data export reads back (names, masked point kept and marked)');
 
+  // decimal commas in the saved text files
+  ['tab', 'semicolon', 'space'].forEach(sep => {
+    const t = Y.writers.dataText([a, b], { sep, dec: ',', calc: true }, ds => ({ re: ds.zr, im: ds.zi }));
+    const back = R.headerTable(t, 'export.txt');
+    ok(/\d,\d{8}E/.test(t) && !/\d\.\d{8}E/.test(t) && back.length === 2 && back[0].zi[1] === -1.5 && back[1].mask[2] === 1, 'Save data with decimal commas reads back, ' + sep);
+  });
+  ok(Y.writers.decimalMark('comma', 'comma') === '.' && Y.writers.decimalMark('comma', 'tab') === ',' && Y.writers.decimalMark('point') === '.', 'decimal mark: points with a comma separator');
+
   // custom: Z-MFLI example from the Yappari README
   const zm = 'Temp /K before measurement : 449.810\nmeasure started : 26/07/2023 18:33:58\nT34B descente\ntemp /K : 0.000\nfrequency /Hz, Real Z /Ohm, Im Z /Ohm\n1.000000E+6\t9.414706E+5\t-2.383074E+5\n8.154407E+5\t1.130474E+5\t-6.121182E+4\n\nend of measure : 26/07/2023 18:35:34\nTemp /K after measurement : 449.670 K\n----------\nTemp /K before measurement : 449.660\nmeasure started : 26/07/2023 18:36:07\nT34B descente\ntemp /K : 0.000\nfrequency /Hz, Real Z /Ohm, Im Z /Ohm\n1.000000E+6\t9.664908E+5\t-2.747448E+5\n8.154407E+5\t1.126409E+5\t-6.080259E+4\n6.649436E+5\t9.169096E+4\t-5.206284E+4\n\nend of measure : 26/07/2023 18:37:34\nTemp /K after measurement : 449.600 K\n----------\n';
   const tdef = o => R.normalizeModern(Object.assign({}, R.modernDefaults, { mode: 'repeatedHeader', label_source: 'afterHeader' }, o));

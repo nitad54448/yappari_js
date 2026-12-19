@@ -219,6 +219,9 @@ Y.paramsPanel = (function () {
       { key: 'sep', label: 'Column separator, 3-column files and saved data', type: 'select',
         options: [['auto', 'Detect automatically'], ['tab', 'TAB'], ['space', 'Space'], ['comma', 'Comma'], ['semicolon', 'Semicolon']],
         hint: 'Decimal commas are accepted whenever the separator is not a comma.' },
+      { key: 'decimal', label: 'Decimal mark of saved text files', type: 'select',
+        options: [['local', 'Local (as this browser writes numbers)'], ['point', 'Point'], ['comma', 'Comma']],
+        hint: 'Parameters, data and DRT files. With the comma separator they are always written with points.' },
       { key: 'useSigma', label: 'Use measured standard deviations as weights, w = 1/σ²', type: 'check',
         hint: 'When the file has them (MFLI csv, saved data). Points without one get the median relative error of the others.' }] },
     { legend: 'Analysis', fields: [
