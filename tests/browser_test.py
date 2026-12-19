@@ -75,7 +75,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     fc.value.set_files(hp_csv)
     pg.wait_for_function('(n) => Y.state.S.datasets.length >= n + 3', arg=before)
     print('custom HP 4192A:', status(pg))
-    assert pg.evaluate('Y.state.S.datasets.slice(-3).map(d => d.name).join()') == \
+    assert pg.evaluate('Y.state.S.datasets.slice(0, 3).map(d => d.name).join()') == \
         'sp2m_hp4192a-20261201_0V,sp2m_hp4192a-20261201_1.5V,sp2m_hp4192a-20261201_3V', status(pg)
     before = pg.evaluate('Y.state.S.datasets.length')
     print('drop XML + data:', pg.evaluate('''async (t) => {
