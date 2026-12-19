@@ -123,11 +123,11 @@ test('Save data with contributions reads back unchanged (Yappari JS, table, Auto
     const text=W.dataText([sample,{...sample,name:'second'}],{sep,calc:true,contrib:true},calc,parts),def=defs['Yappari_JS.xml'];
     assert(/#contributions part1=R part2=\(RQ\)/.test(text),sep);
     const lines=text.split('\n'),h=lines.findIndex(l=>l.startsWith('freq/Hz')),cols=lines[h].split({tab:'\t',space:' ',comma:',',semicolon:';'}[sep]);
-    assert.deepStrictEqual(cols.slice(-6),['part1_freq/Hz','part1_Zr','part1_Zi','part2_freq/Hz','part2_Zr','part2_Zi']);
-    const row=lines[h+1].split({tab:'\t',space:' ',comma:',',semicolon:';'}[sep]).slice(-6).map(Number);
-    assert.deepStrictEqual(row,[100,50,0,100,80,-30]);
-    const row2=lines[h+2].split({tab:'\t',space:' ',comma:',',semicolon:';'}[sep]).slice(-6).map(Number);
-    assert.deepStrictEqual(row2,[10,50,0,10,0,-2e-3]);
+    assert.deepStrictEqual(cols.slice(-4),['part1_Zr','part1_Zi','part2_Zr','part2_Zi']);
+    const row=lines[h+1].split({tab:'\t',space:' ',comma:',',semicolon:';'}[sep]).slice(-4).map(Number);
+    assert.deepStrictEqual(row,[50,0,80,-30]);
+    const row2=lines[h+2].split({tab:'\t',space:' ',comma:',',semicolon:';'}[sep]).slice(-4).map(Number);
+    assert.deepStrictEqual(row2,[50,0,0,-2e-3]);
     for(const got of [R.custom(text,'d',def),R.custom(text,'d',{...def,data_source:'measured'}),R.headerTable(text,'d'),R.autoRead(text,'d.txt',presets)]){
       assert.equal(got.length,2,sep);assert.deepStrictEqual(Array.from(got[0].zr),[20,30]);assert.deepStrictEqual(Array.from(got[0].zi),[-2,-3]);
       assert.equal(got[0].name,'my cell');assert.equal(got[0].mask[1],1);assert.equal(got[0].norm.type,'area');}

@@ -35,7 +35,7 @@ Y.writers = (function () {
 
   // list: datasets; calcFor(ds) -> {re, im} at the data frequencies or null
   // opts: {sep, exp, calc, drt, dec (decimal mark, '.' or ',')}; standard deviations are written when a dataset has them
-  // opts.contrib with partsFor(ds): after the other columns, partK_freq/Hz, partK_Zr, partK_Zi for each part of the
+  // opts.contrib with partsFor(ds): after the other columns, partK_Zr, partK_Zi (at the freq/Hz of the row) for each part of the
   // series chain (#contributions line names them). Values below 1e-9 of the part's largest |Z| are written as 0.
   // The part columns match no heading the readers look for, so the file reads back as before.
   function cleanPart(p) {
@@ -60,7 +60,7 @@ Y.writers = (function () {
       if (anyMask) head.push('masked');
       var parts = opts.contrib && partsFor ? partsFor(ds).map(cleanPart) : [];
       if (parts.length) out.push('#contributions ' + parts.map(function (p, j) { return 'part' + (j + 1) + '=' + p.label.replace(/\s+/g, ''); }).join(' '));
-      parts.forEach(function (p, j) { head.push('part' + (j + 1) + '_freq/Hz', 'part' + (j + 1) + '_Zr', 'part' + (j + 1) + '_Zi'); });
+      parts.forEach(function (p, j) { head.push('part' + (j + 1) + '_Zr', 'part' + (j + 1) + '_Zi'); });
       out.push(head.join(s));
       for (var k = 0; k < ds.f.length; k++) {
         var row = [num(ds.f[k])];
@@ -68,7 +68,7 @@ Y.writers = (function () {
         if (anySig) row.push(sig ? num(ds.sr[k]) : 'NaN', sig ? num(ds.si[k]) : 'NaN');
         if (calc) row.push(num(calc.re[k]), num(calc.im[k]));
         if (anyMask) row.push(ds.mask && ds.mask[k] ? '1' : '0');
-        parts.forEach(function (p) { row.push(num(ds.f[k]), num(p.re[k]), num(p.im[k])); });
+        parts.forEach(function (p) { row.push(num(p.re[k]), num(p.im[k])); });
         out.push(row.join(s));
       }
       out.push('');

@@ -728,7 +728,7 @@ Y.cmd = (function () {
       { key: 'exp', label: 'Measured Zr, Zi', type: 'checkbox', value: true },
       { key: 'calc', label: 'Model Zr, Zi', type: 'checkbox', value: !!S.model.prog },
       { key: 'contrib', label: 'Contributions', type: 'checkbox', value: false,
-        hint: 'f, Zr, Zi of each part in series of the circuit (partK_ columns); negligible values written as 0.' },
+        hint: 'Zr, Zi of each part in series of the circuit (partK_ columns); negligible values written as 0.' },
       { key: 'drt', label: 'DRT', type: 'checkbox', value: hasDrt,
         hint: 'Appends the DRT distribution and spectrum (#drt block) with the current DRT settings.' },
       { key: 'sep', label: 'Separator', type: 'select', value: S.settings.sep === 'auto' ? 'tab' : S.settings.sep,
