@@ -253,7 +253,7 @@ Y.cmd = (function () {
     async function loadIndex() {
       try {
         var names = await presetNames();
-        select.innerHTML = '<option value="">None — manual settings</option>';
+        select.innerHTML = '<option value="">None (manual settings)</option>';
         names.forEach(function (name) { var o = document.createElement('option'); o.value = name; o.textContent = name; select.appendChild(o); });
         select.disabled = false;
         status.textContent = names.length ? names.length + ' XML definitions available.' : 'No definitions listed. Load a file or enter settings.';

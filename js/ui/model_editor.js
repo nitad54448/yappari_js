@@ -66,9 +66,10 @@ Y.modelEditor = (function () {
   function sync() {
     var inp = $('#cdc');
     if (document.activeElement !== inp) inp.value = S.model.cdc;
-    var led = $('#cdc-led');
-    led.className = 'led ' + (S.model.prog ? 'on' : 'off');
-    led.title = S.model.prog ? 'Valid circuit, ' + S.model.prog.names.length + ' parameters' : 'No circuit';
+    // the state of the circuit in words, next to the code (it was a coloured dot with the words in a tooltip)
+    var state = $('#cdc-led'), n = S.model.prog ? S.model.prog.names.length : 0;
+    state.className = 'cdc-state' + (S.model.prog ? '' : ' none');
+    state.textContent = S.model.prog ? n + (n === 1 ? ' parameter' : ' parameters') : 'No circuit';
     draw();
   }
   function guard() {
@@ -92,7 +93,7 @@ Y.modelEditor = (function () {
       if (Y.circuit.toCDC(tree) === S.model.cdc) { msg('No change.', ''); inp.value = S.model.cdc; return; }
       commit(tree, null);
       inp.value = S.model.cdc;
-      msg('Circuit set: ' + S.model.prog.names.length + ' parameters.', 'ok');
+      msg('Circuit set.', 'ok');
     } catch (e) {
       msg(e.message, 'err');
       if (e.pos >= 0) { inp.focus(); inp.setSelectionRange(e.pos, Math.min(src.length, e.pos + 1)); }

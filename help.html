@@ -26,7 +26,7 @@ nav.toc ol { list-style: none; margin: 0; padding: 0; counter-reset: s; }
 nav.toc li { counter-increment: s; }
 nav.toc a { display: block; padding: 3px 8px; border-radius: 6px; color: var(--ink-2); text-decoration: none; }
 nav.toc a::before { content: counter(s) ". "; color: var(--ink-2); opacity: .7; }
-nav.toc a:hover { background: var(--tint); color: var(--ink); }
+nav.toc a:hover, nav.toc a:focus-visible { background: var(--tint); color: var(--ink); }
 nav.toc a.on { background: var(--tint); color: var(--accent); font-weight: 600; }
 main { padding: 32px 48px 96px; min-width: 0; }
 h1 { font-size: 28px; margin: 0 0 4px; }
@@ -96,7 +96,7 @@ td:first-child { white-space: nowrap; }
   <li><b>Read data</b> with File (Auto detects the format) or drop files on the window. New datasets appear at the top of the Datasets list. To try the program, use File, <i>Load 24 demo spectra</i>.</li>
   <li><b>Build a circuit</b> in the Model tab: click elements in the palette, insert a template, or type a circuit code such as <code>R(RQ)(RQ)</code> and press Enter.</li>
   <li><b>Set start values</b> in the Parameters side panel: type a value, or turn the mouse wheel over a parameter. Tick <i>fit</i> for the parameters to fit.</li>
-  <li><b>Fit</b>: click Fit in the top bar or press <kbd>F9</kbd>. Several selected datasets are fitted in parallel, each on its own; switch the mode to Global (Fit side panel) for one fit with shared parameters.</li>
+  <li><b>Fit</b>: click Fit in the top bar or press <kbd>F9</kbd>. Several selected datasets are fitted in parallel, each on its own; switch the mode to Global (Fit options side panel) for one fit with shared parameters.</li>
   <li><b>Many spectra</b>: fit one, copy its values to all datasets (Parameters panel, <i>Copy these values to: All datasets</i>), select all with <kbd>Ctrl</kbd>+<kbd>A</kbd> in the list and fit.</li>
   <li><b>Save</b> the project from File (<kbd>Ctrl</kbd>+<kbd>S</kbd>), parameters and data from Data, or an HTML report from Analysis.</li>
 </ol>
@@ -147,7 +147,7 @@ td:first-child { white-space: nowrap; }
 </table>
 
 <h2 id="datasets">Datasets</h2>
-<p>The Datasets side panel lists the spectra, newest first. Click to select, <kbd>Ctrl</kbd>+click to add one, <kbd>Shift</kbd>+click for a range, <kbd>Ctrl</kbd>+<kbd>A</kbd> for all; arrows move the selection. Double-click or <kbd>F2</kbd> renames, <kbd>Delete</kbd> deletes, drag a row to reorder. The dot on the right shows the fit state: green converged, amber a warning (iteration limit, stalled, singular, at limits), red failed. Commands act on the selected datasets.</p>
+<p>The Datasets side panel lists the spectra, newest first. Click to select, <kbd>Ctrl</kbd>+click to add one, <kbd>Shift</kbd>+click for a range, <kbd>Ctrl</kbd>+<kbd>A</kbd> for all; arrows move the selection. Double-click or <kbd>F2</kbd> renames, <kbd>Delete</kbd> deletes, drag a row to reorder. The mark on the right shows the fit state: a green circle converged, an amber triangle a warning (iteration limit, stalled, singular, at limits), a red square failed. Commands act on the selected datasets.</p>
 <p>Each dataset keeps its own parameter values for the one circuit; limits and the shared flags of the global fit are common to all.</p>
 
 <h2 id="plots">Plots</h2>
@@ -206,10 +206,10 @@ td:first-child { white-space: nowrap; }
   <tr><td>Nelder–Mead, bounded</td><td>derivative-free simplex; slower, useful from poor start values</td></tr>
 </table>
 <p>Parameters that span decades (R, C, L, Q, Aw, B, τ) are fitted as ln p, which keeps them positive and handles values from 10⁻¹² to 10⁹ alike. <i>Max iterations</i> (1 to 65535) and <i>Min χ² step</i> (relative change between iterations) end the fit. A fit that ends with tiny steps is checked with one more Gauss–Newton step: if χ² can still decrease, it is reported as stalled rather than converged.</p>
-<p>Messages starting with <i>converged</i> are normal ends. <i>Iteration limit reached</i>, <i>stopped: no further progress</i>, <i>singular system</i> and <i>all fitted parameters are at their limits</i> are warnings. Stop (Fit side panel, shown while a fit runs) ends a batch at once; datasets not yet fitted keep their values.</p>
+<p>Messages starting with <i>converged</i> are normal ends. <i>Iteration limit reached</i>, <i>stopped: no further progress</i>, <i>singular system</i> and <i>all fitted parameters are at their limits</i> are warnings. Stop (Fit options side panel, shown while a fit runs) ends a batch at once; datasets not yet fitted keep their values.</p>
 
 <h2 id="global">Global fit</h2>
-<p>Mode Global (Fit side panel) fits all selected datasets at once. Parameters ticked <i>shared</i> get one value for all datasets; the others one value per dataset. The fit ticks and the start values of shared parameters come from the dataset shown in the Parameters panel. In Global mode a padlock next to each parameter switches shared and local. The global fit uses Levenberg–Marquardt (bounded unless the method is the unbounded one) with a Schur complement on the shared block, so hundreds of datasets with local parameters stay fast.</p>
+<p>Mode Global (Fit options side panel) fits all selected datasets at once. Parameters ticked <i>shared</i> get one value for all datasets; the others one value per dataset. The fit ticks and the start values of shared parameters come from the dataset shown in the Parameters panel. In Global mode a padlock next to each parameter switches shared and local. The global fit uses Levenberg–Marquardt (bounded unless the method is the unbounded one) with a Schur complement on the shared block, so hundreds of datasets with local parameters stay fast.</p>
 
 <h2 id="stats">Fit statistics</h2>
 <table>

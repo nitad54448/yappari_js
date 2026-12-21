@@ -101,9 +101,9 @@ rules. The command line and the keyboard shortcuts still run the commands, which
 
 | Tab | Content |
 |---|---|
-| **Datasets** | All datasets, newest on top. Colour square = plot colour; dot on the right = fit status (green converged; amber iteration limit, stalled, singular system or all fitted parameters at their limits; red failed). Selected datasets are amber. |
+| **Datasets** | All datasets, newest on top. Colour square = plot colour; mark on the right = fit status (green circle converged; amber triangle iteration limit, stalled, singular system or all fitted parameters at their limits; red square failed). Selected datasets are tinted blue. |
 | **Parameters** | Values of the dataset shown (the first selected one, or the one browsed to with ← →): name, value, unit, standard error (%), fit tick box (a dash when the selected datasets disagree; the tooltip gives the count, a click fits the parameter in all; in Global mode a padlock before it shows shared or local). Below: χ²w, χ²red, R², weights, fit status. At the bottom: *Copy these values to All datasets / Selected datasets*. The arrows ← → right of the dataset name (cut with … when it is long; the whole name shows on hover) show the previous or next dataset: with several datasets selected they cycle through those, and the selection is kept; with one selected they select the previous or next dataset of the list. |
-| **Fit** | What will be fitted (number of selected datasets, circuit), mode **Individual** or **Global**, method, weights, max iterations, min χ² step (relative tolerance) and *Stop*. The **Fit** button is in the top bar, immediately left of Settings. All four fit settings stay synchronized with Settings. |
+| **Fit options** | What will be fitted (number of selected datasets, circuit), mode **Individual** or **Global**, method, weights, max iterations, min χ² step (relative tolerance) and *Stop*. The **Fit** button is in the top bar, immediately left of Settings. All four fit settings stay synchronized with Settings. |
 
 Drag the **left edge of the side panel** to resize it (arrow keys when it has the focus; double-click resets).
 The **?** at the bottom left lists the commands of the command line. The progress bar appears in the status bar
@@ -249,7 +249,7 @@ R(RQ)(Q[RW])   =   R1 + (R2 ‖ Q1) + (Q2 ‖ (R3 + W1))
 Any depth of nesting is allowed. Numbers name the elements (`R1`, `Q2`); missing numbers are added, so the code
 shown is always numbered: `R1(R2Q1)(Q2[R3W1])`. Spaces, commas and dashes are ignored. Editing the circuit keeps
 the values of the parameters whose element still exists, and an element that comes back (Undo) gets its old values
-back. The green dot next to *Apply* shows that the code is valid and applied.
+back. The text next to *Apply* gives the number of parameters of the applied circuit, or *No circuit*.
 
 ### Drawing editor (Model tab)
 
@@ -316,7 +316,7 @@ The table *Element equations and parameter names* at the bottom of the Model tab
 
 $$\chi^2_w = \sum_{k=1}^{N} w_k\left[\left(Z_{r,k} - Z^{\text{calc}}_{r,k}\right)^2 + \left(Z_{i,k} - Z^{\text{calc}}_{i,k}\right)^2\right]$$
 
-over the N unmasked frequencies, with the weight (Fit tab or Settings):
+over the N unmasked frequencies, with the weight (Fit options tab or Settings):
 
 | Weight | $w_k$ | Use |
 |---|---|---|
@@ -409,7 +409,7 @@ Changing a fit tick clears the previous fit statistics and standard errors; refi
 | 🔓 amber open padlock (Global mode only) | Local: one value per dataset in the global fit | Makes it shared |
 | ±x % next to the value | Standard error of the last fit; amber *limit* when the parameter ended on a limit | — |
 
-The padlocks appear only when the Fit tab is set to **Global**, and are dimmed for parameters held fixed. Shared or
+The padlocks appear only when the Fit options tab is set to **Global**, and are dimmed for parameters held fixed. Shared or
 local is a property of the circuit's parameter (the same as the *shared* column of *Settings → Parameter limits*),
 not of a dataset. Amber marks what deserves a look: a mixed tick (an individual fit then fits different parameters
 in different datasets; a global fit uses the ticks of the dataset shown, see below) or a local parameter in a
@@ -439,7 +439,7 @@ A converged fit can still be a local minimum: compare χ²red after starting fro
 
 ## 7. Global fit
 
-**Fit tab → Global**, then *Fit* in the top bar (or F9): one fit of all selected datasets with one circuit. Each fitted
+**Fit options tab → Global**, then *Fit* in the top bar (or F9): one fit of all selected datasets with one circuit. Each fitted
 parameter is
 
 * **shared**: one value for all datasets (ticked *shared* in *Settings → Parameter limits*; the default, which is
@@ -792,9 +792,9 @@ more), and are lost when the page is closed: *Save project* keeps a state for go
 
 | Group | Setting | Default | Meaning |
 |---|---|---|---|
-| Fit | Method | TRDL | See [Methods](#methods) (also in the Fit tab). |
-| | Weight of each point | 1/\|Z\| | See [Quantity minimised](#quantity-minimised) (also in the Fit tab). |
-| | Maximum iterations | 2500 | Integer from 1 to 65535 (u16 > 0), synchronized with the Fit panel. For Nelder–Mead one iteration is n simplex steps. |
+| Fit | Method | TRDL | See [Methods](#methods) (also in the Fit options tab). |
+| | Weight of each point | 1/\|Z\| | See [Quantity minimised](#quantity-minimised) (also in the Fit options tab). |
+| | Maximum iterations | 2500 | Integer from 1 to 65535 (u16 > 0), synchronized with the Fit options tab. For Nelder–Mead one iteration is n simplex steps. |
 | | Stop when χ² changes less than | 10⁻¹² | Relative change between two iterations. |
 | Data files | Column separator | Detect automatically | 3-column files and saved data. |
 | | Decimal mark of saved text files | Local | Local, point or comma; parameters, data and DRT files. |
@@ -854,7 +854,7 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 
 | Where | Action |
 |---|---|
-| Anywhere | F9 fit selected (Individual or Global, as set in the Fit tab); Ctrl+S save project; drop files to read them |
+| Anywhere | F9 fit selected (Individual or Global, as set in the Fit options tab); Ctrl+S save project; drop files to read them |
 | Plots | Drag to zoom, Shift-drag or right-drag to pan, wheel to zoom, double-click to autoscale; click a legend entry to hide or show it (or use the Series… button) |
 | Plot with the focus (Tab) | Arrows pan (Shift: small steps); + and − zoom; x and y zoom in on one axis, X and Y zoom out (both axes on the Nyquist plot while “Same scale on both Nyquist axes” is on); 0 autoscale; . and , step through the points and show their values; Enter labels the point (Nyquist, with “Click labels a point”) or chooses it (DRT λ search); Esc leaves the points. 3D: arrows rotate, + and − zoom, 0 reset |
 | Parameter value | Mouse wheel or ↑/↓ change the value; Shift for larger steps, Alt for smaller ones |

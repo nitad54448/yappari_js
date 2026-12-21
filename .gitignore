@@ -1,0 +1,4 @@
+# design review notes and wiring records (unslop-anything)
+.unslop-anything/
+# screenshots written by tests/browser_test.py
+test-output/

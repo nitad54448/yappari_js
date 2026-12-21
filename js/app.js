@@ -61,7 +61,7 @@
     });
   }
 
-  // Fit mode; the controls in the Fit panel share the Settings form binding.
+  // Fit mode; the controls in the Fit options tab share the Settings form binding.
   function fitMode() {
     if (S.datasets && S.datasets.length <= 1) return 'single';
     return Y.state.load('fitmode') === 'global' ? 'global' : 'single';
@@ -88,7 +88,7 @@
   }
   function esc(t) { return String(t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
-  // side panel tabs: Datasets, Parameters, Fit
+  // side panel tabs: Datasets, Parameters, Fit options
   function showSide(name) {
     if (!document.getElementById('sp-' + name)) name = 'datasets';
     document.querySelectorAll('[data-side]').forEach(function (b) {

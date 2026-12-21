@@ -349,7 +349,7 @@ Y.modelSearch = (function () {
       var wasStopped = stopped;
       stopped = true; controller.abort(); if (active) active.cancel();
       activeModels.forEach(retain); activeModels = [];
-      if (!wasStopped) { label = 'Stopped — results retained'; dirty = true; render(); }
+      if (!wasStopped) { label = 'Stopped, results kept'; dirty = true; render(); }
     }
     function render() {
       if (closed) return;

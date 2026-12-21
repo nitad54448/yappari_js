@@ -93,7 +93,7 @@
         <label class="cdc" for="cdc">Circuit code</label>
         <input id="cdc" spellcheck="false" autocomplete="off" placeholder="R(RQ)(Q[RW])">
         <button type="button" id="cdc-apply">Apply</button>
-        <span id="cdc-led" class="led off" aria-hidden="true"></span>
+        <span id="cdc-led" class="cdc-state none">No circuit</span>
         <span id="cdc-msg" class="cdc-msg" role="status"></span>
       </div>
       <div class="model-tools">
@@ -171,7 +171,7 @@
   <aside class="side">
     <div class="side-grip" id="side-grip" role="separator" aria-orientation="vertical" aria-label="Resize the side panel" tabindex="0" title="Drag to resize, double-click to reset"></div>
     <nav class="side-tabs" role="tablist" aria-label="Side panel">
-      <button type="button" role="tab" data-side="datasets" aria-controls="sp-datasets">Datasets</button><button type="button" role="tab" data-side="params" aria-controls="sp-params">Parameters</button><button type="button" role="tab" data-side="fit" aria-controls="sp-fit">Fit</button>
+      <button type="button" role="tab" data-side="datasets" aria-controls="sp-datasets">Datasets</button><button type="button" role="tab" data-side="params" aria-controls="sp-params">Parameters</button><button type="button" role="tab" data-side="fit" aria-controls="sp-fit">Fit options</button>
     </nav>
     <section class="side-panel side-data" id="sp-datasets" role="tabpanel" aria-label="Datasets">
       <div class="side-h"><span id="ds-count" class="sub"></span></div>
@@ -187,7 +187,7 @@
         <button type="button" id="clone-sel" title="Copy the values and fit flags of the first selected dataset to the other selected datasets">Selected datasets</button>
       </div>
     </section>
-    <section class="side-panel fitbar" id="sp-fit" role="tabpanel" aria-label="Fit">
+    <section class="side-panel fitbar" id="sp-fit" role="tabpanel" aria-label="Fit options">
       <p class="fit-target" id="fit-target"></p>
       <div class="fit-row" id="fit-mode-row"><span class="fit-lbl">Mode</span>
         <div class="seg" id="fit-mode" role="group" aria-label="Fit mode">
