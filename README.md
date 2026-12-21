@@ -493,8 +493,7 @@ on, and the commands of the plot shown; items that do not apply are left out:
 | Autoscale | all 2D | on/off, see below |
 | Square | Nyquist | on/off, square frame and saved image |
 | Contributions | Nyquist, Zr, Zi | on/off, the same setting as *Show contributions* in the Model tab (see [What is drawn](#what-is-drawn)) |
-| Stacked contributions | Nyquist, while contributions are shown and Sensitivity is off | on/off |
-| Sensitivity | Nyquist | on/off, see [What is drawn](#what-is-drawn); needs a circuit |
+| Stacked contributions | Nyquist, while contributions are shown | on/off |
 | Click labels a point | Nyquist | on/off, see [Frequency labels](#frequency-labels); starts off in each session |
 | Label frequency… | Nyquist | |
 | Clear labels | Nyquist, when a selected dataset has labels | |
@@ -522,18 +521,11 @@ Click a legend entry to hide or show it; double-click the plot to show everythin
   largest |Zi|, and each part is drawn alone, shifted along Zr as if the relaxations were separate (series
   resistances as thick segments on the axis). Because the parts add as complex numbers at the same frequency, these
   shifted arcs do not add up to the model curve where the relaxations overlap. *Stacked contributions* (plot *Options*
-  menu, shown while contributions are on and Sensitivity is off; off by default) draws the running sums instead: the series resistances,
+  menu, shown while contributions are on, off by default) draws the running sums instead: the series resistances,
   then $Z_1$, $Z_1 + Z_2$, … with the parts taken from the highest characteristic frequency down, each curve in the
   colour of the part it adds. The last sum is the model curve. It changes only the Nyquist plot. The circuit drawing can use the same colours. Hiding a part
   from the legend also takes its colour off the Nyquist model curve; hiding the dataset hides its parts.
 
-* **Sensitivity** (Nyquist; *Options* ▸ *Sensitivity*, off by default): the model curve of the first plotted dataset
-  takes, at each frequency, the colour of the parameter with the largest normalized sensitivity there,
-  $S_k(f) = |\partial \ln Z/\partial \ln p_k| = (p_k/|Z|)\,|\partial Z/\partial p_k|$, computed by central differences.
-  Unlike the contributions it works for any circuit, nested or parallel: it shows where each element controls the
-  spectrum. Each parameter that leads somewhere gets a legend entry (*R2 leads*); hiding it takes its colour off the
-  curve. Exponents (n of Q, α and β of HN) are left out: their S grows with |ln ω| and so depends on the unit of
-  frequency. A parameter at 0 has S = 0. On the Nyquist plot Sensitivity takes the place of the contributions.
 * **±10 % band**: while the mouse is on a row of the Parameters tab, or the row has the keyboard focus, the plot
   shown (Nyquist, Zr, Zi or |Z|, θ) adds the model curve of the first plotted dataset with that parameter at 0.9
   (dotted) and 1.1 (dashed) times its value, with the region between them faintly filled. They show where, and in
