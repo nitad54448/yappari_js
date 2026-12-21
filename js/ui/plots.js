@@ -118,7 +118,10 @@ Y.plots = (function () {
   // ---------------------------------------------------------------- contributions of the parts in series
   // The parts of the top-level series chain add up: Z = sum of Z_part. On Zr and Zi plots each part is drawn
   // exactly; on the Nyquist plot the model curve takes the colour of the part with the largest |Zi| at each
-  // frequency, and each part is drawn alone, shifted along Zr as if the relaxations were separate.
+  // frequency, and each part is drawn alone, shifted along Zr as if the relaxations were separate. With
+  // contribStacked the Nyquist plot shows the running sums instead: series resistances first, then the other parts
+  // from the highest characteristic frequency down, each curve Z_1 + ... + Z_j in the colour of the part it adds;
+  // the last one is the model curve itself.
   function partsOf(ds, f) {
     var pc = Y.theme.get().parts;
     return Y.state.partsFor(ds, f).map(function (p) {
@@ -150,6 +153,15 @@ Y.plots = (function () {
       x0 += p.re[0];
     });
     var order = react.slice().sort(function (a, b) { return cv.f[b.kmax] - cv.f[a.kmax]; });
+    if (S.settings.contribStacked) {
+      var sre = new Float64Array(n).fill(x0), sim = new Float64Array(n);
+      order.forEach(function (p) {
+        for (var k = 0; k < n; k++) { sre[k] += p.re[k]; sim[k] += p.im[k]; }
+        out.push({ name: p.label, group: 'part' + p.i, x: Float64Array.from(sre), y: Float64Array.from(sim, function (v) { return -v; }),
+                   color: p.color, mode: 'lines', dash: [6, 4], width: 1.6, legend: true });
+      });
+      return out;
+    }
     order.forEach(function (p, i) {
       var off = x0;
       order.forEach(function (q, j) { if (j < i) off += q.re[0]; else if (j > i) off += q.re[n - 1]; });

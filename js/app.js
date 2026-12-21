@@ -276,12 +276,15 @@
     }
     $('#theme-toggle').addEventListener('click', function () { Y.state.setSetting('theme', isDark() ? 'light' : 'dark'); });
     if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { if (S.settings.theme !== 'dark' && S.settings.theme !== 'light') applyTheme(); });
-    // contributions (Model tab) and square Nyquist plot (Nyquist toolbar); data, Fit and each contribution are hidden from the legend
-    var cm = $('#contrib-model'), sq = $('#nyq-square');
-    function syncToggles() { cm.checked = !!S.settings.contrib; sq.checked = !!S.settings.nyqSquare; }
+    // contributions (Model tab and Nyquist toolbar, one setting), stacked contributions and square Nyquist plot (Nyquist
+    // toolbar); data, Fit and each contribution are hidden from the legend
+    var cm = $('#contrib-model'), cn = $('#contrib-nyq'), cs = $('#contrib-stacked'), sq = $('#nyq-square');
+    function syncToggles() { cm.checked = cn.checked = !!S.settings.contrib; cs.checked = !!S.settings.contribStacked; sq.checked = !!S.settings.nyqSquare; }
     cm.addEventListener('change', function () { Y.state.setSetting('contrib', cm.checked); });
+    cn.addEventListener('change', function () { Y.state.setSetting('contrib', cn.checked); });
+    cs.addEventListener('change', function () { Y.state.setSetting('contribStacked', cs.checked); });
     sq.addEventListener('change', function () { Y.state.setSetting('nyqSquare', sq.checked); });
-    Y.bus.on('settings', function (k) { if (k === '*' || k === 'theme') applyTheme(); if (k === '*' || k === 'contrib' || k === 'nyqSquare') syncToggles(); });
+    Y.bus.on('settings', function (k) { if (k === '*' || k === 'theme') applyTheme(); if (k === '*' || k === 'contrib' || k === 'contribStacked' || k === 'nyqSquare') syncToggles(); });
     applyTheme(); syncToggles();
 
     $('#about-version').textContent = Y.version;

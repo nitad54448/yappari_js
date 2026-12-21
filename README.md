@@ -500,12 +500,17 @@ Click a legend entry to hide or show it; double-click the plot to show everythin
 
 * **Data**: the measured points of each dataset (its legend entry hides only these points).
 * **Fit**: the model curves with the current parameters, one legend entry *Fit* for all datasets.
-* **Contributions** (Nyquist, Zr, Zi; switched on with *Show contributions* in the Model tab, or `contrib`): the parts of the top-level series chain, dashed, each in its colour, for the
+* **Contributions** (Nyquist, Zr, Zi; switched on with *Show contributions* in the Model tab, *Contributions* in the
+  Nyquist toolbar, or `contrib`): the parts of the top-level series chain, dashed, each in its colour, for the
   first plotted dataset. They add up exactly: $Z = \sum_\text{parts} Z_\text{part}$. On the Zr and Zi plots each part
   is drawn as is. On the Nyquist plot the model curve takes, at each frequency, the colour of the part with the
   largest |Zi|, and each part is drawn alone, shifted along Zr as if the relaxations were separate (series
-  resistances as thick segments on the axis). The circuit drawing can use the same colours. Hiding a part from the
-  legend also takes its colour off the Nyquist model curve; hiding the dataset hides its parts.
+  resistances as thick segments on the axis). Because the parts add as complex numbers at the same frequency, these
+  shifted arcs do not add up to the model curve where the relaxations overlap. *Stacked* (Nyquist toolbar, off by
+  default) draws the running sums instead: the series resistances, then $Z_1$, $Z_1 + Z_2$, … with the parts taken
+  from the highest characteristic frequency down, each curve in the colour of the part it adds. The last sum is the
+  model curve. *Stacked* changes only the Nyquist plot. The circuit drawing can use the same colours. Hiding a part
+  from the legend also takes its colour off the Nyquist model curve; hiding the dataset hides its parts.
 
 Any combination works: data with contributions and no fit curve, contributions alone, and so on. Hidden entries
 reappear when the selection changes. Reports always include data and model curve.
