@@ -16,7 +16,8 @@
  *         axis (X / Y zoom out; both axes on an equal-scale plot, where one axis cannot zoom alone), 0 or Home =
  *         autoscale, . and , = next and previous point with its tooltip, Enter = click on that point (onPointClick,
  *         else onClick at its data coordinates), Esc = leave the points. legendGroups() and the hidden set serve a
- *         list of series with tick boxes (Y.plots, Series…), the keyboard form of the click on the legend.
+ *         list of series with tick boxes (Y.plots, Show or hide series…), the keyboard form of the click on the legend;
+ *         L (or l) opens it when the plot was given opts.onSeriesKey.
  *  The highlighted point (_kbd from the keys, or _hov under the mouse; the mouse takes over when it hovers a point)
  *  is a data point, not a pixel: every draw() places its highlight and tooltip in the current view, and drops it
  *  when its series is hidden or cannot be drawn. It stays while the view pans or zooms, and setSeries() looks it up
@@ -195,6 +196,7 @@ Y.Plot2D = (function () {
         '. Horizontal axis from ' + short(v.x0) + ' to ' + short(v.x1) + ', vertical axis from ' + short(v.y0) + ' to ' + short(v.y1) + '. ';
     } else t += (o.empty || 'No data') + '. ';
     t += o.equal && !o.xlog && !o.ylog ? KEYS_EQ : KEYS;
+    if (o.onSeriesKey) t += ' L lists the series to show or hide.';
     if (t !== this._label) { this._label = t; this.canvas.setAttribute('aria-label', t); }
   };
 
@@ -466,6 +468,7 @@ Y.Plot2D = (function () {
       else if (k === 'x' || k === 'y') nv = eq ? zoom(0.8, 0.8) : k === 'x' ? zoom(0.8, 1) : zoom(1, 0.8);
       else if (k === 'X' || k === 'Y') nv = eq ? zoom(1.25, 1.25) : k === 'X' ? zoom(1.25, 1) : zoom(1, 1.25);
       else if (k === '0' || k === 'Home') { e.preventDefault(); self.hidden.clear(); self.autoscale(); return; }
+      else if ((k === 'l' || k === 'L') && self.o.onSeriesKey) { e.preventDefault(); self.o.onSeriesKey(); return; }
       else if (k === '.' || k === ',') { e.preventDefault(); self._stepPoint(k === '.' ? 1 : -1); return; }
       else if (k === 'Enter' && self._kbd) {
         e.preventDefault();

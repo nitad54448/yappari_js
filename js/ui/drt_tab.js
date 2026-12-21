@@ -66,6 +66,7 @@ Y.drtTab = (function () {
     P.g = new Y.Plot2D($('#drt-g'), { xlog: true, xlabel: 'f /Hz', ylabel: 'g', legend: false, legendMax: 12, tooltip: tipG, empty: 'Select a dataset' });
     P.z = new Y.Plot2D($('#drt-z'), { xlog: true, xlabel: 'f /Hz', ylabel: 'Zr, −Zi /Ω', legendMax: 4, tooltip: tipZ });
     var trio = [P.res, P.g, P.z];
+    trio.forEach(function (a) { a.o.onSeriesKey = function () { Y.plots.seriesDialog('drt'); }; });   // L: show or hide series
     trio.forEach(function (a) {
       a.o.onView = function (v) {
         trio.forEach(function (b) {

@@ -238,6 +238,7 @@ Y.plots = (function () {
       P[k].o.onManualView = function () { viewChanged(P[k]); };
     });
     linkX(P.zr, P.zrRes); linkX(P.zi, P.ziRes); linkX(P.mod, P.ph);
+    Object.keys(P).forEach(function (k) { P[k].o.onSeriesKey = function () { seriesDialog(current); }; });   // L on a focused plot
     P.d3 = new Y.Plot3D($('#d3-host'));
     var sel3 = $('#view3d');
     if (sel3) { sel3.value = S.settings.view3d; sel3.addEventListener('change', function () { Y.state.setSetting('view3d', sel3.value); }); }
@@ -265,7 +266,6 @@ Y.plots = (function () {
         var a = b.getAttribute('data-plot-action');
         if (a === 'auto') autoscale(current);
         if (a === 'png') exportPNG(current);
-        if (a === 'series') seriesDialog(current);           // the DRT toolbar
       });
     });
   }
@@ -399,7 +399,7 @@ Y.plots = (function () {
     if (tab === 'd3') { P.d3.reset(); P.d3.draw(); }
   }
 
-  // Series…: the legend as a list of tick boxes, to hide or show data, fit and contributions without the mouse
+  // Show or hide series… (Options menu, or L on a focused plot): the legend as a list of tick boxes, to hide or show data, fit and contributions without the mouse
   function seriesDialog(tab) {
     var parts = ({ nyq: [P.nyq], zr: [P.zr, P.zrRes], zi: [P.zi, P.ziRes], bode: [P.mod, P.ph], drt: Y.drtTab.plots() }[tab] || []);
     if (tab === 'drt') { var open = parts.filter(function (p) { return p.canvas.offsetParent !== null; }); if (open.length) parts = open; }
@@ -476,5 +476,5 @@ Y.plots = (function () {
 
   return { init: init, show: show, refresh: refresh, viewFor: viewFor, color: color, plotted: plotted, redrawAll: redrawAll, _plots: P,
            colorVar: colorVar, nearestPoint: nearestPoint,
-           imagesFor: imagesFor, current: function () { return current; }, fmtF: fmtF, fmtZ: fmtZ };
+           imagesFor: imagesFor, seriesDialog: seriesDialog, current: function () { return current; }, fmtF: fmtF, fmtZ: fmtZ };
 })();
