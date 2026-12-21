@@ -23,7 +23,7 @@ Y.theme = (function () {
       zoomFill: col('--plot-zoom-fill'), zoomLine: col('--plot-zoom-line'),
       fontSize: num('--plot-font-size', 11), titleSize: num('--plot-title-size', 12),
       marker: num('--plot-marker-size', 3.2), line: num('--plot-line-width', 1.5),
-      masked: num('--plot-masked-opacity', 0.45), area: num('--plot-area-opacity', 0.3), errorbar: num('--plot-errorbar-opacity', 0.5),
+      masked: num('--plot-masked-opacity', 0.45), area: num('--plot-area-opacity', 0.3), band: num('--plot-band-opacity', 0.15), errorbar: num('--plot-errorbar-opacity', 0.5),
       series: list('--series-'), parts: list('--part-'),
       drt: { g: col('--drt-g'), zr: col('--drt-zr'), zi: col('--drt-zi'), misfit: col('--drt-misfit'), cv: col('--drt-cv'), chosen: col('--drt-chosen') },
       reportZr: col('--report-zr'), reportZi: col('--report-zi'),

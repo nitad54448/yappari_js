@@ -49,6 +49,7 @@
   --plot-line-width: 1.5px;
   --plot-masked-opacity: 0.45;
   --plot-area-opacity: 0.3;
+  --plot-band-opacity: 0.15;   /* the ±10 % band of the parameter under the mouse */
   --plot-errorbar-opacity: 0.5;
   /* dataset colours, used in turn (add or remove entries, numbered from 1 without gaps) */
   --series-1: #2457a6; --series-2: #d1495b; --series-3: #2e9e6a; --series-4: #7a4fb5;

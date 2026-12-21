@@ -6,8 +6,9 @@
  *        onInteract(), theme ('light': the light theme whatever
  *        the page shows, for reports). Colours, fonts and sizes come from style.css (Y.theme); the size and width of a
  *        series are given for 3.2 px markers and 1.5 px lines and scale with --plot-marker-size and --plot-line-width.
- *  series: { name, group, x, y (arrays, data units), color, mode 'markers'|'lines', size, width,
+ *  series: { name, group, x, y (arrays, data units), color, mode 'markers'|'lines'|'area'|'band', size, width,
  *            legend (show entry), hover (tooltip on its points), scaleRole ('data'|'model'), noAuto }
+ *  mode 'band': the region between the curve x, y and a second curve x2, y2, filled faintly (--plot-band-opacity).
  *  opts.scaleTo: 'data', 'model' or 'both' (default); falls back to available series if the chosen source has no usable points.
  *  The view is stored in axis units (log10 for log axes).
  *  Mouse: drag = zoom box (thin box = one axis), shift-drag or right-drag = pan, wheel = zoom,
@@ -318,9 +319,9 @@ Y.Plot2D = (function () {
     // data
     c.save(); c.beginPath(); c.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); c.clip();
     var vis = this.visibleSeries();
-    vis.forEach(function (s) { if (s.mode === 'area') self._area(c, s); });
+    vis.forEach(function (s) { if (s.mode === 'area') self._area(c, s); else if (s.mode === 'band') self._band(c, s); });
     vis.forEach(function (s) { if (s.mode === 'lines') self._line(c, s); });
-    vis.forEach(function (s) { if (s.mode !== 'lines' && s.mode !== 'area') self._markers(c, s); });
+    vis.forEach(function (s) { if (s.mode !== 'lines' && s.mode !== 'area' && s.mode !== 'band') self._markers(c, s); });
     c.restore();
     this._notes(c, T);
     var pt = this._syncPoint();
@@ -361,7 +362,7 @@ Y.Plot2D = (function () {
     this.series.forEach(function (s) {
       if (!s.legend || seen[s.group]) return;
       seen[s.group] = true;
-      groups.push({ group: s.group, parent: s.parent, name: s.name, color: s.color, dash: s.dash, marker: s.mode !== 'lines' && s.mode !== 'area', shape: s.shape || 0 });
+      groups.push({ group: s.group, parent: s.parent, name: s.name, color: s.color, dash: s.dash, marker: s.mode !== 'lines' && s.mode !== 'area' && s.mode !== 'band', shape: s.shape || 0 });
     });
     if (!groups.length) return;
     var max = this.o.legendMax, more = groups.length - max;
@@ -621,6 +622,17 @@ Y.Plot2D = (function () {
     c.beginPath();
     pts.forEach(function (q, k) { if (k) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); });
     c.strokeStyle = s.color; c.lineWidth = (s.width || 1.4) * this._T.ls; c.stroke();
+  };
+  // the region between two curves: along x, y and back along x2, y2 (points that cannot be drawn are skipped)
+  P._band = function (c, s) {
+    var self = this, pts = [], i, a, b;
+    for (i = 0; i < s.x.length; i++) { a = this.tx(s.x[i]); b = this.ty(s.y[i]); if (isFinite(a) && isFinite(b)) pts.push([this.px(a), this.py(b)]); }
+    for (i = s.x2.length - 1; i >= 0; i--) { a = self.tx(s.x2[i]); b = self.ty(s.y2[i]); if (isFinite(a) && isFinite(b)) pts.push([self.px(a), self.py(b)]); }
+    if (pts.length < 3) return;
+    c.beginPath(); c.moveTo(pts[0][0], pts[0][1]);
+    for (i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
+    c.closePath();
+    c.globalAlpha = this._T.band; c.fillStyle = s.color; c.fill(); c.globalAlpha = 1;
   };
   P._line = function (c, s) {
     var prev = null, pen = false, i, p, ls = this._T.ls;

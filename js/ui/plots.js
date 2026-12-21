@@ -175,7 +175,7 @@ Y.plots = (function () {
     return out;
   }
 
-  // ---------------------------------------------------------------- sensitivity and ±20 % ghost curves
+  // ---------------------------------------------------------------- sensitivity and ±10 % ghost curves
   // These work for any circuit, nested or parallel, unlike the contributions (which split a series chain only).
   function pvec(ds) { return Float64Array.from(S.model.prog.names, function (nm) { return ds.p[nm]; }); }
   // S_k(f) = |∂ln Z/∂ln p_k| = p_k |∂Z/∂p_k| / |Z|, by central differences in ln p_k (two circuit evaluations each).
@@ -216,7 +216,8 @@ Y.plots = (function () {
     return out;
   }
   // the parameter whose row the mouse or the keyboard focus is on (Parameters panel): the model curve of the first
-  // dataset with that parameter at 0.8 and 1.2 times its value, on the plot shown; they do not change the axis limits
+  // dataset with that parameter at 0.9 (dotted) and 1.1 (dashed) times its value, on the plot shown, and the region
+  // between them faintly filled (hidden with the 0.9 curve); they do not change the axis limits
   var ghost = null;
   function setGhost(name) {
     if (name === ghost) return;
@@ -226,12 +227,15 @@ Y.plots = (function () {
   function ghostSeries(ds, kind, cv, col) {
     var prog = S.model.prog, j = prog ? prog.names.indexOf(ghost) : -1;
     if (j < 0 || !isFinite(ds.p[ghost])) return [];
-    return [[0.8, '× 0.8', [2, 3]], [1.2, '× 1.2', [8, 4]]].map(function (g) {
+    var out = [[0.9, '× 0.9', [2, 3]], [1.1, '× 1.1', [8, 4]]].map(function (g) {
       var v = pvec(ds); v[j] *= g[0];
       var z = Y.circuit.impedance(prog, cv.f, v), xy = curveXY({ f: cv.f, re: z.re, im: z.im }, kind);
       return { name: ghost + ' ' + g[1], group: 'ghost' + g[0], x: xy[0], y: xy[1], color: col, mode: 'lines', dash: g[2], width: 1.2,
                legend: true, noAuto: true };
     });
+    out.unshift({ name: ghost + ' ± 10 %', group: 'ghostband', parent: 'ghost0.9', x: out[0].x, y: out[0].y, x2: out[1].x, y2: out[1].y,
+                  color: col, mode: 'band', noAuto: true });
+    return out;
   }
 
   // ---------------------------------------------------------------- frequency labels on the Nyquist plot

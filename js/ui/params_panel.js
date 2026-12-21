@@ -171,7 +171,7 @@ Y.paramsPanel = (function () {
 
   function bindList() {
     var host = $('#param-list');
-    // the ±20 % curves of the parameter whose row the mouse is on, else the row with the keyboard focus (Y.plots.ghost)
+    // the ±10 % band of the parameter whose row the mouse is on, else the row with the keyboard focus (Y.plots.ghost)
     function rowName(el) { var r = el && el.closest ? el.closest('.prow') : null; return r ? r.getAttribute('data-name') : null; }
     host.addEventListener('mouseover', function (e) { Y.plots.ghost(rowName(e.target)); });
     host.addEventListener('mouseleave', function () { Y.plots.ghost(host.contains(document.activeElement) ? rowName(document.activeElement) : null); });

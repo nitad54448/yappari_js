@@ -168,16 +168,18 @@ test('Sensitivity colours the Nyquist model curve by the leading parameter, expo
   show('zr'); assert(P.zr.series.some(s => String(s.group).startsWith('part')), 'Zr still shows the contributions');
   Y.state.setSetting('sensitivity', false);
 });
-test('the parameter row under the mouse draws the model at 0.8 and 1.2 times that parameter, without rescaling', () => {
+test('the parameter row under the mouse draws the model at 0.9 and 1.1 times that parameter and fills between, without rescaling', () => {
   show('nyq'); const before = { ...P.nyq.view };
   Y.plots.ghost('R2'); flush();
-  const g = P.nyq.series.filter(s => String(s.group).startsWith('ghost'));
-  assert.equal(g.length, 2); assert(g.every(s => s.noAuto));
+  const g = P.nyq.series.filter(s => String(s.group).startsWith('ghost') && s.mode === 'lines');
+  const band = P.nyq.series.find(s => s.mode === 'band');
+  assert.equal(g.length, 2); assert(g.every(s => s.noAuto) && band && band.noAuto);
+  assert(band.x === g[0].x && band.x2 === g[1].x);
   const fit = P.nyq.series.find(s => s.group === 'fit' && s.mode === 'lines');
   const width = s => Math.max(...s.x) - Math.min(...s.x);
-  assert(width(g[0]) < width(fit) && width(g[1]) > width(fit));   // R2 x 0.8 gives a smaller arc, x 1.2 a larger one
+  assert(width(g[0]) < width(fit) && width(g[1]) > width(fit));   // R2 x 0.9 gives a smaller arc, x 1.1 a larger one
   assert.deepStrictEqual({ ...P.nyq.view }, before);
-  show('bode'); assert.equal(P.mod.series.filter(s => String(s.group).startsWith('ghost')).length, 2);
+  show('bode'); assert.equal(P.mod.series.filter(s => String(s.group).startsWith('ghost')).length, 3);
   Y.plots.ghost(null); flush(); show('nyq'); assert(!P.nyq.series.some(s => String(s.group).startsWith('ghost')));
 });
 console.log(checks + ' plot scaling checks passed.');
