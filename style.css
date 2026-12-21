@@ -236,12 +236,17 @@ body.busy .plot-canvas { cursor: progress; }
 .settings legend { font-weight: 600; padding: 0 8px 0 0; }
 .block { margin-top: 28px; padding-top: 10px; border-top: 1px solid var(--rule); max-width: 980px; }
 .block h2 { font-size: 13px; margin: 0 0 2px; }
-.form-grid { display: grid; grid-template-columns: minmax(140px, auto) minmax(0, 1fr); gap: 8px 14px; align-items: center; }
-.form-grid > label { color: var(--ink-2); }
+/* labels line up with the first line of their control (28px tall), not with the middle of control plus hint */
+.form-grid { display: grid; grid-template-columns: minmax(140px, auto) minmax(0, 1fr); gap: 8px 14px; align-items: start; }
+.form-grid > label { color: var(--ink-2); padding-top: 5px; }
+.form-grid > div { min-height: 28px; }
+.form-grid > div > input[type=checkbox] { margin-top: 7px; }
 .form-grid small { display: block; color: var(--ink-3); font-size: 11.5px; margin-top: 2px; }
-.form-grid .check-hint { display: flex; align-items: center; gap: 10px; }
-.form-grid .check-hint input { flex: none; }
-.form-grid .check-hint small { margin-top: 0; }
+.form-grid .check-hint { display: flex; align-items: flex-start; gap: 10px; }
+.form-grid .check-hint input { flex: none; margin-top: 7px; }
+.form-grid .check-hint small { margin-top: 0; padding-top: 6px; }
+/* a list of things to tick: box, then its name, across both columns */
+.form-grid > label.box-first { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: 8px; padding-top: 0; color: var(--ink); cursor: pointer; }
 .form-grid input:not([type=checkbox]), .form-grid select, .form-grid textarea { width: 100%; }
 .form-grid textarea { resize: vertical; font-family: var(--font-code, ui-monospace, monospace); font-size: 12px; }
 table.grid { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
@@ -550,9 +555,15 @@ body.resizing .plot-canvas { pointer-events: none; }
 @media (max-width: 920px) { .top .menus { margin-left: 0; } }
 
 /* fit progress lives in the status bar, only while a job runs */
-.status { grid-template-columns: auto minmax(220px, 30%) minmax(0, 1fr) auto; }
-.status .progress { grid-column: auto; width: 220px; }
-@media (max-width: 920px) { .status { grid-template-columns: auto minmax(0, 1fr); } .status .progress { grid-column: 1 / -1; width: auto; } }
+.status { grid-template-columns: auto minmax(220px, 30%) minmax(0, max-content) auto minmax(0, 1fr) auto; }
+.status .msg { grid-column: 3; }
+/* Undo offered for a few seconds after deleting datasets (Y.ui.offerUndo), right after the message it belongs to */
+.status-undo { grid-column: 4; padding: 2px 12px; font-weight: 600; }
+.status .progress { grid-column: 6; width: 220px; }
+@media (max-width: 920px) {
+  .status { grid-template-columns: auto minmax(0, 1fr); }
+  .status .msg, .status .progress { grid-column: 1 / -1; } .status .progress { width: auto; } .status-undo { grid-column: auto; }
+}
 
 /* commands that cannot run now: greyed menu items (still reachable with the arrow keys), reason in the tooltip */
 .menu-pop button[aria-disabled="true"] { color: var(--ink-3); cursor: default; }
@@ -598,7 +609,7 @@ dialog.custom-format-dialog { width: min(860px, 94vw); }
 .search-setup .search-kinds { display: flex; gap: 6px 16px; flex-wrap: wrap; margin: 0 0 10px; }
 .search-setup label { display: inline-flex; align-items: center; gap: 6px; margin-right: 10px; }
 .search-setup p { margin: 0 0 10px; }
-.search-setup .search-seed { width: 11ch; font-variant-numeric: tabular-nums; }
+.search-setup .search-seed { width: calc(10ch + 18px); font-variant-numeric: tabular-nums; }
 .search-setup .search-maxse { width: 5ch; text-align: right; }
 .search-setup input[type=range]:disabled + output { color: var(--ink-3); }
 .search-error { color: var(--err); min-height: 1.2em; }
@@ -622,6 +633,11 @@ dialog.search-dialog { width: min(1480px, 98vw); }
 .search-results td.c-code { font-family: var(--font-code); white-space: nowrap; color: var(--ink); }
 .search-results td.c-prob { font-weight: 600; color: var(--ink); }
 .search-results td.c-eq { color: var(--ink-3); }
+.search-results.no-equiv .c-eq { display: none; }            /* no row has equivalent circuits: the column goes */
+.search-dialog .search-how { margin: 4px 0 10px; color: var(--ink-2); font-size: 12px; }
+.search-dialog .search-how summary { cursor: pointer; padding: 2px 0; color: var(--ink); }
+.search-dialog .search-how p { margin: 4px 0 0; }
+.search-dialog .search-note { color: var(--warn); min-height: 1.2em; margin: 0 0 6px; font-size: 12px; }
 .search-results tr.selected td.c-eq { color: var(--selection-ink); }
 .search-results td.c-eq select { width: 230px; max-width: 230px; box-sizing: border-box; text-overflow: ellipsis; font-family: var(--font-code); font-size: 11.5px; padding: 2px 4px; }
 .search-results td.c-status { min-width: 150px; color: var(--ink-2); }

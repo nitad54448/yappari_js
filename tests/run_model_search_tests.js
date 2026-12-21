@@ -36,7 +36,7 @@ test('display sorting toggles without changing top-100 retention',()=>{
 });
 test('scaled residual plot includes percent and frequency labels',()=>{
  let labels=[];const ctx={beginPath(){},moveTo(){},lineTo(){},stroke(){},fillText(t){labels.push(t)}};
- M.plot({getContext:()=>ctx},[[0,-.1,.2],[2,.3,-.4]]);assert(labels.some(t=>t.includes('%')));assert(labels.some(t=>t.includes('Frequency')));assert(labels.includes('0.0%'));
+ M.plot({getContext:()=>ctx},[[0,-.1,.2],[2,.3,-.4]]);assert(labels.some(t=>t.includes('%')));assert(labels.some(t=>t.includes('f /Hz')));assert(labels.includes('0%'));
 });
 test('FOM follows fit weights; known sigma uses weighted SSE',()=>{
  const c=M.candidate('R',allowed,1), d={f:Float64Array.from([1,10]),zr:Float64Array.from([1,10]),zi:Float64Array.from([0,0])};
@@ -91,7 +91,7 @@ class Node {
  contains(n){return this===n||this.children.some(c=>c===n||(c.contains&&c.contains(n)));}
  setAttribute(k,v){this.attrs[k]=String(v);} removeAttribute(k){delete this.attrs[k];} getContext(){return null;} querySelector(s){return this.controls[s]||null;}
  querySelectorAll(s){return this.controls[s]||[];}
- closest(){return {querySelectorAll:()=>[{},{},{}],classList:{add(){}}};}
+ closest(){return {querySelectorAll:()=>[{focus(){}},{focus(){}},{focus(){}}],classList:{add(){}},contains:()=>false};}
 }
 async function lifecycle(action){
  let ds={id:'test',fit:{},p:{}},busy=false,applied=0,history=0,cancelled=0,calls=0,modelOpts='unset',meta=null;
@@ -108,17 +108,18 @@ async function lifecycle(action){
    b.controls['.search-starts']={value:'8'};b.controls['.search-seed']={value:'12345'};b.controls['.search-maxse']={value:'50'};
    b.controls['.search-drop-bounds']={checked:false};b.controls['.search-drop-se']={checked:action==='reject'};return true;
   }
-  b.controls['.search-status']=new Node('p');b.controls['.search-progress']=new Node('progress');b.controls['.search-count']=new Node('p');b.controls['tbody']=new Node('tbody');opts.onOpen(b);
+  b.controls['.search-status']=new Node('p');b.controls['.search-progress']=new Node('progress');b.controls['.search-count']=new Node('p');b.controls['tbody']=new Node('tbody');
+  b.controls['.search-note']=new Node('p');b.controls['.search-results']={classList:{toggle(){}}};opts.onOpen(b);
   progress=()=>{
    if(action==='cancel'){finished(null);return;}
    if(action==='stopApply'){opts.buttons[0].onClick();assert(busy);assert.equal(applied,0);}
    if(['completeApply','applySigma','reject','failedFinal','noSeed'].includes(action)){
-    assert(b.controls['.search-count'].textContent.includes('2 / 2 models done'));
+    assert(b.controls['.search-status'].textContent.includes('2 of 2 models done'));
     assert.equal(b.controls['.search-progress'].value,2);assert.equal(b.controls['.search-progress'].max,2);
-    if(action!=='noSeed')assert(b.controls['.search-status'].textContent.includes('2 stopped early'));
+    if(action!=='noSeed')assert(b.controls['.search-count'].textContent.includes('2 stopped early'));
    }
    if(action==='reject'||action==='noSeed'){
-    assert(b.controls['.search-status'].textContent.includes('2 rejected'));
+    assert(b.controls['.search-count'].textContent.includes('2 rejected'));
     assert.equal(b.controls['tbody'].children.length,0);finished(null);return;
    }
    const row=b.controls['tbody'].children[0];assert(row,'reliable completed fit retained');row.onclick();
@@ -168,6 +169,7 @@ async function equivSelectHold(){
    body.controls['.search-drop-bounds']={checked:false};body.controls['.search-drop-se']={checked:false};return true;
   }
   body.controls['.search-status']=new Node('p');body.controls['.search-progress']=new Node('progress');body.controls['.search-count']=new Node('p');body.controls['tbody']=new Node('tbody');
+  body.controls['.search-note']=new Node('p');body.controls['.search-results']={classList:{toggle(){}}};
   opts.onOpen(body);return finish;
  }};
  Y.app={fitMode:()=>'single'};

@@ -220,6 +220,7 @@ function makeEl(tag) {
   // Fix 5, 7, 8, 9, 12, 13: UI & commands tests inside isolated browser-like vm context
   const toasts = [], logs = [], downloads = [];
   let confirmReply = true, promptReply = null, modalFn = null, fetchFn = null;
+  const undoOffers = [];
   const dlg = makeEl('dialog'); dlg.open = false;
   const dsListEl = makeEl('div'), dsCountEl = makeEl('div'), dataMenuBtn = makeEl('button');
   dataMenuBtn.setAttribute('data-menu', 'data');
@@ -285,6 +286,7 @@ function makeEl(tag) {
     readText: async f => f._text,
     menu(btn, items) { btn._lastMenu = items; },
     able() {},
+    offerUndo(snap, what) { undoOffers.push({ snap, what }); },
     logEntries: () => [],
     logLoad() {}
   };
@@ -329,10 +331,17 @@ function makeEl(tag) {
   await Y.cmd.inView(false);
   assert.strictEqual(confirmCalls, 1, 'inView(false) must confirm when ONE dataset loses all its unmasked points');
 
-  // Fix 5: deleteDatasets aborts if selection changes while confirm is open
-  confirmReply = () => { Y.state.selectIds([dsA.id]); return true; };
-  await Y.cmd.deleteDatasets();
-  assert.strictEqual(Y.state.S.datasets.length, 2, 'deleteDatasets must abort if selection changed during confirm');
+  // 1.41: deleteDatasets asks nothing; it deletes at once and offers Undo with the restore point taken before
+  confirmCalls = 0;
+  confirmReply = () => { confirmCalls++; return false; };
+  Y.state.addDatasets([{ name: 'dsC', f: raw.f, zr: Float64Array.from(raw.zr), zi: Float64Array.from(raw.zi) }]);
+  const dsC = Y.state.S.datasets.find(d => d.name === 'dsC');
+  Y.state.selectIds([dsC.id]);
+  Y.cmd.deleteDatasets();
+  assert.strictEqual(confirmCalls, 0, 'deleteDatasets must not ask');
+  assert(Y.state.S.datasets.length === 2 && !Y.state.byId(dsC.id), 'deleteDatasets deletes the selected dataset at once');
+  assert(undoOffers.length === 1 && undoOffers[0].snap != null && /1 dataset/.test(undoOffers[0].what), 'deleteDatasets offers Undo: ' + JSON.stringify(undoOffers));
+  Y.state.selectIds([dsA.id, dsB.id]);
 
   // Fix 5: correction rejects negative A & L (invoked via Data menu)
   Y.cmd.init();

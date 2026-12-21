@@ -65,15 +65,22 @@ Y.ui = (function () {
         }
       });
       dlg.showModal();
-      var first = body.querySelector('input:not([type=checkbox]), select') || row.querySelector('.primary, .danger');
+      // first field that can take input; else the safe button: Cancel when the action is destructive, so a stray
+      // Enter does not delete, otherwise the primary button
+      var first = body.querySelector('input:not([type=checkbox]):not(:disabled), select:not(:disabled), textarea:not(:disabled)') ||
+        (row.querySelector('.danger') ? row.querySelector('button:not(.danger)') : row.querySelector('.primary')) || row.querySelector('button');
       if (first) { first.focus(); if (first.select) first.select(); }
       if (o.onOpen) o.onOpen(body);
     });
   }
 
-  // fields: [{key, label, type: number|text|select|checkbox, value, options [[v, label]], hint}]
+  // fields: [{key, label, type: number|text|select|checkbox, value, options [[v, label]], hint, boxFirst}]
+  // boxFirst (checkbox): the box, then its label, on one row across both columns (a list of things to tick)
   function fieldHTML(f) {
     var id = 'f_' + f.key, v = f.value == null ? '' : f.value, ctl, w = f.when ? ' data-when="' + esc(f.when) + '"' : '';
+    if (f.type === 'checkbox' && f.boxFirst) {
+      return '<label class="box-first" for="' + id + '"' + w + '><input type="checkbox" id="' + id + '" data-key="' + f.key + '"' + (v ? ' checked' : '') + '> ' + esc(f.label) + '</label>';
+    }
     if (f.type === 'select') {
       ctl = '<select id="' + id + '" data-key="' + f.key + '">' + f.options.map(function (o) {
         return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(v) ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
@@ -189,9 +196,31 @@ Y.ui = (function () {
     while (list.children.length > 500) list.removeChild(list.lastChild);
   }
   function toast(msg, kind, merge, snap) {
+    hideUndo();                                          // a newer message: the Undo offered for an older action goes
     var el = $('#status-msg');
     if (el) { el.textContent = msg; el.className = 'msg ' + (kind || 'info'); el.title = msg; }
     log(msg, kind, snap !== undefined ? snap : (Y.history ? Y.history.takePending() : null), merge);
+  }
+
+  // An Undo button next to the status message, for UNDO_MS after an action that is undone in one step (deleting
+  // datasets, instead of asking first). It restores the restore point snap, so it is exact even after later edits that
+  // took no restore point; any newer status message removes it. It stays while it has the focus.
+  var UNDO_MS = 10000, undoTimer = null;
+  function hideUndo() {
+    var b = $('#status-undo');
+    clearTimeout(undoTimer); undoTimer = null;
+    if (!b || b.hidden) return;
+    var had = document.activeElement === b;
+    b.hidden = true; b.onclick = null;
+    if (had) { var c = $('#cmdline'); if (c) c.focus(); }
+  }
+  function offerUndo(snap, what) {
+    var b = $('#status-undo');
+    if (!b || snap == null) return;
+    b.hidden = false; b.setAttribute('aria-label', 'Undo ' + what);
+    b.onclick = function () { hideUndo(); Y.history.restore(snap); };
+    clearTimeout(undoTimer);
+    (function arm() { undoTimer = setTimeout(function () { if (document.activeElement === b) arm(); else hideUndo(); }, UNDO_MS); })();
   }
 
   // ---------------------------------------------------------------- drop-down menus
@@ -303,7 +332,7 @@ Y.ui = (function () {
     else { p.removeAttribute('aria-valuemax'); p.removeAttribute('aria-valuenow'); p.setAttribute('aria-valuetext', total < 0 ? 'working' : ''); }
   }
 
-  return { modal: modal, prompt: prompt, confirm: confirm, fieldHTML: fieldHTML, collect: collect, toast: toast, log: log, logEntries: logEntries, logLoad: logLoad,
+  return { modal: modal, prompt: prompt, confirm: confirm, fieldHTML: fieldHTML, collect: collect, toast: toast, offerUndo: offerUndo, log: log, logEntries: logEntries, logLoad: logLoad,
            menu: menu, closeMenu: closeMenu, able: able, isOff: isOff, fieldError: fieldError, pickFiles: pickFiles, readText: readText, progress: progress,
            esc: esc, h: h, parseNum: parseNum };
 })();

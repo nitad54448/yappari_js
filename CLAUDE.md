@@ -19,6 +19,7 @@ node tests/run_model_search_tests.js
 node tests/run_worker_search_tests.js
 node tests/run_review9_tests.js
 node tests/run_review10_tests.js
+node tests/run_review11_tests.js
 python tests/browser_test.py          # needs Python Playwright + Chromium (see README §18)
 ```
 
@@ -45,7 +46,8 @@ test, or a throwaway `vm` sandbox with a stub DOM and stubs for `Y.ui`, `Y.plots
   row). A toast merge key that goes with it must match.
 - After any `await` (`ui.confirm`, `ui.prompt`), check the state again before acting. The page stays live while
   a dialog is open (file drops, for example), so recompute or verify what was computed before the question.
-- Ask before an action that leaves a dataset with no unmasked points, or deletes data.
+- Ask before an action that leaves a dataset with no unmasked points, or deletes data. Exception: deleting whole
+  datasets asks nothing and offers Undo in the status bar instead (`Y.ui.offerUndo` with the restore point).
 - Parse a frequency typed by the user with `parseFreq` (SI prefixes k, M, m, u, µ, μ; case-sensitive), not
   `ui.parseNum`.
 - Validate values read from `localStorage` (`Y.state.load`) before use; they may be missing or corrupt.

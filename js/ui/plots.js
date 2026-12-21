@@ -365,7 +365,7 @@ Y.plots = (function () {
     var groups = [], seen = new Set();
     parts.forEach(function (p) { p.legendGroups().forEach(function (g) { if (!seen.has(g.group)) { seen.add(g.group); groups.push(g); } }); });
     if (!groups.length) { Y.ui.toast(tab === 'd3' ? 'The 3D view has no series to hide.' : 'Nothing is plotted yet. Select a dataset first.', 'warn'); return; }
-    Y.ui.prompt('Show or hide series', groups.map(function (g, i) { return { key: 'g' + i, label: g.name, type: 'checkbox', value: !g.off }; }), 'Apply',
+    Y.ui.prompt('Show or hide series', groups.map(function (g, i) { return { key: 'g' + i, label: g.name, type: 'checkbox', value: !g.off, boxFirst: true }; }), 'Apply',
       'Ticked series are drawn. This is the same as clicking their entry in the legend of the plot.').then(function (v) {
       if (!v) return;
       parts.forEach(function (p) {

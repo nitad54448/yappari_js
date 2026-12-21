@@ -570,15 +570,13 @@ Y.cmd = (function () {
     ui.toast(n ? 'Unmasked ' + plural(n, 'point') + '.' : 'No masked points in the selected datasets.', 'info');
   }
 
-  async function deleteDatasets() {
+  // no question first: the status bar offers Undo for a few seconds (and Data, Undo or the Log restore it later)
+  function deleteDatasets() {
     if (!idle() || !haveSel()) return;
-    var key = Array.from(S.sel).join(','), n = S.sel.size;
-    if (!(await ui.confirm('Delete ' + plural(n, 'selected dataset') + '? (Undo brings them back.)', 'Delete', true, 'Delete datasets'))) return;
-    if (!idle() || !haveSel()) return;
-    if (Array.from(S.sel).join(',') !== key) { ui.toast('The selection changed while the question was open. Nothing was deleted; run the command again.', 'warn'); return; }
-    snapshot('delete datasets');
+    var n = S.sel.size, snap = snapshot('delete datasets');
     Y.state.removeDatasets(Array.from(S.sel));
     ui.toast('Deleted ' + plural(n, 'dataset') + '.', 'info');
+    ui.offerUndo(snap, 'deleting ' + plural(n, 'dataset'));
   }
 
   // Normalization of Z, per dataset: none, a correction factor, electrode area (Ω·cm²) or resistivity (Ω·cm)
@@ -1113,7 +1111,7 @@ Y.cmd = (function () {
              ['Load 24 demo spectra', demo, 'read']],
       data: [['Undo the last command', undo, 'undo'], null,
              ['Mask points in the current view', function () { inView(false); }, 'inView'], ['Unmask selected datasets', unmask, 'unmask'],
-             ['Delete points in the current view…', function () { inView(true); }, 'deleteInView'], ['Delete selected datasets…', deleteDatasets, 'edit'], null,
+             ['Delete points in the current view…', function () { inView(true); }, 'deleteInView'], ['Delete selected datasets', deleteDatasets, 'edit'], null,
              ['Normalize: area, resistivity or factor…', correction, 'edit'], ['Negate Zi', negateZi, 'edit'], null,
              ['Add random noise…', noise, 'edit'], ['Spline to a log frequency grid…', spline, 'edit'],
              ['Smooth (Savitzky–Golay)…', smooth, 'edit'], ['Average selected datasets', average, 'average'], null,

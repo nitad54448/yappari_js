@@ -388,7 +388,7 @@ Y.paramsPanel = (function () {
     });
     $('#set-reset').addEventListener('click', function () {
       if (S.busy) { Y.ui.toast('A fit is running. Wait for it to finish or press Stop.', 'warn'); return; }
-      Y.ui.confirm('Reset fit, data, simulation and plot settings to their original values?', 'Reset settings').then(function (ok) {
+      Y.ui.confirm('Reset fit, data, simulation and plot settings to their original values?', 'Reset settings', false, 'Reset settings').then(function (ok) {
         if (ok && !S.busy) { Y.history.take('reset settings', { settings: true }); Y.state.resetSettings(); Y.ui.toast('Settings reset.', 'info'); }
       });
     });

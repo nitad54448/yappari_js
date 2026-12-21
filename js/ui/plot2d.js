@@ -328,8 +328,17 @@ Y.Plot2D = (function () {
       c.strokeRect(this.hoverPt[0] - hb, this.hoverPt[1] - hb, 2 * hb, 2 * hb);
     }
     if (!this.series.length && this.o.empty) {
-      c.fillStyle = T.ink2; c.font = Math.round(T.titleSize * 13 / 12) + 'px ' + T.font; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText(this.o.empty, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
+      var fs = Math.round(T.titleSize * 13 / 12);
+      c.fillStyle = T.ink2; c.font = fs + 'px ' + T.font; c.textAlign = 'center'; c.textBaseline = 'middle';
+      // wrapped to the plot area, so a narrow plot (square Nyquist frame) does not run the text over the axes
+      var room = Math.max(40, b.x1 - b.x0 - 24), lines = [], line = '';
+      String(this.o.empty).split(' ').forEach(function (w) {
+        var t = line ? line + ' ' + w : w;
+        if (line && c.measureText(t).width > room) { lines.push(line); line = w; } else line = t;
+      });
+      if (line) lines.push(line);
+      var lh = Math.round(fs * 1.4), y0 = (b.y0 + b.y1) / 2 - (lines.length - 1) * lh / 2;
+      lines.forEach(function (t, i) { c.fillText(t, (b.x0 + b.x1) / 2, y0 + i * lh); });
     }
     this._legend(c, T);
     if (this.drag && this.drag.mode === 'zoom' && this.drag.moved) {

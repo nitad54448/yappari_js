@@ -746,7 +746,7 @@ All act on the selected datasets (Data menu, or the command line).
 | **Average selected datasets** | New dataset: point-by-point mean, masked points included; all datasets must share the same frequencies. |
 | **Simulate spectrum** | New dataset from the circuit and the current values (Settings → Simulation). |
 | **Mask / Unmask / Delete points** | See [Masked points](#masked-points). |
-| **Delete selected datasets** | After confirmation. |
+| **Delete selected datasets** | At once, without a question: *Undo* appears next to the status message for 10 s (later: Data → Undo, or *Restore before* in the Log). |
 
 Dataset list: click to select, Ctrl+click to add one, Shift+click for a range, Ctrl+A for all; Delete removes; F2
 or double-click renames; drag to reorder. `select>>text` selects by name (regular expressions work).
@@ -969,6 +969,6 @@ Circuits with the same elements whose fitted curves differ on the dataset by les
 
 By default, converged fits are kept and parameters at a limit, without a standard error, or with SE above the chosen threshold (default 50%) are listed in the **Notes** column; optional checkboxes in the setup dialog can discard such fits instead.
 
-Click any column title to sort ascending/descending. Sorting only changes display order; retention always uses the ranking score (`ln P` or `FOM`). Residual mini-plots show blue Zr and red Zi with labeled percentage ticks, a zero line and logarithmic frequency ticks in Hz; each plot scales to its own residual range. The Residuals column sorts by RMS.
+Click any column title to sort ascending/descending. Sorting only changes display order; retention always uses the ranking score (`ln P` or `FOM`). Residual mini-plots show blue Zr and red Zi with labeled percentage ticks, a zero line and logarithmic frequency ticks in Hz (written with SI prefixes: 100, 1.2k); each plot scales to its own residual range. The Residuals column sorts by RMS.
 
-**Stop** retains completed fits, including completed starts of partially fitted circuits. Click a row (optionally choosing an equivalent form from its dropdown) and **Apply circuit** to stop and install its circuit, best fitted values, parameter limits from the search, all fit flags and statistics. Applying is undoable. **Cancel** or Escape stops the search and leaves the current model and parameters unchanged. The selected dataset stays protected while the results dialog is open. Worker circuit caches are bounded.
+**Stop** retains completed fits, including completed starts of partially fitted circuits. When the search ends or is stopped, the top-ranked row is selected and gets the focus, *Stop* goes away and *Cancel* becomes *Close*. The explanation of the ranking and the counts of the search are under *How the ranking works* above the table. From `file://` the search stops at once with a message saying that the catalogue needs a web server. Click a row (optionally choosing an equivalent form from its dropdown) and **Apply circuit** to stop and install its circuit, best fitted values, parameter limits from the search, all fit flags and statistics. Applying is undoable. **Cancel** (**Close** once the search has ended) or Escape stops the search and leaves the current model and parameters unchanged. The selected dataset stays protected while the results dialog is open. Worker circuit caches are bounded.

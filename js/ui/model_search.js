@@ -224,21 +224,30 @@ Y.modelSearch = (function () {
     ctx.font = '12px ' + (th ? th.font : 'sans-serif'); ctx.fillStyle = th ? th.ink2 : '#52606d'; ctx.strokeStyle = th ? th.axis : '#9aa5b1';
     [-1, 0, 1].forEach(function (v) {
       var y = 44 - 32 * v; ctx.beginPath(); ctx.moveTo(65, y); ctx.lineTo(328, y); ctx.stroke();
-      ctx.textAlign = 'right'; ctx.fillText((v * ymax).toPrecision(2) + '%', 61, y + 4);
+      ctx.textAlign = 'right'; ctx.fillText(short(v * ymax) + '%', 61, y + 4);
     });
     ctx.textAlign = 'center';
     [0, .5, 1].forEach(function (fraction) {
       var x = 65 + 263 * fraction, logf = xmin + fraction * (xmax - xmin);
       ctx.beginPath(); ctx.moveTo(x, 76); ctx.lineTo(x, 81); ctx.stroke();
-      ctx.fillText(Math.pow(10, logf).toPrecision(2), x, 94);
+      ctx.textAlign = fraction === 1 ? 'right' : 'center';             // the last label ends at its tick, inside the canvas
+      ctx.fillText(hz(Math.pow(10, logf)), fraction === 1 ? x + 4 : x, 94);
     });
-    ctx.fillText('Frequency (Hz, log scale)', 196, 108);
+    ctx.textAlign = 'center';
+    ctx.fillText('f /Hz, log scale', 196, 108);
     [1, 2].forEach(function (j) {
       ctx.strokeStyle = j === 1 ? colZr : colZi; ctx.beginPath();
       samples.forEach(function (s, i) { var x = 65 + 263 * (s[0] - xmin) / (xmax - xmin || 1), y = 44 - 32 * s[j] / ymax;
         if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); ctx.stroke();
     });
     canvas.title = 'Residuals / |Z| (%), log frequency; blue Zr, red Zi. Range ±' + ymax.toPrecision(3) + '%';
+  }
+  // axis numbers of the residual thumbnails: 2 significant digits without exponent notation (200, 0.5), frequencies with an SI
+  // prefix (1.2k, 35m)
+  function short(v) { return String(Number(v.toPrecision(2))); }
+  function hz(f) {
+    var u = [[1e6, 'M'], [1e3, 'k'], [1, ''], [1e-3, 'm'], [1e-6, 'µ']];
+    for (var i = 0; i < u.length; i++) if (f >= u[i][0] * 0.9995 || i === u.length - 1) return short(f / u[i][0]) + u[i][1];
   }
   function num(v) { v = String(v == null ? '' : v).trim().replace(',', '.'); return v === '' ? NaN : Number(v); }
   function pct(x) { return !(x > 0) ? '0' : x >= 99.95 ? '100' : x >= 10 ? x.toFixed(1) : x >= 0.01 ? x.toPrecision(2) : '<0.01'; }
@@ -308,13 +317,14 @@ Y.modelSearch = (function () {
     var columns = [['rank', 'Rank', 'c-num'], ['cdc', 'Circuit', 'c-code'], ['equiv', 'Equivalent', 'c-eq'], ['elements', 'Elements', 'c-num'], ['parameters', 'Parameters', 'c-num'],
                    ['prob', 'P %', 'c-num c-prob'], ['score', 'Δ ln P', 'c-num'], ['prior', 'Prior', 'c-num'], ['rms', 'RMS %', 'c-num'], ['hits', 'Same minimum', 'c-num'],
                    ['status', 'Fit status', 'c-status'], ['notes', 'Notes', 'c-notes'], ['residuals', 'Residuals', 'c-res']];
-    body.innerHTML = '<p class="search-status" role="status"></p><progress class="search-progress" aria-label="Model search progress"></progress><p class="search-count"></p>' +
-      '<p>' + (mode === 'bayes' ? 'Ranked by posterior probability: Laplace evidence of the fit (fit quality and an Occam factor for each parameter, against priors scaled to the measured window) × literature prior of the circuit (Prior: its weight in catalog/priors.txt). ' :
+    body.innerHTML = '<p class="search-status" role="status"></p><progress class="search-progress" aria-label="Model search progress"></progress>' +
+      '<p class="search-note" role="alert"></p>' +
+      '<details class="search-how"><summary>How the ranking works, and the counts of this search</summary><p class="search-count"></p><p>' + (mode === 'bayes' ? 'Ranked by posterior probability: Laplace evidence of the fit (fit quality and an Occam factor for each parameter, against priors scaled to the measured window) × literature prior of the circuit (Prior: its weight in catalog/priors.txt). ' :
         'Ranked by BIC (fit weighting, ln m per parameter and λ ln m per element); P % from BIC weights. ') +
       'P % is relative to all circuits searched (equivalent ones counted once); Δ ln P against the best. Equivalent: circuits with the same elements whose model curves differ by less than ' + (100 * Y.modelRank.EQUIV) + '% of the residuals (they cannot be told apart on these data) are one row, ranked as one model (highest prior of its forms, mean evidence); choose one in the list to apply it. ' +
       'Up to ' + nStarts + ' starts per circuit (seed ' + seed + ') + one refinement, with your fit settings. Notes: parameters at a limit or with a standard error above ' + filters.maxSE + '%' +
       (filters.bounds || filters.se ? '; circuits with ' + [filters.bounds ? 'a parameter at a limit' : '', filters.se ? 'such a standard error' : ''].filter(Boolean).join(' or ') + ' are discarded' : '') +
-      '. Same minimum: starts that reached the best fit. Residuals: blue Zr, red Zi, normalized by |Z|. Click a row to select it; click a column title to sort.</p>' +
+      '. Same minimum: starts that reached the best fit. Residuals: blue Zr, red Zi, normalized by |Z|. Click a row to select it; click a column title to sort.</p></details>' +
       '<div class="search-scroll"><table class="search-results"><thead><tr>' + columns.map(function (c) {
       return '<th data-sort="' + c[0] + '" class="' + c[2] + '"><button type="button">' + c[1] + '</button></th>'; }).join('') + '</tr></thead><tbody></tbody></table></div>';
     body.querySelectorAll('th[data-sort]').forEach(function (th) {
@@ -322,14 +332,13 @@ Y.modelSearch = (function () {
         var key = th.getAttribute('data-sort'); ascending = sortKey === key ? !ascending : ['score', 'prob', 'prior'].indexOf(key) < 0; sortKey = key; dirty = true; holdSelect = null; selectMouse = false; render();
       };
     });
-    var buttons, timer, holdSelect = null, selectMouse = false;
+    var buttons, dlgEl = null, timer, holdSelect = null, selectMouse = false, focusAfter = false;
     function selectActive(table) {
       if (!holdSelect) return false;
       if (table && table.contains && !table.contains(holdSelect)) { holdSelect = null; selectMouse = false; return false; }
       return true;
     }
     function syncSelection(table) {
-      if (buttons) buttons[2].disabled = rows.indexOf(selected) < 0;
       if (!table || !table.children) return;
       for (var i = 0; i < table.children.length; i++) {
         var row = table.children[i], on = row._cl === selected;
@@ -349,17 +358,24 @@ Y.modelSearch = (function () {
       var wasStopped = stopped;
       stopped = true; controller.abort(); if (active) active.cancel();
       activeModels.forEach(retain); activeModels = [];
-      if (!wasStopped) { label = 'Stopped, results kept'; dirty = true; render(); }
+      if (!wasStopped) { label = 'Stopped, results kept'; if (!selected && rows.length) selected = rows[0]; dirty = true; render(); }
     }
     function render() {
       if (closed) return;
-      body.querySelector('.search-status').textContent = label + ' · ' + scanned + ' models scanned · ' + fitted + ' circuits fitted · ' + attempts + ' fits completed · ' +
+      body.querySelector('.search-status').textContent = total === null ? label + (stopped ? '.' : ', counting eligible models…') :
+        label + ' · ' + fitted + ' of ' + total + ' models done' + (stopped || fitted >= total ? '' : ', ' + (total - fitted) + ' remaining') + '.';
+      body.querySelector('.search-count').textContent = scanned + ' models scanned · ' + fitted + ' circuits fitted · ' + attempts + ' fits completed · ' +
         early + ' stopped early (same minimum twice) · ' + invalid + ' invalid/skipped · ' + (excluded ? excluded + ' excluded (prior weight 0) · ' : '') +
-        rejected + ' rejected (no converged fit' + (filters.bounds || filters.se ? ', or discarded by your filters' : '') + ') · ' + workers + ' workers' + (priorText ? ' · ' + priorText : '');
+        rejected + ' rejected (no converged fit' + (filters.bounds || filters.se ? ', or discarded by your filters' : '') + ') · ' + workers + ' workers' + (priorText ? ' · ' + priorText : '') + '.';
       var progress = body.querySelector('.search-progress');
       if (total !== null) { progress.max = Math.max(1, total); progress.value = total ? fitted : 1; }
-      body.querySelector('.search-count').textContent = total === null ? 'Counting eligible models…' : fitted + ' / ' + total + ' models done · ' + (total - fitted) + ' remaining · ' + attempts + ' fits';
-      if (buttons) { buttons[0].disabled = stopped; buttons[2].disabled = rows.indexOf(selected) < 0; }
+      else if (stopped) { progress.max = 1; progress.value = 0; }           // a stopped search: no running bar
+      if (buttons) {
+        // after the search Stop goes and Cancel becomes Close; focus that was on Stop moves to the chosen row
+        var onStop = document.activeElement === buttons[0];
+        buttons[0].hidden = stopped; buttons[1].textContent = stopped ? 'Close' : 'Cancel';
+        if (stopped && onStop) focusAfter = true;
+      }
       if (!dirty) return;
       var table = body.querySelector('tbody');
       if (selectActive(table)) return;
@@ -412,13 +428,22 @@ Y.modelSearch = (function () {
         function choose() { selected = cl; dirty = true; holdSelect = null; selectMouse = false; render(); }
         tr.onclick = choose; tr.onkeydown = function (e) { if (e.target && (e.target.tagName === 'SELECT' || e.target.tag === 'select')) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } }; table.appendChild(tr);
       });
+      body.querySelector('.search-results').classList.toggle('no-equiv', !rows.some(function (cl) { return cl.members.length > 1; }));
+      if (selected) note('');
+      if (focusAfter) {
+        focusAfter = false;
+        var row = table.querySelector('tr.selected');
+        if (row) row.focus(); else if (buttons) buttons[1].focus();
+      }
     }
+    function note(msg) { body.querySelector('.search-note').textContent = msg; }
     Y.state.setBusy(true);
     var dialog = Y.ui.modal({ title: 'Model search results', size: 'xl', body: body, buttons: [
       { label: 'Stop', close: false, onClick: stop }, { label: 'Cancel', value: null },
       { label: 'Apply circuit', primary: true, value: 'apply', onClick: function () {
-        if (rows.indexOf(selected) < 0) return false; stop(); } }],
-      onOpen: function (b) { var dlg = b.closest('dialog'); dlg.classList.add('search-dialog'); buttons = dlg.querySelectorAll('.btns button'); render(); } });
+        if (rows.indexOf(selected) < 0) { note(rows.length ? 'Choose a circuit in the list first.' : stopped ? 'No circuit to apply: this search kept none.' : 'No circuit to apply yet. Wait for the first results.'); return false; }
+        stop(); } }],
+      onOpen: function (b) { var dlg = dlgEl = b.closest('dialog'); dlg.classList.add('search-dialog'); buttons = dlg.querySelectorAll('.btns button'); buttons[0].focus(); render(); } });
     timer = setInterval(render, 400);
     async function run() {
       try {
@@ -496,8 +521,22 @@ Y.modelSearch = (function () {
           activeModels = [];
           await new Promise(function (r) { setTimeout(r, 0); });
         }
-        if (!stopped) { stopped = true; label = total ? 'Search complete — select a circuit to apply' : 'No eligible models'; dirty = true; render(); }
-      } catch (e) { if (!stopped) { stopped = true; label = 'Search stopped: ' + e.message; dirty = true; render(); } }
+        if (!stopped) {
+          stopped = true; label = !total ? 'No eligible models' : rows.length ? 'Search complete. The top circuit is selected' : 'Search complete. No circuit converged';
+          if (!selected && rows.length) selected = rows[0];
+          focusAfter = !buttons || !dlgEl || !document.activeElement || !dlgEl.contains(document.activeElement) || document.activeElement === buttons[0];
+          dirty = true; render();
+        }
+      } catch (e) {
+        if (!stopped) {
+          stopped = true; dirty = true;
+          // a page opened from disk cannot read catalog/ (browsers block fetch on file:// URLs)
+          label = typeof location !== 'undefined' && location.protocol === 'file:' && e instanceof TypeError ?
+            'Search stopped: the circuit catalogue (catalog/) cannot be read from a page opened as a file. Serve the folder over HTTP (Help, Running it) and search again' :
+            'Search stopped: ' + String(e.message).replace(/\.$/, '');
+          render();
+        }
+      }
     }
     // Always stop before releasing app state, including Escape and replacement dialogs.
     var task = run();
