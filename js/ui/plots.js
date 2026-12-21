@@ -93,8 +93,12 @@ Y.plots = (function () {
       if (cv) {
         var xy = curveXY(cv, kind), line = { name: 'Fit', group: 'fit', x: xy[0], y: xy[1], color: col, mode: 'lines', scaleRole: 'model', legend: true, width: opts.width };
         main.push(line);
-        if (n === 0 && S.settings.contrib && !opts.noContrib && (kind === 'nyq' || kind === 'zr' || kind === 'zi'))
+        // on the Nyquist plot Sensitivity takes the place of the contributions: both colour the model curve
+        var sens = n === 0 && kind === 'nyq' && S.settings.sensitivity && !opts.noContrib;
+        if (n === 0 && S.settings.contrib && !opts.noContrib && (kind === 'zr' || kind === 'zi' || (kind === 'nyq' && !sens)))
           Array.prototype.push.apply(main, contribSeries(ds, kind, cv, kind === 'nyq' ? line : null).map(function (part) { part.scaleRole = 'model'; return part; }));
+        if (sens) Array.prototype.push.apply(main, sensSeries(ds, cv, line));
+        if (n === 0 && ghost && !opts.report) Array.prototype.push.apply(main, ghostSeries(ds, kind, cv, col));
       }
       if (cv && (kind === 'zr' || kind === 'zi')) {
         var calc = Y.state.calcFor(ds), rx = new Float64Array(idx.length), ry = new Float64Array(idx.length);
@@ -169,6 +173,65 @@ Y.plots = (function () {
                  color: p.color, mode: 'lines', dash: [6, 4], width: 1.6, legend: true });
     });
     return out;
+  }
+
+  // ---------------------------------------------------------------- sensitivity and ±20 % ghost curves
+  // These work for any circuit, nested or parallel, unlike the contributions (which split a series chain only).
+  function pvec(ds) { return Float64Array.from(S.model.prog.names, function (nm) { return ds.p[nm]; }); }
+  // S_k(f) = |∂ln Z/∂ln p_k| = p_k |∂Z/∂p_k| / |Z|, by central differences in ln p_k (two circuit evaluations each).
+  // Exponents (linear-scale parameters: n of Q, α and β of HN) are left out: their S grows with |ln ω| and so depends on
+  // the unit of frequency, which would make them "dominate" at every high frequency. A parameter at 0 has S = 0.
+  function sensitivities(ds, f) {
+    var prog = S.model.prog, h = 1e-4, z = Y.circuit.impedance(prog, f, pvec(ds)), out = [];
+    prog.params.forEach(function (pp, j) {
+      if (pp.scale === 'lin') return;
+      var v = pvec(ds), p = v[j];
+      v[j] = p * Math.exp(h); var a = Y.circuit.impedance(prog, f, v);
+      v[j] = p * Math.exp(-h); var b = Y.circuit.impedance(prog, f, v);
+      var s = new Float64Array(f.length);
+      for (var k = 0; k < f.length; k++) {
+        var m = Math.hypot(z.re[k], z.im[k]), d = Math.hypot(a.re[k] - b.re[k], a.im[k] - b.im[k]) / (2 * h);
+        s[k] = m > 0 && isFinite(d) ? d / m : 0;
+      }
+      out.push({ name: pp.name, j: j, s: s });
+    });
+    return out;
+  }
+  // Nyquist plot, Sensitivity on: the model curve of the first dataset takes, at each frequency, the colour of the
+  // parameter with the largest S_k there; each parameter that leads somewhere gets a legend entry (hiding it takes its
+  // colour off the curve).
+  function sensSeries(ds, cv, total) {
+    var sens = sensitivities(ds, cv.f), pc = Y.theme.get().parts, n = cv.f.length, used = {}, out = [];
+    if (!sens.length) return out;
+    sens.forEach(function (q, i) { q.color = pc[i % pc.length]; });
+    total.colors = new Array(n); total.colorGroups = new Array(n); total.width = 2.4;
+    for (var k = 0; k < n; k++) {
+      var best = sens[0];
+      sens.forEach(function (q) { if (q.s[k] > best.s[k]) best = q; });
+      total.colors[k] = best.color; total.colorGroups[k] = 'sens' + best.j; used[best.j] = true;
+    }
+    sens.forEach(function (q) {
+      if (used[q.j]) out.push({ name: q.name + ' leads', group: 'sens' + q.j, x: [], y: [], color: q.color, mode: 'lines', width: 2.4, legend: true });
+    });
+    return out;
+  }
+  // the parameter whose row the mouse or the keyboard focus is on (Parameters panel): the model curve of the first
+  // dataset with that parameter at 0.8 and 1.2 times its value, on the plot shown; they do not change the axis limits
+  var ghost = null;
+  function setGhost(name) {
+    if (name === ghost) return;
+    ghost = name;
+    refresh(false);
+  }
+  function ghostSeries(ds, kind, cv, col) {
+    var prog = S.model.prog, j = prog ? prog.names.indexOf(ghost) : -1;
+    if (j < 0 || !isFinite(ds.p[ghost])) return [];
+    return [[0.8, '× 0.8', [2, 3]], [1.2, '× 1.2', [8, 4]]].map(function (g) {
+      var v = pvec(ds); v[j] *= g[0];
+      var z = Y.circuit.impedance(prog, cv.f, v), xy = curveXY({ f: cv.f, re: z.re, im: z.im }, kind);
+      return { name: ghost + ' ' + g[1], group: 'ghost' + g[0], x: xy[0], y: xy[1], color: col, mode: 'lines', dash: g[2], width: 1.2,
+               legend: true, noAuto: true };
+    });
   }
 
   // ---------------------------------------------------------------- frequency labels on the Nyquist plot
@@ -272,7 +335,8 @@ Y.plots = (function () {
 
   // The Options menu of the plot toolbar, built each time it opens for the plot shown: on/off items with a tick, then
   // the commands of that plot. What does not apply is left out: Square and the frequency labels belong to the Nyquist
-  // plot, Contributions to Nyquist, Zr and Zi, Stacked contributions to the Nyquist plot while contributions are shown,
+  // plot, Contributions to Nyquist, Zr and Zi, Stacked contributions to the Nyquist plot while contributions are shown
+  // (and Sensitivity, which takes their place there, is off), Sensitivity to the Nyquist plot,
   // Clear labels to a selection with labels. Show or hide series… is the keyboard form of a click on the legend.
   // Click labels a point is not saved: it starts off with each session.
   var clickLabels = false;
@@ -286,9 +350,12 @@ Y.plots = (function () {
     if (nyq || current === 'zr' || current === 'zi') {
       items.push({ sep: true });
       items.push(toggle('Contributions', 'contrib', 'Each part of the series chain in its own colour, on the Nyquist, Zr and Zi plots and in the circuit drawing (the same setting as Show contributions in the Model tab).'));
-      if (nyq && S.settings.contrib) items.push(toggle('Stacked contributions', 'contribStacked', 'Draw the running sums Z1, Z1 + Z2, ... of the parts, which end on the model curve, instead of each part alone. Nyquist plot only.'));
+      if (nyq && S.settings.contrib && !S.settings.sensitivity) items.push(toggle('Stacked contributions', 'contribStacked', 'Draw the running sums Z1, Z1 + Z2, ... of the parts, which end on the model curve, instead of each part alone. Nyquist plot only.'));
     }
     if (nyq) {
+      var sens = toggle('Sensitivity', 'sensitivity', 'Colour the model curve, at each frequency, by the parameter that changes it most there: S = |∂ln Z/∂ln p|, for any circuit. Exponents (n, α, β) are left out. On this plot it takes the place of the contributions.');
+      if (!S.model.prog) sens.off = 'Sensitivity needs a circuit. Build one in the Model tab.';
+      items.push(sens);
       items.push({ sep: true });
       items.push({ label: 'Click labels a point', checked: clickLabels, tip: 'Clicking a point of the Nyquist plot adds or removes its frequency label.',
                    act: function () { clickLabels = !clickLabels; } });
@@ -476,5 +543,5 @@ Y.plots = (function () {
 
   return { init: init, show: show, refresh: refresh, viewFor: viewFor, color: color, plotted: plotted, redrawAll: redrawAll, _plots: P,
            colorVar: colorVar, nearestPoint: nearestPoint,
-           imagesFor: imagesFor, seriesDialog: seriesDialog, current: function () { return current; }, fmtF: fmtF, fmtZ: fmtZ };
+           imagesFor: imagesFor, seriesDialog: seriesDialog, ghost: setGhost, current: function () { return current; }, fmtF: fmtF, fmtZ: fmtZ };
 })();

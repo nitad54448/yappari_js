@@ -171,6 +171,12 @@ Y.paramsPanel = (function () {
 
   function bindList() {
     var host = $('#param-list');
+    // the ±20 % curves of the parameter whose row the mouse is on, else the row with the keyboard focus (Y.plots.ghost)
+    function rowName(el) { var r = el && el.closest ? el.closest('.prow') : null; return r ? r.getAttribute('data-name') : null; }
+    host.addEventListener('mouseover', function (e) { Y.plots.ghost(rowName(e.target)); });
+    host.addEventListener('mouseleave', function () { Y.plots.ghost(host.contains(document.activeElement) ? rowName(document.activeElement) : null); });
+    host.addEventListener('focusin', function (e) { Y.plots.ghost(rowName(e.target)); });
+    host.addEventListener('focusout', function (e) { if (!host.contains(e.relatedTarget) && !host.matches(':hover')) Y.plots.ghost(null); });
     host.addEventListener('focusin', function (e) { if (e.target.classList.contains('pv')) editing = e.target.closest('.prow').getAttribute('data-name'); });
     host.addEventListener('focusout', function (e) { if (e.target.classList.contains('pv')) { commitInput(e.target); editing = null; renderValues(); } });
     host.addEventListener('keydown', function (e) {

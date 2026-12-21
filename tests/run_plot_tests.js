@@ -140,7 +140,7 @@ test('the Options menu shows what applies to the plot shown, with ticks for what
   const labels = () => [...openOptions().filter(it => !it.sep).map(it => it.label)];
   Y.state.setModel(Y.circuit.parse('R(RC)')); Y.state.selectIds(S.datasets.map(d => d.id)); flush();
   Y.state.setSetting('contrib', false); show('nyq');
-  assert.deepStrictEqual(labels(), ['Autoscale', 'Square', 'Contributions', 'Click labels a point', 'Label frequency…', 'Show or hide series…']);
+  assert.deepStrictEqual(labels(), ['Autoscale', 'Square', 'Contributions', 'Sensitivity', 'Click labels a point', 'Label frequency…', 'Show or hide series…']);
   option('Contributions').act(); flush();
   assert.equal(S.settings.contrib, true); assert.equal(option('Contributions').checked, true);
   assert.equal(option('Stacked contributions').checked, false);
@@ -150,5 +150,34 @@ test('the Options menu shows what applies to the plot shown, with ticks for what
   show('zi'); assert.deepStrictEqual(labels(), ['Autoscale', 'Contributions', 'Show or hide series…']);
   show('bode'); assert.deepStrictEqual(labels(), ['Autoscale', 'Show or hide series…']);
   Y.state.setSetting('contrib', false); show('nyq'); assert(!option('Stacked contributions'));
+});
+test('Sensitivity colours the Nyquist model curve by the leading parameter, exponents left out', () => {
+  Y.state.setModel(Y.circuit.parse('R(RQ)'));
+  const f = Array.from({ length: 9 }, (_, i) => Math.pow(10, i - 2));    // 10 mHz to 1 MHz
+  const d = Y.state.addDatasets([{ name: 'wide', f, zr: f.map(() => 1), zi: f.map(() => -1) }])[0];
+  Y.state.selectIds([d.id]); Object.assign(d.p, { R1: 10, R2: 1000, Q1: 1e-6, Q1_n: 0.9 }); Y.state.setParam('R1', 10); flush();
+  Y.state.setSetting('contrib', true); option('Sensitivity').act(); flush(); show('nyq');
+  assert.equal(S.settings.sensitivity, true);
+  const fit = P.nyq.series.find(s => s.group === 'fit' && s.mode === 'lines');
+  const groups = new Set(fit.colorGroups);
+  assert(groups.has('sens0') && groups.has('sens1') && !groups.has('sens3'), [...groups].join());   // R1, R2 lead somewhere; Q1_n never
+  assert(!P.nyq.series.some(s => String(s.group).startsWith('part')), 'contributions give way to Sensitivity on the Nyquist plot');
+  // low frequency: Z = R1 + R2, R2 leads; high frequency: Z -> R1, R1 leads
+  const lo = fit.x.indexOf(Math.max(...fit.x)), hi = fit.x.indexOf(Math.min(...fit.x));
+  assert.equal(fit.colorGroups[lo], 'sens1'); assert.equal(fit.colorGroups[hi], 'sens0');
+  show('zr'); assert(P.zr.series.some(s => String(s.group).startsWith('part')), 'Zr still shows the contributions');
+  Y.state.setSetting('sensitivity', false);
+});
+test('the parameter row under the mouse draws the model at 0.8 and 1.2 times that parameter, without rescaling', () => {
+  show('nyq'); const before = { ...P.nyq.view };
+  Y.plots.ghost('R2'); flush();
+  const g = P.nyq.series.filter(s => String(s.group).startsWith('ghost'));
+  assert.equal(g.length, 2); assert(g.every(s => s.noAuto));
+  const fit = P.nyq.series.find(s => s.group === 'fit' && s.mode === 'lines');
+  const width = s => Math.max(...s.x) - Math.min(...s.x);
+  assert(width(g[0]) < width(fit) && width(g[1]) > width(fit));   // R2 x 0.8 gives a smaller arc, x 1.2 a larger one
+  assert.deepStrictEqual({ ...P.nyq.view }, before);
+  show('bode'); assert.equal(P.mod.series.filter(s => String(s.group).startsWith('ghost')).length, 2);
+  Y.plots.ghost(null); flush(); show('nyq'); assert(!P.nyq.series.some(s => String(s.group).startsWith('ghost')));
 });
 console.log(checks + ' plot scaling checks passed.');

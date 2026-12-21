@@ -493,7 +493,8 @@ on, and the commands of the plot shown; items that do not apply are left out:
 | Autoscale | all 2D | on/off, see below |
 | Square | Nyquist | on/off, square frame and saved image |
 | Contributions | Nyquist, Zr, Zi | on/off, the same setting as *Show contributions* in the Model tab (see [What is drawn](#what-is-drawn)) |
-| Stacked contributions | Nyquist, while contributions are shown | on/off |
+| Stacked contributions | Nyquist, while contributions are shown and Sensitivity is off | on/off |
+| Sensitivity | Nyquist | on/off, see [What is drawn](#what-is-drawn); needs a circuit |
 | Click labels a point | Nyquist | on/off, see [Frequency labels](#frequency-labels); starts off in each session |
 | Label frequency… | Nyquist | |
 | Clear labels | Nyquist, when a selected dataset has labels | |
@@ -525,6 +526,18 @@ Click a legend entry to hide or show it; double-click the plot to show everythin
   then $Z_1$, $Z_1 + Z_2$, … with the parts taken from the highest characteristic frequency down, each curve in the
   colour of the part it adds. The last sum is the model curve. It changes only the Nyquist plot. The circuit drawing can use the same colours. Hiding a part
   from the legend also takes its colour off the Nyquist model curve; hiding the dataset hides its parts.
+
+* **Sensitivity** (Nyquist; *Options* ▸ *Sensitivity*, off by default): the model curve of the first plotted dataset
+  takes, at each frequency, the colour of the parameter with the largest normalized sensitivity there,
+  $S_k(f) = |\partial \ln Z/\partial \ln p_k| = (p_k/|Z|)\,|\partial Z/\partial p_k|$, computed by central differences.
+  Unlike the contributions it works for any circuit, nested or parallel: it shows where each element controls the
+  spectrum. Each parameter that leads somewhere gets a legend entry (*R2 leads*); hiding it takes its colour off the
+  curve. Exponents (n of Q, α and β of HN) are left out: their S grows with |ln ω| and so depends on the unit of
+  frequency. A parameter at 0 has S = 0. On the Nyquist plot Sensitivity takes the place of the contributions.
+* **±20 % curves**: while the mouse is on a row of the Parameters tab, or the row has the keyboard focus, the plot
+  shown (Nyquist, Zr, Zi or |Z|, θ) adds the model curve of the first plotted dataset with that parameter at 0.8
+  (dotted) and 1.2 (dashed) times its value. They show where, and in which direction, the parameter moves the
+  curve, for any circuit, and do not change the axis limits.
 
 Any combination works: data with contributions and no fit curve, contributions alone, and so on. Hidden entries
 reappear when the selection changes. Reports always include data and model curve.
@@ -876,7 +889,7 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 | Anywhere | F9 fit selected (Individual or Global, as set in the Fit options tab); Ctrl+S save project; drop files to read them |
 | Plots | Drag to zoom, Shift-drag or right-drag to pan, wheel to zoom, double-click to autoscale; click a legend entry to hide or show it (or use Options ▸ Show or hide series…, or L with the plot focused, also on the DRT plots). 3D: drag to rotate, wheel to zoom, double-click to reset |
 | Plot with the focus (Tab) | Arrows pan (Shift: small steps); + and − zoom; x and y zoom in on one axis, X and Y zoom out (both axes on the Nyquist plot while “Same scale on both Nyquist axes” is on); 0 autoscale; L lists the series to show or hide; . and , step through the points and show their values; Enter labels the point (Nyquist, with “Click labels a point”) or chooses it (DRT λ search); Esc leaves the points. 3D: arrows rotate, + and − zoom, 0 reset |
-| Parameter value | Mouse wheel or ↑/↓ change the value; Shift for larger steps, Alt for smaller ones |
+| Parameter value | Mouse wheel or ↑/↓ change the value; Shift for larger steps, Alt for smaller ones; with the mouse on the row or the focus in it, the plot shows the model at 0.8 and 1.2 times the parameter |
 | Parameters tab | ← → right of the dataset name: cycle through the selected datasets (selection kept), or select the previous/next dataset when one is selected |
 | Dataset list | ↑/↓ select, Ctrl+A all, Shift+click or Shift+↑/↓ range, Ctrl+click one more (keys: Ctrl+↑/↓ move the cursor, Space adds or removes its row), Delete, F2 or double-click to rename, drag or Alt+↑/↓ to reorder |
 | Circuit drawing | Click to select, or ←/→ next and previous element or group, ↑ the group around it, ↓ its first part; Delete to remove, Ctrl+Z to undo, Esc to deselect |
