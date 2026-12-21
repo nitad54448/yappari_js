@@ -32,10 +32,6 @@
     $('#v3d-wrap').hidden = tab !== 'd3';
     $('#plot-scale-controls').hidden = tab === 'd3';
     $('#plot-reset3d').hidden = tab !== 'd3';
-    $('#pt-nyq').hidden = tab !== 'nyq';
-    $('#phint').textContent = tab === 'd3' ? 'Drag to rotate, wheel to zoom, double-click to reset.' :
-      tab === 'drt' ? 'Distributions of the selected datasets; spectra, residuals and peaks of the first one. Drag to zoom, double-click to reset.' :
-      'Drag to zoom, shift-drag to pan, double-click to reset. Click a legend entry (data, Fit or a contribution) to hide or show it. Keys, with the plot focused: arrows, + −, 0.';
     if (isPlot) Y.plots.show(tab);
     if (tab === 'drt') Y.drtTab.show();
     Y.state.store('tab', tab);
@@ -276,15 +272,12 @@
     }
     $('#theme-toggle').addEventListener('click', function () { Y.state.setSetting('theme', isDark() ? 'light' : 'dark'); });
     if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { if (S.settings.theme !== 'dark' && S.settings.theme !== 'light') applyTheme(); });
-    // contributions (Model tab and Nyquist toolbar, one setting), stacked contributions and square Nyquist plot (Nyquist
-    // toolbar); data, Fit and each contribution are hidden from the legend
-    var cm = $('#contrib-model'), cn = $('#contrib-nyq'), cs = $('#contrib-stacked'), sq = $('#nyq-square');
-    function syncToggles() { cm.checked = cn.checked = !!S.settings.contrib; cs.checked = !!S.settings.contribStacked; sq.checked = !!S.settings.nyqSquare; }
+    // contributions: the checkbox of the Model tab and the plot Options menu (built when it opens) show one setting;
+    // data, Fit and each contribution are hidden from the legend
+    var cm = $('#contrib-model');
+    function syncToggles() { cm.checked = !!S.settings.contrib; }
     cm.addEventListener('change', function () { Y.state.setSetting('contrib', cm.checked); });
-    cn.addEventListener('change', function () { Y.state.setSetting('contrib', cn.checked); });
-    cs.addEventListener('change', function () { Y.state.setSetting('contribStacked', cs.checked); });
-    sq.addEventListener('change', function () { Y.state.setSetting('nyqSquare', sq.checked); });
-    Y.bus.on('settings', function (k) { if (k === '*' || k === 'theme') applyTheme(); if (k === '*' || k === 'contrib' || k === 'contribStacked' || k === 'nyqSquare') syncToggles(); });
+    Y.bus.on('settings', function (k) { if (k === '*' || k === 'theme') applyTheme(); if (k === '*' || k === 'contrib') syncToggles(); });
     applyTheme(); syncToggles();
 
     $('#about-version').textContent = Y.version;

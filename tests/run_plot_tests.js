@@ -32,8 +32,16 @@ function flush() { while (frames.length) frames.shift()(); }
 function choose(value) {
   const el = elements.get('#plot-scale'); el.value = value; el.events.change(); flush();
 }
+// the Options menu of the plot toolbar: Y.ui.menu is a stub that keeps the items it was given
+let menuItems = null;
+Y.ui = { menu: (anchor, items) => { menuItems = items; } };
+Y.cmd = { why: () => '', labelDialog() {}, clearLabels() {} };
+function openOptions() { menuItems = null; elements.get('#plot-opts').events.click(); return menuItems; }
+function option(label) { return openOptions().find(it => it.label === label); }
 function automatic(value) {
-  const el = elements.get('#plot-auto'); el.checked = value; el.events.change(); flush();
+  const it = option('Autoscale');
+  if (it.checked !== value) it.act();
+  flush();
 }
 function show(tab) { Y.plots.show(tab); flush(); }
 let checks = 0;
@@ -85,10 +93,10 @@ test('Autoscale off holds both linked panels through parameter, data and source 
 });
 test('wheel zoom turns Autoscale off and double-click turns it back on for linked plots', () => {
   P.zi.canvas.events.wheel({ clientX: 200, clientY: 200, deltaY: 100, preventDefault() {} }); flush();
-  assert.equal(S.settings.plotAuto, false); assert.equal(elements.get('#plot-auto').checked, false);
+  assert.equal(S.settings.plotAuto, false); assert.equal(option('Autoscale').checked, false);
   assert.equal(P.ziRes.view.x0, P.zi.view.x0);
   P.ziRes.canvas.events.dblclick(); flush();
-  assert.equal(S.settings.plotAuto, true); assert.equal(elements.get('#plot-auto').checked, true);
+  assert.equal(S.settings.plotAuto, true); assert.equal(option('Autoscale').checked, true);
   assert.equal(P.zi.auto, true); assert.equal(P.ziRes.auto, true);
 });
 test('drag zoom and pan disable Autoscale immediately and retain the manual view on updates', () => {
@@ -127,5 +135,20 @@ test('settings persist and are validated, but startup always selects data', () =
   assert.equal(invalid.plotScale, 'data'); assert.equal(invalid.plotAuto, true);
   Y.state.restore();
   assert.equal(S.settings.plotScale, 'data'); assert.equal(S.settings.plotAuto, false);
+});
+test('the Options menu shows what applies to the plot shown, with ticks for what is on', () => {
+  const labels = () => [...openOptions().filter(it => !it.sep).map(it => it.label)];
+  Y.state.setModel(Y.circuit.parse('R(RC)')); Y.state.selectIds(S.datasets.map(d => d.id)); flush();
+  Y.state.setSetting('contrib', false); show('nyq');
+  assert.deepStrictEqual(labels(), ['Autoscale', 'Square', 'Contributions', 'Click labels a point', 'Label frequency…', 'Show or hide series…']);
+  option('Contributions').act(); flush();
+  assert.equal(S.settings.contrib, true); assert.equal(option('Contributions').checked, true);
+  assert.equal(option('Stacked contributions').checked, false);
+  option('Stacked contributions').act(); flush(); assert.equal(S.settings.contribStacked, true);
+  Y.state.first().notes = [1000]; assert(option('Clear labels'));
+  const click = option('Click labels a point'); assert.equal(click.checked, false); click.act(); assert.equal(option('Click labels a point').checked, true);
+  show('zi'); assert.deepStrictEqual(labels(), ['Autoscale', 'Contributions', 'Show or hide series…']);
+  show('bode'); assert.deepStrictEqual(labels(), ['Autoscale', 'Show or hide series…']);
+  Y.state.setSetting('contrib', false); show('nyq'); assert(!option('Stacked contributions'));
 });
 console.log(checks + ' plot scaling checks passed.');

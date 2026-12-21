@@ -224,7 +224,7 @@ Y.plots = (function () {
   function init() {
     var lm = S.settings.legendMax;
     P.nyq = new Y.Plot2D($('#nyq-host'), { xlabel: 'Zr /Ω', ylabel: '−Zi /Ω', equal: S.settings.nyqEqual, square: !!S.settings.nyqSquare, tooltip: tooltip, legendMax: lm, empty: 'Select one or more datasets',
-                                           onPointClick: toggleNote, pointClickActive: function () { var c = $('#label-click'); return !!(c && c.checked); } });
+                                           onPointClick: toggleNote, pointClickActive: function () { return clickLabels; } });
     P.zr = new Y.Plot2D($('#zr-host'), { xlog: true, ylabel: 'Zr /Ω', tooltip: tooltip, legendMax: lm, empty: 'Select one or more datasets' });
     P.zrRes = new Y.Plot2D($('#zr-res'), { xlog: true, xlabel: 'f /Hz', ylabel: residLabel('Zr'), legend: false, tooltip: tooltip });
     P.zi = new Y.Plot2D($('#zi-host'), { xlog: true, ylabel: 'Zi /Ω', tooltip: tooltip, legendMax: lm, empty: 'Select one or more datasets' });
@@ -244,11 +244,11 @@ Y.plots = (function () {
 
     ['selection', 'datasets', 'model', 'data'].forEach(function (ev) { Y.bus.on(ev, function () { refresh(true); }); });
     ['params', 'stats', 'theme'].forEach(function (ev) { Y.bus.on(ev, function () { refresh(false); }); });
-    var scale = $('#plot-scale'), auto = $('#plot-auto');
+    var scale = $('#plot-scale'), opts = $('#plot-opts');
     scale.addEventListener('change', function () { Y.state.setSetting('plotScale', scale.value); });
-    auto.addEventListener('change', function () { Y.state.setSetting('plotAuto', auto.checked); });
+    if (opts) opts.addEventListener('click', function () { optionsMenu(opts); });
     function syncScale() {
-      scale.value = S.settings.plotScale; auto.checked = S.settings.plotAuto;
+      scale.value = S.settings.plotScale;
       Object.keys(P).forEach(function (k) { if (k !== 'd3') P[k].auto = S.settings.plotAuto; });
       [P.nyq, P.zr, P.zi, P.mod, P.ph].forEach(function (p) { p.o.scaleTo = S.settings.plotScale; });
     }
@@ -265,11 +265,40 @@ Y.plots = (function () {
         var a = b.getAttribute('data-plot-action');
         if (a === 'auto') autoscale(current);
         if (a === 'png') exportPNG(current);
-        if (a === 'series') seriesDialog(current);
-        if (a === 'label') Y.cmd.labelDialog();
-        if (a === 'unlabel') Y.cmd.clearLabels();
+        if (a === 'series') seriesDialog(current);           // the DRT toolbar
       });
     });
+  }
+
+  // The Options menu of the plot toolbar, built each time it opens for the plot shown: on/off items with a tick, then
+  // the commands of that plot. What does not apply is left out: Square and the frequency labels belong to the Nyquist
+  // plot, Contributions to Nyquist, Zr and Zi, Stacked contributions to the Nyquist plot while contributions are shown,
+  // Clear labels to a selection with labels. Show or hide series… is the keyboard form of a click on the legend.
+  // Click labels a point is not saved: it starts off with each session.
+  var clickLabels = false;
+  function optionsMenu(btn) {
+    var nyq = current === 'nyq', items = [];
+    function toggle(label, key, tip) {
+      return { label: label, checked: !!S.settings[key], tip: tip, act: function () { Y.state.setSetting(key, !S.settings[key]); } };
+    }
+    items.push(toggle('Autoscale', 'plotAuto', 'Update axis limits automatically. Zooming or panning turns this off; double-clicking the plot turns it on.'));
+    if (nyq) items.push(toggle('Square', 'nyqSquare', 'Square frame and saved image. With the same scale on both axes (Settings), both axes span the same range.'));
+    if (nyq || current === 'zr' || current === 'zi') {
+      items.push({ sep: true });
+      items.push(toggle('Contributions', 'contrib', 'Each part of the series chain in its own colour, on the Nyquist, Zr and Zi plots and in the circuit drawing (the same setting as Show contributions in the Model tab).'));
+      if (nyq && S.settings.contrib) items.push(toggle('Stacked contributions', 'contribStacked', 'Draw the running sums Z1, Z1 + Z2, ... of the parts, which end on the model curve, instead of each part alone. Nyquist plot only.'));
+    }
+    if (nyq) {
+      items.push({ sep: true });
+      items.push({ label: 'Click labels a point', checked: clickLabels, tip: 'Clicking a point of the Nyquist plot adds or removes its frequency label.',
+                   act: function () { clickLabels = !clickLabels; } });
+      items.push({ label: 'Label frequency…', act: Y.cmd.labelDialog, off: Y.cmd.why('edit') });
+      var labelled = Y.state.selected().some(function (ds) { return !!(ds.notes && ds.notes.length); });
+      if (labelled) items.push({ label: 'Clear labels', act: Y.cmd.clearLabels, off: Y.cmd.why('unlabel') });
+    }
+    items.push({ sep: true });
+    items.push({ label: 'Show or hide series…', act: function () { seriesDialog(current); }, tip: 'Show or hide the data, the fit and the contributions of this plot (same as clicking the legend).' });
+    Y.ui.menu(btn, items);
   }
 
   function residLabel(part, uz) { return S.settings.resid === 'rel' ? part + ' − calc /%|Z|' : part + ' − calc' + (uz || ' /Ω'); }

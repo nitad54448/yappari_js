@@ -231,15 +231,19 @@ Y.ui = (function () {
     if (openFor) openFor.setAttribute('aria-expanded', 'false');
     openFor = null;
   }
-  // items: [{label, act, off}] or {sep: true}. off: why the item cannot run now. It is then greyed out with the reason
-  // as tooltip, stays reachable with the arrow keys (aria-disabled, as in the WAI-ARIA menu pattern) and does nothing.
+  // items: [{label, act, off, checked, tip}] or {sep: true}. off: why the item cannot run now. It is then greyed out with
+  // the reason as tooltip, stays reachable with the arrow keys (aria-disabled, as in the WAI-ARIA menu pattern) and does
+  // nothing. checked (true or false): an on/off item (menuitemcheckbox) with a tick while on. tip: its tooltip.
   function menu(anchor, items) {
     var pop = $('#menu-pop');
     if (openFor === anchor) { closeMenu(); return; }
     closeMenu();
+    pop.classList.toggle('checks', items.some(function (it) { return it && it.checked != null; }));
     items.forEach(function (it) {
       if (it.sep) { pop.appendChild(h('hr')); return; }
-      var b = h('button', { type: 'button', role: 'menuitem', text: it.label });
+      var b = h('button', { type: 'button', role: it.checked != null ? 'menuitemcheckbox' : 'menuitem', text: it.label });
+      if (it.checked != null) b.setAttribute('aria-checked', String(!!it.checked));
+      if (it.tip) b.title = it.tip;
       if (it.off) { b.setAttribute('aria-disabled', 'true'); b.title = it.off; }
       // the item disappears with the menu: the focus goes back to the menu button first, so that it is not lost
       // (a dialog opened by the command returns it there when it closes)

@@ -94,8 +94,8 @@ the plots must be plain values (#hex, rgb(), rgba()).
 
 Items that cannot run in the current situation are greyed out, and their tooltip says why: no data loaded, no dataset
 selected, no circuit, no masked points to unmask, no labels to clear, nothing to undo, a fit running, and so on. The
-*Fit*, *Copy these values to*, *Label frequency*, *Clear labels*, *Save PNG* and DRT buttons follow the same
-rules. The command line and the keyboard shortcuts still run the commands, which then say in the status line why not.
+*Fit*, *Copy these values to*, *Save PNG* and DRT buttons, and the commands of the plot *Options* menu, follow the
+same rules. The command line and the keyboard shortcuts still run the commands, which then say in the status line why not.
 
 **Side panel**
 
@@ -480,15 +480,29 @@ are not affected.
 | **3D** | Zr or f | dataset index | −Zi, Zr, Zi, model or differences (View selector) |
 
 Residuals are $Z - Z^\text{calc}$, absolute (unit of Z) or relative (% of |Z|), set in Settings. The Nyquist plot
-uses the same scale on both axes unless unticked in Settings. *Square* (Nyquist toolbar or Settings) makes its frame
+uses the same scale on both axes unless unticked in Settings. *Square* (plot *Options* menu or Settings) makes its frame
 and the saved image square, so that with the same scale both axes span the same range. Large selections are thinned out evenly for drawing
 (*Datasets drawn at most*, Settings); fits always use all datasets.
 
-The 2D plot toolbar offers **Scale to data** (default), **Scale to model**, and **Scale to both**.
-Only the chosen source determines the axis limits; all visible curves are still drawn, clipped at the axes.
+The 2D plot toolbar holds, after the plot views, the scale source (**Scale to data**, the default, **Scale to
+model** or **Scale to both**), the **Options** menu and **Save PNG**. The Options menu has on/off items, ticked while
+on, and the commands of the plot shown; items that do not apply are left out:
+
+| Item | Plots | |
+|---|---|---|
+| Autoscale | all 2D | on/off, see below |
+| Square | Nyquist | on/off, square frame and saved image |
+| Contributions | Nyquist, Zr, Zi | on/off, the same setting as *Show contributions* in the Model tab (see [What is drawn](#what-is-drawn)) |
+| Stacked contributions | Nyquist, while contributions are shown | on/off |
+| Click labels a point | Nyquist | on/off, see [Frequency labels](#frequency-labels); starts off in each session |
+| Label frequency… | Nyquist | |
+| Clear labels | Nyquist, when a selected dataset has labels | |
+| Show or hide series… | all 2D | the legend as a list of tick boxes, for the keyboard |
+
+With a scale source, only the chosen source determines the axis limits; all visible curves are still drawn, clipped at the axes.
 Model contributions follow the model setting, masked points do not affect scaling, and residual panels
 scale to their residual values. If the chosen source has no visible, usable points, the available source is used.
-The **Autoscale** checkbox is on by default: limits follow changes to data, selection, circuit and parameters.
+**Autoscale** is on by default: limits follow changes to data, selection, circuit and parameters.
 Turn it off to hold the current limits. Changing the scale source while it is off takes effect when Autoscale
 is enabled again. Zooming or panning turns Autoscale off; double-clicking turns it back on.
 These choices are shared by the 2D spectrum views and saved with settings. On startup, the scale source always
@@ -501,15 +515,15 @@ Click a legend entry to hide or show it; double-click the plot to show everythin
 * **Data**: the measured points of each dataset (its legend entry hides only these points).
 * **Fit**: the model curves with the current parameters, one legend entry *Fit* for all datasets.
 * **Contributions** (Nyquist, Zr, Zi; switched on with *Show contributions* in the Model tab, *Contributions* in the
-  Nyquist toolbar, or `contrib`): the parts of the top-level series chain, dashed, each in its colour, for the
+  plot *Options* menu, or `contrib`): the parts of the top-level series chain, dashed, each in its colour, for the
   first plotted dataset. They add up exactly: $Z = \sum_\text{parts} Z_\text{part}$. On the Zr and Zi plots each part
   is drawn as is. On the Nyquist plot the model curve takes, at each frequency, the colour of the part with the
   largest |Zi|, and each part is drawn alone, shifted along Zr as if the relaxations were separate (series
   resistances as thick segments on the axis). Because the parts add as complex numbers at the same frequency, these
-  shifted arcs do not add up to the model curve where the relaxations overlap. *Stacked* (Nyquist toolbar, off by
-  default) draws the running sums instead: the series resistances, then $Z_1$, $Z_1 + Z_2$, … with the parts taken
-  from the highest characteristic frequency down, each curve in the colour of the part it adds. The last sum is the
-  model curve. *Stacked* changes only the Nyquist plot. The circuit drawing can use the same colours. Hiding a part
+  shifted arcs do not add up to the model curve where the relaxations overlap. *Stacked contributions* (plot *Options*
+  menu, shown while contributions are on, off by default) draws the running sums instead: the series resistances,
+  then $Z_1$, $Z_1 + Z_2$, … with the parts taken from the highest characteristic frequency down, each curve in the
+  colour of the part it adds. The last sum is the model curve. It changes only the Nyquist plot. The circuit drawing can use the same colours. Hiding a part
   from the legend also takes its colour off the Nyquist model curve; hiding the dataset hides its parts.
 
 Any combination works: data with contributions and no fit curve, contributions alone, and so on. Hidden entries
@@ -810,7 +824,7 @@ more), and are lost when the page is closed: *Save project* keeps a state for go
 | | Scale axes to | Scale to data | Or Scale to model / Scale to both; also in the 2D plot toolbar. |
 | | Autoscale | on | Update limits automatically; zoom or pan turns it off, double-click turns it on. |
 | | Same scale on both Nyquist axes | on | |
-| | Square Nyquist plot | off | Square frame and saved image, also in the Nyquist toolbar. |
+| | Square Nyquist plot | off | Square frame and saved image, also in the plot Options menu. |
 | | Residuals | Absolute | Or relative, % of \|Z\|. |
 | | Phase unit | Degrees | Or radians. |
 | Limits | Min, max, shared | per element | For the current circuit; *shared* is used by the global fit. |
@@ -860,7 +874,7 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 | Where | Action |
 |---|---|
 | Anywhere | F9 fit selected (Individual or Global, as set in the Fit options tab); Ctrl+S save project; drop files to read them |
-| Plots | Drag to zoom, Shift-drag or right-drag to pan, wheel to zoom, double-click to autoscale; click a legend entry to hide or show it (or use the Series… button) |
+| Plots | Drag to zoom, Shift-drag or right-drag to pan, wheel to zoom, double-click to autoscale; click a legend entry to hide or show it (or use Options ▸ Show or hide series…). 3D: drag to rotate, wheel to zoom, double-click to reset |
 | Plot with the focus (Tab) | Arrows pan (Shift: small steps); + and − zoom; x and y zoom in on one axis, X and Y zoom out (both axes on the Nyquist plot while “Same scale on both Nyquist axes” is on); 0 autoscale; . and , step through the points and show their values; Enter labels the point (Nyquist, with “Click labels a point”) or chooses it (DRT λ search); Esc leaves the points. 3D: arrows rotate, + and − zoom, 0 reset |
 | Parameter value | Mouse wheel or ↑/↓ change the value; Shift for larger steps, Alt for smaller ones |
 | Parameters tab | ← → right of the dataset name: cycle through the selected datasets (selection kept), or select the previous/next dataset when one is selected |

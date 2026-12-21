@@ -10,6 +10,16 @@ os.makedirs(OUT, exist_ok=True)
 logs = []
 def shot(pg, name): pg.screenshot(path=os.path.join(OUT, name + '.png'))
 def status(pg): return pg.inner_text('#status-msg')
+def plot_options():
+    """The items of the plot Options menu: [text, ticked (None for a command), greyed]; the menu is closed again."""
+    pg.click('#plot-opts')
+    r = pg.eval_on_selector_all('#menu-pop button', 'bs => bs.map(b => [b.textContent, b.hasAttribute("aria-checked") ? b.getAttribute("aria-checked") === "true" : null, b.getAttribute("aria-disabled") === "true"])')
+    pg.keyboard.press('Escape')
+    return r
+def plot_option(label):
+    """Choose an item of the plot Options menu."""
+    pg.click('#plot-opts')
+    pg.locator('#menu-pop button', has_text=label).first.click()
 def contrib(pg, on):
     """Show contributions on or off with the checkbox of the Model tab, where it lives (#contrib-model)."""
     pg.evaluate("Y.app.showTab('model')")
@@ -174,6 +184,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     contrib(pg, True); pg.evaluate("Y.app.showTab('nyq')")
     pg.fill('#cmdline', 'label>>1k'); pg.press('#cmdline', 'Enter'); pg.fill('#cmdline', 'label>>10'); pg.press('#cmdline', 'Enter'); pg.wait_for_timeout(300)
     print('labels:', status(pg)); shot(pg, 'a_contrib_nyq')
+    print('plot Options on the Nyquist plot, contributions on (text, ticked, greyed):', plot_options())
     pg.evaluate("Y.app.showTab('zi')"); pg.wait_for_timeout(300); shot(pg, 'a_contrib_zi')
     pg.click('[data-tab="model"]'); pg.wait_for_timeout(300); shot(pg, 'a_contrib_model')
     pg.uncheck('#contrib-model')
@@ -266,9 +277,9 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     a = unm(); pg.evaluate("Y.state.first().mask[2] = 1; Y.bus.emit('data')"); pg.wait_for_timeout(50); b2 = unm()
     pg.evaluate("Y.state.first().mask[2] = 0; Y.bus.emit('data')")
     print('Unmask without masked points: %s (%s); with one: %s' % ('greyed' if a[1] else 'available', a[2], 'greyed' if b2[1] else 'available'))
-    lab = lambda: pg.evaluate("Y.ui.isOff(document.querySelector('[data-plot-action=unlabel]'))")
+    lab = lambda: 'Clear labels' in [m[0] for m in plot_options()]
     l0 = lab(); pg.evaluate("Y.cmd.runCommand('label>>1k')"); pg.wait_for_timeout(100); l1 = lab()
-    print('Clear labels disabled without labels: %s, with one: %s' % (l0, l1))
+    print('Clear labels in the plot Options menu without labels: %s, with one: %s' % (l0, l1))
     pg.evaluate("Y.app.showTab('model')")
     mk = [m for m in menu_state('data') if m[0].startswith('Mask')][0]
     pg.evaluate("void Y.cmd.inView(false)"); pg.wait_for_timeout(150)
@@ -281,7 +292,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     pg.evaluate("Object.keys(window._f).forEach(n => Y.state.setFit(n, window._f[n]))"); pg.wait_for_timeout(100)
     print('  ticked again: Fit disabled', pg.evaluate("Y.ui.isOff(document.getElementById('btn-fit'))"))
     # square Nyquist plot: square canvas and frame, centred in the pane; the saved PNG and the report image are square too
-    pg.check('#nyq-square'); pg.wait_for_timeout(300)
+    plot_option('Square'); pg.wait_for_timeout(300)
     sq = pg.evaluate("""() => { const p = Y.plots._plots.nyq, b = p.box, h = document.getElementById('nyq-host');
         return { canvas: [p.W, p.H], frame: [Math.round(b.x1 - b.x0), Math.round(b.y1 - b.y0)], host: [h.clientWidth, h.clientHeight], left: p.canvas.offsetLeft,
                  settingsBox: document.getElementById('set_nyqSquare').checked, spans: [+(p.view.x1 - p.view.x0).toPrecision(4), +(p.view.y1 - p.view.y0).toPrecision(4)] }; }""")
@@ -304,7 +315,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     rep = pg.evaluate("""() => new Promise(r => { const im = new Image(); im.onload = () => r([im.naturalWidth, im.naturalHeight]); im.src = Y.plots.imagesFor(Y.state.first(), 560, 360).nyq; })""")
     print('  report Nyquist image:', rep)
     shot(pg, 'f_square')
-    pg.uncheck('#nyq-square'); pg.wait_for_timeout(200)
+    plot_option('Square'); pg.wait_for_timeout(200)
     print('  unticked: canvas and margin', pg.evaluate("[Y.plots._plots.nyq.W, Y.plots._plots.nyq.H, Y.plots._plots.nyq.canvas.style.marginLeft || '0']"))
     # ---- the look comes from style.css only: "system" resolved, dataset colours and font sizes follow the variables,
     #      the side panel resets to --side-w, reports stay light while the page is dark

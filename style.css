@@ -154,9 +154,6 @@ small.field-err, .form-grid small.field-err, table.grid small.field-err { displa
 
 /* ---------- plots ---------- */
 .ptools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px 2px; }
-/* the mouse and key help of the open plot: its own line under the controls, so the controls never wrap around it */
-.phint { order: 2; flex: 1 0 100%; color: var(--ink-3); font-size: 12px; }
-.phint:empty { display: none; }
 .ptools .note { margin-left: auto; color: var(--warn); font-size: 12px; }
 .v3d { display: flex; align-items: center; gap: 6px; color: var(--ink-2); }
 .plot-pane { padding: 2px 10px 10px; gap: 6px; }
@@ -373,6 +370,9 @@ dialog::backdrop { background: rgba(20, 26, 32, 0.38); }
 .menu-pop button:hover { background: var(--blue-tint); }
 .menu-pop button:focus { background: var(--blue-tint); outline: 2px solid var(--blue); outline-offset: -2px; }
 .menu-pop hr { border: 0; border-top: 1px solid var(--rule-2); margin: 4px 0; }
+/* a menu with on/off items (plot Options): room for the tick on the left of every item */
+.menu-pop.checks button { position: relative; padding-left: 30px; }
+.menu-pop button[aria-checked="true"]::before { content: "✓"; position: absolute; left: 11px; font-weight: 700; color: var(--blue); }
 .drop-hint {
   display: none; position: fixed; inset: 10px; z-index: 80; pointer-events: none;
   align-items: center; justify-content: center; font-size: 18px; font-weight: 600; color: var(--blue);
@@ -457,10 +457,9 @@ dialog.xl { width: min(1000px, 96vw); }
 .seg.views button[aria-selected="true"] { background: var(--blue); color: var(--on-blue); font-weight: 600; }
 .seg.views button:not([aria-selected="true"]):hover { background: var(--blue-tint); }
 .tool-sep { width: 1px; align-self: stretch; margin: 2px 2px; background: var(--rule); }
-/* plot toolbar: controls on one row at 1440 wide; saving sits at the right end, as in the DRT toolbar */
+/* plot toolbar: views, scale source, Options menu, Save PNG */
 .ptools { gap: 6px; }
 .ptools .pt-group { gap: 6px; }
-.ptools > [data-plot-action="png"] { margin-left: auto; }
 
 /* command line help button */
 .cmd-help {

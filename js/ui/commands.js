@@ -986,7 +986,6 @@ Y.cmd = (function () {
 
   // buttons that run the same commands as menu items, kept in step with the state
   var BUTTONS = [['#btn-fit', 'fit'], ['#btn-stop', 'stop'], ['#clone-all', 'cloneAll'], ['#clone-sel', 'cloneSel'],
-                 ['[data-plot-action="label"]', 'edit'], ['[data-plot-action="unlabel"]', 'unlabel'],
                  ['[data-plot-action="png"]', 'selection'], ['#drt-search', 'selection'], ['#drt-all', 'edit']];
   var syncRaf = 0;
   function syncButtons() {
