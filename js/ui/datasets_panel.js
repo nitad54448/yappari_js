@@ -61,7 +61,7 @@ Y.datasetsPanel = (function () {
   function rename(id) {
     var row = rowOf(id), d = Y.state.byId(id);
     if (!row || !d) return;
-    if (S.busy) { Y.ui.toast('A fit is running. Wait for it to finish or press Stop.', 'warn'); return; }   // datasets are not edited during a fit
+    if (S.busy) { Y.ui.toast(Y.state.busyText(), 'warn'); return; }   // datasets are not edited during a fit
     var nm = row.querySelector('.nm'), inp = document.createElement('input'), done = false;
     inp.className = 'rename'; inp.value = d.name; inp.setAttribute('aria-label', 'New name');
     nm.replaceWith(inp); inp.focus(); inp.select();
@@ -98,7 +98,9 @@ Y.datasetsPanel = (function () {
   function moveSel(dir, extend, only) {
     var arr = S.datasets;
     if (!arr.length) return;
-    var ref = cursor != null && (free || S.sel.has(cursor)) ? cursor : S.anchor;      // the selection can change elsewhere (← → in Parameters)
+    // from the row with the cursor ring (curId: the cursor, else the dataset shown in Parameters, which ← → in
+    // Parameters can change), as the ring is drawn; Shift still extends from the anchor (Y.state.range)
+    var ref = curId();
     var i = arr.findIndex(function (d) { return d.id === ref; });
     var j = dir === 'first' ? 0 : dir === 'last' ? arr.length - 1 : Math.max(0, Math.min(arr.length - 1, i < 0 ? 0 : i + dir));
     cursor = arr[j].id; free = !!only;
@@ -111,7 +113,7 @@ Y.datasetsPanel = (function () {
     var arr = S.datasets, id = curId();
     var i = arr.findIndex(function (d) { return d.id === id; }), j = i + dir;
     if (i < 0 || j < 0 || j >= arr.length) return;
-    if (S.busy) { Y.ui.toast('A fit is running. Wait for it to finish or press Stop.', 'warn'); return; }
+    if (S.busy) { Y.ui.toast(Y.state.busyText(), 'warn'); return; }
     var before = dir < 0 ? arr[j].id : (arr[j + 1] ? arr[j + 1].id : null), name = arr[i].name;
     Y.history.take('reorder datasets', { merge: 'reorder' + id });  // one restore point for a burst of Alt+arrow presses on one row
     cursor = id;

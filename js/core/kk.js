@@ -13,7 +13,8 @@
  *  percentage point) of the best one is kept: the elbow where more elements stop improving the fit, as for the lambda
  *  suggestion of the DRT. Or M is given, or chosen by Schoenleber's criterion (option c): M grows until
  *  mu = 1 - sum|R_k < 0| / sum|R_k >= 0| <= c (c = 0.85 in the paper); mu is returned in every case.
- *  Masked points are used (masks apply to circuit fits only), duplicate frequencies averaged; gaps need no special care.
+ *  Every point given is used (the caller leaves out masked points when Settings → Analysis "Analyses leave out masked
+ *  points" is on, Y.state.analysisData), duplicate frequencies averaged; gaps need no special care.
  *
  *  Y.kk.run(ds, options) -> result (see run below);  Y.kk.lstsq(A, b, rows, cols, rtol) -> x
  */
@@ -81,7 +82,7 @@ Y.kk = (function () {
   // Kramers-Kronig test of a dataset (see header). o: { M: fixed number of RC elements (1 .. N-2); otherwise the elbow
   // of the rms residual, or with c (0 < c < 1) the mu criterion; maxM: 50, largest automatic M (also at most N/2);
   // fit: 'complex' | 'real' | 'imag'; cap: true (series capacitance) }. The points are those of
-  // Y.dataops.cleanSorted (ascending, duplicates averaged, masked points included). zr, zi: Z_KK at these points;
+  // Y.dataops.cleanSorted (ascending, duplicates averaged, every point given included). zr, zi: Z_KK at these points;
   // resRe, resIm: (Z - Z_KK)/|Z| parts; dev: |Z - Z_KK|/|Z|; chi2ps: Boukamp's pseudo chi-square, sum(resRe² + resIm²).
   function run(ds, o) {
     o = Object.assign({ maxM: 50, fit: 'complex', cap: true }, o || {});

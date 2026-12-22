@@ -514,14 +514,17 @@ Y.state = (function () {
       var n = nums(r.f, null, what + ': frequencies').length;  // 0 is fine: Delete points can empty a dataset
       r.f.forEach(function (v, k) { if (!(v > 0)) bad(what + ': frequency ' + (k + 1) + ' is not positive'); });
       nums(r.zr, n, what + ': Zr'); nums(r.zi, n, what + ': Zi');
-      if (r.mask != null) nums(r.mask, n, what + ': mask');
+      if (r.mask != null) nums(r.mask, n, what + ': mask').forEach(function (v, k) { if (v !== 0 && v !== 1) bad(what + ': mask value ' + (k + 1) + ' is not 0 or 1'); });
       if ((r.sr == null) !== (r.si == null)) bad(what + ': only one of the standard-deviation columns');
       if (r.sr != null) { nums(r.sr, n, what + ': sigma Zr', true); nums(r.si, n, what + ': sigma Zi', true); }
       if (r.notes != null) nums(r.notes, null, what + ': labels');
       if (r.name != null && typeof r.name !== 'string') bad(what + ': name');
       ['p', 'fit'].forEach(function (key) { if (r[key] != null && !isObj(r[key])) bad(what + ': ' + key); });
       Object.keys(r.p || {}).forEach(function (pn) { if (!(typeof r.p[pn] === 'number' && isFinite(r.p[pn]))) bad(what + ': parameter ' + pn); });
-      if (r.norm != null && !(isObj(r.norm) && r.norm.k > 0 && isFinite(r.norm.k) && /^(factor|area|resist)$/.test(r.norm.type))) bad(what + ': normalization');
+      // fit flags: true/false (or 1/0); a string such as "no" would count as fitted
+      Object.keys(r.fit || {}).forEach(function (pn) { var v = r.fit[pn]; if (!(typeof v === 'boolean' || v === 0 || v === 1)) bad(what + ': fit flag of ' + pn); });
+      if (r.norm != null && !(isObj(r.norm) && positive(r.norm.k) && /^(factor|area|resist)$/.test(r.norm.type) &&
+          (r.norm.type === 'factor' || positive(r.norm.A)) && (r.norm.type !== 'resist' || positive(r.norm.L)))) bad(what + ': normalization');
       if (r.stats != null && !isObj(r.stats)) bad(what + ': fit statistics');
       // only the fields checked above, as own values: a "__proto__" key of the file (an own key after JSON.parse)
       // copied with Object.assign would become the prototype, and makeDataset would read unchecked values through it
@@ -618,7 +621,15 @@ Y.state = (function () {
              stats: r.stats, calc: null, curve: null, ver: -1 };
   }
 
-  function setBusy(b) { S.busy = b; Y.bus.emit('busy', b); }
+  // what: the task that makes the program busy, as a noun phrase ('fit', default; 'Z-HIT', 'the Kramers–Kronig test',
+  // 'the DRT save', 'the model search'). It names the task in refusals (busyText) and decides whether Stop applies.
+  function setBusy(b, what) { S.busy = b; S.busyWhat = b ? what || 'fit' : null; Y.bus.emit('busy', b); }
+  // the refusal while busy: what runs and what to do instead
+  function busyText() {
+    var w = S.busyWhat || 'fit';
+    if (w === 'fit') return 'A fit is running. Wait for it to finish or press Stop.';
+    return w.charAt(0).toUpperCase() + w.slice(1) + ' is running. Wait for it to finish' + (w === 'the model search' ? ', or press Stop in its window.' : '.');
+  }
 
   return {
     partsFor: partsFor, setFocus: setFocus, S: S, defaults: defaults, cleanSettings: cleanSettings, validSetting: validSetting, LIMITS: LIMITS, restore: restore, store: store, load: load,
@@ -630,7 +641,7 @@ Y.state = (function () {
     selectIds: selectIds, toggle: toggle, range: range, selectAll: selectAll, selected: selected, first: first,
     vector: vector, setParam: setParam, setFit: setFit, copyParams: copyParams, applyResult: applyResult,
     invalidate: invalidate, invalidateAll: invalidateAll, calcFor: calcFor, curveFor: curveFor,
-    bounds: bounds, unmasked: unmasked, fitData: fitData, sigmaFor: sigmaFor, jobFor: jobFor, jobMeta: jobMeta, fitSummary: fitSummary, loadProject: loadProject, prepareProject: prepareProject, commitProject: commitProject, setBusy: setBusy, fromRecord: fromRecord,
+    bounds: bounds, unmasked: unmasked, fitData: fitData, sigmaFor: sigmaFor, jobFor: jobFor, jobMeta: jobMeta, fitSummary: fitSummary, loadProject: loadProject, prepareProject: prepareProject, commitProject: commitProject, setBusy: setBusy, busyText: busyText, fromRecord: fromRecord,
     zUnit: zUnit, zUnitOf: zUnitOf, unitFor: unitFor, paramUnit: paramUnit, normText: normText, normalize: normalize,
     cleanName: cleanName, cleanStats: cleanStats
   };

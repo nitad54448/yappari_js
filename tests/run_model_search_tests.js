@@ -27,7 +27,7 @@ test('complexity penalty favors fewer elements for same impedance',()=>{const r=
 test('top 100 classes replace the worst and keep the best fit of a circuit',()=>{const R=Y.modelRank,rows=[];const e=(cdc,lw)=>({cdc,lw,key:cdc,parameters:1,rms:1,curve:null});
  for(let i=0;i<120;i++)R.addEntry(rows,e('R'+i,i-120));assert.equal(rows.length,100);assert.equal(rows[0].lw,-1);assert.equal(rows[99].lw,-100);
  assert(!R.addEntry(rows,e('R119',-500)));R.addEntry(rows,e('R119',1));assert.equal(rows[0].lw,1);assert.equal(rows.length,100);});
-test('availability individual exactly one dataset and idle',()=>{Y.state={S:{busy:false},selected:()=>[{}]};Y.app={fitMode:()=> 'single'};assert.equal(M.why(),'');Y.app.fitMode=()=> 'global';assert(M.why());Y.app.fitMode=()=> 'single';Y.state.selected=()=>[{},{}];assert(M.why());Y.state.selected=()=>[{}];Y.state.S.busy=true;assert(M.why());});
+test('availability individual exactly one dataset and idle',()=>{Y.state={S:{busy:false},selected:()=>[{}],busyText:()=>'A fit is running.'};Y.app={fitMode:()=> 'single'};assert.equal(M.why(),'');Y.app.fitMode=()=> 'global';assert(M.why());Y.app.fitMode=()=> 'single';Y.state.selected=()=>[{},{}];assert(M.why());Y.state.selected=()=>[{}];Y.state.S.busy=true;assert(M.why());});
 test('display sorting toggles without changing top-100 retention',()=>{
  const a={cdc:'Q1',score:10,lw:5,elements:1,parameters:2,rms:3,hits:1,starts:8,weight:2,notes:['at limit: Q1_n'],result:{msg:'converged'}},b={cdc:'R1',score:5,lw:2.5,elements:1,parameters:1,rms:1,hits:4,starts:4,weight:0.5,notes:[],result:{msg:'iteration limit'}};
  const rows=[{rep:a,members:[a],lw:5},{rep:b,members:[b,b],lw:2.5}];
@@ -35,8 +35,9 @@ test('display sorting toggles without changing top-100 retention',()=>{
  assert.equal(rows[0].lw,5);
 });
 test('scaled residual plot includes percent and frequency labels',()=>{
- let labels=[];const ctx={beginPath(){},moveTo(){},lineTo(){},stroke(){},fillText(t){labels.push(t)}};
- M.plot({getContext:()=>ctx},[[0,-.1,.2],[2,.3,-.4]]);assert(labels.some(t=>t.includes('%')));assert(labels.some(t=>t.includes('f /Hz')));assert(labels.includes('0%'));
+ let labels=[],dashes=[];const ctx={beginPath(){},moveTo(){},lineTo(){},stroke(){},setLineDash(d){dashes.push(d.length)},fillText(t){labels.push(t)}};
+ Y.theme={get:()=>({font:'sans-serif',ink2:'#000',axis:'#000',reportZr:'#00f',reportZi:'#f00'})};
+ M.plot({getContext:()=>ctx},[[0,-.1,.2],[2,.3,-.4]]);assert(labels.some(t=>t.includes('%')));assert(labels.some(t=>t.includes('f /Hz')));assert(labels.includes('0%'));assert(dashes.some(n=>n>0),'Zi is dashed');
 });
 test('FOM follows fit weights; known sigma uses weighted SSE',()=>{
  const c=M.candidate('R',allowed,1), d={f:Float64Array.from([1,10]),zr:Float64Array.from([1,10]),zi:Float64Array.from([0,0])};

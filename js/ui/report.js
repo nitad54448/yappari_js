@@ -36,8 +36,13 @@ Y.report = (function () {
       (Number.isFinite(st.r2) ? st.r2.toFixed(6) : '—') + '</td><th>Points</th><td>' + esc(st.n || '') + '</td></tr></table><p class="muted">' +
       (st.global ? 'Global fit. ' : '') + (st.method ? esc(Y.fit.methods[st.method] || st.method) + (st.maxIter != null ? ', at most ' + esc(st.maxIter) + ' iterations, tolerance ' + esc(st.tol) : '') + '. ' : '') + (st.weight === 'sigma' ? 'Weights 1/σ², ' + esc(st.sigma || 'measured') + '. ' : '') + esc(st.msg || '') + (st.iter != null ? ', ' + esc(st.iter) + ' iterations' : '') + '.</p>' :
       '<p class="muted">' + (st && st.ok === false ? 'Fit failed: ' + esc(st.msg || '') + '.' : 'Not fitted with these values.') + '</p>';
+    var alt = { nyq: 'Nyquist plot', zr: 'Zr against frequency', zi: 'Zi against frequency', mod: '|Z| against frequency',
+                ph: 'Phase against frequency', res: 'Residuals of Zr and Zi against frequency' };
+    // a square Nyquist image is h × h: the class keeps it at that size instead of stretched to the full width
     var pics = ['nyq', 'zr', 'zi', 'mod', 'ph', 'res'].filter(function (k) { return img[k]; })
-      .map(function (k) { return '<img alt="" src="' + img[k] + '">'; }).join('');
+      .map(function (k) {
+        return '<img' + (k === 'nyq' && S.settings.nyqSquare ? ' class="sq"' : '') + ' alt="' + esc(alt[k] + ' of ' + ds.name + (k !== 'res' && Y.state.curveFor(ds) ? ', with the model curve' : '')) + '" src="' + img[k] + '">';
+      }).join('');
     return '<section><h2>' + esc(ds.name) + '</h2>' + (ds.norm ? '<p class="muted">Normalized: ' + esc(Y.state.normText(ds.norm)) + '.</p>' : '') + stats + '<table><tr><th>Parameter</th><th>Value</th><th>Standard error</th></tr>' + rows +
       '</table><div class="imgs">' + pics + '</div></section>';
   }

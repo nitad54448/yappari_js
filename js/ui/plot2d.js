@@ -3,7 +3,8 @@
  *  opts: xlog, ylog, equal (same scale, tick step and power of ten on both axes), square (square canvas and frame, centred in the host),
  *        xlabel, ylabel, legend, tooltip(series, i) -> html,
  *        onView(view) called after the user changes the view, onManualView() when zoom/pan disables autoscaling,
- *        onInteract(), theme ('light': the light theme whatever
+ *        onInteract(), onHide(group, off) after a legend click hides or shows a group (group null: all shown again, by
+ *        double-click, 0 or Home), theme ('light': the light theme whatever
  *        the page shows, for reports). Colours, fonts and sizes come from style.css (Y.theme); the size and width of a
  *        series are given for 3.2 px markers and 1.5 px lines and scale with --plot-marker-size and --plot-line-width.
  *  series: { name, group, x, y (arrays, data units), color, mode 'markers'|'lines'|'area'|'band', size, width,
@@ -13,10 +14,11 @@
  *  The view is stored in axis units (log10 for log axes).
  *  Mouse: drag = zoom box (thin box = one axis; on an equal-scale plot both axes by the same factor), shift-drag or
  *         right-drag = pan, wheel = zoom,
- *         double-click = autoscale, click on a legend entry = hide/show that group (data, Fit, a contribution).
+ *         double-click = autoscale and show hidden series, click on a legend entry = hide/show that group (data, Fit,
+ *         a contribution; opts.onHide passes it on to a linked plot).
  *  Keys, when the plot has the focus (Tab): arrows = pan (Shift: small steps), + and - = zoom, x / y = zoom in on one
  *         axis (X / Y zoom out; both axes on an equal-scale plot, where one axis cannot zoom alone), 0 or Home =
- *         autoscale, . and , = next and previous point with its tooltip, Enter = click on that point (onPointClick,
+ *         autoscale and show hidden series (as double-click), . and , = next and previous point with its tooltip, Enter = click on that point (onPointClick,
  *         else onClick at its data coordinates), Esc = leave the points. legendGroups() and the hidden set serve a
  *         list of series with tick boxes (Y.plots, Show or hide series…), the keyboard form of the click on the legend;
  *         L (or l) opens it when the plot was given opts.onSeriesKey.
@@ -111,6 +113,22 @@ Y.Plot2D = (function () {
     return { ticks: ticks, labels: labels, exp: lt.exp, minor: [] };
   }
 
+  // A change of devicePixelRatio (browser zoom, or the window moved to another screen) does not resize the host, so
+  // the ResizeObserver misses it: every plot with a host is resized from one media query, re-armed at each new ratio.
+  var dprPlots = [], dprMq = null;
+  function dprArm() {
+    if (!window.matchMedia) return;
+    if (dprMq) dprMq.removeEventListener('change', dprChanged);
+    dprMq = window.matchMedia('(resolution: ' + (window.devicePixelRatio || 1) + 'dppx)');
+    if (dprMq.addEventListener) dprMq.addEventListener('change', dprChanged); else dprMq = null;
+  }
+  function dprChanged() {
+    dprArm();
+    dprPlots.slice().forEach(function (p) { p.resize(); });
+  }
+  function watchDpr(p) { if (dprPlots.indexOf(p) < 0) dprPlots.push(p); if (!dprMq) dprArm(); }
+  function unwatchDpr(p) { var i = dprPlots.indexOf(p); if (i >= 0) dprPlots.splice(i, 1); }
+
   function Plot2D(host, opts) {
     this.o = Object.assign({ xlog: false, ylog: false, equal: false, square: false, xlabel: '', ylabel: '', legend: true, legendMax: 24,
                              tooltip: null, onView: null, onInteract: null, empty: '', scaleTo: 'both' }, opts || {});
@@ -132,9 +150,11 @@ Y.Plot2D = (function () {
       this._bind();
       var self = this;
       if (window.ResizeObserver) { this.ro = new ResizeObserver(function () { self.resize(); }); this.ro.observe(host); }
+      watchDpr(this);
     }
     this.resize();
   }
+  Plot2D.watchDpr = watchDpr; Plot2D.unwatchDpr = unwatchDpr;   // Plot3D uses them too
   var P = Plot2D.prototype;
 
   P.resize = function () {
@@ -159,6 +179,13 @@ Y.Plot2D = (function () {
     // same view, rather than zooming out a little at every resize)
     if (this.view && this.o.equal) this._equalize('center', oldBox);
     this.draw();
+  };
+
+  // double-click, 0 or Home: every series shown again, and autoscale
+  P._showAll = function () {
+    var had = this.hidden.size > 0;
+    this.hidden.clear(); this.autoscale();
+    if (had && this.o.onHide) this.o.onHide(null, false);
   };
 
   P.setOptions = function (o) { Object.assign(this.o, o); this.resize(); };
@@ -225,7 +252,7 @@ Y.Plot2D = (function () {
       var v = this.dataView();
       t += names.length + ' series: ' + names.slice(0, 6).join(', ') + (names.length > 6 ? ' and ' + (names.length - 6) + ' more' : '') +
         '. Horizontal axis from ' + short(v.x0) + ' to ' + short(v.x1) + ', vertical axis from ' + short(v.y0) + ' to ' + short(v.y1) + '. ';
-    } else t += (o.empty || 'No data') + '. ';
+    } else { var e = o.empty || 'No data.'; t += e + (/[.!?]$/.test(e) ? ' ' : '. '); }   // the empty texts are sentences
     t += o.equal && !o.xlog && !o.ylog ? KEYS_EQ : KEYS;
     if (o.onSeriesKey) t += ' L lists the series to show or hide.';
     if (t !== this._label) { this._label = t; this.canvas.setAttribute('aria-label', t); }
@@ -249,13 +276,19 @@ Y.Plot2D = (function () {
 
   P.autoscale = function (silent) {
     var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, self = this;
-    this.scaleSeries().forEach(function (s) {
-      for (var i = 0; i < s.x.length; i++) {
-        var a = self.tx(s.x[i]), b = self.ty(s.y[i]);
-        if (!isFinite(a) || !isFinite(b)) continue;
-        if (a < x0) x0 = a; if (a > x1) x1 = a; if (b < y0) y0 = b; if (b > y1) y1 = b;
-      }
-    });
+    function scan(list) {
+      list.forEach(function (s) {
+        for (var i = 0; i < s.x.length; i++) {
+          var a = self.tx(s.x[i]), b = self.ty(s.y[i]);
+          if (!isFinite(a) || !isFinite(b)) continue;
+          if (a < x0) x0 = a; if (a > x1) x1 = a; if (b < y0) y0 = b; if (b > y1) y1 = b;
+        }
+      });
+    }
+    scan(this.scaleSeries());
+    // nothing to scale to (every point masked and no model): the series left out of autoscale (masked points) rather
+    // than a view of 0..1 away from the data
+    if (!isFinite(x0)) scan(this.visibleSeries());
     if (!isFinite(x0)) { x0 = 0; x1 = 1; y0 = 0; y1 = 1; }
     var pad = function (a, b, log) {
       if (roundOff(a, b, log)) {                                       // one value, or values equal up to round-off
@@ -490,12 +523,14 @@ Y.Plot2D = (function () {
         self.draw();
         if (self.o.onView) self.o.onView(self.view);
       } else if (d.mode === 'pan' && d.moved) {
+        self._describe();                                // skipped while dragging: the label says the new ranges now
         if (self.o.onView) self.o.onView(self.view);
       } else if (d.mode === 'zoom') {
         var hit = self.legendHits.filter(function (h2) { return d.x >= h2.x0 && d.x <= h2.x1 && d.y >= h2.y0 && d.y <= h2.y1; })[0];
         if (hit) {
           if (self.hidden.has(hit.group)) self.hidden.delete(hit.group); else self.hidden.add(hit.group);   // draw() drops a point on it
           if (self.auto) self.autoscale(true); else self.draw();
+          if (self.o.onHide) self.o.onHide(hit.group, self.hidden.has(hit.group));
         }
         else if (self.o.onPointClick && (!self.o.pointClickActive || self.o.pointClickActive())) {
           // as the hover: same radius, not a point hidden past the frame. Run once the double-click time has passed,
@@ -505,7 +540,7 @@ Y.Plot2D = (function () {
         } else if (self.o.onClick) { var dv = self.dataAt(d.x, d.y); self.o.onClick(dv[0], dv[1]); }
       }
     });
-    cv.addEventListener('dblclick', function () { self.hidden.clear(); self.autoscale(); });
+    cv.addEventListener('dblclick', function () { self._showAll(); });
     cv.addEventListener('keydown', function (e) {
       if (!self.view || e.ctrlKey || e.metaKey || e.altKey) return;
       var v = self.view, k = e.key, dx = v.x1 - v.x0, dy = v.y1 - v.y0, st = e.shiftKey ? 0.02 : 0.1, nv = null;
@@ -517,7 +552,7 @@ Y.Plot2D = (function () {
       else if (k === '+' || k === '=') nv = zoom(0.8, 0.8); else if (k === '-' || k === '_') nv = zoom(1.25, 1.25);
       else if (k === 'x' || k === 'y') nv = eq ? zoom(0.8, 0.8) : k === 'x' ? zoom(0.8, 1) : zoom(1, 0.8);
       else if (k === 'X' || k === 'Y') nv = eq ? zoom(1.25, 1.25) : k === 'X' ? zoom(1.25, 1) : zoom(1, 1.25);
-      else if (k === '0' || k === 'Home') { e.preventDefault(); self.hidden.clear(); self.autoscale(); return; }
+      else if (k === '0' || k === 'Home') { e.preventDefault(); self._showAll(); return; }
       else if ((k === 'l' || k === 'L') && self.o.onSeriesKey) { e.preventDefault(); self.o.onSeriesKey(); return; }
       else if (k === '.' || k === ',') { e.preventDefault(); self._stepPoint(k === '.' ? 1 : -1); return; }
       else if (k === 'Enter' && self._kbd) {
@@ -786,6 +821,7 @@ Y.Plot2D = (function () {
     if (this._winMove) window.removeEventListener('mousemove', this._winMove);
     if (this._winUp) window.removeEventListener('mouseup', this._winUp);
     if (this.ro) this.ro.disconnect();
+    unwatchDpr(this);
     if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }   // a queued hover
     clearTimeout(this._wt);                                               // a pending onView
     clearTimeout(this._liveT);                                            // a pending live-region write

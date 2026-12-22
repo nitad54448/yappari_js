@@ -132,7 +132,7 @@ Y.modelEditor = (function () {
   }
   // Delete, Undo and Clear only when they have something to act on
   function syncButtons() {
-    var busy = S.busy ? 'Not while a fit is running.' : '';
+    var busy = S.busy ? Y.state.busyText() : '';
     Y.ui.able($('#node-del'), busy || (selKey != null ? '' : 'Click an element or a group in the drawing first.'));
     Y.ui.able($('#node-undo'), busy || (Y.history.count() ? '' : 'Nothing to undo.'));
     Y.ui.able($('#node-clear'), busy || (S.model.tree ? '' : 'No circuit to clear.'));
@@ -148,7 +148,7 @@ Y.modelEditor = (function () {
     draw();
   }
   function guard() {
-    if (S.busy) { Y.ui.toast('The circuit cannot change while a fit is running.', 'warn'); return false; }
+    if (S.busy) { Y.ui.toast('The circuit cannot change now. ' + Y.state.busyText(), 'warn'); return false; }
     return true;
   }
   function commit(tree, focus) {

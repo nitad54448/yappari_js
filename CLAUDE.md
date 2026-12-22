@@ -32,8 +32,11 @@ test, or a throwaway `vm` sandbox with a stub DOM and stubs for `Y.ui`, `Y.plots
 - Each file sets one part of the global `Y` (`Y.foo = (function () { 'use strict'; ... })();`). Write `var` and
   `function`; `async`/`await` is fine. Use no `let`/`const`, ES modules, imports, classes or arrow functions in
   `js/` (tests may use them).
-- Core modules (`js/core/*`) are DOM-free and register through `Y.defineCore`. Their source is rebuilt inside
-  Web Workers, so a factory may use only its `Y` argument and standard JS globals (see `js/core/namespace.js`).
+- Core modules (`js/core/*`) are DOM-free. The ones the fit workers need (elements, circuit, linalg, fit,
+  globalfit) register through `Y.defineCore`: their source is rebuilt inside Web Workers, so a factory may use only
+  its `Y` argument and standard JS globals (see `js/core/namespace.js`). The others (dataops, drt, kk, modelrank)
+  run on the main thread only and are plain `Y.foo = (function () { ... })();` modules; a module that a worker
+  comes to need must move to `Y.defineCore` and follow its rule.
 - Colours, fonts and sizes live in `style.css` custom properties and are read through `Y.theme`. Do not
   hard-code colours in JS.
 - `Y.bus` events are synchronous.

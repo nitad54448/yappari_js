@@ -6,15 +6,18 @@
  *    Rpol is the area of the fitted distribution. With Zi alone (source 'im') Rinf is the mean of what remains of Zr.
  *    tau grid: log-spaced over 1/w_max .. 1/w_min with the density of the data, at least 10 per decade (so gaps
  *    in the frequencies leave no holes in the distribution) and at most 20 (the cost grows as the cube of it).
- *    Masked points are used (masks apply to fits only). The system is divided by the span of Zr (Zr at the lowest
- *    minus Zr at the highest frequency, close to Rpol), so lambda does not depend on the size of the impedance.
+ *    Every point given is used: the caller leaves out the masked ones when Settings → Analysis "Analyses leave out
+ *    masked points" is on (Y.state.analysisData). The system is divided by the span of Zr (Zr at the lowest
+ *    minus Zr at the highest frequency, close to Rpol; with Zi alone and no such span, 2·max(−Zi)), so lambda does
+ *    not depend on the size of the impedance.
  *    'tikhonov'  min |A g - y|^2 + lambda^2 |g|^2 with g >= 0 (active-set NNLS of Bro & De Jong, normal equations)
  *    'gold'      Gold's multiplicative deconvolution of the non-negative system; the iterations regularise
  *                (GOLD_ITER = 50 000 by default, fewer = smoother)
  *    source: 'both' (Zr and Zi), 're' (Zr only), 'im' (Zi only)
  *    lambda search: rms misfit of the DRT, and re-im cross-validation (Zr predicted by a DRT of Zi alone, its Rinf
  *    the mean of what remains of Zr, compared with the measured Zr, shown for information). The suggested value is the strongest regularisation whose
- *    misfit stays within 10 % of the best one: the elbow where more smoothing starts to cost accuracy.
+ *    misfit stays within 10 % of the best one and at most 0.1 percentage point above it: the elbow where more
+ *    smoothing starts to cost accuracy.
  *    Peaks: R = Rpol * area, tau = exp(g-weighted mean of ln tau), C = tau / R.
  *
  *  Z-HIT: ln|Z(w0)| = C + (2/pi) integral phi dln(w) + g1 phi' + g3 phi''' + g5 phi(5) + g7 phi(7)  (derivatives in ln w)
@@ -26,7 +29,8 @@
  *    Within one half-window of either endpoint, smoothly blend toward a first-derivative-only correction
  *    from a local quadratic over about half a decade. This avoids one-sided high-order derivatives.
  *    Each checked range must contain the full two-decade derivative window and at least 10 distinct points.
- *    C matches the median log-modulus difference in each range. Masked points are used; gaps split ranges.
+ *    C matches the median log-modulus difference in each range. Every point given is used (as for the DRT, the
+ *    caller leaves out masked points when the setting says so); gaps split ranges.
  *    Unchecked ranges are reported explicitly; they are not presented as reconstructed data.
  */
 Y.drt = (function () {
@@ -38,17 +42,20 @@ Y.drt = (function () {
   function median(a) { var s = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
 
   var TAU_PER_DECADE = 20;
-  function prepare(ds) {
+  function prepare(ds, source) {
     var c = Y.dataops.cleanSorted(ds), n = c.f.length;
-    if (n < 6) throw new Error('the DRT needs at least 6 points');
+    if (n < 6) throw new Error('the DRT needs at least 6 distinct frequencies (unmasked ones when analyses leave out masked points)');
     var k;
     for (k = 0; k < n; k++) {
       var mod = Math.hypot(c.zr[k], c.zi[k]);
       if (!(mod > 0 && mod < Infinity)) throw new Error('Z must be finite and nonzero at every frequency for the DRT');
     }
-    // scale of the system: the span of Zr, close to Rpol, so that lambda does not depend on the size of Z
+    // scale of the system: the span of Zr, close to Rpol, so that lambda does not depend on the size of Z. A DRT of
+    // Zi alone does not need Zr: there the scale is 2 max(−Zi) (R of one RC arc) when Zr gives none.
     var scale = c.zr[0] - c.zr[n - 1];
-    if (!(scale > 0)) throw new Error('Zr(lowest f) − Zr(highest f) = ' + scale.toPrecision(3) + ' Ω is not positive, no DRT');
+    if (!(scale > 0) && source === 'im') { for (k = 0; k < n; k++) scale = Math.max(scale, -2 * c.zi[k]); }
+    if (!(scale > 0)) throw new Error(source === 'im' ? 'the DRT of Zi needs some capacitive points (−Zi above 0)'
+      : 'Zr at the lowest frequency is not above Zr at the highest, so there is no polarization resistance to distribute; check the sign of Zr, or choose Zi only as the DRT data');
     var w = new Float64Array(n);
     for (k = 0; k < n; k++) w[k] = 2 * Math.PI * c.f[k];
     // τ points: the density of the data, at least 10 and at most TAU_PER_DECADE per decade (the cost grows as nt³)
@@ -241,7 +248,7 @@ Y.drt = (function () {
   }
 
   function compute(ds, o) {
-    var P = prepare(ds), K = kernels(P), sy = system(P, K, o.source || 'both'), u = unpack(P, K, sy, solve(sy, o)), n = P.n, err = 0;
+    var P = prepare(ds, o.source || 'both'), K = kernels(P), sy = system(P, K, o.source || 'both'), u = unpack(P, K, sy, solve(sy, o)), n = P.n, err = 0;
     // Inductive points (Zi > 0 by more than 2 % of |Z|): the kernel has no inductive term, so they cannot be fitted and
     // they distort g and Rinf. { n, low, high }: how many, and whether they lie in the lowest or highest quarter of the
     // frequencies (an inductive loop, lead inductance); null with fewer than 2 (noise).
@@ -271,7 +278,7 @@ Y.drt = (function () {
   // lambda search, done step by step by the caller: step(k) for value k, in increasing k (for Gold, each step
   // continues the iterations of the previous one up to values[k])
   function scanner(ds, o, values) {
-    var P = prepare(ds), K = kernels(P), n = P.n, sF = system(P, K, o.source || 'both'), sI = system(P, K, 'im');
+    var P = prepare(ds, o.source || 'both'), K = kernels(P), n = P.n, sF = system(P, K, o.source || 'both'), sI = system(P, K, 'im');
     var res = { values: values, err: new Float64Array(values.length).fill(NaN), cv: new Float64Array(values.length).fill(NaN) };
     function score(k, xF, xI) {
       var uF = unpack(P, K, sF, xF), uI = unpack(P, K, sI, xI), e = 0, cv = 0;
@@ -401,6 +408,9 @@ Y.drt = (function () {
     }
     segs.push([start, n]);
     var zr = new Float64Array(n).fill(NaN), zi = new Float64Array(n).fill(NaN), dev = new Float64Array(n).fill(NaN), rms = 0, done = 0, worst = 0, fw = null, skippedRanges = [];
+    // shortRanges: checked ranges shorter than 4 windows. The full correction applies only where its window is
+    // centred, so on such a range most points get the low-degree end estimate: a few % on exact data (1-100 Hz, one RC)
+    var shortRanges = [];
     segs.forEach(function (sg) {
       var a = sg[0], m = sg[1] - a;
       var span = Math.log10(c.f[a + m - 1]) - Math.log10(c.f[a]);
@@ -409,6 +419,7 @@ Y.drt = (function () {
           reason: m < 10 ? 'fewer than 10 distinct points' : 'less than ' + (2 * o.win) + ' decades (the full derivative window)' });
         return;
       }
+      if (span < 4 * o.win) shortRanges.push({ f0: c.f[a], f1: c.f[a + m - 1], decades: span });
       var r = rebuild(c.f.subarray(a, a + m), c.zr.subarray(a, a + m), c.zi.subarray(a, a + m), o);
       for (var i = 0; i < m; i++) {
         var q = a + i;
@@ -422,7 +433,7 @@ Y.drt = (function () {
     if (!done) throw new Error('Z-HIT needs a continuous range with at least 10 distinct points spanning at least ' + (2 * o.win) + ' decades; no range was checked');
     if (!isFinite(rms)) throw new Error('Z-HIT RMS deviation is non-finite; no result was accepted');
     return { f: c.f, zr: zr, zi: zi, dev: dev, rms: Math.sqrt(rms / done), max: worst, fmax: fw, gap: gap,
-             ranges: segs.length, checked: done, unchecked: n - done, skippedRanges: skippedRanges };
+             ranges: segs.length, checked: done, unchecked: n - done, skippedRanges: skippedRanges, shortRanges: shortRanges };
   }
 
   return { compute: compute, scanValues: scanValues, scanner: scanner, bestIndex: bestIndex, zhit: zhit, unwrap: unwrap, GAMMA: GAMMA, GOLD_ITER: GOLD_ITER };

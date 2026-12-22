@@ -224,14 +224,14 @@ Y.plots = (function () {
     list.forEach(function (ds) {
       (ds.notes || []).forEach(function (fv) {
         var k = nearestPoint(ds, fv);
-        if (k >= 0) out.push({ x: ds.zr[k], y: -ds.zi[k], text: fmtF(ds.f[k], 3), color: color(ds) });
+        if (k >= 0) out.push({ x: ds.zr[k], y: -ds.zi[k], text: fmtF(ds.f[k], 3), color: color(ds), group: ds.id });   // hidden with the dataset
       });
     });
     return out;
   }
   function toggleNote(s, i) {
     if (!s.ds || !s.idx) return;
-    if (S.busy) { Y.ui.toast('A fit is running. Wait for it to finish or press Stop.', 'warn'); return; }
+    if (S.busy) { Y.ui.toast(Y.state.busyText(), 'warn'); return; }
     var ds = s.ds, fk = ds.f[s.idx[i]];
     Y.history.take('frequency label');
     ds.notes = ds.notes || [];
@@ -259,15 +259,37 @@ Y.plots = (function () {
     b.o.onView = function (v) { link(b, a, v); };
   }
 
+  // a series hidden from the legend of one of two linked plots is hidden on the other too (Zr or Zi and its
+  // residuals, |Z| and phase), as Show or hide series… does; after: re-aligns a residual plot
+  function linkHide(a, b, after) {
+    function link(to) {
+      return function (g, off) {
+        if (g == null) to.hidden.clear(); else if (off) to.hidden.add(g); else to.hidden.delete(g);
+        if (to.auto) to.autoscale(true); else to.draw();
+        if (after) after();
+      };
+    }
+    a.o.onHide = link(b); b.o.onHide = link(a);
+  }
+
+  // the residual plot under Zr or Zi shares its x axis: its own autoscale would place the points from the residual
+  // series alone, which need not span what the plot above shows (masked points, a model curve past the data)
+  function alignRes(main, res) {
+    if (!main.view || !res.view) return;
+    var auto = main.auto;
+    res.setXView(main.view.x0, main.view.x1, !auto);   // in auto, y is fitted to the residuals in that x range
+    res.auto = auto;
+  }
+
   function init() {
     var lm = S.settings.legendMax;
-    P.nyq = new Y.Plot2D($('#nyq-host'), { xlabel: 'Zr /Ω', ylabel: '−Zi /Ω', equal: S.settings.nyqEqual, square: !!S.settings.nyqSquare, tooltip: tooltip, legendMax: lm, empty: 'Select one or more datasets',
+    P.nyq = new Y.Plot2D($('#nyq-host'), { xlabel: 'Zr /Ω', ylabel: '−Zi /Ω', equal: S.settings.nyqEqual, square: !!S.settings.nyqSquare, tooltip: tooltip, legendMax: lm, empty: 'Select one or more datasets.',
                                            onPointClick: toggleNote, pointClickActive: function () { return clickLabels; } });
-    P.zr = new Y.Plot2D($('#zr-host'), { xlog: true, ylabel: 'Zr /Ω', tooltip: tooltip, legendMax: lm, empty: 'Select one or more datasets' });
+    P.zr = new Y.Plot2D($('#zr-host'), { xlog: true, ylabel: 'Zr /Ω', tooltip: tooltip, legendMax: lm, empty: 'Select one or more datasets.' });
     P.zrRes = new Y.Plot2D($('#zr-res'), { xlog: true, xlabel: 'f /Hz', ylabel: residLabel('Zr'), legend: false, tooltip: tooltip });
-    P.zi = new Y.Plot2D($('#zi-host'), { xlog: true, ylabel: 'Zi /Ω', tooltip: tooltip, legendMax: lm, empty: 'Select one or more datasets' });
+    P.zi = new Y.Plot2D($('#zi-host'), { xlog: true, ylabel: 'Zi /Ω', tooltip: tooltip, legendMax: lm, empty: 'Select one or more datasets.' });
     P.ziRes = new Y.Plot2D($('#zi-res'), { xlog: true, xlabel: 'f /Hz', ylabel: residLabel('Zi'), legend: false, tooltip: tooltip });
-    P.mod = new Y.Plot2D($('#mod-host'), { xlog: true, ylog: true, ylabel: '|Z| /Ω', tooltip: tooltip, legendMax: lm, empty: 'Select one or more datasets',
+    P.mod = new Y.Plot2D($('#mod-host'), { xlog: true, ylog: true, ylabel: '|Z| /Ω', tooltip: tooltip, legendMax: lm, empty: 'Select one or more datasets.',
                                            onInteract: function () { bodeLast = 'mod'; } });
     P.ph = new Y.Plot2D($('#ph-host'), { xlog: true, xlabel: 'f /Hz', ylabel: phaseLabel(), legend: false, tooltip: tooltip,
                                          onInteract: function () { bodeLast = 'phase'; } });
@@ -276,6 +298,9 @@ Y.plots = (function () {
       P[k].o.onManualView = function () { viewChanged(P[k]); };
     });
     linkX(P.zr, P.zrRes); linkX(P.zi, P.ziRes); linkX(P.mod, P.ph);
+    linkHide(P.zr, P.zrRes, function () { alignRes(P.zr, P.zrRes); });
+    linkHide(P.zi, P.ziRes, function () { alignRes(P.zi, P.ziRes); });
+    linkHide(P.mod, P.ph);
     Object.keys(P).forEach(function (k) { P[k].o.onSeriesKey = function () { seriesDialog(current); }; });   // L on a focused plot
     P.d3 = new Y.Plot3D($('#d3-host'));
     var sel3 = $('#view3d');
@@ -370,7 +395,7 @@ Y.plots = (function () {
     var u = Y.state.zUnitOf(list), uz = u ? ' /' + u : ' (mixed units)';     // unit of Z (normalization)
     P.nyq.o.xlabel = 'Zr' + uz; P.nyq.o.ylabel = '−Zi' + uz; P.zr.o.ylabel = 'Zr' + uz; P.zi.o.ylabel = 'Zi' + uz; P.mod.o.ylabel = '|Z|' + uz;
     P.zrRes.o.ylabel = residLabel('Zr', uz); P.ziRes.o.ylabel = residLabel('Zi', uz);
-    var empty = S.datasets.length ? 'Select one or more datasets' : 'No data yet. Use File, drop files on this window, or type demo in the command line below.';
+    var empty = S.datasets.length ? 'Select one or more datasets.' : 'No data yet. Use File, drop files on this window, or type demo in the command line below.';
     [P.nyq, P.zr, P.zi, P.mod].forEach(function (p) { p.o.empty = empty; });
     var note = $('#plot-note');
     if (note) {
@@ -386,12 +411,12 @@ Y.plots = (function () {
       case 'zr':
         resetHidden('zr', [P.zr, P.zrRes]); s = build('zr', list);
         setSeries(P.zr, s.main); setSeries(P.zrRes, s.res);
-        if (!P.zr.auto && P.zr.view) P.zrRes.setXView(P.zr.view.x0, P.zr.view.x1, true);
+        alignRes(P.zr, P.zrRes);
         break;
       case 'zi':
         resetHidden('zi', [P.zi, P.ziRes]); s = build('zi', list);
         setSeries(P.zi, s.main); setSeries(P.ziRes, s.res);
-        if (!P.zi.auto && P.zi.view) P.ziRes.setXView(P.zi.view.x0, P.zi.view.x1, true);
+        alignRes(P.zi, P.ziRes);
         break;
       case 'bode':
         resetHidden('bode', [P.mod, P.ph]);
@@ -425,7 +450,7 @@ Y.plots = (function () {
     });
     var u = Y.state.zUnitOf(list), uz = u ? ' /' + u : ' (mixed units)';
     var zl = { nyq: '−Zi' + uz, nyqcalc: '−Zi calc' + uz, zr: 'Zr' + uz, zi: 'Zi' + uz, zrdiff: 'Zr − calc' + uz, zidiff: 'Zi − calc' + uz }[mode];
-    var empty = !list.length ? 'Select datasets to see them in 3D' : (needCalc && !S.model.prog ? 'Build a circuit in the Model tab for this 3D view' : '');
+    var empty = !list.length ? 'Select datasets to see them in 3D.' : (needCalc && !S.model.prog ? 'Build a circuit in the Model tab for this 3D view.' : '');
     return { x: xs, y: ys, z: zs, xlog: fBased, empty: empty, labels: { x: fBased ? 'f /Hz' : 'Zr' + uz, y: 'dataset', z: zl } };
   }
 
@@ -436,6 +461,8 @@ Y.plots = (function () {
 
   function autoscale(tab) {
     ({ nyq: [P.nyq], zr: [P.zr, P.zrRes], zi: [P.zi, P.ziRes], bode: [P.mod, P.ph], drt: Y.drtTab.plots() }[tab] || []).forEach(function (p) { p.hidden.clear(); p.autoscale(true); });
+    if (tab === 'zr') alignRes(P.zr, P.zrRes);
+    if (tab === 'zi') alignRes(P.zi, P.ziRes);
     if (tab === 'd3') { P.d3.reset(); P.d3.draw(); }
   }
 
@@ -492,7 +519,8 @@ Y.plots = (function () {
     document.body.appendChild(a); a.click(); a.remove();
   }
 
-  // static images of one dataset for the report, always in the light theme of style.css
+  // static images of one dataset for the report, always in the light theme of style.css; without contributions,
+  // which the images (no legend) could not name
   function imagesFor(ds, w, h) {
     var uz = ' /' + Y.state.zUnit(ds), L = Y.theme.get('light');
     var one = [ds], out = {}, nq = build('nyq', one, { size: 4, width: 1.6, noContrib: true, report: true }), zr = build('zr', one, { size: 4, noContrib: true, report: true }), zi = build('zi', one, { size: 4, noContrib: true, report: true });
@@ -500,7 +528,7 @@ Y.plots = (function () {
     out.nyq = img(nq.main, { xlabel: 'Zr' + uz, ylabel: '−Zi' + uz, equal: S.settings.nyqEqual, square: !!S.settings.nyqSquare });
     out.zr = img(zr.main, { xlog: true, xlabel: 'f /Hz', ylabel: 'Zr' + uz });
     out.zi = img(zi.main, { xlog: true, xlabel: 'f /Hz', ylabel: 'Zi' + uz });
-    out.mod = img(build('mod', one, { size: 4, report: true }).main, { xlog: true, ylog: true, xlabel: 'f /Hz', ylabel: '|Z|' + uz });
+    out.mod = img(build('mod', one, { size: 4, noContrib: true, report: true }).main, { xlog: true, ylog: true, xlabel: 'f /Hz', ylabel: '|Z|' + uz });
     out.ph = img(build('phase', one, { size: 4, report: true }).main, { xlog: true, xlabel: 'f /Hz', ylabel: phaseLabel() });
     // residuals of Zr and Zi in the two report colours (not the dataset colour, which can be either of them), named in a legend
     function tint(list, c, name) { return list.map(function (s, i) { return Object.assign({}, s, { color: c, group: name, name: name, legend: i === 0 }); }); }

@@ -179,12 +179,18 @@ Y.ui = (function () {
   }
   function logEntries() { return entries.map(function (e) { return { t: e.t, kind: e.kind, msg: e.msg }; }); }
   // the log saved with a project being opened (checked by Y.state.prepareProject): shown with its dates under a heading,
-  // and the log kept for the project starts again from it
+  // and the log kept for the project starts again from it. The lines shown before stay below it, under a heading of
+  // their own, with their Restore before buttons: those restore points are still kept (and Undo reaches them).
   function logLoad(saved, title) {
     var list = $('#log-list');
     entries = (saved || []).map(function (e) { return { t: e.t, kind: e.kind, msg: e.msg }; });
-    if (list) list.innerHTML = '';
-    if (!list || !entries.length) return;
+    if (!list) return;
+    if (list.firstChild && !list.firstChild.classList.contains('earlier-head')) {
+      var before = h('li', { class: 'info earlier-head' });
+      before.innerHTML = '<time>' + new Date().toLocaleTimeString() + '</time><span>Before the project was opened (not saved with it):</span>';
+      list.insertBefore(before, list.firstChild);
+    }
+    if (!entries.length) return;
     entries.forEach(function (e) {
       var li = h('li', { class: e.kind + ' saved' });
       li.innerHTML = '<time>' + esc(Y.writers.stamp(new Date(e.t)).slice(0, 16)) + '</time><span>' + esc(e.msg) + '</span>';
@@ -336,7 +342,16 @@ Y.ui = (function () {
     else { p.removeAttribute('aria-valuemax'); p.removeAttribute('aria-valuenow'); p.setAttribute('aria-valuetext', total < 0 ? 'working' : ''); }
   }
 
+  // an error message of the core modules ("the DRT needs at least 6 points") as a sentence for the UI: a capital
+  // first letter and a final period
+  function sentence(msg) {
+    var t = String(msg == null ? '' : msg).trim();
+    if (!t) return t;
+    t = t.charAt(0).toUpperCase() + t.slice(1);
+    return /[.!?…]$/.test(t) ? t : t + '.';
+  }
+
   return { modal: modal, prompt: prompt, confirm: confirm, fieldHTML: fieldHTML, collect: collect, toast: toast, offerUndo: offerUndo, log: log, logEntries: logEntries, logLoad: logLoad,
            menu: menu, closeMenu: closeMenu, able: able, isOff: isOff, fieldError: fieldError, pickFiles: pickFiles, readText: readText, progress: progress,
-           esc: esc, h: h, parseNum: parseNum };
+           esc: esc, h: h, parseNum: parseNum, sentence: sentence };
 })();

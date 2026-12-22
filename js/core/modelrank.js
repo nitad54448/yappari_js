@@ -98,7 +98,9 @@ Y.modelRank = (function () {
       case 'C': a = -lw1 - lz1; b = -lw0 - lz0; break;
       case 'L': a = lz0 - lw1; b = lz1 - lw0; break;
       case 'Q': var n = Math.min(1.5, Math.max(0.05, p[j + 1])); a = -lz1 - n * lw1; b = -lz0 - n * lw0; break;
-      case 'W': case 'Wo_A': case 'Ws_A': a = lz0 + 0.5 * (lw0 - Math.LN2); b = lz1 + 0.5 * (lw1 - Math.LN2); break;
+      // W: |Z| = sqrt(2) Aw / sqrt(w); Wo, Ws: |Z| -> Aw / sqrt(w) at high frequency (coth, tanh -> 1), no sqrt(2)
+      case 'W': a = lz0 + 0.5 * (lw0 - Math.LN2); b = lz1 + 0.5 * (lw1 - Math.LN2); break;
+      case 'Wo_A': case 'Ws_A': a = lz0 + 0.5 * lw0; b = lz1 + 0.5 * lw1; break;
       case 'Wo_B': case 'Ws_B': a = -0.5 * lw1; b = -0.5 * lw0; break;
       case 'G_tau': case 'HN_tau': a = -lw1; b = -lw0; break;
       default: a = lz0; b = lz1;                                         // R, G_R, HN_R

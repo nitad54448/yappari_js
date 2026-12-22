@@ -1,17 +1,12 @@
-/*  Plot3D - orthographic 3D scatter on a canvas, points coloured by their z value (jet colour map).
+/*  Plot3D - orthographic 3D scatter on a canvas, points coloured by their z value (colour map --map-k of style.css,
+ *  through Y.theme.ramp).
  *  setData({ x, y, z: arrays, labels: {x, y, z}, xlog })   y is usually the dataset index.
  *  Drag = rotate, wheel = zoom, double-click = reset view.
+ *  Keys, when the plot has the focus (Tab): arrows = rotate (Shift: small steps), + and - = zoom, 0 or Home = reset view.
  */
 Y.Plot3D = (function () {
   'use strict';
 
-  function jet(t) {
-    t = Math.max(0, Math.min(1, t));
-    var r = Math.max(0, Math.min(1, 1.5 - Math.abs(4 * t - 3))), g = Math.max(0, Math.min(1, 1.5 - Math.abs(4 * t - 2))),
-        b = Math.max(0, Math.min(1, 1.5 - Math.abs(4 * t - 1)));
-    return 'rgb(' + Math.round(255 * r) + ',' + Math.round(255 * g) + ',' + Math.round(255 * b) + ')';
-  }
-  var JET = []; for (var i = 0; i < 64; i++) JET.push(jet(i / 63));
 
   // counted first and built from their index, so a range below the resolution of its values cannot loop forever
   function ticks(a, b, n) {
@@ -38,6 +33,7 @@ Y.Plot3D = (function () {
     this.reset();
     var self = this;
     if (window.ResizeObserver) { this.ro = new ResizeObserver(function () { self.resize(); }); this.ro.observe(host); }
+    if (Y.Plot2D && Y.Plot2D.watchDpr) Y.Plot2D.watchDpr(this);   // resized when devicePixelRatio changes
     this._bind();
     this.resize();
   }
@@ -97,11 +93,11 @@ Y.Plot3D = (function () {
     c.font = fs + font;
     var has = this.data && this.data.x.length, L = has ? this.data.labels : null;
     var label = 'Three-dimensional plot. ' + (has ? L.z + ' against ' + L.x + ' and ' + L.y + ', ' + this.data.x.length + ' points, coloured by ' + L.z + '. ' :
-      ((this.data && this.data.empty) || 'Select datasets to see them in 3D') + '. ') + 'Keys: arrows rotate, plus and minus zoom, 0 resets the view.';
+      ((this.data && this.data.empty) || 'Select datasets to see them in 3D.') + ' ') + 'Keys: arrows rotate, plus and minus zoom, 0 resets the view.';
     if (label !== this._label) { this._label = label; this.canvas.setAttribute('aria-label', label); }
     if (!this.data || !this.data.x.length) {
       c.fillStyle = ink2; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText((this.data && this.data.empty) || 'Select datasets to see them in 3D', this.W / 2, this.H / 2);
+      c.fillText((this.data && this.data.empty) || 'Select datasets to see them in 3D.', this.W / 2, this.H / 2);
       return;
     }
     var plotW = this.W - 90;
@@ -140,7 +136,8 @@ Y.Plot3D = (function () {
     }
     if (!this.dragging || order.length < 60000) order.sort(function (a, b) { return dep[b] - dep[a]; });
     var sz = (n > 50000 ? 1.6 : n > 8000 ? 2.2 : 3) * T.ms;
-    order.forEach(function (k2) { c.fillStyle = JET[ci[k2]]; c.fillRect(sx[k2] - sz / 2, sy[k2] - sz / 2, sz, sz); });
+    var MAP = Y.theme.ramp(64);
+    order.forEach(function (k2) { c.fillStyle = MAP[ci[k2]]; c.fillRect(sx[k2] - sz / 2, sy[k2] - sz / 2, sz, sz); });
 
     // tick labels on the front edges
     c.fillStyle = ink2; c.textBaseline = 'middle';
@@ -155,7 +152,7 @@ Y.Plot3D = (function () {
 
     // colour bar
     var bx = this.W - 64, by = 30, bh = this.H - 70;
-    for (var j = 0; j < bh; j++) { c.fillStyle = JET[Math.round((1 - j / bh) * 63)]; c.fillRect(bx, by + j, 14, 1.5); }
+    for (var j = 0; j < bh; j++) { c.fillStyle = MAP[Math.round((1 - j / bh) * 63)]; c.fillRect(bx, by + j, 14, 1.5); }
     c.strokeStyle = T.axis; c.strokeRect(bx + 0.5, by + 0.5, 14, bh);
     c.fillStyle = ink2; c.font = fs + font; c.textAlign = 'left';
     c.fillText(fmt(this.rz.hi), bx + 18, by + 4); c.fillText(fmt((this.rz.hi + this.rz.lo) / 2), bx + 18, by + bh / 2); c.fillText(fmt(this.rz.lo), bx + 18, by + bh - 2);
@@ -198,6 +195,7 @@ Y.Plot3D = (function () {
     if (this._winMove) window.removeEventListener('mousemove', this._winMove);
     if (this._winUp) window.removeEventListener('mouseup', this._winUp);
     if (this.ro) this.ro.disconnect();
+    if (Y.Plot2D && Y.Plot2D.unwatchDpr) Y.Plot2D.unwatchDpr(this);
   };
 
   P.toDataURL = function () { return this.canvas.toDataURL('image/png'); };

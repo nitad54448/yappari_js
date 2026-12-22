@@ -224,7 +224,8 @@
     $('#btn-stop').addEventListener('click', function () { Y.cmd.stop(); });
     Y.bus.on('busy', function (b) {
       document.body.classList.toggle('busy', !!b);
-      $('#btn-stop').hidden = !b;                  // the Fit button follows Y.cmd.why('fit')
+      // Stop stops fits only: Z-HIT, the KK test and the DRT save end by themselves, the model search has its own Stop
+      $('#btn-stop').hidden = !b || Y.state.S.busyWhat !== 'fit';     // the Fit button follows Y.cmd.why('fit')
     });
 
     var hist = Y.state.load('history'), cl = $('#cmdline');
@@ -253,6 +254,7 @@
       e.preventDefault(); depth = 0;
       document.body.classList.remove('dropping');
       if (!dlgOpen()) Y.cmd.readFiles(Array.prototype.slice.call(e.dataTransfer.files), 'auto');
+      else Y.ui.toast('Files dropped while a dialog is open are not read. Close the dialog, then drop them again.', 'warn');
     });
 
     document.addEventListener('keydown', function (e) {

@@ -482,8 +482,10 @@ change by at most a factor e³ per iteration), so a poor start cannot send a par
 Typical uses: a series of spectra at several temperatures
 with a common geometric capacitance, or spectra where a shared n of a CPE is wanted.
 
-Standard errors come from the covariance of all the parameters together. As in a single fit, a parameter that ends
-on a limit gets none and is held fixed for the others. A local parameter that the data of its dataset cannot
+Standard errors come from the covariance of all the parameters together, scaled by the pooled χ²red of all
+datasets (with measured σ, by max(1, χ²red)). A global fit in which every parameter is local therefore gives the
+same values as single fits, but slightly different standard errors: each single fit uses its own χ²red. A parameter
+that ends on a limit gets none and is held fixed for the others (a single fit keeps it in JᵀJ, see above). A local parameter that the data of its dataset cannot
 determine (it has no effect, or cannot be told apart from another one) gets none either; the other standard errors
 are not affected.
 
@@ -569,8 +571,10 @@ turns it on again.
 
 ### Mouse
 
-Drag to zoom on a rectangle, Shift-drag or right-drag to pan, wheel to zoom, double-click to autoscale and show all
-hidden entries. Hovering a point shows its frequency, values and the model values. *Save PNG* exports the current
+Drag to zoom on a rectangle (a thin box zooms one axis only; on the Nyquist plot with *Same scale on both Nyquist
+axes* on, both axes by the same factor), Shift-drag or right-drag to pan, wheel to zoom, double-click to autoscale and
+show all hidden entries. A legend click hides or shows a series; on the Zr and Zi views and on |Z|, θ it does so on
+both plots of the view. Hovering a point shows its frequency, values and the model values. *Save PNG* exports the current
 plot (with its residual plot).
 
 ### Masked points
@@ -596,8 +600,9 @@ Analyses leave out masked points* changes that for the DRT, the Kramers–Kronig
 
 ## 9. Distribution of relaxation times (DRT)
 
-The **DRT** tab shows the distributions of the selected datasets (at most 12 are drawn; with Gold only the first);
-the spectrum, residuals and peaks shown are those of the first selected dataset.
+The **DRT** tab shows the distributions of the selected datasets (at most 12 are drawn; with Gold only one); the
+spectrum, residuals and peaks shown are those of the dataset shown in Parameters (the one with the cursor ring in
+the list, or else the first selected), and with Gold that is the one computed.
 
 ### Model
 
@@ -631,7 +636,7 @@ $$Z(\omega) = R_\infty + R_\text{pol}\int_{-\infty}^{\infty} \frac{g(\tau)}{1 + 
 * **Autoscale**, and on the right **Save DRT** and **Save PNG** (the view shown).
 
 Under the toolbar, in every view, a line gives the misfit, $R_\infty$, $R_\text{pol}$ and the number of peaks of the
-first selected dataset. With several selected it says that the spectrum, residuals and peaks are those of the first
+dataset shown in Parameters. With several selected it says that the spectrum, residuals and peaks are those of that
 one, while g shows them all (up to 12); inductive points are reported there too.
 
 ### Choosing λ: Search λ
@@ -640,7 +645,7 @@ Scans λ from 10⁻⁶ to 1 (or Gold iterations from 100 to 50 000) and plots th
 of Zi alone, its R∞ the mean of what remains of Zr, compared with the measured Zr, for information). The suggested value is the strongest regularisation
 whose misfit stays within 10 % (and 0.1 percentage point) of the best one: the elbow where more smoothing starts to
 cost accuracy. Click the plot to choose another value. The value chosen is used for every distribution drawn, for
-*Save DRT*, for the DRT columns of *Save data* and for the report.
+*Save DRT* and for the DRT columns of *Save data*.
 
 ### Peaks
 
@@ -648,7 +653,7 @@ For each peak of g: $f = 1/(2\pi\tau)$, $\tau = \exp(\text{g-weighted mean of } 
 $R = R_\text{pol} \times \text{area of the peak}$, $C = \tau / R$, and the fraction of $R_\text{pol}$. Useful as start
 values: each peak is roughly one R‖C (or R‖Q) element. The line under the toolbar gives $R_\infty$, $R_\text{pol}$
 and the misfit; the line below the table says how $R_\infty$ was found and gives the grid size.
-The g plot marks the same peaks on the curve of the first selected dataset: a dot on g at the τ of the peak, a dashed
+The g plot marks the same peaks on the curve of the dataset shown in Parameters: a dot on g at the τ of the peak, a dashed
 line down to the axis, and the number of the peak in the table with its frequency (or τ, on the τ axis).
 
 A peak is a stretch of g above 0.1 % of its maximum, split at the low points between its humps: two neighbouring
@@ -663,7 +668,9 @@ Computes every selected dataset with the current settings and saves a text file:
 
 ### Inductive data and DRT
 
-The DRT in Yappari calculates a real, non-negative distribution $g(\tau) \ge 0$ using a series resistive-capacitive ($RC$) Voigt kernel. If the measured spectrum contains inductive features (such as high-frequency lead/cable inductance or low-frequency inductive loops from intermediate adsorption, pitting or dissolution), mask these points before computing the DRT to avoid distortion of $R_\infty$ and capacitive relaxation peaks. For full-spectrum validation of data that include inductive behavior, use the **Kramers–Kronig test** (Lin-KK, *Analysis menu*), which explicitly supports inductive branches ($j\omega L$).
+The DRT in Yappari calculates a real, non-negative distribution $g(\tau) \ge 0$ using a series resistive-capacitive ($RC$) Voigt kernel. If the measured spectrum contains inductive features (such as high-frequency lead/cable inductance or low-frequency inductive loops from intermediate adsorption, pitting or dissolution), leave these points out to avoid distortion of $R_\infty$ and capacitive relaxation peaks: delete them, or turn on
+*Analyses leave out masked points* (Settings tab, Analysis) and mask them. With that setting off, which is the default,
+masks apply to circuit fits only and the DRT uses every point. For full-spectrum validation of data that include inductive behavior, use the **Kramers–Kronig test** (Lin-KK, *Analysis menu*), which explicitly supports inductive branches ($j\omega L$).
 
 ---
 
@@ -712,6 +719,8 @@ with `deg=1`, the local slope fit is linear rather than quadratic.
   high derivatives can greatly amplify even 1% noise. It does not guarantee accuracy for every spectrum.
 - The programmatic `Y.drt.zhit(ds, options)` interface accepts polynomial degrees 1–5 and a half-window
   `win` of at least 1 decade. A larger window requires a continuous span of at least `2 * win` decades.
+  A checked range shorter than `4 * win` decades is named in the Log: most of its points are then near an end,
+  where only the low-degree estimate applies, and even exact data can deviate by a few % there.
 
 **Gaps and output**
 
@@ -802,7 +811,7 @@ All act on the selected datasets (Data menu, or the command line).
 |---|---|
 | **Normalize** | None (as measured, Ω); correction factor k: $Z \times k$ (unit unchanged); electrode area A: $Z \times A$ (Ω·cm²); resistivity: $Z \times A / L$ (Ω·cm), L the thickness. A new choice replaces the previous one; *None* restores the measured values. Fitted parameters are converted at the same time (R and L multiplied, C and Q divided, n, α, β and τ unchanged), so the fit still matches. Units are shown everywhere; *Save data* writes a `#normalization` line that is read back. |
 | **Negate Zi** | $Z_i \to -Z_i$ (files written with the opposite sign convention). |
-| **Add random noise** | Uniform noise in ±x % of \|Z\| added to Zr and Zi, Zr only, Zi only, or to f (tests; x below 100 % for f, so that the frequencies stay positive). |
+| **Add random noise** | Uniform noise in ±x % of \|Z\| added to Zr and Zi, Zr only or Zi only; or ±x % of each frequency added to f (tests; x below 100 %, so that the frequencies stay positive). |
 | **Spline to a log frequency grid** | New datasets: natural cubic spline of Zr and Zi versus log f, on n log-spaced frequencies. Masked points are used. Points closer than 2 % of the median log-frequency spacing are averaged first. |
 | **Smooth (Savitzky–Golay)** | New datasets: least-squares polynomial of degree d on 2s + 1 neighbours (frequencies taken as log-spaced); windows are shifted at the ends instead of shrunk. Masked points are used. |
 | **Average selected datasets** | New dataset: point-by-point mean, masked points included; all datasets must share the same frequencies. |
@@ -890,7 +899,7 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 | Command | Action |
 |---|---|
 | `rndz>>x`, `rndzr>>x`, `rndzi>>x` | Add uniform noise of x % of \|Z\| to Zr and Zi, Zr only, Zi only |
-| `rndf>>x` | Noise on the frequencies (tests), x below 100 |
+| `rndf>>x` | Noise of ±x % of each frequency (tests), x below 100 |
 | `negate_zi` | Change the sign of Zi |
 | `spline>>n` | New datasets on n log-spaced frequencies |
 | `smooth>>s&d` | Savitzky–Golay, s points on each side, degree d |
@@ -901,7 +910,7 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 | `mask>>f1&f2` | Mask the points from frequency f1 to f2 (Hz; 1k, 2.5M, 10m allowed), whatever the plot shows |
 | `simulate` | New dataset from the circuit and the current parameters |
 | `select>>text` | Select the datasets whose name contains text (regular expressions work) |
-| `label>>f`, `unlabel` | Label the point nearest to f on the Nyquist plot; remove the labels |
+| `label>>f`, `unlabel` | Label the point nearest to f on the Nyquist plot (1k, 2.5M, 10m allowed); remove the labels |
 | `contrib` | Show or hide the contributions |
 | `drt`, `drt_save`, `drt_search` | Show the DRT; save it; search the regularisation |
 | `zhit` | Z-HIT check |
@@ -917,12 +926,12 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 | Where | Action |
 |---|---|
 | Anywhere | F9 fit selected (Individual or Global, as set in the Fit options tab); Ctrl+S save project; drop files to read them |
-| Plots | Drag to zoom, Shift-drag or right-drag to pan, wheel to zoom, double-click to autoscale; click a legend entry to hide or show it (or use Options ▸ Show or hide series…, or L with the plot focused, also on the DRT plots). 3D: drag to rotate, wheel to zoom, double-click to reset |
-| Plot with the focus (Tab) | Arrows pan (Shift: small steps); + and − zoom; x and y zoom in on one axis, X and Y zoom out (both axes on the Nyquist plot while “Same scale on both Nyquist axes” is on); 0 autoscale; L lists the series to show or hide; . and , step through the points and show their values; Enter labels the point (Nyquist, with “Click labels a point”) or chooses it (DRT λ search); Esc leaves the points. 3D: arrows rotate, + and − zoom, 0 reset |
-| Parameter value | Mouse wheel or ↑/↓ change the value; Shift for larger steps, Alt for smaller ones; with the mouse on the row or the focus in it, the plot shows the model at 0.9 and 1.1 times the parameter, with the band between them |
+| Plots | Drag to zoom (a thin box: one axis only, or both by the same factor on an equal-scale Nyquist plot), Shift-drag or right-drag to pan, wheel to zoom, double-click to autoscale and show hidden series; click a legend entry to hide or show it, on both plots of the Zr, Zi and \|Z\|, θ views (or use Options ▸ Show or hide series…, or L with the plot focused, also on the DRT plots). 3D: drag to rotate, wheel to zoom, double-click to reset |
+| Plot with the focus (Tab) | Arrows pan (Shift: small steps); + and − zoom; x and y zoom in on one axis, X and Y zoom out (both axes on the Nyquist plot while “Same scale on both Nyquist axes” is on); 0 or Home autoscale and show hidden series; L lists the series to show or hide; . and , step through the points and show their values; Enter labels the point (Nyquist, with “Click labels a point”) or chooses it (DRT λ search); Esc leaves the points. 3D: arrows rotate (Shift: small steps), + and − zoom, 0 or Home reset |
+| Parameter value | Mouse wheel or ↑/↓ change the value; Shift for larger steps, Alt or Ctrl for smaller ones; Enter applies a typed value, Esc puts back the value shown before; with the mouse on the row or the focus in it, the plot shows the model at 0.9 and 1.1 times the parameter, with the band between them |
 | Parameters tab | ← → right of the dataset name: cycle through the selected datasets (selection kept), or select the previous/next dataset when one is selected |
-| Dataset list | ↑/↓ select, Ctrl+A all, Shift+click or Shift+↑/↓ range, Ctrl+click one more (keys: Ctrl+↑/↓ move the cursor, Space adds or removes its row), Delete, F2 or double-click to rename, drag or Alt+↑/↓ to reorder |
-| Circuit drawing | Click to select, or ←/→ next and previous element or group, ↑ the group around it, ↓ its first part; Delete to remove, Ctrl+Z to undo, Esc to deselect |
+| Dataset list | ↑/↓ select, Home/End the first or last, Ctrl+A all, Shift+click or Shift+↑/↓ (Shift+Home/End) range, Ctrl+click one more (keys: Ctrl+↑/↓ or Ctrl+Home/End move the cursor, Space or Ctrl+Space adds or removes its row), Delete, F2 or double-click to rename (Enter keeps the name, Esc cancels), drag or Alt+↑/↓ to reorder |
+| Circuit drawing | Click to select, or ←/→ next and previous element or group, ↑ the group around it, ↓ its first part; Delete or Backspace to remove, Ctrl+Z to undo, Esc to deselect |
 | Templates list | ↑/↓ choose a template, Enter inserts it (a mouse pick inserts at once) |
 | Tabs, plot views | ←/→ move between tabs, or between Nyquist, Zr, Zi, \|Z\|, θ and 3D, when one has the focus |
 | Menus | ↑/↓ move, ←/→ open the next menu, Home/End, Esc closes |
@@ -997,7 +1006,7 @@ No library and no build step: plain JavaScript, canvas plots, one page.
 
 * Circuits of any depth instead of ten slots; readable parameter names instead of 4ZARR, 2MR1D …
 * Standard errors for all methods; global fit with shared and local parameters; parallel batch fits.
-* DRT with three methods and a λ search; Z-HIT; Kramers–Kronig test (Lin-KK); contributions of the parts in series; measured-error weights.
+* DRT with two methods (Tikhonov and Gold) and a λ search; Z-HIT; Kramers–Kronig test (Lin-KK); contributions of the parts in series; measured-error weights.
 * JSON project files. Custom formats use a native XML schema with detection rules; Yappari 5.1 definitions are not read.
 * Restore points for every action; no dependence on the Windows decimal separator; runs in any recent browser.
 
@@ -1032,6 +1041,6 @@ Circuits with the same elements whose fitted curves differ on the dataset by les
 
 By default, converged fits are kept and parameters at a limit, without a standard error, or with SE above the chosen threshold (default 50%) are listed in the **Notes** column; optional checkboxes in the setup dialog can discard such fits instead.
 
-Click any column title to sort ascending/descending. Sorting only changes display order; retention always uses the ranking score (`ln P` or `FOM`). Residual mini-plots show blue Zr and red Zi with labeled percentage ticks, a zero line and logarithmic frequency ticks in Hz (written with SI prefixes: 100, 1.2k); each plot scales to its own residual range. The Residuals column sorts by RMS.
+Click any column title to sort ascending/descending. Sorting only changes display order; retention always uses the ranking score (`ln P` or `FOM`). Residual mini-plots show Zr as a solid and Zi as a dashed line, with labeled percentage ticks, a zero line and logarithmic frequency ticks in Hz (written with SI prefixes: 100, 1.2k); each plot scales to its own residual range. The Residuals column sorts by RMS.
 
 **Stop** retains completed fits, including completed starts of partially fitted circuits. When the search ends or is stopped, the top-ranked row is selected and gets the focus, *Stop* goes away and *Cancel* becomes *Close*. The explanation of the ranking and the counts of the search are under *How the ranking works* above the table. From `file://` the search stops at once with a message saying that the catalogue needs a web server. Click a row (optionally choosing an equivalent form from its dropdown) and **Apply circuit** to stop and install its circuit, best fitted values, parameter limits from the search, all fit flags and statistics. Applying is undoable. **Cancel** (**Close** once the search has ended) or Escape stops the search and leaves the current model and parameters unchanged. The selected dataset stays protected while the results dialog is open. Worker circuit caches are bounded.

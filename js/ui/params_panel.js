@@ -56,6 +56,12 @@ Y.paramsPanel = (function () {
     renderValues();
   }
 
+  // a padlock during a fit: unavailable but still in the Tab order, with the reason as its tooltip (as Y.ui.able; its
+  // own tooltip changes with the shared flag, so renderValues sets it again)
+  function lockAble(pl) {
+    if (S.busy) { pl.setAttribute('aria-disabled', 'true'); pl.title = Y.state.busyText(); }
+    else pl.removeAttribute('aria-disabled');
+  }
   function renderValues() {
     var ds = Y.state.first(), list = Y.state.selected(), g = globalMode();
     if (!S.model.prog) return;
@@ -83,7 +89,7 @@ Y.paramsPanel = (function () {
         pl.title = (sh ? 'Shared: one value of ' + n + ' for all selected datasets in the global fit.' : 'Local: each dataset gets its own value of ' + n + ' in the global fit.') +
           ' Click to make it ' + (sh ? 'local.' : 'shared.');
         pl.setAttribute('aria-label', n + ' shared in the global fit'); pl.setAttribute('aria-pressed', String(sh));   // a toggle: pressed = shared
-        pl.disabled = S.busy;
+        lockAble(pl);
       }
       var se = row.querySelector('.ps'), st = ds && ds.stats;
       if (st && st.bound && st.bound[n]) { se.textContent = 'limit'; se.title = 'At its limit, no standard error'; se.className = 'ps lim'; }
@@ -151,12 +157,16 @@ Y.paramsPanel = (function () {
     var row = inp.closest('.prow'), n = row.getAttribute('data-name'), ds = Y.state.first();
     if (!ds) return;
     if (S.busy) { inp.value = fmtVal(ds.p[n]); return; }  // a running fit owns the values
-    if (inp.value === fmtVal(ds.p[n])) return;            // unchanged: keep the fit statistics
-    var v = Y.ui.parseNum(inp.value);
+    // the text of the value shown: unchanged when every selected dataset has that value (the fit statistics stay);
+    // otherwise that exact value (not the rounded text) goes to the others
+    var shown = inp.value === fmtVal(ds.p[n]);
+    if (shown && Y.state.selected().every(function (d) { return d.p[n] === ds.p[n]; })) return;
+    var v = shown ? ds.p[n] : Y.ui.parseNum(inp.value);
     if (!isFinite(v)) { inp.value = fmtVal(ds.p[n]); Y.ui.toast('Not a number: ' + n + ' unchanged.', 'warn'); return; }
     var c = clampVal(n, v);
     if (c !== v) Y.ui.toast(n + ' kept within its limits, ' + fmtVal(S.model.limits[n].min) + ' to ' + fmtVal(S.model.limits[n].max) + ' (see Settings).', 'warn');
     changeValue(n, c);
+    inp.value = fmtVal(ds.p[n]);                          // the value set, so that leaving the field does not warn again
   }
 
   function step(n, dir, e) {
@@ -190,11 +200,14 @@ Y.paramsPanel = (function () {
       var row = e.target.closest('.prow');
       if (!row || !Y.state.first()) return;
       e.preventDefault();
-      step(row.getAttribute('data-name'), e.deltaY < 0 ? 1 : -1, e);
+      // with Shift, browsers turn the wheel into a horizontal scroll (deltaY 0, deltaX set): take that one then
+      var d = e.deltaY || e.deltaX;
+      if (!d) return;
+      step(row.getAttribute('data-name'), d < 0 ? 1 : -1, e);
     }, { passive: false });
     host.addEventListener('click', function (e) {
       var pl = e.target.closest('.pl');
-      if (!pl || S.busy) return;
+      if (!pl || S.busy) return;                         // aria-disabled: the click shows the reason (Y.ui)
       var n = pl.closest('.prow').getAttribute('data-name'), sh = !S.model.shared[n];
       Y.history.take('shared flag ' + n);
       Y.state.setShared(n, sh);
@@ -203,7 +216,7 @@ Y.paramsPanel = (function () {
     host.addEventListener('change', function (e) {
       if (!e.target.classList.contains('pf')) return;
       var n = e.target.closest('.prow').getAttribute('data-name'), ds = Y.state.first();
-      if (S.busy) { e.target.checked = !!(ds && ds.fit[n]); Y.ui.toast('A fit is running. Wait for it to finish or press Stop.', 'warn'); return; }
+      if (S.busy) { e.target.checked = !!(ds && ds.fit[n]); Y.ui.toast(Y.state.busyText(), 'warn'); return; }
       var on = e.target.checked;
       e.target.indeterminate = false;
       if (!Y.state.selected().some(function (d) { return !!d.fit[n] !== on; })) return;
@@ -313,7 +326,7 @@ Y.paramsPanel = (function () {
     var tr = e.target.closest('tr');
     if (!tr) return;
     var n = tr.getAttribute('data-name');
-    if (S.busy) { renderLimits(); Y.ui.toast('A fit is running. Wait for it to finish or press Stop.', 'warn'); return; }   // the running fit has its limits
+    if (S.busy) { renderLimits(); Y.ui.toast(Y.state.busyText(), 'warn'); return; }   // the running fit has its limits
     if (e.target.hasAttribute('data-shared')) {
       Y.history.take('shared flag ' + n);
       Y.state.setShared(n, e.target.checked);
@@ -348,7 +361,7 @@ Y.paramsPanel = (function () {
   function onElem(e) {
     var tr = e.target.closest('tr'), f = e.target.getAttribute('data-ef');
     if (!tr || !f) return;
-    if (S.busy) { renderElementDefaults(); Y.ui.toast('A fit is running. Wait for it to finish or press Stop.', 'warn'); return; }
+    if (S.busy) { renderElementDefaults(); Y.ui.toast(Y.state.busyText(), 'warn'); return; }
     var k = tr.getAttribute('data-kind'), i = +tr.getAttribute('data-i');
     var next = Object.assign({}, (Y.elementOverrides[k] || [])[i] || {});
     if (f === 'fit') next.fit = e.target.checked;
@@ -358,6 +371,8 @@ Y.paramsPanel = (function () {
       Y.ui.fieldError(e.target, why ? why.charAt(0).toUpperCase() + why.slice(1) + '.' : '');
       if (why) { Y.ui.toast('Start values of ' + k + (Y.elements[k].params.length > 1 ? ' ' + Y.elements[k].params[i].label : '') + ': ' + why + '. Not saved.', 'warn'); return; }
     }
+    // a restore point with the settings and element values (Undo, Log); edits of one field in a row share one
+    Y.history.take('start values of ' + k, { settings: true, merge: 'element ' + k + ' ' + i + ' ' + f });
     var ov = Y.elementOverrides[k] = Y.elementOverrides[k] || [];
     ov[i] = next;
     tr.querySelectorAll('[data-ef]').forEach(function (x) { if (x.type !== 'checkbox') Y.ui.fieldError(x, ''); });
@@ -374,7 +389,7 @@ Y.paramsPanel = (function () {
       Y.writers.download('yappari_settings.json', JSON.stringify({ format: 'yappari-js-settings', version: 1, settings: S.settings, elements: Y.elementOverrides }, null, 2), 'application/json');
     });
     $('#set-load').addEventListener('click', function () {
-      if (S.busy) { Y.ui.toast('A fit is running. Wait for it to finish or press Stop.', 'warn'); return; }
+      if (S.busy) { Y.ui.toast(Y.state.busyText(), 'warn'); return; }
       Y.ui.pickFiles({ accept: '.json' }).then(function (fs) {
         if (!fs.length || S.busy) return;
         return Y.ui.readText(fs[0]).then(function (t) {
@@ -394,17 +409,23 @@ Y.paramsPanel = (function () {
       }).catch(function (e) { Y.ui.toast('Settings not loaded: ' + e.message, 'err'); });
     });
     $('#set-reset').addEventListener('click', function () {
-      if (S.busy) { Y.ui.toast('A fit is running. Wait for it to finish or press Stop.', 'warn'); return; }
+      if (S.busy) { Y.ui.toast(Y.state.busyText(), 'warn'); return; }
       Y.ui.confirm('Reset fit, data, simulation and plot settings to their original values?', 'Reset settings', false, 'Reset settings').then(function (ok) {
         if (ok && !S.busy) { Y.history.take('reset settings', { settings: true }); Y.state.resetSettings(); Y.ui.toast('Settings reset.', 'info'); }
       });
     });
     $('#elem-reset').addEventListener('click', function () {
-      if (S.busy) { Y.ui.toast('A fit is running. Wait for it to finish or press Stop.', 'warn'); return; }
-      Y.elementOverrides = {};
-      Y.state.saveElementOverrides();
-      renderElementDefaults();
-      Y.ui.toast('Element start values and limits reset.', 'info');
+      if (S.busy) { Y.ui.toast(Y.state.busyText(), 'warn'); return; }
+      if (!Object.keys(Y.elementOverrides || {}).length) { Y.ui.toast('The element start values and limits are already the built-in ones.', 'info'); return; }
+      Y.ui.confirm('Reset the start values and limits of new elements to the built-in ones? Your changes to them are lost (Undo brings them back).', 'Reset', false, 'Reset element start values').then(function (ok) {
+        if (!ok) return;
+        if (S.busy) { Y.ui.toast(Y.state.busyText(), 'warn'); return; }   // the page stayed live while the question was open
+        Y.history.take('reset element start values', { settings: true });
+        Y.elementOverrides = {};
+        Y.state.saveElementOverrides();
+        renderElementDefaults();
+        Y.ui.toast('Element start values and limits reset.', 'info');
+      });
     });
   }
 
@@ -430,7 +451,8 @@ Y.paramsPanel = (function () {
       if (b && editing) { var a = document.activeElement; if (a && a.blur) a.blur(); }
       var on = !!Y.state.first() && !b;
       document.querySelectorAll('#param-list .pv, #param-list .pf').forEach(function (el) { el.disabled = !on; });
-      document.querySelectorAll('#param-list .pl').forEach(function (el) { el.disabled = !!b; });
+      document.querySelectorAll('#param-list .pl').forEach(lockAble);
+      if (!b) renderValues();                            // the padlock tooltips again
     });
     renderList(); renderLimits();
   }

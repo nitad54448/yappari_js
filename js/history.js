@@ -115,7 +115,7 @@ Y.history = (function () {
   function restore(id) {
     var pt = points.filter(function (p) { return p.id === id; })[0];
     if (!pt) { Y.ui.toast('That restore point is no longer kept in memory.', 'warn'); return; }
-    if (S.busy) { Y.ui.toast('A fit is running. Wait for it to finish or press Stop.', 'warn'); return; }
+    if (S.busy) { Y.ui.toast(Y.state.busyText(), 'warn'); return; }
     take('restoring the state before ' + pt.label, { settings: !!pt.settings });
     apply(pt);
     if (points.indexOf(pt) >= 0) pt.recs.forEach(function (r) { latest.set(r.id, r); });   // the datasets are now those of pt

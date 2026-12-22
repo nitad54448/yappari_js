@@ -2,7 +2,8 @@
  * remembered values, space-separated export, fit metadata, null statistics), and for the second review (MFLI csv
  * recursion, endless tick loops, global-fit standard errors, fit status, model-only export, masked points in
  * spline and smooth, DRT block in Save data, MFLI phase, element start values, Gold iterations), and for the
- * code review of 1.52 (SE of dependent parameters, table headings, units, quotes and repeated sweeps);
+ * code review of 1.52 (SE of dependent parameters, table headings, units, quotes and repeated sweeps) and of 1.56
+ * (standard deviation and unit headings, project validation, DRT of Zi alone, Z-HIT short ranges);
  * called from run_core_tests.js */
 'use strict';
 module.exports = function (Y, ok, close) {
@@ -209,7 +210,7 @@ module.exports = function (Y, ok, close) {
     const ctx2d = new Proxy({}, { get: (t, k) => k === 'measureText' ? () => ({ width: 10 }) : (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
     const el = () => ({ getContext: () => ctx2d, style: {}, addEventListener() {}, appendChild() {}, setAttribute() {}, toDataURL: () => '' });
     const T = { fontSize: 11, titleSize: 12, ms: 1, ls: 1, font: 'sans-serif', series: ['#00f'], parts: ['#f00'] };
-    const sb = vm.createContext({ Y: { theme: { get: () => T } }, document: { createElement: el }, window: { addEventListener() {}, devicePixelRatio: 1 }, requestAnimationFrame: () => 0 });
+    const sb = vm.createContext({ Y: { theme: { get: () => T, ramp: n => Array(n).fill('#000') } }, document: { createElement: el }, window: { addEventListener() {}, devicePixelRatio: 1 }, requestAnimationFrame: () => 0 });
     ['js/ui/plot2d.js', 'js/ui/plot3d.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), sb, { filename: f }));
     const run = code => { try { return vm.runInContext(code, sb, { timeout: 5000 }); } catch (e) { return 'error: ' + e.message; } };
     const flat = "[{ name: 'a', group: 1, x: [1, 2, 3], y: [100, 100.00000000000001, 100], mode: 'markers' }]";
@@ -422,6 +423,37 @@ module.exports = function (Y, ok, close) {
     });
     const kept = Y.dataops.cleanSorted({ f: Float64Array.from([10, 100, 100 * (1 + 1e-9), 1000]), zr: Float64Array.from([1, 2, 4, 5]), zi: new Float64Array(4) });
     ok(kept.f.length === 4, 'without the near option, only equal frequencies are merged (KK, DRT, smoothing)');
+  }
+  // ---------- 1.56: readers (standard deviations, units with an area, -Z" headings, ZView test), project
+  // validation, DRT of Zi alone, Z-HIT short ranges
+  {
+    const R = Y.readers, one = (t, name) => R.autoRead(t, name || 'x.txt', []);
+    let d = one('Freq/Hz,Zr/Ohm,Zi/Ohm,Zr_std,Zi_std\n1000,10,-5,0.1,0.2\n100,20,-8,0.1,0.2\n10,30,-9,0.1,0.2\n');
+    ok(d[0].sr && d[0].sr[0] === 0.1 && d[0].si[0] === 0.2, 'Zr_std and Zi_std columns read as standard deviations');
+    d = one('freq_hz,z_re_ohm,z_im_ohm,u_z_re_ohm_k2,u_z_im_ohm_k2\n1000,10,-5,0.2,0.4\n100,20,-8,0.2,0.4\n10,30,-9,0.2,0.4\n');
+    ok(d[0].sr && Math.abs(d[0].sr[0] - 0.1) < 1e-12 && Math.abs(d[0].si[0] - 0.2) < 1e-12, 'expanded uncertainty u_..._k2 read as half of it');
+    d = one('Freq/Hz, Zr/kOhm cm2, Zi/kOhm cm2\n1000\t1\t-0.5\n100\t2\t-0.8\n10\t3\t-0.9\n');
+    ok(d[0].zr[0] === 1000 && d[0].zi[0] === -500, 'kOhm cm2 heading scales by 1000');
+    d = one('Freq/Hz, Z\' (kOhm), -Z" (kOhm)\n1000\t1\t0.5\n100\t2\t0.8\n10\t3\t0.9\n');
+    ok(d[0].zr[0] === 1000 && d[0].zi[0] === -500, '-Z" heading read as -Z\'\'');
+    d = one('Freq/Hz\tZr/Ohm\tZi/Ohm\n# exported for ZPLOT users\n1000\t10\t-5\n100\t20\t-8\n10\t30\t-9\n');
+    ok(!/ZView|ZPlot/i.test(d.format), 'a table that names ZPLOT in a comment is not read as a ZView file (' + d.format + ')');
+
+    const ds = { id: 1, name: 'a', f: [100, 10], zr: [1, 2], zi: [-1, -2], mask: [0, 2], p: {}, fit: {} };
+    let err = '';
+    try { Y.state.prepareProject({ app: 'Yappari JS', datasets: [ds], model: { cdc: 'R' } }); } catch (e) { err = e.message; }
+    ok(err !== '', 'project with a mask value of 2 is refused (' + err + ')');
+
+    const fz = Array.from(Y.dataops.logspace(0.01, 1e5, 61)), ri = v => { const x = v / 10; return -10 * x / (1 + x * x); };
+    const zi = { f: Float64Array.from(fz), zr: new Float64Array(fz.length).fill(5), zi: Float64Array.from(fz, ri), mask: new Uint8Array(fz.length) };
+    let dr = null; err = '';
+    try { dr = Y.drt.compute(zi, { method: 'tikhonov', source: 'im', lambda: 1e-3 }); } catch (e) { err = e.message; }
+    ok(dr && Math.abs(dr.rpol - 10) < 1, 'DRT of Zi alone with a constant Zr: Rpol ' + (dr ? dr.rpol.toFixed(2) : err));
+
+    const fs = Array.from(Y.dataops.logspace(10, 1e4, 31)), rcz = v => { const x = v / 100, q = 1 + x * x; return [1 + 10 / q, -10 * x / q]; };
+    const sh = { f: Float64Array.from(fs), zr: Float64Array.from(fs, v => rcz(v)[0]), zi: Float64Array.from(fs, v => rcz(v)[1]), mask: new Uint8Array(fs.length) };
+    const zh = Y.drt.zhit(sh);
+    ok(Array.isArray(zh.shortRanges) && zh.shortRanges.length === 1, 'Z-HIT reports a range shorter than 4 windows (' + JSON.stringify(zh.shortRanges) + ')');
   }
 };
 

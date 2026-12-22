@@ -1,6 +1,8 @@
 /*  Operations on datasets. A dataset here is any object with Float64Array f, zr, zi and Uint8Array mask
- *  (mask[k] = 1: point left out of fits). Masks apply to fits only: every operation here, and the DRT and
- *  Z-HIT (js/core/drt.js), use masked points as well. DOM-free (also used by the Node tests).
+ *  (mask[k] = 1: point left out of fits). Every operation here uses all the points it is given, masked ones included;
+ *  with Settings → Analysis "Analyses leave out masked points" on, the callers (spline, smooth and average, as the
+ *  DRT, Z-HIT and the Kramers–Kronig test) give it the dataset without its masked points (Y.state.analysisData).
+ *  DOM-free (also used by the Node tests).
  */
 Y.dataops = (function () {
   'use strict';

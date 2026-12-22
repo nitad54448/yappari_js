@@ -1,10 +1,12 @@
-/*  DRT tab: distribution of relaxation times of the first selected dataset (as in Yappari 5.1), recomputed when
+/*  DRT tab: distribution of relaxation times of the dataset shown in Parameters (the one with the cursor ring in the
+ *  list, else the first selected; Y.state.first), as in Yappari 5.1, recomputed when
  *  the dataset, the method, the data used or the regularisation changes. Search λ scans the regularisation; Save DRT
  *  computes every selected dataset and writes them to a text file.
- *  A summary line under the toolbar, in every view, gives the misfit, R∞, Rpol and number of peaks of the first
- *  selected dataset and says which views show it alone. Residuals are signed, Z − Z drt, absolute or relative to
+ *  A summary line under the toolbar, in every view, gives the misfit, R∞, Rpol and number of peaks of that dataset
+ *  and says which views show it alone; a warning under it (role alert) is rewritten only when its text changes, so
+ *  it is not read out again at every redraw. Residuals are signed, Z − Z drt, absolute or relative to
  *  |Z| as the Residuals setting says, on a linear axis.
- *  The peaks of the table are marked on the g plot of the first selected dataset: a dot on g at the τ of the peak,
+ *  The peaks of the table are marked on the g plot of that dataset: a dot on g at the τ of the peak,
  *  a dashed line down to the axis, and the number of the peak in the table with its frequency or τ.
  */
 Y.drtTab = (function () {
@@ -28,9 +30,11 @@ Y.drtTab = (function () {
   function inductiveNote(r) {
     var q = r.inductive;
     if (!q) return '';
+    var leave = 'delete those points, or turn on “Analyses leave out masked points” (Settings tab, Analysis) and mask them.';
     return q.n + ' points are inductive (Zi > 0' + (q.low ? ', at the low-frequency end: an inductive loop' : '') + (q.high ? (q.low ? ' and' : ',') + ' at the high-frequency end: lead inductance' : '') +
       '). The DRT has no inductive term, so it cannot describe them and they distort g and R∞: ' +
-      (q.low ? 'do not read the distribution in that range' + (q.high ? ', and ' : '.') : '') + (q.high ? 'delete those points, or mask them with “Analyses leave out masked points” on (Settings tab).' : '');
+      (q.low ? 'do not read the distribution in that range' + (q.high ? ', and ' + leave : '.') : q.high ? leave :
+       'do not read the distribution at their frequencies, or ' + leave);
   }
   function parText() { return gold() ? String(Math.round(Math.pow(10, S.settings.drtIter))) : fmt(Math.pow(10, S.settings.drtLambda)); }
 
@@ -69,7 +73,7 @@ Y.drtTab = (function () {
   function init() {
     P.res = new Y.Plot2D($('#drt-res'), { xlog: true, xlabel: 'f /Hz', ylabel: residLabel('Ω'), legendMax: 3, tooltip: tipZ });
     // g is normalised to an area of 1 over ln τ (Y.drt); Rpol, in the summary line, gives its scale
-    P.g = new Y.Plot2D($('#drt-g'), { xlog: true, xlabel: 'f /Hz', ylabel: 'g, area 1', legend: false, legendMax: 12, tooltip: tipG, empty: 'Select a dataset' });
+    P.g = new Y.Plot2D($('#drt-g'), { xlog: true, xlabel: 'f /Hz', ylabel: 'g, area 1', legend: false, legendMax: 12, tooltip: tipG, empty: 'Select a dataset.' });
     P.z = new Y.Plot2D($('#drt-z'), { xlog: true, xlabel: 'f /Hz', ylabel: 'Zr, −Zi /Ω', legendMax: 4, tooltip: tipZ });
     var trio = [P.res, P.g, P.z];
     trio.forEach(function (a) { a.o.onSeriesKey = function () { Y.plots.seriesDialog('drt'); }; });   // L: show or hide series
@@ -120,19 +124,28 @@ Y.drtTab = (function () {
     return Float64Array.from(exp, function (v, k) { var d = v - drt[k]; return rel() ? 100 * d / Math.hypot(zr[k], zi[k]) : d; });
   }
   // the line under the toolbar, seen in every view
+  // the warning keeps one alert region: written only when its text changes, so a redraw does not read it out again
   function summary(text, warn) {
-    var el = $('#drt-sum');
-    el.innerHTML = text ? '<p>' + esc(text) + '</p>' + (warn ? '<p class="warn" role="alert">' + esc(warn) + '</p>' : '') : '';
+    var el = $('#drt-sum'), line = el.querySelector('.sum'), alert = el.querySelector('.warn');
+    if (!line) {
+      line = document.createElement('p'); line.className = 'sum';
+      alert = document.createElement('p'); alert.className = 'warn'; alert.setAttribute('role', 'alert');
+      el.textContent = ''; el.appendChild(line); el.appendChild(alert);
+    }
+    text = text || ''; warn = text && warn || '';
+    if (line.textContent !== text) line.textContent = text;
+    if (alert.textContent !== warn) alert.textContent = warn;
+    line.hidden = !text; alert.hidden = !warn;
   }
-  function emptyText() { return S.datasets.length ? 'Select one or more datasets' : 'No data yet. Use File, drop files on this window, or type demo in the command line below.'; }
+  var NO_DATA = 'No data yet. Use File, drop files on this window, or type demo in the command line below.';
 
   function visible() { var p = $('#pane-drt'); return !!p && p.classList.contains('on'); }
   function show() { syncControls(); schedule(true); }
   function schedule(now) { clearTimeout(timer); timer = setTimeout(update, now ? 0 : (gold() ? 300 : 60)); }
 
-  // The distributions of the selected datasets (as plotted, at most 12; Gold, being slow, only the first) are
-  // drawn in the dataset colours; spectra, residuals and peaks are those of the first selected dataset.
-  // The first dataset is computed and drawn at once; the others are computed afterwards in short slices, so a large
+  // The distributions of the selected datasets (as plotted, at most 12; Gold, being slow, only the one shown in
+  // Parameters) are drawn in the dataset colours; spectra, residuals and peaks are those of the dataset shown in
+  // Parameters. That dataset is computed and drawn at once; the others are computed afterwards in short slices, so a large
   // selection does not block the window. A newer update (selection, method, λ ...) cancels the slices still to run.
   var MAX_OVERLAY = 12, gen = 0;
   function update() {
@@ -141,7 +154,7 @@ Y.drtTab = (function () {
     var o = opts(), rest = sel.filter(function (d) { return d !== ds; });
     var list = gold() ? [ds] : [ds].concat(rest).slice(0, MAX_OVERLAY), all = [], t0 = performance.now(), i = 1;
     try { ds.drt = calc(ds, o); all.push({ ds: ds, r: ds.drt }); }
-    catch (e) { current = null; lastId = null; clear(ds.name + ': ' + e.message); return; }
+    catch (e) { current = null; lastId = null; clear(ds.name + ': ' + Y.ui.sentence(e.message)); return; }
     var key = list.map(function (d) { return d.id; }).join(','), fresh = key !== lastId;   // same datasets: keep the zoom
     lastId = key;
     function show(final) {
@@ -159,9 +172,10 @@ Y.drtTab = (function () {
       if (i < list.length) setTimeout(more, 0); else show(true);
     })();
   }
+  // msg: why nothing is shown (no selection, or the error of the DRT), also written on the empty plots
   function clear(msg) {
     P.g.notes = [];                                       // no peak markers of a distribution no longer shown
-    [P.res, P.g, P.z].forEach(function (p) { p.o.empty = emptyText(); p.setSeries([]); });
+    [P.res, P.g, P.z].forEach(function (p) { p.o.empty = S.datasets.length ? msg : NO_DATA; p.setSeries([]); });
     $('#drt-peaks').innerHTML = '<p class="hint">' + esc(msg) + '</p>';
     summary(S.datasets.length ? msg : '');
   }
@@ -198,9 +212,9 @@ Y.drtTab = (function () {
       return '<tr><td>' + (k + 1) + '</td><td>' + fmt(p.f) + '</td><td>' + fmt(p.tau) + '</td><td>' + fmt(p.R) + '</td><td>' + fmt(p.C) + '</td><td>' + (100 * p.share).toFixed(1) + ' %</td></tr>';
     }).join('');
     var n = S.sel.size, np = r.peaks.length;
-    var others = multi ? ' The spectrum, residuals and peaks are those of ' + name + ', the first of ' + n + ' selected datasets; g shows ' +
+    var others = multi ? ' The spectrum, residuals and peaks are those of ' + name + ' (shown in Parameters), one of ' + n + ' selected datasets; g shows ' +
       (current.left > 0 ? current.all.length + ' of them (the most drawn at once).' : 'all ' + current.all.length + '.') :
-      (gold() && S.sel.size > 1 ? ' Gold is slow: only ' + name + ', the first selected dataset, is computed.' : '');
+      (gold() && S.sel.size > 1 ? ' Gold is slow: only ' + name + ', the dataset shown in Parameters, is computed.' : '');
     summary(name + ': misfit ' + (100 * r.err).toFixed(2) + ' % rms, R∞ = ' + fmt(r.rinf) + ' ' + u + ', Rpol = ' + fmt(r.rpol) + ' ' + u + ', ' +
       (np ? np + (np === 1 ? ' peak.' : ' peaks.') : 'no peak.') + others, r.inductive ? name + ': ' + inductiveNote(r) : '');
     $('#drt-peaks').innerHTML = '<table class="grid compact"><thead><tr><th>Peaks of ' + esc(name) + '</th><th>1/(2πτ) /Hz</th><th>τ /s</th><th>R /' + u + '</th><th>C = τ/R /' + Y.state.unitFor('F', current.ds) + '</th><th>of Rpol</th></tr></thead><tbody>' +
@@ -236,7 +250,7 @@ Y.drtTab = (function () {
   function saveSelected() {
     var list = Y.state.selected();
     if (!list.length) { Y.ui.toast('Select one or more datasets first.', 'warn'); return; }
-    if (S.busy) { Y.ui.toast('A fit is running. Wait for it to finish or press Stop.', 'warn'); return; }
+    if (S.busy) { Y.ui.toast(Y.state.busyText(), 'warn'); return; }
     var o = opts(), i = 0, items = [], bad = 0;
     function finish(err) {
       Y.state.setBusy(false); Y.ui.progress(0, 0);
@@ -248,7 +262,7 @@ Y.drtTab = (function () {
       Y.ui.toast('Saved the DRT of ' + items.length + ' dataset' + (items.length === 1 ? '' : 's') + ' (' + describe(o) + ')' +
         (bad ? '; ' + bad + ' not possible, see Log' : '') + '.', bad ? 'warn' : 'ok');
     }
-    Y.ui.progress(0, list.length); Y.state.setBusy(true);
+    Y.ui.progress(0, list.length); Y.state.setBusy(true, 'the DRT save');
     (function chunk() {
       try {
         var t = performance.now();
@@ -276,10 +290,10 @@ Y.drtTab = (function () {
     var ds = Y.state.first();
     if (!ds) { Y.ui.toast('Select a dataset first.', 'warn'); return; }
     var o = opts(), isGold = gold(), values = Y.drt.scanValues(o.method, isGold ? 25 : 31), sc;
-    try { sc = Y.drt.scanner(Y.state.analysisData(ds), o, values); } catch (e) { Y.ui.toast(ds.name + ': ' + e.message, 'err'); return; }
+    try { sc = Y.drt.scanner(Y.state.analysisData(ds), o, values); } catch (e) { Y.ui.toast(ds.name + ': ' + Y.ui.sentence(e.message), 'err'); return; }
     var body = document.createElement('div'), closed = false, chosen = -1, plot = null, what = isGold ? 'number of iterations' : 'λ';
     body.innerHTML = '<p class="intro">' + esc(ds.name) + ': misfit of the DRT and re–im cross-validation (Zr predicted by a DRT of Zi alone), both rms and relative to |Z|, for each ' +
-      what + '. The suggestion is the strongest regularisation whose misfit stays within 10 % of the best one. Click the plot to choose another value.</p>' +
+      what + '. The suggestion is the strongest regularisation whose misfit stays within 10 % of the best one and at most 0.1 percentage point above it. Click the plot to choose another value.</p>' +
       '<div class="dlg-plot" id="scan-plot"></div><p class="scan-msg" id="scan-msg">Computing…</p>';
     function draw() {
       var C = Y.theme.get().drt, res = sc.result, err = Array.from(res.err, function (v) { return 100 * v; }), cv = Array.from(res.cv, function (v) { return 100 * v; });

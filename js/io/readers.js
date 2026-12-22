@@ -56,7 +56,14 @@ Y.readers = (function () {
     var out = [], cur = '', q = false;
     for (var i = 0; i < l.length; i++) {
       var c = l.charAt(i);
-      if (c === '"') { if (q && l.charAt(i + 1) === '"') { cur += '"'; i++; } else q = !q; }
+      // as in CSV, a quote opens a quoted field only at the start of a field; elsewhere it is a character of the
+      // field (-Z" (Ohm), a double prime written as a quote)
+      if (c === '"') {
+        if (q && l.charAt(i + 1) === '"') { cur += '"'; i++; }
+        else if (q) q = false;
+        else if (!cur.trim()) { q = true; cur = ''; }
+        else cur += c;
+      }
       else if (c === ch && !q) { out.push(cur); cur = ''; }
       else cur += c;
     }
@@ -121,7 +128,9 @@ Y.readers = (function () {
     return o;
   }
 
-  function looksZView(text) { return /ZPLOT|^[ \t]*End Comments[ \t]*$/im.test(String(text).slice(0, 6000)); }
+  // the ZPLOT header line ("ZPLOT2 ASCII") or the end of the comments, each on a line of its own: the word zplot
+  // elsewhere (a comment, a folder name) does not make a table a ZView file
+  function looksZView(text) { return /^[ \t]*ZPLOT\d*[ \t]+ASCII\b|^[ \t]*End Comments[ \t]*$/im.test(String(text).slice(0, 6000)); }
 
   // ---------------------------------------------------------------- 3 columns: f, Zr, Zi (one dataset per file)
   function threeColumns(text, fileName, sep) {
@@ -142,8 +151,9 @@ Y.readers = (function () {
   // ---------------------------------------------------------------- tables with a column header
   // a column heading reduced for matching: lower case, no quotes or spaces; typographic minus signs and dashes
   // (−, –) become -, primes (′, ″, ’) become ' and '', so "−Z″" and "-Z''" are the same heading
+  // Z" with an ASCII double quote as the double prime is Z'' too (mapped before quotes around a heading are removed)
   function colName(c) {
-    return String(c).trim().toLowerCase().replace(/^"|"$/g, '').replace(/\s+/g, '')
+    return String(c).trim().toLowerCase().replace(/^(-?\s*z)"/, "$1''").replace(/^"|"$/g, '').replace(/\s+/g, '')
       .replace(/[\u2010-\u2014\u2212\ufe63\uff0d]/g, '-').replace(/\u2033/g, "''").replace(/[\u2032\u2019]/g, "'");
   }
   function isFreq(s) { return /freq/.test(s) || /^(f|omega|ω)($|[\/(\[_])/.test(s); }
@@ -159,7 +169,8 @@ Y.readers = (function () {
   // Missing/unrecognised units deliberately mean Hz or ohms. K/k and spelling variants are accepted.
   function headerScale(heading, frequency) {
     var s = String(heading || '').trim().replace(/^"|"$/g, '').replace(/[µμ]/g, 'u').replace(/[ΩΩω]/g, 'ohm');
-    var unit = frequency ? '(?:hertz|hz)' : '(?:ohms?)';
+    // an impedance unit may carry an area or a length (kOhm cm2, kΩ·cm², kOhm*cm^2, Ω·cm): the prefix still counts
+    var unit = frequency ? '(?:hertz|hz)' : '(?:ohms?(?:\\s*[·.*\\u22c5]?\\s*c?m(?:\\^?2|²)?)?)';
     var rx = new RegExp('(?:^|[/\\[(\\s_])((?:tera|giga|mega|kilo|milli|micro|nano|pico|[TGMKkmunp])?)\\s*' + unit + '\\s*[\\])]?$','i');
     var m = rx.exec(s);
     if (!m) return 1;
@@ -175,13 +186,17 @@ Y.readers = (function () {
     var rawCols = headings(line, sep);
     if (compact) rawCols = rawCols.filter(function (c) { return colName(c) !== ''; });
     var cols = rawCols.map(colName);
-    var h = { sep: sep, n: cols.length, cf: -1, cr: -1, ci: -1, cc: -1, cm: -1, sr: -1, si: -1, neg: false, cmod: -1, cph: -1 }, calc = [];
+    var h = { sep: sep, n: cols.length, cf: -1, cr: -1, ci: -1, cc: -1, cm: -1, sr: -1, si: -1, sa: -1, neg: false, cmod: -1, cph: -1 }, calc = [];
     cols.forEach(function (s, k) {
       if (s && /calc/.test(s)) calc.push(k);
       if (!s || /calc|fit|sim|pwr/.test(s)) return;
-      if (/stddev|sigma|^σ/.test(s)) {                         // standard deviation columns
-        if (h.sr < 0 && /real|zr|z'(?!')/.test(s)) h.sr = k;
-        else if (h.si < 0 && /imag|zi|z''/.test(s)) h.si = k;
+      // standard deviation columns: stddev, sigma, σ, std, "Std. Dev.", sd_re_ohm (SP2M), Zr_sd; u_z_re_ohm_k2 is an
+      // expanded uncertainty with coverage factor 2, so σ is half of it; |Z| alone (abszstddev) serves both parts
+      if (/stddev|std|sigma|^σ|deviation|^sd[_.\-]|[_.\-]sd($|[_.\-(\[\/])|^u_.*_k2$/.test(s)) {
+        var half = /^u_.*_k2$/.test(s);
+        if (h.sr < 0 && /real|zr|z'(?!')|(^|[_.\-])re($|[_.\-(\[\/])|z_?re/.test(s)) { h.sr = k; h.srHalf = half; }
+        else if (h.si < 0 && /imag|zi|z''|(^|[_.\-])im($|[_.\-(\[\/])|z_?im/.test(s)) { h.si = k; h.siHalf = half; }
+        else if (h.sa < 0 && /abs|mod|\|z\|/.test(s)) h.sa = k;
         return;
       }
       if (h.cc < 0 && s === 'chunk') { h.cc = k; return; }
@@ -206,10 +221,11 @@ Y.readers = (function () {
       if (mr >= 0 && mi >= 0) { h.cr = mr; h.ci = mi; h.neg = cols[mi].charAt(0) === '-'; }
     }
     if (h.cf < 0 || h.cr < 0 || h.ci < 0) return null;
+    if (h.sa >= 0 && h.sr < 0 && h.si < 0) { h.sr = h.si = h.sa; }      // the σ of |Z| for both parts (as mfliCsv)
     h.sf = headerScale(rawCols[h.cf], true) / (isAngular(cols[h.cf]) ? 2 * Math.PI : 1);
     h.sz = headerScale(rawCols[h.cr], false);
     h.szi = h.polar ? 1 : headerScale(rawCols[h.ci], false);
-    h.ssr = headerScale(rawCols[h.sr], false); h.ssi = headerScale(rawCols[h.si], false);
+    h.ssr = headerScale(rawCols[h.sr], false) * (h.srHalf ? 0.5 : 1); h.ssi = headerScale(rawCols[h.si], false) * (h.siHalf ? 0.5 : 1);
     h.maxCol = Math.max(h.cf, h.cr, h.ci, h.cc);
     return h;
   }
@@ -228,8 +244,8 @@ Y.readers = (function () {
     if (h.polar && /deg|°/i.test(u[h.ci])) { h.phRad = false; any = true; }
     if (!any) return false;
     h.sf = sf; h.sz = sz; h.szi = szi;
-    if (h.sr >= 0) h.ssr = unit(h.sr, false);
-    if (h.si >= 0) h.ssi = unit(h.si, false);
+    if (h.sr >= 0) h.ssr = unit(h.sr, false) * (h.srHalf ? 0.5 : 1);
+    if (h.si >= 0) h.ssi = unit(h.si, false) * (h.siHalf ? 0.5 : 1);
     return true;
   }
 
@@ -262,7 +278,9 @@ Y.readers = (function () {
     if (!m) return null;
     var o = { type: m[1].toLowerCase() };
     m[2].replace(/\b(k|A|L)\s*=\s*([-+0-9.eE]+)/g, function (_, key, v) { o[key] = parseFloat(v); });
-    return o.k > 0 ? o : null;
+    var pos = function (v) { return v > 0 && v < Infinity; };
+    // an area needs A, a resistivity A and L (as Save data writes them); otherwise the line is not used
+    return pos(o.k) && (o.type === 'factor' || pos(o.A)) && (o.type !== 'resist' || pos(o.L)) ? o : null;
   }
   function headerTable(text, fileName) { return isMfliCsv(text) ? mfliCsv(text, fileName) : tableRows(text, fileName); }
   // A label value for a dataset name: a number is shortened to 6 significant digits (1.5000000000000002 -> 1.5).
@@ -313,7 +331,9 @@ Y.readers = (function () {
         if (sectionLine(t0) || parseHeader(L[j])) break;
       }
       // Without a column that groups the rows, a frequency already met in the current sweep (not just repeated
-      // on the next row) starts another sweep: several sweeps written one after the other under one header.
+      // on the next row) starts another sweep: several sweeps written one after the other under one header. Not in a
+      // block named by "#dataset" (Save data): that block is one dataset, which may repeat a frequency (up and down).
+      var named = pendingName != null;
       var split = splitter(sep), dc = sep !== 'comma', rows = [], sweep = 0, seenF = Object.create(null), prevF = NaN;
       for (j = i + 1; j < L.length; j++) {
         var t = L[j].trim();
@@ -326,7 +346,7 @@ Y.readers = (function () {
         }
         if (!ok && /^[-+.]?\d/.test(t) && fields.length >= 3) skipped++;
         if (ok) {
-          if (h.cc < 0) {
+          if (h.cc < 0 && !named) {
             if (seenF[fv] && fv !== prevF) { sweep++; seenF = Object.create(null); }
             seenF[fv] = true; prevF = fv;
           }
@@ -345,12 +365,13 @@ Y.readers = (function () {
           groups[byKey[r[3]]].push(r);
         });
         groups.forEach(function (g) {
-          var name = pendingName && groups.length === 1 ? pendingName : g[0][7] ? base + '_' + g[0][7] + (opts.suffix || '') : base + '_' + count;
+          var name = pendingName ? (groups.length === 1 ? pendingName : pendingName + '_' + (groups.indexOf(g) + 1)) :
+                     g[0][7] ? base + '_' + g[0][7] + (opts.suffix || '') : base + '_' + count;
           if (g[0][7] && used[name]) name += '_' + count;     // the same label twice (a bias repeated in a later sweep)
           used[name] = true;
           var o = pack(name, g.map(function (r) { return r[0]; }), g.map(function (r) { return r[1]; }), g.map(function (r) { return r[2]; }),
                         g.map(function (r) { return r[4]; }), g.map(function (r) { return r[5]; }));
-          if (pendingNorm && groups.length === 1) o.norm = pendingNorm;
+          if (pendingNorm) o.norm = Object.assign({}, pendingNorm);          // the block's normalization, for each of its datasets
           if (g.some(function (r) { return r[6]; })) o.mask = Uint8Array.from(g, function (r) { return r[6]; });
           out.push(o);
           count++;
@@ -726,7 +747,7 @@ Y.readers = (function () {
 
   // Save data has optional sigma, calculated and mask columns. Resolve by heading per dataset.
   function yappariExport(text, fileName, source) {
-    var blocks = [], cur = null, out = [], skipped = 0;
+    var blocks = [], cur = null, out = [], skipped = 0, empty = [];
     lines(text).forEach(function (line) {
       if (/^#dataset\s+/.test(line)) { cur = [line]; blocks.push(cur); }
       else if (/^#drt\b/.test(line)) cur = null;
@@ -749,11 +770,16 @@ Y.readers = (function () {
         return name;
       });
       block[h] = names.join({ tab: '\t', comma: ',', semicolon: ';', space: ' ' }[sep]);
+      // a dataset saved with no points (Delete points can empty one): a header without rows, left out with a note
+      if (!block.slice(h + 1).some(function (l) { return /^[-+.]?\d/.test(l.trim()); })) { empty.push(block[0].replace(/^#dataset\s+/, '')); return; }
       var got = tableRows(block.join('\n'), fileName);
       skipped += got.skipped || 0;
       out = out.concat(got);
     });
+    if (!out.length) throw new Error(baseName(fileName) + ': every dataset in the file is empty (no points).');
     out.skipped = skipped;
+    if (empty.length) out.warning = baseName(fileName) + ': left out ' + empty.length + ' dataset' + (empty.length === 1 ? '' : 's') +
+      ' saved with no points (' + empty.slice(0, 5).join(', ') + (empty.length > 5 ? ', …' : '') + ').';
     return out;
   }
 

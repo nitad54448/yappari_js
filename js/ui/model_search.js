@@ -10,8 +10,8 @@ Y.modelSearch = (function () {
   var kinds = ['R', 'C', 'L', 'Q', 'W', 'Wo', 'Ws', 'G', 'HN'];
   var ROUND = 4, START_CHOICES = [4, 8, 16, 32], DEFAULT_STARTS = 8, SAME_MIN = 1e-6;
   function why() {
-    if (Y.state.S.busy) return 'A calculation is running.';
-    if (Y.app.fitMode() !== 'single') return 'Use Individual fit mode.';
+    if (Y.state.S.busy) return Y.state.busyText();
+    if (Y.app.fitMode() !== 'single') return 'Model search fits one dataset: choose Individual in the Fit options panel.';
     if (Y.state.selected().length !== 1) return 'Select exactly one dataset.';
     return '';
   }
@@ -219,9 +219,10 @@ Y.modelSearch = (function () {
     var xs = samples.map(function (s) { return s[0]; }), xmin = Math.min.apply(null, xs), xmax = Math.max.apply(null, xs);
     var peak = Math.max(0.01, Math.max.apply(null, samples.map(function (s) { return Math.max(Math.abs(s[1]), Math.abs(s[2])); })));
     var power = Math.pow(10, Math.floor(Math.log10(peak))), ymax = Math.ceil(peak / power) * power;
-    // colours and font from style.css (Y.theme): axis text, grid, and the report colours of Zr and Zi
-    var th = Y.theme && Y.theme.get ? Y.theme.get() : null, colZr = th ? th.reportZr : '#2457a6', colZi = th ? th.reportZi : '#d1495b';
-    ctx.font = '12px ' + (th ? th.font : 'sans-serif'); ctx.fillStyle = th ? th.ink2 : '#52606d'; ctx.strokeStyle = th ? th.axis : '#9aa5b1';
+    // colours and font from style.css (Y.theme): axis text, grid, and the report colours of Zr and Zi; Zi is also
+    // dashed, so the two differ by more than their colour
+    var th = Y.theme.get();
+    ctx.font = '12px ' + th.font; ctx.fillStyle = th.ink2; ctx.strokeStyle = th.axis;
     [-1, 0, 1].forEach(function (v) {
       var y = 44 - 32 * v; ctx.beginPath(); ctx.moveTo(65, y); ctx.lineTo(328, y); ctx.stroke();
       ctx.textAlign = 'right'; ctx.fillText(short(v * ymax) + '%', 61, y + 4);
@@ -236,11 +237,12 @@ Y.modelSearch = (function () {
     ctx.textAlign = 'center';
     ctx.fillText('f /Hz, log scale', 196, 108);
     [1, 2].forEach(function (j) {
-      ctx.strokeStyle = j === 1 ? colZr : colZi; ctx.beginPath();
+      ctx.strokeStyle = j === 1 ? th.reportZr : th.reportZi; ctx.setLineDash(j === 1 ? [] : [5, 3]); ctx.beginPath();
       samples.forEach(function (s, i) { var x = 65 + 263 * (s[0] - xmin) / (xmax - xmin || 1), y = 44 - 32 * s[j] / ymax;
         if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); ctx.stroke();
     });
-    canvas.title = 'Residuals / |Z| (%), log frequency; blue Zr, red Zi. Range ±' + ymax.toPrecision(3) + '%';
+    ctx.setLineDash([]);
+    canvas.title = 'Residuals / |Z| (%), log frequency; Zr solid, Zi dashed. Range ±' + ymax.toPrecision(3) + '%';
   }
   // axis numbers of the residual thumbnails: 2 significant digits without exponent notation (200, 0.5), frequencies with an SI
   // prefix (1.2k, 35m)
@@ -260,7 +262,7 @@ Y.modelSearch = (function () {
     var pr = Y.modelRank.builtin(); pr.warnings.push('catalog/priors.txt not found: uniform circuit prior'); return pr;
   }
   async function open() {
-    var reason = why(); if (reason) { Y.ui.toast(reason); return; }
+    var reason = why(); if (reason) { Y.ui.toast(reason, 'warn'); return; }
     var setup = document.createElement('div'), seed0 = Math.floor(Math.random() * 1e9);
     var DEFAULT_KINDS = { R: 1, C: 1, L: 1, Q: 1, W: 1 };
     setup.innerHTML = '<label>Maximum elements <select class="search-max">' + Array.from({ length: 7 }, function (_, i) {
@@ -292,7 +294,9 @@ Y.modelSearch = (function () {
         var mx = num(setup.querySelector('.search-maxse').value);
         if (!(mx > 0 && isFinite(mx))) return fail('The standard-error limit must be a positive number.');
       } }] });
-    if (!ok || why()) return;
+    if (!ok) return;
+    reason = why();                                       // the page stayed live while the setup was open
+    if (reason) { Y.ui.toast('The search did not start: things changed while its settings were open. ' + reason, 'warn'); return; }
     var max = Number(setup.querySelector('.search-max').value), allowed = {};
     setup.querySelectorAll('.search-kinds input[type=checkbox]:checked').forEach(function (e) { allowed[e.value] = true; });
     var mode = modeSel && modeSel.value === 'bic' ? 'bic' : 'bayes';
@@ -301,11 +305,11 @@ Y.modelSearch = (function () {
                     maxSE: num(setup.querySelector('.search-maxse').value) };
     var ds = Y.state.selected()[0], data = Y.state.fitData(ds), st = Y.state.S.settings;
     if (!data.f.length || Array.from(data.f).some(function (f) { return !(f > 0) || !isFinite(f); })) {
-      Y.ui.toast('Search needs unmasked data with positive finite frequencies.'); return;
+      Y.ui.toast('Model search needs unmasked points with positive, finite frequencies. Unmask points (Data, Unmask) or select another dataset.', 'warn'); return;
     }
     var penalty = mode === 'bic' ? Number(setup.querySelector('.search-penalty').value) : 0, ranges = dataRanges(data), metric;
     try { metric = scoring(data, st.weight, penalty, { mode: mode, ranges: ranges }); }
-    catch (e) { Y.ui.toast(e.message); return; }
+    catch (e) { Y.ui.toast(Y.ui.sentence(e.message), 'err'); return; }
     var settings = { method: st.method, weight: st.weight, maxIter: st.maxIter, tol: st.tol, hessian: mode === 'bayes' };
     var rows = [], selected = null, stopped = false, closed = false, active = null, controller = new AbortController(), logOther = -Infinity;
     function sink(lw) { logOther = Y.modelRank.logAddExp(logOther, lw); }
@@ -324,7 +328,7 @@ Y.modelSearch = (function () {
       'P % is relative to all circuits searched (equivalent ones counted once); Δ ln P against the best. Equivalent: circuits with the same elements whose model curves differ by less than ' + (100 * Y.modelRank.EQUIV) + '% of the residuals (they cannot be told apart on these data) are one row, ranked as one model (highest prior of its forms, mean evidence); choose one in the list to apply it. ' +
       'Up to ' + nStarts + ' starts per circuit (seed ' + seed + ') + one refinement, with your fit settings. Notes: parameters at a limit or with a standard error above ' + filters.maxSE + '%' +
       (filters.bounds || filters.se ? '; circuits with ' + [filters.bounds ? 'a parameter at a limit' : '', filters.se ? 'such a standard error' : ''].filter(Boolean).join(' or ') + ' are discarded' : '') +
-      '. Same minimum: starts that reached the best fit. Residuals: blue Zr, red Zi, normalized by |Z|. Click a row to select it; click a column title to sort.</p></details>' +
+      '. Same minimum: starts that reached the best fit. Residuals: Zr solid, Zi dashed, normalized by |Z|. Click a row to select it; click a column title to sort.</p></details>' +
       '<div class="search-scroll"><table class="search-results"><thead><tr>' + columns.map(function (c) {
       return '<th data-sort="' + c[0] + '" class="' + c[2] + '"><button type="button">' + c[1] + '</button></th>'; }).join('') + '</tr></thead><tbody></tbody></table></div>';
     body.querySelectorAll('th[data-sort]').forEach(function (th) {
@@ -437,7 +441,7 @@ Y.modelSearch = (function () {
       }
     }
     function note(msg) { body.querySelector('.search-note').textContent = msg; }
-    Y.state.setBusy(true);
+    Y.state.setBusy(true, 'the model search');
     var dialog = Y.ui.modal({ title: 'Model search results', size: 'xl', body: body, buttons: [
       { label: 'Stop', close: false, onClick: stop }, { label: 'Cancel', value: null },
       { label: 'Apply circuit', primary: true, value: 'apply', onClick: function () {

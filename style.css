@@ -50,7 +50,11 @@
   --plot-masked-opacity: 1;    /* masked points are hollow; fading them would take some series colours below 3:1 */
   --plot-area-opacity: 0.3;
   --plot-band-opacity: 0.15;   /* the ±10 % band of the parameter under the mouse */
-  --plot-errorbar-opacity: 0.5;
+  --plot-errorbar-opacity: 1;   /* error bars in the full series colour: at least 3:1 on the plot background */
+  /* 3D plot: colour map from the lowest to the highest z, as #rrggbb stops (2 or more, numbered from 1 without
+     gaps, interpolated between); every colour on it keeps at least 3:1 on the plot background */
+  --map-1: #2b3a9e; --map-2: #1565a8; --map-3: #00796b; --map-4: #4f7a1a;
+  --map-5: #a06800; --map-6: #c4471a; --map-7: #b0123a;
   /* dataset colours, used in turn (add or remove entries, numbered from 1 without gaps) */
   --series-1: #2457a6; --series-2: #d1495b; --series-3: #2e9e6a; --series-4: #7a4fb5;
   --series-5: #b87400; --series-6: #00999a; --series-7: #b0368c; --series-8: #5c7a29;
@@ -86,6 +90,11 @@
   --part-5: #2fc4c4; --part-6: #e37cc6; --part-7: #6fa8ff; --part-8: #c4a497;
   --drt-g: #4fc08d; --drt-zr: #ef7d8c; --drt-zi: #7ea6e6;
   --drt-misfit: #2fc4c4; --drt-cv: #f0a830; --drt-chosen: #ef7d8c;
+  --map-1: #6f8cff; --map-2: #3fb6e8; --map-3: #2fc4a8; --map-4: #8fcf4f;
+  --map-5: #e6c84a; --map-6: #f59a4a; --map-7: #ff6b7a;
+  --report-zr: #7ea6e6; --report-zi: #ef7d8c;   /* the report itself is light; these are for plots on the page */
+  --plot-zoom-fill: rgba(126, 166, 230, 0.10); --plot-zoom-line: rgba(126, 166, 230, 0.85);
+  --plot-errorbar-opacity: 0.8;
   color-scheme: dark;
 }
 
@@ -317,6 +326,7 @@ table.grid small { color: var(--ink-3); }
 .prow .pl[hidden] { display: none; }
 .prow .pl.local { color: var(--warn); }
 .prow .pl:disabled { cursor: default; opacity: .5; }
+.prow .pl[aria-disabled="true"]:hover { border-color: transparent; background: none; }   /* keeps its resting look */
 .param-list.global .prow { grid-template-columns: 62px minmax(0, 1fr) 46px 52px 24px 24px; }
 .prow .pf { justify-self: center; }
 .prow .pf:indeterminate { accent-color: var(--warn); }
@@ -450,7 +460,7 @@ dialog.xl { width: min(1000px, 96vw); }
 .log .restore { padding: 1px 8px; font-size: 12px; }
 .log-head { margin: 12px 22px 0; max-width: 90ch; }
 .log li.saved { grid-template-columns: 120px minmax(0, 1fr) auto; }       /* lines of an opened project: date and time */
-.log li.saved-head span { font-weight: 600; }
+.log li.saved-head span, .log li.earlier-head span { font-weight: 600; }
 
 .form-grid [hidden] { display: none !important; }
 .ds .du { flex: none; font-size: 11px; color: var(--ink-2); }
@@ -634,7 +644,7 @@ button:not(.primary):disabled:hover { border-color: var(--rule); }
    these rules and the light-theme tokens, so saved reports need no external files.
    Keep each template on one line; use double quotes for the CSS string. */
 :root {
-  --report-css: "body{font:14px/1.45 var(--font-ui);color:var(--ink);background:var(--panel);max-width:1180px;margin:24px auto;padding:0 20px}h1{font-size:22px;margin:0 0 2px}h2{font-size:17px;margin:30px 0 6px;padding-top:12px;border-top:1px solid var(--rule)}table{border-collapse:collapse;margin:6px 0 12px}td,th{padding:3px 14px 3px 0;text-align:left;font-variant-numeric:tabular-nums;vertical-align:top}th{color:var(--ink-2);font-weight:600}.imgs{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}.imgs img{display:block;width:100%;max-width:560px;height:auto;box-sizing:border-box;border:1px solid var(--rule-2)}.muted{color:var(--ink-2)}code{font-family:var(--font-code);font-size:15px}svg{max-width:100%;height:auto}@media print{section{break-inside:auto}.imgs img{break-inside:avoid-page}}";
+  --report-css: "body{font:14px/1.45 var(--font-ui);color:var(--ink);background:var(--panel);max-width:1180px;margin:24px auto;padding:0 20px}h1{font-size:22px;margin:0 0 2px}h2{font-size:17px;margin:30px 0 6px;padding-top:12px;border-top:1px solid var(--rule)}table{border-collapse:collapse;margin:6px 0 12px}td,th{padding:3px 14px 3px 0;text-align:left;font-variant-numeric:tabular-nums;vertical-align:top}th{color:var(--ink-2);font-weight:600}.imgs{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}.imgs img{display:block;width:100%;max-width:560px;height:auto;box-sizing:border-box;border:1px solid var(--rule-2)}.imgs img.sq{max-width:360px}.muted{color:var(--ink-2)}code{font-family:var(--font-code);font-size:15px}svg{max-width:100%;height:auto}@media print{section{break-inside:auto}.imgs img{break-inside:avoid-page}}";
   --schematic-css: ".w{stroke:var(--ink-2);stroke-width:var(--schematic-wire)}.sym{fill:var(--blue)}.sym-line{stroke:var(--blue);stroke-width:var(--schematic-line);fill:none;stroke-linecap:round;stroke-linejoin:round}.sym-box{fill:var(--panel);stroke:var(--blue);stroke-width:var(--schematic-box)}.sym-txt{fill:var(--blue);font:600 var(--schematic-symbol-size) var(--font-ui);text-anchor:middle}.lbl{fill:var(--ink);font:var(--schematic-font-size) var(--font-ui);text-anchor:middle}.hit,.grp{fill:none;stroke:none}.node{fill:var(--ink-2)}.term{fill:var(--panel);stroke:var(--ink-2);stroke-width:var(--schematic-wire)}";
 }
 button.danger:enabled:hover { background: color-mix(in srgb, var(--err) 88%, var(--ink)); border-color: var(--err); color: var(--on-err); }
