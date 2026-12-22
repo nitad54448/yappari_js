@@ -321,9 +321,39 @@ param    Q_n       normal  0.85  0.15</code></pre>
   <tr><td><code>param name window k</code></td><td>log-normal prior of a decade-spanning parameter, centred on the range the data can show, which spans ± k standard deviations (<code>*</code> = all of them)</td></tr>
   <tr><td><code>param name normal mean sd</code></td><td>normal prior of n, α or β</td></tr>
 </table>
-<p>The factors and the weights by size of the shipped file are fitted to the circuits found in papers: these have a series resistance, more resistors, and rarely two C or Q side by side or an inductor in parallel. All circuits of one size that no paper uses have together the weight of those seen exactly once (Good–Turing estimate). <code>node script/build_priors.js</code> writes the file again from the list of papers.</p>
+<p>The next section explains the values of the shipped file. <code>node script/build_priors.js</code> writes the file again from the list of papers.</p>
 <p>Parameter names: R, C, L, Q, Q_n, W, Wo_A, Wo_B, Ws_A, Ws_B, G_R, G_tau, HN_R, HN_tau, HN_a, HN_b. Lines that cannot be read are reported in the status line of the search and skipped.</p>
 <p>Every listed circuit is fitted, also when the catalogue does not contain it (see the options above). Adapt the file to your field: raise the circuits your community uses, set 0 for those that make no physical sense for your system. Running the script again overwrites such changes, so keep a copy.</p>
+
+<h3 id="prior-weights">How the weights were obtained</h3>
+<p><b>Listed circuits.</b> The weight is the number of different papers that use or recommend the circuit, plus half the number of its drawings recognised by the program of Klemm and Frömling:</p>
+<p class="eq">w = N + min(N, D/2)</p>
+<p>N counts a paper once per circuit, whatever the number of lists it is in; D is the number of drawings, and D/2 is rounded. Drawings count for half because a paper with a readable drawing has about 1.5 of them, and 74 % were read correctly. They add at most N, so that a drawing misread in the same way many times cannot raise a circuit that papers do not support. With N = 0 the weight is 0.5. Example: <code>R(C[RW])</code> has N = 58 papers and D = 73 drawings, so w = 58 + 37 = 95.</p>
+<p><b>Other circuits.</b> The weight is a base weight b for the number of elements n, times one factor f for each structural feature, as often as the feature occurs (m times), and at most 0.5:</p>
+<p class="eq">w = min(0.5, b<sub>n</sub> · Π f<sub>i</sub><sup>m<sub>i</sub></sup>)</p>
+<p>The factors come from a log-linear model of the circuits found in papers. Among all catalogue circuits of n elements (2 to 7), the probability that a circuit is one of those found is taken as proportional to Π f<sub>i</sub><sup>m<sub>i</sub></sup>. The factors are the most probable values, with a normal prior of mean 0 and standard deviation 2 on each ln f, which keeps them from becoming extreme. Every circuit found counts once here, whatever its number of papers. Values in the shipped file:</p>
+<table>
+  <tr><th>Feature</th><th>Factor</th><th>Applied for</th></tr>
+  <tr><td><code>R</code></td><td>8.5</td><td>each resistor</td></tr>
+  <tr><td><code>L</code></td><td>0.35</td><td>each inductor</td></tr>
+  <tr><td><code>W</code></td><td>1</td><td>each W, Wo, Ws or G</td></tr>
+  <tr><td><code>no_series_R</code></td><td>0.31</td><td>a circuit without a resistor in series with the whole of it</td></tr>
+  <tr><td><code>C_beside_C</code></td><td>0.47</td><td>each C or Q directly in series or in parallel with another one</td></tr>
+  <tr><td><code>L_parallel</code></td><td>0.069</td><td>each inductor that is a parallel branch of its own, except <code>(LR)</code></td></tr>
+  <tr><td><code>parallel_without_C</code></td><td>0.076</td><td>each parallel group in which no branch is a single C, Q or L</td></tr>
+</table>
+<p>The base weights use the Good–Turing estimate: the circuits of one size that were not found have together the weight of those found in exactly one paper. If S<sub>n</sub> circuits of n elements were found once, b<sub>n</sub> = S<sub>n</sub> / Σ Π f<sub>i</sub><sup>m<sub>i</sub></sup>, with the sum over the catalogue circuits of that size that are not listed.</p>
+<table>
+  <tr><th>Elements</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7 or more</th></tr>
+  <tr><td>Base weight b<sub>n</sub></td><td>0.052</td><td>0.31</td><td>0.16</td><td>0.031</td><td>0.0022</td><td>0.00015</td><td>0.0000094</td></tr>
+</table>
+<p>Two examples of circuits found in no paper:</p>
+<ul>
+  <li><code>(QQQQQ)</code>: 5 elements, no series resistor, four Q beside another one: 0.0022 × 0.31 × 0.47<sup>4</sup> = 0.00003.</li>
+  <li><code>R(RQ)(R[RC])</code>: 6 elements, four resistors, one parallel group without a single C, Q or L as a branch: 0.00015 × 8.5<sup>4</sup> × 0.076 = 0.06.</li>
+</ul>
+<p><b>Checks.</b> For circuits left out of the fit of the factors (five parts in turn), the mean ln P is −6.7 with the factors and −9.6 with equal weights for all circuits of a size. When half of the papers that write their circuit as a code were left out, a file built from all the other sources gave the circuits of these papers a mean ln P of −4.2; the prior file of version 1.65 gave −9.5.</p>
+<p><b>Limits.</b> The counts show what authors use, not what is right for a sample. The papers read one by one are a choice, not a random sample, some fields are over-represented, and a paper can be behind both a text and a drawing count. The search uses only ratios of weights, and data of good quality easily overrule them.</p>
 
 <h2 id="saving">Saving and opening data</h2>
 <p>The program does not keep the datasets between sessions: save before closing the page. Saved files are downloaded by the browser.</p>
