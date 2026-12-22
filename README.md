@@ -141,7 +141,7 @@ Notepad, recognised from the start of the file).
   (`frequency, realz, imagz`, `freq/Hz, Re(Z)/Ohm, -Im(Z)/Ohm`, `Freq, Zreal, Zimag`, `Z'`, `-Z''` …): EC-Lab,
   Gamry and similar exports. A `chunk` column (Zurich Instruments LabOne) splits the sweeps into datasets; without
   one, a frequency that comes back (one already met in the current sweep, not just repeated on the next row) starts
-  another dataset, so sweeps written one after the other under one header become one dataset each. A
+  another dataset, so sweeps written one after the other under one header become one dataset each (blocks written by *Save data* are never split). A
   `-Im` column is negated (typographic signs such as `−Z″` count as `-Z''`). Without real and imaginary columns, a
   modulus and a phase (`|Z|`, `Zmod` …; `Phase`, `Zphz`, `θ` …, in degrees unless the heading says rad; LabOne's
   `phasez` is in radians) are converted. With spaces between the columns, a unit in brackets stays with its heading
@@ -149,7 +149,7 @@ Notepad, recognised from the start of the file).
   comma inside quotes groups thousands (`"1,000.5"`). Dropped files whose headings name a frequency but cannot be
   used (other quantities, or more headings than data columns) are read by position (f, Zr, Zi) with a warning. Files written by *Save data* are read back this way, names, normalization and masked
   points included.
-  Frequency and impedance units in headings are converted to Hz and Ω, including `kHz`, `KHz`, `KHZ`, `Kohm`, `kΩ` and spelled-out prefixes. `M` means mega and `m` milli. A line of units just under the headings (`Hz  kOhm  kOhm`) is read the same way. An angular frequency (`omega`, `ω`, `angular frequency`, `rad/s`) is divided by 2π. Missing or unrecognized units default to Hz and Ω. Sigma columns use their own heading units; polar magnitudes are converted before resolving Zr and Zi.
+  Frequency and impedance units in headings are converted to Hz and Ω, including `kHz`, `KHz`, `KHZ`, `Kohm`, `kΩ` and spelled-out prefixes. `M` means mega and `m` milli. A line of units just under the headings (`Hz  kOhm  kOhm`) is read the same way. An angular frequency (`omega`, `ω`, `angular frequency`, `rad/s`) is divided by 2π. Missing or unrecognized units default to Hz and Ω. Sigma columns use their own heading units; standard deviations given in % are not read; polar magnitudes are converted before resolving Zr and Zi.
 * **MFLI CSV preset** (`MFLI_csv.xml`, through Custom format, xml) (Zurich Instruments LabOne sweeper export, `;` or `,`): one line per field and sweep,
   `chunk;timestamp;size;fieldname;values…`. Each chunk is a dataset (`name_0`, `name_1` …); f comes from the
   `frequency` line (or `grid`), Z from `realz` and `imagz` (or `absz` and `phasez`, the phase in radians); points
@@ -403,7 +403,7 @@ them is brought back to the nearest limit.
   values. A running global fit is stopped at once and its result discarded (parameters unchanged).
 * A worker that stops by itself (in practice out of memory) is replaced by a fresh one, and the fit it was running
   is tried once more there; a fit that stops a worker twice is reported as failed. Fits run in this window only
-  when the browser cannot start workers at all.
+  when the browser cannot start workers at all, or when they stop before they have started.
 * A fit that stops on tiny steps is checked with one Gauss-Newton step; if χ² could still drop noticeably it is
   reported as *stalled, not a minimum* (amber), not as converged.
 * Fit flags (the tick boxes) are per dataset and are copied with the values by *Copy these values to …*.
@@ -928,7 +928,7 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 | Anywhere | F9 fit selected (Individual or Global, as set in the Fit options tab); Ctrl+S save project; drop files to read them |
 | Plots | Drag to zoom (a thin box: one axis only, or both by the same factor on an equal-scale Nyquist plot), Shift-drag or right-drag to pan, wheel to zoom, double-click to autoscale and show hidden series; click a legend entry to hide or show it, on both plots of the Zr, Zi and \|Z\|, θ views (or use Options ▸ Show or hide series…, or L with the plot focused, also on the DRT plots). 3D: drag to rotate, wheel to zoom, double-click to reset |
 | Plot with the focus (Tab) | Arrows pan (Shift: small steps); + and − zoom; x and y zoom in on one axis, X and Y zoom out (both axes on the Nyquist plot while “Same scale on both Nyquist axes” is on); 0 or Home autoscale and show hidden series; L lists the series to show or hide; . and , step through the points and show their values; Enter labels the point (Nyquist, with “Click labels a point”) or chooses it (DRT λ search); Esc leaves the points. 3D: arrows rotate (Shift: small steps), + and − zoom, 0 or Home reset |
-| Parameter value | Mouse wheel or ↑/↓ change the value; Shift for larger steps, Alt or Ctrl for smaller ones; Enter applies a typed value, Esc puts back the value shown before; with the mouse on the row or the focus in it, the plot shows the model at 0.9 and 1.1 times the parameter, with the band between them |
+| Parameter value | Mouse wheel or ↑/↓ change the value; Shift for larger steps, Alt or Ctrl for smaller ones; Enter applies a typed value (on an unchanged value, it gives the value shown to the other selected datasets), Esc puts back the value shown before; with the mouse on the row or the focus in it, the plot shows the model at 0.9 and 1.1 times the parameter, with the band between them |
 | Parameters tab | ← → right of the dataset name: cycle through the selected datasets (selection kept), or select the previous/next dataset when one is selected |
 | Dataset list | ↑/↓ select, Home/End the first or last, Ctrl+A all, Shift+click or Shift+↑/↓ (Shift+Home/End) range, Ctrl+click one more (keys: Ctrl+↑/↓ or Ctrl+Home/End move the cursor, Space or Ctrl+Space adds or removes its row), Delete, F2 or double-click to rename (Enter keeps the name, Esc cancels), drag or Alt+↑/↓ to reorder |
 | Circuit drawing | Click to select, or ←/→ next and previous element or group, ↑ the group around it, ↓ its first part; Delete or Backspace to remove, Ctrl+Z to undo, Esc to deselect |

@@ -202,4 +202,20 @@ test('a double-click on a point autoscales without clicking the point; a single 
   assert.equal(clicks, 1);
   p.destroy();
 });
+test('the residual plot keeps the x range of Zr and Zi after a resize and after Show or hide series', () => {
+  Y.state.setSetting('plotAuto', true); choose('both');
+  const [a, b] = Y.state.addDatasets([{ name: 'short', f: [10, 100, 1000], zr: [3, 2, 1], zi: [-1, -2, -1] }, { name: 'long', f: [0.01, 1, 1e5], zr: [3, 2, 1], zi: [-1, -2, -1] }]);
+  b.mask.fill(1); Y.state.selectIds([a.id, b.id]); flush();
+  const aligned = (m, r, what) => { assert(m.view && r.view); assert(Math.abs(m.view.x0 - r.view.x0) < 1e-9 && Math.abs(m.view.x1 - r.view.x1) < 1e-9, what); assert(m.auto && r.auto, what + ': still automatic'); };
+  for (const [tab, m, r] of [['zr', P.zr, P.zrRes], ['zi', P.zi, P.ziRes]]) {
+    show(tab); aligned(m, r, tab + ' shown');
+    const w = { ...m.view }; r.autoscale(true);
+    assert(Math.abs(r.view.x0 - w.x0) > 0.01 || Math.abs(r.view.x1 - w.x1) > 0.01, 'the residuals alone span another range, so this test means something');
+    r.resize(); aligned(m, r, tab + ' after a resize of the residuals');
+    m.resize(); aligned(m, r, tab + ' after a resize of the main plot');
+    let answer = null;
+    Y.ui.prompt = (t, fields) => ({ then(fn) { answer = {}; fields.forEach(q => { answer[q.key] = true; }); fn(answer); } });
+    Y.plots.seriesDialog(tab); assert(answer); aligned(m, r, tab + ' after Show or hide series');
+  }
+});
 console.log(checks + ' plot scaling checks passed.');

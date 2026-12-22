@@ -131,7 +131,7 @@ Y.Plot2D = (function () {
 
   function Plot2D(host, opts) {
     this.o = Object.assign({ xlog: false, ylog: false, equal: false, square: false, xlabel: '', ylabel: '', legend: true, legendMax: 24,
-                             tooltip: null, onView: null, onInteract: null, empty: '', scaleTo: 'both' }, opts || {});
+                             tooltip: null, onView: null, onRescale: null, onInteract: null, empty: '', scaleTo: 'both' }, opts || {});
     this.host = host; this.series = []; this.view = null; this.auto = true; this.hidden = new Set();
     this.canvas = document.createElement('canvas');
     this.ctx = this.canvas.getContext('2d');
@@ -174,7 +174,11 @@ Y.Plot2D = (function () {
     this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr);
     if (this.host) { this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px'; this.canvas.style.marginLeft = ox ? ox + 'px' : ''; }
     this.box = { x0: m.l, x1: w - m.r, y0: m.t, y1: h - m.b };
-    if (this.view && this.auto) { this.autoscale(true); return; }
+    if (this.view && this.auto) {
+      this.autoscale(true);
+      if (this.o.onRescale) this.o.onRescale();        // the owner lines up linked plots again
+      return;
+    }
     // equal scales: keep the data units per pixel of the old frame (a narrower then wider plot comes back to the
     // same view, rather than zooming out a little at every resize)
     if (this.view && this.o.equal) this._equalize('center', oldBox);

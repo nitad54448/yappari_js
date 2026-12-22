@@ -128,9 +128,11 @@ Y.readers = (function () {
     return o;
   }
 
-  // the ZPLOT header line ("ZPLOT2 ASCII") or the end of the comments, each on a line of its own: the word zplot
-  // elsewhere (a comment, a folder name) does not make a table a ZView file
-  function looksZView(text) { return /^[ \t]*ZPLOT\d*[ \t]+ASCII\b|^[ \t]*End Comments[ \t]*$/im.test(String(text).slice(0, 6000)); }
+  // the ZPLOT header line ("ZPLOT2 ASCII", "ZPLOTW Data File: ...") or the end of the comments, each on a line of its
+  // own, in quotes or not (a spreadsheet may add empty fields after it): the word zplot elsewhere (a comment, a folder
+  // name) does not make a table a ZView file. The same pattern is in config/definitions/MFLI_ZView.xml.
+  var ZVIEW_RX = /^[ \t]*"?[ \t]*ZPLOT(?:\d*[ \t]+ASCII|W[ \t]+Data[ \t]+File)\b|^[ \t]*"?[ \t]*End Comments[ \t]*"?[ \t,;]*$/im;
+  function looksZView(text) { return ZVIEW_RX.test(String(text).slice(0, SCAN)); }
 
   // ---------------------------------------------------------------- 3 columns: f, Zr, Zi (one dataset per file)
   function threeColumns(text, fileName, sep) {
@@ -180,6 +182,8 @@ Y.readers = (function () {
               m: 1e-3, u: 1e-6, U: 1e-6, n: 1e-9, N: 1e-9, p: 1e-12, P: 1e-12 })[p] || 1;
   }
 
+  function isPercent(s) { return /%|percent|(^|[^a-z])pct([^a-z]|$)/i.test(s); }
+
   function parseHeader(line, compact) {
     if (!/[A-Za-z]/.test(line)) return null;
     var sep = line.indexOf('\t') >= 0 ? 'tab' : line.indexOf(';') >= 0 ? 'semicolon' : line.indexOf(',') >= 0 ? 'comma' : 'space';
@@ -191,8 +195,11 @@ Y.readers = (function () {
       if (s && /calc/.test(s)) calc.push(k);
       if (!s || /calc|fit|sim|pwr/.test(s)) return;
       // standard deviation columns: stddev, sigma, σ, std, "Std. Dev.", sd_re_ohm (SP2M), Zr_sd; u_z_re_ohm_k2 is an
-      // expanded uncertainty with coverage factor 2, so σ is half of it; |Z| alone (abszstddev) serves both parts
-      if (/stddev|std|sigma|^σ|deviation|^sd[_.\-]|[_.\-]sd($|[_.\-(\[\/])|^u_.*_k2$/.test(s)) {
+      // expanded uncertainty with coverage factor 2, so σ is half of it; |Z| alone (abszstddev) serves both parts.
+      // Not σ in ohms, so left out: a column in % and a "deviation" that is not said to be a standard deviation
+      if (/deviation/.test(s) && !/std|standard/.test(s)) return;
+      if (/std|standarddev|sigma|^σ|^sd[_.\-]|[_.\-]sd($|[_.\-(\[\/])|^u_.*_k2$/.test(s)) {
+        if (isPercent(s)) return;
         var half = /^u_.*_k2$/.test(s);
         if (h.sr < 0 && /real|zr|z'(?!')|(^|[_.\-])re($|[_.\-(\[\/])|z_?re/.test(s)) { h.sr = k; h.srHalf = half; }
         else if (h.si < 0 && /imag|zi|z''|(^|[_.\-])im($|[_.\-(\[\/])|z_?im/.test(s)) { h.si = k; h.siHalf = half; }
@@ -244,6 +251,8 @@ Y.readers = (function () {
     if (h.polar && /deg|°/i.test(u[h.ci])) { h.phRad = false; any = true; }
     if (!any) return false;
     h.sf = sf; h.sz = sz; h.szi = szi;
+    if (h.sr >= 0 && isPercent(u[h.sr])) h.sr = -1;            // σ in %, not in ohms: left out, as in parseHeader
+    if (h.si >= 0 && isPercent(u[h.si])) h.si = -1;
     if (h.sr >= 0) h.ssr = unit(h.sr, false) * (h.srHalf ? 0.5 : 1);
     if (h.si >= 0) h.ssi = unit(h.si, false) * (h.siHalf ? 0.5 : 1);
     return true;
@@ -294,10 +303,10 @@ Y.readers = (function () {
   // error instead of one dataset per table, and a single unlabelled dataset is named base.
   function tableRows(text, fileName, groupHeading, opts) {
     opts = opts || {};
-    var L = lines(text), out = [], base = baseName(fileName), i = 0, pendingName = null, pendingNorm = null, count = 0, skipped = 0, used = Object.create(null);
+    var L = lines(text), out = [], base = baseName(fileName), i = 0, pendingName = null, pendingSaved = false, pendingNorm = null, count = 0, skipped = 0, used = Object.create(null);
     while (i < L.length) {
       var nm = nameLine(L[i].trim());
-      if (nm) { pendingName = nm; pendingNorm = null; i++; continue; }
+      if (nm) { pendingName = nm; pendingSaved = /^#dataset\s/.test(L[i]); pendingNorm = null; i++; continue; }
       var nz = normLine(L[i].trim());
       if (nz) { pendingNorm = nz; i++; continue; }
       var h = parseHeader(L[i]);
@@ -332,8 +341,9 @@ Y.readers = (function () {
       }
       // Without a column that groups the rows, a frequency already met in the current sweep (not just repeated
       // on the next row) starts another sweep: several sweeps written one after the other under one header. Not in a
-      // block named by "#dataset" (Save data): that block is one dataset, which may repeat a frequency (up and down).
-      var named = pendingName != null;
+      // block of Save data ("#dataset name" above a "freq/Hz" heading): that block is one dataset, which may repeat a
+      // frequency (up and down). A similar line in another file ("# Dataset: sample A") only names the sweeps.
+      var saved = pendingSaved && /^freq\/Hz(\s|,|;)/.test(L[i]);
       var split = splitter(sep), dc = sep !== 'comma', rows = [], sweep = 0, seenF = Object.create(null), prevF = NaN;
       for (j = i + 1; j < L.length; j++) {
         var t = L[j].trim();
@@ -346,7 +356,7 @@ Y.readers = (function () {
         }
         if (!ok && /^[-+.]?\d/.test(t) && fields.length >= 3) skipped++;
         if (ok) {
-          if (h.cc < 0 && !named) {
+          if (h.cc < 0 && !saved) {
             if (seenF[fv] && fv !== prevF) { sweep++; seenF = Object.create(null); }
             seenF[fv] = true; prevF = fv;
           }
@@ -377,7 +387,7 @@ Y.readers = (function () {
           count++;
         });
       }
-      pendingName = null; pendingNorm = null;
+      pendingName = null; pendingSaved = false; pendingNorm = null;
       i = j;
     }
     if (!out.length) throw new Error(base + ': no column header with frequency, real and imaginary impedance found');

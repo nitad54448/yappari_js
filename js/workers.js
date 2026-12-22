@@ -9,21 +9,23 @@
  *  replaced, the job it was running is tried once more in a fresh worker (the jobs after it in the same chunk never
  *  started and are tried again without a strike), and a job that stops a worker twice is reported as failed. The main
  *  thread would run out of memory the same way and freeze the page, so jobs run there only when no worker can be made
- *  at all, or when workers stop again and again before any of them has ever given a result (they cannot work here).
+ *  at all, or when workers stop again and again before any of them has ever started (they cannot work here). A worker
+ *  says that it has started with a message { ready: true }, sent once the core modules are loaded.
  *  A global fit takes a worker that is not busy.
  */
 Y.pool = (function () {
   'use strict';
   var workers = [], url = null, broken = false;
-  // healthy: a worker has sent a result at least once. Workers that stop before any ever did (a blob blocked after it
-  // was made, a core module that needs what workers lack) cannot fit at all: after a few such stops the pool is
-  // marked broken and the fits run on the main thread instead of all failing as "out of memory".
+  // healthy: a worker has started at least once (its ready message, or a result). Workers that stop before any ever did
+  // (a blob blocked after it was made, a core module that needs what workers lack) cannot fit at all: after a few such
+  // stops the pool is marked broken and the fits run on the main thread instead of all failing as "out of memory". A
+  // stop after the start is the fault of the job, which would freeze the page on the main thread: it only fails.
   var healthy = false, earlyStops = 0;
   function giveUp() {
     workers.forEach(function (wk) { try { wk.w.terminate(); } catch (_) { /* */ } });
     workers = []; broken = true;
     if (url) { URL.revokeObjectURL(url); url = null; }
-    console.warn('the fit workers stop before any result, so fits run on the main thread');
+    console.warn('the fit workers stop before they start, so fits run on the main thread');
   }
   // a worker stopped by itself; true when the pool has just been given up (see healthy)
   function stoppedEarly() {
@@ -31,6 +33,23 @@ Y.pool = (function () {
     if (++earlyStops < Math.max(3, workers.length + 1)) return false;
     giveUp();
     return true;
+  }
+
+  // a new worker for wk. Until it gets work, these handlers note that it has started, or that it stopped: it is then
+  // taken off the list (init makes others), and when none of them could start the pool is given up.
+  function spawn(wk) {
+    var w = wk.w = new Worker(url);
+    w.onmessage = function () { healthy = true; };
+    w.onerror = function (ev) {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      var at = workers.indexOf(wk);
+      if (at < 0 || wk.w !== w) return;
+      workers.splice(at, 1);
+      if (healthy) return;
+      earlyStops++;
+      if (!workers.length) giveUp();
+    };
+    return wk;
   }
 
   function workerMain() {
@@ -41,6 +60,7 @@ Y.pool = (function () {
       if (m.type === 'fit') for (var i = 0; i < m.jobs.length; i++) self.postMessage({ k: m.first + i, result: Y.fit.run(m.jobs[i]), last: i === m.jobs.length - 1 });
       else if (m.type === 'global') self.postMessage({ results: [Y.globalFit.run(m.job)] });
     };
+    self.postMessage({ ready: true });
   }
 
   function size() { return Math.max(1, Math.min(12, (navigator.hardwareConcurrency || 4) - 1)); }
@@ -55,7 +75,7 @@ Y.pool = (function () {
       url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
       }
       while (workers.length > count && !workers[workers.length - 1].busy) workers.pop().w.terminate();
-      for (var i = workers.length; i < count; i++) workers.push({ w: new Worker(url), busy: false });
+      for (var i = workers.length; i < count; i++) workers.push(spawn({ w: null, busy: false }));
     } catch (e) {
       workers.forEach(function (wk) { try { wk.w.terminate(); } catch (_) { /* */ } });
       broken = true; workers = [];
@@ -71,7 +91,7 @@ Y.pool = (function () {
     wk.busy = false; wk.token = null;
     var at = workers.indexOf(wk);
     if (at < 0) return;
-    try { wk.w = new Worker(url); } catch (e) { workers.splice(at, 1); }
+    try { spawn(wk); } catch (e) { workers.splice(at, 1); }
   }
 
   // run the jobs listed in idx on the main thread, in ~25 ms slices
@@ -100,10 +120,6 @@ Y.pool = (function () {
       var all = jobs.map(function (_, k) { return k; });
       if (broken || !workers.length) { mainThread(jobs, all, results, onResult, onProgress, state, function () { resolve(results); }); return; }
       var next = 0, inflight = 0, fallback = false, retry = [], tries = new Uint8Array(jobs.length);
-      // doubt: jobs that stopped a worker twice while no worker has ever given a result: failed once one does (the job
-      // is at fault), run on the main thread if the pool is given up (the workers are)
-      var doubt = [];
-      function flushDoubt() { doubt.splice(0).forEach(function (k) { if (!results[k]) put(k, { id: jobs[k].id, ok: false, msg: CRASH_MSG }); }); }
       var chunk = Math.max(1, Math.min(16, Math.ceil(jobs.length / (workers.length * 6))));
       function put(k, r) { results[k] = r; onResult(r, k); state.done++; onProgress(state.done, jobs.length); }
       // the next jobs for a worker: one to try again first, then the next chunk; token: handlers of earlier work ignored
@@ -112,14 +128,13 @@ Y.pool = (function () {
         var start, end;
         if (retry.length) { start = retry.shift(); end = start + 1; }
         else if (next < jobs.length) { start = next; end = Math.min(jobs.length, next + chunk); next = end; }
-        else { wk.busy = false; if (!inflight) { flushDoubt(); resolve(results); } return; }
+        else { wk.busy = false; if (!inflight) resolve(results); return; }
         var token = {};
         inflight++; wk.busy = true; wk.token = token;
         wk.w.onmessage = function (e) {
           healthy = true;
-          if (wk.token !== token || fallback || state.cancelled) return;
-          if (doubt.length) flushDoubt();
           var d = e.data;
+          if (d.ready || wk.token !== token || fallback || state.cancelled) return;
           put(d.k, d.result);
           if (d.last) { inflight--; feed(wk); }
         };
@@ -129,19 +144,20 @@ Y.pool = (function () {
           console.warn('a fit worker stopped:', ev && ev.message);
           inflight--;
           // the jobs of the chunk run in order: the first one without a result was running and gets a strike; the
-          // ones after it never started and are tried again without one
+          // ones after it never started and are tried again without one. No strike either when no worker has ever started:
+          // the workers are at fault, and stoppedEarly ends the tries
           var running = -1;
           for (var k = start; k < end; k++) if (!results[k]) {
             if (running < 0) {
               running = k;
-              if (!tries[k]++) retry.push(k); else if (healthy) put(k, { id: jobs[k].id, ok: false, msg: CRASH_MSG }); else doubt.push(k);
+              if (!healthy || !tries[k]++) retry.push(k); else put(k, { id: jobs[k].id, ok: false, msg: CRASH_MSG });
             }
             else retry.push(k);
           }
           if (!stoppedEarly()) restart(wk);
           if (workers.length) workers.slice().forEach(function (w2) { if (!w2.busy) feed(w2); });
           else {                                         // no worker could be made: the rest on the main thread
-            fallback = true; broken = true; doubt = [];
+            fallback = true; broken = true;
             mainThread(jobs, all.filter(function (k) { return !results[k]; }), results, onResult, onProgress, state, function () { resolve(results); });
           }
         };
@@ -170,7 +186,7 @@ Y.pool = (function () {
     function send() {
       var token = {};
       wk.busy = true; wk.token = token;
-      wk.w.onmessage = function (e) { healthy = true; if (wk.token === token) finish(e.data.results[0]); };
+      wk.w.onmessage = function (e) { healthy = true; if (!e.data.ready && wk.token === token) finish(e.data.results[0]); };
       wk.w.onerror = function (ev) {
         if (ev && ev.preventDefault) ev.preventDefault();
         if (finished || wk.token !== token) return;
@@ -178,7 +194,7 @@ Y.pool = (function () {
         if (!stoppedEarly()) restart(wk);
         if (workers.indexOf(wk) < 0) wk = idle();
         if (!wk) { onMain(); return; }                            // no worker can be made now: on the main thread
-        if (!tries++) { send(); return; }                         // once more, in a fresh worker
+        if (!healthy || !tries++) { send(); return; }             // once more, in a fresh worker (no strike when none has ever started)
         finish({ ok: false, msg: 'the global fit stopped its worker twice (out of memory?), so it was not done; the parameters are unchanged' });
       };
       wk.w.postMessage({ type: 'global', job: job });

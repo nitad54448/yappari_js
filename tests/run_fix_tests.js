@@ -439,6 +439,26 @@ module.exports = function (Y, ok, close) {
     d = one('Freq/Hz\tZr/Ohm\tZi/Ohm\n# exported for ZPLOT users\n1000\t10\t-5\n100\t20\t-8\n10\t30\t-9\n');
     ok(!/ZView|ZPlot/i.test(d.format), 'a table that names ZPLOT in a comment is not read as a ZView file (' + d.format + ')');
 
+    // 1.57: quoted ZView headers, σ in %, sweeps under a "# Dataset:" line
+    const zrow = '1.0E+05, 0, 0, 1.0, 12, -3.4, 0, 0, 0\n1.0E+04, 0, 0, 2.0, 22, -5.4, 0, 0, 0\n', filler = '"a comment line"\n'.repeat(500);
+    [['"ZPLOT2 ASCII"\n' + filler, 'quoted ZPLOT2 line'], ['ZPLOTW Data File: Version 1.1\n' + filler, 'ZPLOTW line'], ['"Some program"\n' + filler + '"End Comments"\n', 'quoted End Comments']].forEach(c => {
+      const z = one(c[0] + zrow, 'a.z');
+      ok(z.format === 'ZView' && z[0].zr[0] === 12 && z[0].zi[0] === -3.4, 'ZView file with a ' + c[1] + ' (' + z.format + ')');
+    });
+    const pct = '1000,10,-5,0.5,0.5\n100,20,-8,0.5,0.5\n10,30,-9,0.5,0.5\n';
+    ['Freq/Hz,Zreal/Ohm,Zimag/Ohm,Zreal deviation (%),Zimag deviation (%)\n', 'Freq/Hz,Zreal/Ohm,Zimag/Ohm,Zreal std (%),Zimag std (%)\n',
+     'Freq/Hz,Zreal/Ohm,Zimag/Ohm,Zreal deviation,Zimag deviation\n', 'Freq,Zreal,Zimag,Zreal std,Zimag std\nHz,Ohm,Ohm,%,%\n'].forEach(h => {
+      const t = one(h + pct);
+      ok(!t[0].sr && !t[0].si && t[0].zr[0] === 10 && t[0].zi[0] === -5, 'not read as σ in ohms: ' + h.trim().replace('\n', ' | '));
+    });
+    d = one('Freq/Hz,Zr/Ohm,Zi/Ohm,Standard deviation of Zr (kOhm),Standard deviation of Zi (kOhm)\n' + pct);
+    ok(d[0].sr && d[0].sr[0] === 500, 'Standard deviation of Zr (kOhm) read as σ');
+    const twice = 'freq\tZr\tZi\n' + '100\t1\t-1\n10\t2\t-2\n1\t3\t-3\n'.repeat(2);
+    d = one('# Dataset: sample A\n' + twice);
+    ok(d.length === 2 && d[0].f.length === 3 && d[1].name === 'sample A_2', 'two sweeps under a "# Dataset:" line stay two datasets');
+    const savedText = '#dataset up and down\n' + twice.replace('freq\t', 'freq/Hz\t');
+    ok(one(savedText).length === 1 && R.headerTable(savedText, 'x.txt').length === 1, 'a Save data block with a repeated frequency stays one dataset');
+
     const ds = { id: 1, name: 'a', f: [100, 10], zr: [1, 2], zi: [-1, -2], mask: [0, 2], p: {}, fit: {} };
     let err = '';
     try { Y.state.prepareProject({ app: 'Yappari JS', datasets: [ds], model: { cdc: 'R' } }); } catch (e) { err = e.message; }

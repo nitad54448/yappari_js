@@ -153,14 +153,15 @@ Y.paramsPanel = (function () {
     Y.ui.toast(n + ' set to ' + fmtVal(v) + '.', 'info', merge);
   }
 
-  function commitInput(inp) {
+  // enter: the Enter key, the only way an unchanged text acts (see below); leaving the field, Esc and F9 do not copy it
+  function commitInput(inp, enter) {
     var row = inp.closest('.prow'), n = row.getAttribute('data-name'), ds = Y.state.first();
     if (!ds) return;
     if (S.busy) { inp.value = fmtVal(ds.p[n]); return; }  // a running fit owns the values
-    // the text of the value shown: unchanged when every selected dataset has that value (the fit statistics stay);
-    // otherwise that exact value (not the rounded text) goes to the others
+    // the text of the value shown: nothing was typed, so nothing changes (the fit statistics stay). Only Enter gives
+    // that exact value (not the rounded text) to the other selected datasets, when some of them have another one
     var shown = inp.value === fmtVal(ds.p[n]);
-    if (shown && Y.state.selected().every(function (d) { return d.p[n] === ds.p[n]; })) return;
+    if (shown && (!enter || Y.state.selected().every(function (d) { return d.p[n] === ds.p[n]; }))) return;
     var v = shown ? ds.p[n] : Y.ui.parseNum(inp.value);
     if (!isFinite(v)) { inp.value = fmtVal(ds.p[n]); Y.ui.toast('Not a number: ' + n + ' unchanged.', 'warn'); return; }
     var c = clampVal(n, v);
@@ -192,7 +193,7 @@ Y.paramsPanel = (function () {
     host.addEventListener('keydown', function (e) {
       if (!e.target.classList.contains('pv')) return;
       var n = e.target.closest('.prow').getAttribute('data-name');
-      if (e.key === 'Enter') { e.preventDefault(); commitInput(e.target); e.target.select(); }
+      if (e.key === 'Enter') { e.preventDefault(); commitInput(e.target, true); e.target.select(); }
       else if (e.key === 'Escape') { editing = null; renderValues(); e.target.blur(); }
       else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); step(n, e.key === 'ArrowUp' ? 1 : -1, e); editing = n; }
     });
@@ -200,8 +201,9 @@ Y.paramsPanel = (function () {
       var row = e.target.closest('.prow');
       if (!row || !Y.state.first()) return;
       e.preventDefault();
-      // with Shift, browsers turn the wheel into a horizontal scroll (deltaY 0, deltaX set): take that one then
-      var d = e.deltaY || e.deltaX;
+      // with Shift, browsers turn the wheel into a horizontal scroll (deltaY 0, deltaX set): take that one then.
+      // Without Shift, a mostly sideways movement is a swipe on a trackpad and changes nothing
+      var d = e.shiftKey ? e.deltaY || e.deltaX : Math.abs(e.deltaX) > Math.abs(e.deltaY) ? 0 : e.deltaY;
       if (!d) return;
       step(row.getAttribute('data-name'), d < 0 ? 1 : -1, e);
     }, { passive: false });
@@ -371,8 +373,8 @@ Y.paramsPanel = (function () {
       Y.ui.fieldError(e.target, why ? why.charAt(0).toUpperCase() + why.slice(1) + '.' : '');
       if (why) { Y.ui.toast('Start values of ' + k + (Y.elements[k].params.length > 1 ? ' ' + Y.elements[k].params[i].label : '') + ': ' + why + '. Not saved.', 'warn'); return; }
     }
-    // a restore point with the settings and element values (Undo, Log); edits of one field in a row share one
-    Y.history.take('start values of ' + k, { settings: true, merge: 'element ' + k + ' ' + i + ' ' + f });
+    // a restore point with the element values (Undo, Log), without the other settings; edits of one field in a row share one
+    Y.history.take('start values of ' + k, { elements: true, merge: 'element ' + k + ' ' + i + ' ' + f });
     var ov = Y.elementOverrides[k] = Y.elementOverrides[k] || [];
     ov[i] = next;
     tr.querySelectorAll('[data-ef]').forEach(function (x) { if (x.type !== 'checkbox') Y.ui.fieldError(x, ''); });
@@ -420,7 +422,7 @@ Y.paramsPanel = (function () {
       Y.ui.confirm('Reset the start values and limits of new elements to the built-in ones? Your changes to them are lost (Undo brings them back).', 'Reset', false, 'Reset element start values').then(function (ok) {
         if (!ok) return;
         if (S.busy) { Y.ui.toast(Y.state.busyText(), 'warn'); return; }   // the page stayed live while the question was open
-        Y.history.take('reset element start values', { settings: true });
+        Y.history.take('reset element start values', { elements: true });
         Y.elementOverrides = {};
         Y.state.saveElementOverrides();
         renderElementDefaults();
@@ -443,6 +445,7 @@ Y.paramsPanel = (function () {
     Y.bus.on('stats', renderValues);
     Y.bus.on('data', renderValues);
     Y.bus.on('settings', function (k) { syncSettings(); if (k === '*') renderElementDefaults(); });   // '*': a project or undo may bring other element values
+    Y.bus.on('elements', renderElementDefaults);          // undo of a change of the element values alone
     Y.bus.on('fitmode', renderValues);
     Y.bus.on('shared', function () { renderValues(); renderLimits(); });
     Y.bus.on('limits', renderLimits);

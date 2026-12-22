@@ -68,7 +68,7 @@ Y.history = (function () {
     if (pending === pt.id) pending = null;
   }
   // opts.settings: also keep the settings and the start values of new elements (for actions that replace them, such as
-  // opening a project).
+  // opening a project). opts.elements: the start values of new elements only; the settings are left as they are.
   // opts.merge: a key for a burst of small edits (mouse wheel or arrow keys on one parameter). While the newest restore
   // point has the same key and is less than MERGE_MS old (counted from the last edit), no new one is taken, so the
   // burst is one step of undo and older restore points are not pushed out.
@@ -78,7 +78,7 @@ Y.history = (function () {
     var recs = S.datasets.map(record);
     var pt = { id: nextId++, label: label, time: new Date(), cdc: S.model.cdc, limits: JSON.parse(JSON.stringify(S.model.limits)),
                settings: opts && opts.settings ? JSON.parse(JSON.stringify(S.settings)) : null,
-               elements: opts && opts.settings ? JSON.parse(JSON.stringify(Y.elementOverrides || {})) : null,
+               elements: opts && (opts.settings || opts.elements) ? JSON.parse(JSON.stringify(Y.elementOverrides || {})) : null,
                shared: Object.assign({}, S.model.shared), recs: recs, sel: Array.from(S.sel), simCount: S.simCount, merge: merge, at: now };
     if (fullSize(pt) > MAX_BYTES) {                      // the datasets alone take more than the memory for restore points
       recs.forEach(forget); relink(); pending = null;
@@ -98,6 +98,7 @@ Y.history = (function () {
   function apply(pt) {
     if (pt.elements) { Y.elementOverrides = JSON.parse(JSON.stringify(pt.elements)); Y.state.saveElementOverrides(); }
     if (pt.settings) Y.state.replaceSettings(JSON.parse(JSON.stringify(pt.settings)));
+    else if (pt.elements) Y.bus.emit('elements');
     if (pt.cdc !== S.model.cdc) Y.state.setModel(pt.cdc ? Y.circuit.parse(pt.cdc) : null, { limits: pt.limits, shared: pt.shared, quiet: true });
     else {
       S.model.limits = JSON.parse(JSON.stringify(pt.limits)); S.model.shared = Object.assign({}, pt.shared);
@@ -116,7 +117,7 @@ Y.history = (function () {
     var pt = points.filter(function (p) { return p.id === id; })[0];
     if (!pt) { Y.ui.toast('That restore point is no longer kept in memory.', 'warn'); return; }
     if (S.busy) { Y.ui.toast(Y.state.busyText(), 'warn'); return; }
-    take('restoring the state before ' + pt.label, { settings: !!pt.settings });
+    take('restoring the state before ' + pt.label, { settings: !!pt.settings, elements: !!pt.elements });
     apply(pt);
     if (points.indexOf(pt) >= 0) pt.recs.forEach(function (r) { latest.set(r.id, r); });   // the datasets are now those of pt
     Y.ui.toast('Restored the state before ' + pt.label + ', as it was at ' + when(pt) + '.', 'ok');

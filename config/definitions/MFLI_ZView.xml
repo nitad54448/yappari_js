@@ -2,6 +2,6 @@
 <impedanceFormat version="3" reader="zview">
   <description>MFLI ZView text / ZView .z</description>
   <detect priority="10">
-    <matches>(?i)^[ \t]*ZPLOT\d*[ \t]+ASCII\b|^[ \t]*End Comments[ \t]*$</matches>
+    <matches>(?i)^[ \t]*"?[ \t]*ZPLOT(?:\d*[ \t]+ASCII|W[ \t]+Data[ \t]+File)\b|^[ \t]*"?[ \t]*End Comments[ \t]*"?[ \t,;]*$</matches>
   </detect>
 </impedanceFormat>

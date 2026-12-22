@@ -120,6 +120,30 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     before = pg.evaluate('Y.state.first().p.R2')
     pg.evaluate("Y.app.showSide('params')"); pg.hover('#param-list .prow[data-name="R2"] .pv'); pg.mouse.wheel(0, -100); pg.wait_for_timeout(100)
     print('wheel R2: %.4g -> %.4g' % (before, pg.evaluate('Y.state.first().p.R2')))
+    # leaving an unchanged value field, Esc and F9's commit keep the values of the other selected datasets; Enter copies
+    r2 = "Y.state.selected().map(d => d.p.R2)"
+    pg.evaluate("Y.state.selectIds(Y.state.S.datasets.slice(0, 3).map(d => d.id))")
+    old = pg.evaluate(r2); field = '#param-list .prow[data-name="R2"] .pv'
+    assert len(set(old)) == 3, old
+    pg.focus(field); pg.keyboard.press('Tab'); assert pg.evaluate(r2) == old, 'Tab'
+    pg.focus(field); pg.keyboard.press('Escape'); assert pg.evaluate(r2) == old, 'Esc'
+    pg.focus(field); pg.evaluate('Y.paramsPanel.commitEditing()'); assert pg.evaluate(r2) == old, 'F9'
+    pg.hover(field); pg.mouse.wheel(40, 0); pg.mouse.wheel(40, 5); pg.wait_for_timeout(100)
+    assert pg.evaluate(r2) == old, 'sideways swipe'
+    pg.focus(field); pg.keyboard.press('Enter'); assert pg.evaluate(r2) == [old[0]] * 3, 'Enter'
+    pg.keyboard.press('Tab'); pg.evaluate('Y.history.undo()'); assert pg.evaluate(r2) == old, 'undo of Enter'
+    pg.hover(field); pg.keyboard.down('Shift'); pg.mouse.wheel(0, -100); pg.wait_for_timeout(100); pg.keyboard.up('Shift')
+    assert pg.evaluate(r2)[0] > old[0], 'Shift+wheel'
+    pg.evaluate('Y.history.undo()')
+    # undo of an element start value leaves the other settings alone
+    undone = pg.evaluate("""() => { const S = Y.state.S, el = document.querySelector('#ef_R_0_def'), was = el.value, w = S.settings.weight;
+      el.value = '123'; el.dispatchEvent(new Event('change', { bubbles: true }));
+      const set = Y.paramDefault('R', 0).def; Y.state.setSetting('weight', 'unit'); Y.history.undo();
+      const r = [set, document.querySelector('#ef_R_0_def').value === was, Y.paramDefault('R', 0).def !== 123, S.settings.weight];
+      Y.state.setSetting('weight', w); return r; }""")
+    assert undone == [123, True, True, 'unit'], undone
+    pg.evaluate("Y.state.selectIds([Y.state.S.datasets[0].id])")
+    print('parameter fields, wheel and element undo: ok')
     pg.evaluate('Y.cmd.cloneTo(true)')
     pg.evaluate("Y.app.showSide('datasets')"); pg.focus('#ds-list'); pg.keyboard.press('Control+a'); pg.wait_for_timeout(100)
     t0 = time.time(); pg.evaluate("Y.app.showSide('fit')"); pg.click('#btn-fit'); pg.wait_for_timeout(100)

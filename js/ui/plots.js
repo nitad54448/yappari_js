@@ -281,6 +281,11 @@ Y.plots = (function () {
     res.auto = auto;
   }
 
+  function alignTab(tab) {
+    if (tab === 'zr') alignRes(P.zr, P.zrRes);
+    if (tab === 'zi') alignRes(P.zi, P.ziRes);
+  }
+
   function init() {
     var lm = S.settings.legendMax;
     P.nyq = new Y.Plot2D($('#nyq-host'), { xlabel: 'Zr /Ω', ylabel: '−Zi /Ω', equal: S.settings.nyqEqual, square: !!S.settings.nyqSquare, tooltip: tooltip, legendMax: lm, empty: 'Select one or more datasets.',
@@ -298,8 +303,11 @@ Y.plots = (function () {
       P[k].o.onManualView = function () { viewChanged(P[k]); };
     });
     linkX(P.zr, P.zrRes); linkX(P.zi, P.ziRes); linkX(P.mod, P.ph);
-    linkHide(P.zr, P.zrRes, function () { alignRes(P.zr, P.zrRes); });
-    linkHide(P.zi, P.ziRes, function () { alignRes(P.zi, P.ziRes); });
+    linkHide(P.zr, P.zrRes, function () { alignTab('zr'); });
+    linkHide(P.zi, P.ziRes, function () { alignTab('zi'); });
+    // a resize in auto mode scales each plot to its own series again
+    P.zr.o.onRescale = P.zrRes.o.onRescale = function () { alignTab('zr'); };
+    P.zi.o.onRescale = P.ziRes.o.onRescale = function () { alignTab('zi'); };
     linkHide(P.mod, P.ph);
     Object.keys(P).forEach(function (k) { P[k].o.onSeriesKey = function () { seriesDialog(current); }; });   // L on a focused plot
     P.d3 = new Y.Plot3D($('#d3-host'));
@@ -411,12 +419,12 @@ Y.plots = (function () {
       case 'zr':
         resetHidden('zr', [P.zr, P.zrRes]); s = build('zr', list);
         setSeries(P.zr, s.main); setSeries(P.zrRes, s.res);
-        alignRes(P.zr, P.zrRes);
+        alignTab('zr');
         break;
       case 'zi':
         resetHidden('zi', [P.zi, P.ziRes]); s = build('zi', list);
         setSeries(P.zi, s.main); setSeries(P.ziRes, s.res);
-        alignRes(P.zi, P.ziRes);
+        alignTab('zi');
         break;
       case 'bode':
         resetHidden('bode', [P.mod, P.ph]);
@@ -461,8 +469,7 @@ Y.plots = (function () {
 
   function autoscale(tab) {
     ({ nyq: [P.nyq], zr: [P.zr, P.zrRes], zi: [P.zi, P.ziRes], bode: [P.mod, P.ph], drt: Y.drtTab.plots() }[tab] || []).forEach(function (p) { p.hidden.clear(); p.autoscale(true); });
-    if (tab === 'zr') alignRes(P.zr, P.zrRes);
-    if (tab === 'zi') alignRes(P.zi, P.ziRes);
+    alignTab(tab);
     if (tab === 'd3') { P.d3.reset(); P.d3.draw(); }
   }
 
@@ -480,6 +487,7 @@ Y.plots = (function () {
         groups.forEach(function (g, i) { if (v['g' + i]) p.hidden.delete(g.group); else p.hidden.add(g.group); });
         if (p.auto) p.autoscale(true); else p.draw();
       });
+      alignTab(tab);
     });
   }
 
