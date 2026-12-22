@@ -9,8 +9,6 @@
  *    Masked points are used (masks apply to fits only). The system is divided by the span of Zr (Zr at the lowest
  *    minus Zr at the highest frequency, close to Rpol), so lambda does not depend on the size of the impedance.
  *    'tikhonov'  min |A g - y|^2 + lambda^2 |g|^2 with g >= 0 (active-set NNLS of Bro & De Jong, normal equations)
- *    'fisk'      iterated Tikhonov: g <- max(0, g + 0.1 (A'A + lambda^2 I)^-1 A'(y - A g)) from the Tikhonov
- *                solution, stopped when |g| changes by less than 0.25 %
  *    'gold'      Gold's multiplicative deconvolution of the non-negative system; the iterations regularise
  *                (GOLD_ITER = 50 000 by default, fewer = smoother)
  *    source: 'both' (Zr and Zi), 're' (Zr only), 'im' (Zi only)
@@ -136,21 +134,6 @@ Y.drt = (function () {
   }
   function tikhonov(NE, sy, lambda) { return fnnls(regularised(NE, sy, lambda), NE.c, sy.n); }
 
-  function fisk(NE, sy, lambda) {
-    var n = sy.n, g = tikhonov(NE, sy, lambda), L = LA.cholesky(regularised(NE, sy, lambda), n), j, q;
-    if (!L) return g;
-    var norm = Math.sqrt(g.reduce(function (a, v) { return a + v * v; }, 0)), r = new Float64Array(n);
-    for (var it = 0; it < 2000; it++) {
-      for (j = 0; j < n; j++) { var hx = 0; for (q = 0; q < n; q++) hx += NE.H[j * n + q] * g[q]; r[j] = NE.c[j] - hx; }
-      var d = LA.cholSolve(L, r, n), nn = 0;
-      for (j = 0; j < n; j++) { g[j] = Math.max(0, g[j] + 0.1 * d[j]); nn += g[j] * g[j]; }
-      nn = Math.sqrt(nn);
-      if (Math.abs(nn - norm) <= 0.0025 * Math.max(norm, 1e-300)) break;
-      norm = nn;
-    }
-    return g;
-  }
-
   // Gold: imaginary rows negated so that the system and the data are non-negative (negative data set to 0).
   // Entries that have decayed below 1e-14 of the maximum are frozen at 0 (checked every 200 iterations),
   // which speeds up the many late iterations without changing the result. goldStart prepares the iteration and
@@ -188,7 +171,7 @@ Y.drt = (function () {
   function solve(sy, o) {
     if (o.method === 'gold') return goldRun(sy, Math.max(1, Math.round(o.iterations || GOLD_ITER)));
     var NE = normal(sy);
-    return o.method === 'fisk' ? fisk(NE, sy, o.lambda) : tikhonov(NE, sy, o.lambda);
+    return tikhonov(NE, sy, o.lambda);
   }
 
   // From a solution x: Rinf and Rpol (Ω), the distribution g normalised to an area of 1, and the spectrum it gives.
@@ -308,8 +291,8 @@ Y.drt = (function () {
         score(k, goldAdvance(stF, values[k]), goldAdvance(stI, values[k]));
       } };
     }
-    var NF = normal(sF), NI = normal(sI), fn = o.method === 'fisk' ? fisk : tikhonov;
-    return { total: values.length, result: res, step: function (k) { score(k, fn(NF, sF, values[k]), fn(NI, sI, values[k])); } };
+    var NF = normal(sF), NI = normal(sI);
+    return { total: values.length, result: res, step: function (k) { score(k, tikhonov(NF, sF, values[k]), tikhonov(NI, sI, values[k])); } };
   }
   // suggested value: the strongest regularisation whose misfit stays within 10 % of the best misfit and at most
   // 0.1 percentage point above it (largest lambda, or fewest Gold iterations): where smoothing starts to cost accuracy

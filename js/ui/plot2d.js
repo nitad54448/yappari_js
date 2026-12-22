@@ -39,6 +39,7 @@ Y.Plot2D = (function () {
 
 
   var HIT = 100;                                         // hover and click radius, squared pixels (10 px)
+  var DBL_MS = 300;                                      // a point click waits this long for a second click (double-click)
 
   function niceStep(span, target) {
     var raw = span / Math.max(target, 1), mag = Math.pow(10, Math.floor(Math.log10(raw))), r = raw / mag;
@@ -147,12 +148,15 @@ Y.Plot2D = (function () {
       w = h = s;
     }
     var dpr = this.host ? (window.devicePixelRatio || 1) : (this.o.scale || 1);
+    var oldBox = this.box;
     this.W = w; this.H = h; this.dpr = dpr;
     this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr);
     if (this.host) { this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px'; this.canvas.style.marginLeft = ox ? ox + 'px' : ''; }
     this.box = { x0: m.l, x1: w - m.r, y0: m.t, y1: h - m.b };
     if (this.view && this.auto) { this.autoscale(true); return; }
-    if (this.view && this.o.equal) this._equalize('center');
+    // equal scales: keep the data units per pixel of the old frame (a narrower then wider plot comes back to the
+    // same view, rather than zooming out a little at every resize)
+    if (this.view && this.o.equal) this._equalize('center', oldBox);
     this.draw();
   };
 
@@ -266,12 +270,14 @@ Y.Plot2D = (function () {
     if (!silent && this.o.onView) this.o.onView(this.view);
   };
 
-  // same data units per pixel on both axes; 'low' keeps the lower-left corner, 'center' the centre
-  P._equalize = function (anchor) {
+  // same data units per pixel on both axes; 'low' keeps the lower-left corner, 'center' the centre. from: the frame
+  // the view was drawn in, when the frame has just changed size (resize); the scale is taken from it
+  P._equalize = function (anchor, from) {
     if (!this.box || this.o.xlog || this.o.ylog) return;
-    var b = this.box, v = this.view, pw = b.x1 - b.x0, ph = b.y1 - b.y0;
+    var b = this.box, v = this.view, pw = b.x1 - b.x0, ph = b.y1 - b.y0, f = from || b, fw = f.x1 - f.x0, fh = f.y1 - f.y0;
     if (pw <= 0 || ph <= 0) return;
-    var sx = (v.x1 - v.x0) / pw, sy = (v.y1 - v.y0) / ph, s = Math.max(sx, sy);
+    if (!(fw > 0 && fh > 0)) { fw = pw; fh = ph; }
+    var sx = (v.x1 - v.x0) / fw, sy = (v.y1 - v.y0) / fh, s = Math.max(sx, sy);
     var w = s * pw, h = s * ph;
     if (anchor === 'center') {
       var cx = (v.x0 + v.x1) / 2, cy = (v.y0 + v.y1) / 2;
@@ -414,11 +420,13 @@ Y.Plot2D = (function () {
         var mk = 3.5 * T.ms; c.fillStyle = g.color;
         if (g.shape) { c.beginPath(); markPath(c, g.shape, x + 13.25, yy, mk / 2); c.fill(); } else c.fillRect(x + 13.25 - mk / 2, yy - mk / 2, mk, mk);
       }
-      c.fillStyle = T.ink;
+      // the name of a hidden series stays readable (it is still a toggle): full contrast in ink-2, struck through
+      c.globalAlpha = 1; c.fillStyle = off ? T.ink2 : T.ink;
       var name = g.name;
       while (c.measureText(name).width > w - 30 && name.length > 4) name = name.slice(0, -2);
-      c.fillText(name === g.name ? name : name + '…', x + 25, yy);
-      c.globalAlpha = 1;
+      var shown = name === g.name ? name : name + '…';
+      c.fillText(shown, x + 25, yy);
+      if (off) { c.strokeStyle = T.ink2; c.lineWidth = 1; c.beginPath(); c.moveTo(x + 25, yy); c.lineTo(x + 25 + c.measureText(shown).width, yy); c.stroke(); }
       self.legendHits.push({ x0: x, x1: x + w, y0: yy - lh / 2, y1: yy + lh / 2, group: g.group });
     });
     if (more > 0) { c.fillStyle = T.ink2; c.fillText('+' + more + ' more', x + 25, y + 4 + groups.length * lh + lh / 2); }
@@ -436,7 +444,8 @@ Y.Plot2D = (function () {
       if (!self.view || !inBox(p)) return;
       if (self.o.onInteract) self.o.onInteract();
       var pan = e.button === 2 || e.shiftKey;
-      self.drag = { mode: pan ? 'pan' : 'zoom', x: p[0], y: p[1], cx: p[0], cy: p[1], v: Object.assign({}, self.view), moved: false };
+      if (self._pc) { clearTimeout(self._pc); self._pc = 0; }            // a second press: a double-click, not a point click
+      self.drag = { mode: pan ? 'pan' : 'zoom', x: p[0], y: p[1], cx: p[0], cy: p[1], v: Object.assign({}, self.view), moved: false, clicks: e.detail || 1 };
       if (self._raf) { cancelAnimationFrame(self._raf); self._raf = 0; }   // a hover queued before the press
       if (self._hov) { self._hov = null; self.tip.hidden = true; self.draw(); }   // no hover tooltip while dragging (a keyboard point stays)
       e.preventDefault();
@@ -481,8 +490,10 @@ Y.Plot2D = (function () {
           if (self.auto) self.autoscale(true); else self.draw();
         }
         else if (self.o.onPointClick && (!self.o.pointClickActive || self.o.pointClickActive())) {
-          var nb = self._nearest([d.x, d.y], HIT, true);  // as the hover: same radius, not a point hidden past the frame
-          if (nb) self.o.onPointClick(nb.s, nb.i);
+          // as the hover: same radius, not a point hidden past the frame. Run once the double-click time has passed,
+          // so a double-click (autoscale) does not also click the point twice; a second press cancels it
+          var nb = d.clicks > 1 ? null : self._nearest([d.x, d.y], HIT, true);
+          if (nb) { var tok = self._pc = setTimeout(function () { if (self._pc !== tok) return; self._pc = 0; self.o.onPointClick(nb.s, nb.i); }, DBL_MS); }
         } else if (self.o.onClick) { var dv = self.dataAt(d.x, d.y); self.o.onClick(dv[0], dv[1]); }
       }
     });
@@ -718,7 +729,8 @@ Y.Plot2D = (function () {
     else { a = h * 1.5; var d = shape === 4 ? -1 : 1; c.moveTo(x, y - d * a); c.lineTo(x + a, y + d * a * 0.8); c.lineTo(x - a, y + d * a * 0.8); c.closePath(); }
   }
   // labels attached to data points (frequency labels on Nyquist plots, DRT peaks): {x, y, text, color, ink, group, drop};
-  // ink: colour of the text if not color; group: hidden with that series group; drop: a dashed line down to the x axis
+  // color: the dot (and drop line); ink: colour of the text, the theme ink if not given (text in a series colour can be
+  // below 4.5:1 on the plot background); group: hidden with that series group; drop: a dashed line down to the x axis
   P._notes = function (c, T) {
     if (!this.notes || !this.notes.length) return;
     var b = this.box, self = this, h = this.hidden;
@@ -736,7 +748,7 @@ Y.Plot2D = (function () {
       c.fillStyle = nt.color; c.beginPath(); c.arc(X, Yp, 3.2 * T.ms, 0, 2 * Math.PI); c.fill();
       var tw = c.measureText(nt.text).width, tx = X + 7 + tw > b.x1 ? X - 7 - tw : X + 7, ty = Yp - T.fontSize - 6 < b.y0 ? Yp + T.fontSize + 6 : Yp - 5;
       c.lineWidth = 3; c.strokeStyle = T.bg; c.strokeText(nt.text, tx, ty);
-      c.fillStyle = nt.ink || nt.color; c.fillText(nt.text, tx, ty);
+      c.fillStyle = nt.ink || T.ink; c.fillText(nt.text, tx, ty);
     });
   };
   // inFrame: only points inside the frame, so a point just past the edge does not hide a nearer one inside it
@@ -769,6 +781,7 @@ Y.Plot2D = (function () {
     if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }   // a queued hover
     clearTimeout(this._wt);                                               // a pending onView
     clearTimeout(this._liveT);                                            // a pending live-region write
+    clearTimeout(this._pc);                                               // a pending point click
   };
 
   // static helper for reports: render series offscreen and return a PNG data URL

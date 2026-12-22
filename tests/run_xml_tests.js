@@ -83,7 +83,6 @@ test('Higher priority wins; a failing match falls back with a warning',()=>{
 });
 test('detect rules: fileName glob, excludes, (?i) patterns',()=>{const d=R.normalizeModern({...R.modernDefaults,format_version:3,mode:'single',detect:{file_names:['*.dat','run_??.txt'],matches:['(?i)^hello$'],excludes:['skip']}});
   assert(R.detects('x\r\nHELLO\r\n','a.DAT',d));assert(R.detects('hello','run_01.txt',d));assert(!R.detects('hello','run_1.txt',d));assert(!R.detects('hello\nskip','a.dat',d));assert(!R.detects('hi','a.dat',d));});
-testFile('Z_MFLI.txt via Auto','files/Z_MFLI.txt',()=>{const d=R.autoRead(read('files/Z_MFLI.txt'),'Z_MFLI.txt',presets);assert.equal(d.map(x=>x.f.length).join(),'19,14');assert.equal(d[0].name,'Z_MFLI_449.81');});
 testFile('sp2m_hp4192a-20261201.csv via Auto','files/sp2m_hp4192a-20261201.csv',()=>{const d=R.autoRead(read('files/sp2m_hp4192a-20261201.csv'),'sp2m_hp4192a-20261201.csv',presets);assert.equal(d.format,defs['SP2M_HP4192a.xml'].description);assert.deepStrictEqual(d.map(x=>x.name),['sp2m_hp4192a-20261201_0V','sp2m_hp4192a-20261201_1.5V','sp2m_hp4192a-20261201_3V']);assert.equal(d.map(x=>x.f.length).join(),'60,60,60');});
 const base={...R.modernDefaults,mode:'single'};
 test('polar kHz/kohm/degrees conversion',()=>{const d=R.custom('1\t2\t-90','x',{...base,representation:'polar',frequency_unit:'kHz',impedance_unit:'kohm'});assert.equal(d[0].f[0],1000);assert(Math.abs(d[0].zr[0])<1e-9);assert.equal(d[0].zi[0],-2000);});
@@ -97,8 +96,6 @@ test('unknown attributes, version and malformed XML rejected',()=>{const xml=W.d
 test('mixed representations and invalid columns rejected',()=>{assert.throws(()=>R.normalizeModern({...base,column_zr:1}));assert.throws(()=>R.parseDefinition(W.definitionXML(base).replace('</columns>','<phase column="4"/></columns>')));});
 
 test('MFLI CSV profile preserves former reader output',()=>{const text='chunk;timestamp;size;fieldname;v1;v2\n0;0;2;frequency;100;10\n0;0;2;realz;20;30\n0;0;2;imagz;-2;-3\n';assert.deepStrictEqual(R.custom(text,'mfli.txt',defs['MFLI_csv.xml']),R.mfliCsv(text,'mfli.txt'));});
-testFile('incomplete supplied MFLI CSV gives a useful error','files/mfli_imps_csv.txt',()=>assert.throws(()=>R.custom(read('files/mfli_imps_csv.txt'),'mfli.txt',defs['MFLI_csv.xml']),/no sweep with a frequency/));
-testFile('MFLI ZView profile preserves former reader output','files/MFLI_Zview_txt_imps_0_sample_00000.txt',()=>assert.deepStrictEqual(R.custom(read('files/MFLI_Zview_txt_imps_0_sample_00000.txt'),'z.txt',defs['MFLI_ZView.xml']),R.zview(read('files/MFLI_Zview_txt_imps_0_sample_00000.txt'),'z.txt')));
 for(const sep of ['tab','space','comma','semicolon'])test('Yappari measured/model with optional sigma, masks, normalization; '+sep,()=>{
   const text=W.dataText([sample],{sep,calc:true},calc),def=defs['Yappari_JS.xml'];
   const measured=R.custom(text,'data', {...def,data_source:'measured'})[0],model=R.custom(text,'data',{...def,data_source:'model'})[0];

@@ -46,14 +46,41 @@ Y.readers = (function () {
     s = String(s).trim().replace(/^"|"$/g, '');
     if (!s) return NaN;
     if (decComma) s = deComma(s);
+    // a comma inside a field of a comma-separated line (only possible within quotes, "1,000.5") groups thousands
+    else if (s.indexOf(',') >= 0) s = /^[-+]?\d{1,3}(,\d{3})+(\.\d*)?([eE][-+]?\d+)?$/.test(s) ? s.replace(/,/g, '') : 'NaN';
     return Number(s);
   }
 
+  // Fields between double quotes may hold the separator ("1,000" in a comma-separated file); "" is a quote.
+  function splitQuoted(l, ch) {
+    var out = [], cur = '', q = false;
+    for (var i = 0; i < l.length; i++) {
+      var c = l.charAt(i);
+      if (c === '"') { if (q && l.charAt(i + 1) === '"') { cur += '"'; i++; } else q = !q; }
+      else if (c === ch && !q) { out.push(cur); cur = ''; }
+      else cur += c;
+    }
+    out.push(cur);
+    return out;
+  }
+  function splitChar(ch) { return function (l) { return l.indexOf('"') >= 0 ? splitQuoted(l, ch) : l.split(ch); }; }
   function splitter(sep) {
-    if (sep === 'tab') return function (l) { return l.split('\t'); };
-    if (sep === 'comma') return function (l) { return l.split(','); };
-    if (sep === 'semicolon') return function (l) { return l.split(';'); };
+    if (sep === 'tab') return splitChar('\t');
+    if (sep === 'comma') return splitChar(',');
+    if (sep === 'semicolon') return splitChar(';');
     return function (l) { return l.trim().split(/\s+/); };
+  }
+  // Column headings: as splitter, but with spaces as the separator a unit in brackets stays with its heading
+  // ("Freq (kHz) Z' (kOhm)" is two headings, not four), as does a unit after a slash ("Z' / Ohm").
+  function headings(line, sep) {
+    if (sep !== 'space') return splitter(sep)(line);
+    var out = [], depth = 0;
+    line.trim().split(/\s+/).forEach(function (t) {
+      if (out.length && (depth > 0 || /^[(\[\/]/.test(t) || /\/$/.test(out[out.length - 1]))) out[out.length - 1] += ' ' + t;
+      else out.push(t);
+      depth = Math.max(0, depth + (t.match(/[(\[]/g) || []).length - (t.match(/[)\]]/g) || []).length);
+    });
+    return out;
   }
 
   // Empty fields are kept (as NaN) for tab, comma and semicolon, so a missing value cannot shift the
@@ -119,7 +146,9 @@ Y.readers = (function () {
     return String(c).trim().toLowerCase().replace(/^"|"$/g, '').replace(/\s+/g, '')
       .replace(/[\u2010-\u2014\u2212\ufe63\uff0d]/g, '-').replace(/\u2033/g, "''").replace(/[\u2032\u2019]/g, "'");
   }
-  function isFreq(s) { return /freq/.test(s) || /^f($|[\/(\[_])/.test(s); }
+  function isFreq(s) { return /freq/.test(s) || /^(f|omega|ω)($|[\/(\[_])/.test(s); }
+  // an angular frequency (ω in rad/s), read as f = ω / 2π
+  function isAngular(s) { return /angular|^(omega|ω)($|[\/(\[_])|rad\/s|rad\*?s\^?-1/.test(s); }
   function isImag(s) { return /imag/.test(s) || /^-?im\(?z/.test(s) || /^-?z''/.test(s) || /^-?z_?i($|[\/(\[_])/.test(s) || /^-?z_?im/.test(s); }
   function isReal(s) { return /real/.test(s) || /^re\(?z/.test(s) || /^z'($|[^'])/.test(s) || /^z_?r($|[\/(\[_])/.test(s) || /^z_?re/.test(s); }
   // modulus and phase of Z (|Z|, Zmod, mod(Z), absz ...; phase, Zphz, θ ...), used when there are no Zr and Zi columns
@@ -143,7 +172,7 @@ Y.readers = (function () {
   function parseHeader(line, compact) {
     if (!/[A-Za-z]/.test(line)) return null;
     var sep = line.indexOf('\t') >= 0 ? 'tab' : line.indexOf(';') >= 0 ? 'semicolon' : line.indexOf(',') >= 0 ? 'comma' : 'space';
-    var rawCols = splitter(sep)(line);
+    var rawCols = headings(line, sep);
     if (compact) rawCols = rawCols.filter(function (c) { return colName(c) !== ''; });
     var cols = rawCols.map(colName);
     var h = { sep: sep, n: cols.length, cf: -1, cr: -1, ci: -1, cc: -1, cm: -1, sr: -1, si: -1, neg: false, cmod: -1, cph: -1 }, calc = [];
@@ -162,10 +191,10 @@ Y.readers = (function () {
       if (h.ci < 0 && isImag(s)) { h.ci = k; h.neg = s.charAt(0) === '-'; return; }
       if (h.cr < 0 && isReal(s)) { h.cr = k; return; }
       if (h.cmod < 0 && isMod(s)) { h.cmod = k; return; }
-      if (h.cph < 0 && isPhase(s)) { h.cph = k; h.phNeg = s.charAt(0) === '-'; h.phRad = /rad/.test(s) && !/deg|°/.test(s); }
+      if (h.cph < 0 && isPhase(s)) { h.cph = k; h.phNeg = s.charAt(0) === '-'; h.phRad = (/rad/.test(s) && !/deg|°/.test(s)) || s === 'phasez'; }   // LabOne phasez: radians
     });
     // no measured real and imaginary columns, but a modulus and a phase: Zr = |Z| cos θ, Zi = |Z| sin θ, θ in degrees
-    // unless the heading says rad (tableRows converts them)
+    // unless the heading says rad or is LabOne's phasez (tableRows converts them)
     if (h.cf >= 0 && (h.cr < 0 || h.ci < 0) && h.cmod >= 0 && h.cph >= 0) { h.cr = h.cmod; h.ci = h.cph; h.polar = true; h.neg = false; }
     // no measured real and imaginary columns: model columns (Save data with "Model Zr, Zi" only) are read instead
     else if (h.cf >= 0 && (h.cr < 0 || h.ci < 0) && calc.length) {
@@ -177,12 +206,31 @@ Y.readers = (function () {
       if (mr >= 0 && mi >= 0) { h.cr = mr; h.ci = mi; h.neg = cols[mi].charAt(0) === '-'; }
     }
     if (h.cf < 0 || h.cr < 0 || h.ci < 0) return null;
-    h.sf = headerScale(rawCols[h.cf], true);
+    h.sf = headerScale(rawCols[h.cf], true) / (isAngular(cols[h.cf]) ? 2 * Math.PI : 1);
     h.sz = headerScale(rawCols[h.cr], false);
     h.szi = h.polar ? 1 : headerScale(rawCols[h.ci], false);
     h.ssr = headerScale(rawCols[h.sr], false); h.ssi = headerScale(rawCols[h.si], false);
     h.maxCol = Math.max(h.cf, h.cr, h.ci, h.cc);
     return h;
+  }
+
+  // A line of units just under the headings ("Hz  kOhm  kOhm", "[Hz] [Ohm] [deg]"): one field per heading, none of
+  // them a number. Its units replace those of the headings (which then have none). false when it is not such a line.
+  function unitsLine(line, h) {
+    var t = line.trim();
+    if (!t || /^[-+.]?\d/.test(t) || /^#/.test(t)) return false;
+    var u = splitter(h.sep)(line);
+    if (u.length !== h.n || !u.every(function (x) { return x.trim().length <= 16 && !/^[-+.]?\d/.test(x.trim()); })) return false;
+    var any = false;
+    function unit(k, freq) { var x = u[k].trim(); if (!x) return 1; var sc = headerScale(x, freq); if (sc !== 1 || /^[\[(]?\s*(hz|hertz|ohms?|Ω|Ω|rad\/s)/i.test(x)) any = true; return sc; }
+    var sf = unit(h.cf, true) / (/rad\/s|rad\*?s\^?-1/i.test(u[h.cf]) ? 2 * Math.PI : 1), sz = unit(h.cr, false), szi = h.polar ? 1 : unit(h.ci, false);
+    if (h.polar && /rad/i.test(u[h.ci])) { h.phRad = true; any = true; }
+    if (h.polar && /deg|°/i.test(u[h.ci])) { h.phRad = false; any = true; }
+    if (!any) return false;
+    h.sf = sf; h.sz = sz; h.szi = szi;
+    if (h.sr >= 0) h.ssr = unit(h.sr, false);
+    if (h.si >= 0) h.ssi = unit(h.si, false);
+    return true;
   }
 
   // the separator that splits a data line into as many fields as the header has columns
@@ -233,7 +281,7 @@ Y.readers = (function () {
       if (!h) { i++; continue; }
       var labelColumn = -1;
       if (groupHeading) {
-        var groupCols = splitter(h.sep)(L[i]).map(colName), groupColumn = groupCols.indexOf(groupHeading);
+        var groupCols = headings(L[i], h.sep).map(colName), groupColumn = groupCols.indexOf(groupHeading);
         if (groupColumn >= 0) { h.cc = groupColumn; h.maxCol = Math.max(h.maxCol, groupColumn); }
         else if (opts.strict) throw new Error(base + ': no column headed ' + groupHeading + ' to group the rows by.');
         if (opts.label) {
@@ -242,9 +290,10 @@ Y.readers = (function () {
         } else if (opts.strict) labelColumn = groupColumn;
         if (labelColumn >= 0) h.maxCol = Math.max(h.maxCol, labelColumn);
       }
-      var j, sep = h.sep;
+      var j, sep = h.sep, first = true;
       for (j = i + 1; j < L.length; j++) {
         var t0 = L[j].trim();
+        if (first && t0) { first = false; if (unitsLine(L[j], h)) continue; }
         if (/^[-+.]?\d/.test(t0)) {
           // Some three-column files pad only their headings with extra tabs.
           // Compact the HEADER only when the data row has exactly three fields;
@@ -258,7 +307,9 @@ Y.readers = (function () {
         }
         if (sectionLine(t0) || parseHeader(L[j])) break;
       }
-      var split = splitter(sep), dc = sep !== 'comma', rows = [];
+      // Without a column that groups the rows, a frequency already met in the current sweep (not just repeated
+      // on the next row) starts another sweep: several sweeps written one after the other under one header.
+      var split = splitter(sep), dc = sep !== 'comma', rows = [], sweep = 0, seenF = Object.create(null), prevF = NaN;
       for (j = i + 1; j < L.length; j++) {
         var t = L[j].trim();
         if (!t) continue;
@@ -270,7 +321,11 @@ Y.readers = (function () {
         }
         if (!ok && /^[-+.]?\d/.test(t) && fields.length >= 3) skipped++;
         if (ok) {
-          rows.push([fv, rv, h.neg ? -iv : iv, h.cc >= 0 ? String(fields[h.cc]).trim() : '',
+          if (h.cc < 0) {
+            if (seenF[fv] && fv !== prevF) { sweep++; seenF = Object.create(null); }
+            seenF[fv] = true; prevF = fv;
+          }
+          rows.push([fv, rv, h.neg ? -iv : iv, h.cc >= 0 ? String(fields[h.cc]).trim() : (sweep ? '\u0001' + sweep : ''),
                      h.sr >= 0 && fields.length > h.sr ? num(fields[h.sr], dc) * h.ssr : NaN, h.si >= 0 && fields.length > h.si ? num(fields[h.si], dc) * h.ssi : NaN,
                      h.cm >= 0 && fields.length > h.cm && (num(fields[h.cm], dc) > 0 || /^\s*"?true"?\s*$/i.test(fields[h.cm])) ? 1 : 0,
                      labelColumn >= 0 ? labelText(fields[labelColumn]) : '']);
@@ -389,7 +444,9 @@ Y.readers = (function () {
 
   // ---------------------------------------------------------------- numeric blocks (automatic reading)
   // Runs of rows with f, Zr, Zi in the first three columns, separated by text lines. Blank lines and lines
-  // without letters that are not numbers ("...", "-----") do not end a run.
+  // without letters that are not numbers ("...", "-----") do not end a run; a frequency already met in the run (not
+  // just repeated on the next row) starts another one, as in tableRows. A run of a single row is dropped and counted
+  // as skipped.
   function numericBlocks(text, fileName, sep) {
     var L = lines(text), s = (!sep || sep === 'auto') ? detectSeparator(L) : sep, blocks = [], cur = null, base = baseName(fileName);
     L.forEach(function (line) {
@@ -397,15 +454,16 @@ Y.readers = (function () {
       if (!t) return;
       var v = numericFields(line, s);
       if (goodRow(v)) {
-        if (!cur) { cur = { f: [], zr: [], zi: [], skipped: 0 }; blocks.push(cur); }
-        cur.f.push(v[0]); cur.zr.push(v[1]); cur.zi.push(v[2]);
+        if (cur && cur.seen[v[0]] && v[0] !== cur.f[cur.f.length - 1]) cur = null;
+        if (!cur) { cur = { f: [], zr: [], zi: [], skipped: 0, seen: Object.create(null) }; blocks.push(cur); }
+        cur.f.push(v[0]); cur.zr.push(v[1]); cur.zi.push(v[2]); cur.seen[v[0]] = true;
       } else if (cur && incomplete(line, s)) cur.skipped++;          // inside a run: the row is dropped, the run goes on
       else if (/[A-Za-z]/.test(t)) cur = null;
     });
     var good = blocks.filter(function (b) { return b.f.length >= 2; });
     if (!good.length) throw new Error(base + ': no rows with three numbers');
     var out = good.map(function (b, k) { return pack(good.length > 1 ? base + '_' + k : base, b.f, b.zr, b.zi); });
-    out.skipped = good.reduce(function (a, b) { return a + b.skipped; }, 0);
+    out.skipped = blocks.reduce(function (a, b) { return a + b.skipped + (b.f.length < 2 ? b.f.length : 0); }, 0);
     return out;
   }
 
@@ -775,7 +833,8 @@ Y.readers = (function () {
 
   // ---------------------------------------------------------------- automatic choice (files dropped on the window)
   // The line just above the first data row, when it looks like the column headings of the table: it names a
-  // frequency and has as many columns as the data rows. null otherwise.
+  // frequency and has as many columns as the data rows, or it names f, Zr and Zi (or |Z| and phase) but the table
+  // reader could not use it. null otherwise.
   function headingsAbove(text) {
     var L = lines(String(text).slice(0, 20000)), prev = null;
     for (var i = 0; i < L.length; i++) {
@@ -784,8 +843,8 @@ Y.readers = (function () {
       if (!/^[-+.]?\d/.test(t)) { if (/[A-Za-z]/.test(t)) prev = t; continue; }
       if (!prev) return null;
       var hs = prev.indexOf('\t') >= 0 ? 'tab' : prev.indexOf(';') >= 0 ? 'semicolon' : prev.indexOf(',') >= 0 ? 'comma' : 'space';
-      var cols = splitter(hs)(prev).map(colName).filter(Boolean), nData = numericFields(L[i], detectSeparator([L[i]])).length;
-      return cols.length >= 3 && cols.length === nData && cols.some(isFreq) ? prev : null;
+      var cols = headings(prev, hs).map(colName).filter(Boolean), nData = numericFields(L[i], detectSeparator([L[i]])).length;
+      return cols.length >= 3 && cols.some(isFreq) && (cols.length === nData || parseHeader(prev)) ? prev : null;
     }
     return null;
   }

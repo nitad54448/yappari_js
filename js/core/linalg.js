@@ -64,5 +64,40 @@ Y.defineCore('linalg', function (Y) {
     return inv;
   }
 
-  Y.linalg = { cholesky: cholesky, cholSolve: cholSolve, solveSPD: solveSPD, invSPD: invSPD };
+  // Columns of a Gram matrix M (n x n, JᵀJ) that depend on the kept columns before them, found by a Cholesky that
+  // skips such columns (pivot not above 1e-12 of the diagonal). off: 1 = column already left out (on a limit); the
+  // dependent columns are added to it. Returns und: 1 for each parameter of a dependency (the dependent column and
+  // the earlier columns it is made of), whose value the data do not determine.
+  function dependent(M, n, off, scale) {
+    var L = new Float64Array(n * n), und = new Uint8Array(n), c = new Float64Array(n), j, k, r, m, t;
+    var floor = scale > 0 ? 1e-12 * scale : 0;
+    for (j = 0; j < n; j++) {
+      if (off[j]) continue;
+      if (!(M[j * n + j] > floor)) { off[j] = 1; und[j] = 1; continue; }
+      var s = M[j * n + j];
+      for (k = 0; k < j; k++) if (!off[k]) s -= L[j * n + k] * L[j * n + k];
+      if (!(s > 1e-12 * M[j * n + j])) {
+        off[j] = 1; und[j] = 1;
+        c.fill(0);                                                // column j = sum of c_k column k: L_KKᵀ c = row j of L
+        for (k = j - 1; k >= 0; k--) {
+          if (off[k]) continue;
+          t = L[j * n + k];
+          for (m = k + 1; m < j; m++) if (!off[m]) t -= L[m * n + k] * c[m];
+          c[k] = t / L[k * n + k];
+          if (Math.abs(c[k]) * Math.sqrt(M[k * n + k]) > 1e-6 * Math.sqrt(M[j * n + j])) und[k] = 1;
+        }
+        continue;
+      }
+      L[j * n + j] = Math.sqrt(s);
+      for (r = j + 1; r < n; r++) {
+        if (off[r]) continue;
+        t = M[r * n + j];
+        for (k = 0; k < j; k++) if (!off[k]) t -= L[r * n + k] * L[j * n + k];
+        L[r * n + j] = t / L[j * n + j];
+      }
+    }
+    return und;
+  }
+
+  Y.linalg = { cholesky: cholesky, cholSolve: cholSolve, solveSPD: solveSPD, invSPD: invSPD, dependent: dependent };
 });

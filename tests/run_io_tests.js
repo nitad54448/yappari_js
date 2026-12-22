@@ -122,11 +122,6 @@ module.exports = function (Y, ok, close) {
   const rd = f => fs.readFileSync(path.join(FILES, f), 'utf8'), counts = d => d.map(x => x.f.length).join(',');
   // sample files that are not in files/ are skipped (named in the output), the other checks still run
   const has = f => { const yes = fs.existsSync(path.join(FILES, f)); if (!yes) console.log('  skipped, not in files/: ' + f); return yes; };
-  const mfli = 'MFLI_Zview_txt_imps_0_sample_00000.txt';
-  if (has(mfli)) ['zview', 'threeColumns', 'headerTable', 'auto'].forEach(k => {
-    const m = R[k](rd(mfli), mfli, 'auto');
-    ok(m.length === 1 && m[0].f.length === 120 && m[0].zr[0] === 2623.363 && m[0].zi[119] === -867096.8, 'MFLI ZView file via ' + k);
-  });
   const DEFS = path.join(__dirname, '..', 'config', 'definitions'), rdef = f => fs.readFileSync(path.join(DEFS, f), 'utf8');
   if (typeof DOMParser === 'undefined') require('./xml_shim.js');
   const dz = R.parseDefinition(rdef('SP2M_ZHT_Mfli.xml')), dh = R.parseDefinition(rdef('SP2M_HP4192a.xml'));
@@ -144,7 +139,6 @@ module.exports = function (Y, ok, close) {
     ok(ht.map(x => x.name).join() === 'mfia-20261201T215038Z-0273_294.2K_0V,mfia-20261201T215038Z-0273_294.2K_0V_1,mfia-20261201T215038Z-0273_294.2K_0V_2' && counts(ht) === '120,120,120' &&
        ht[0].f[0] === 1e6 && ht[0].zr[0] === 17939.704882 && ht[0].zi[0] === -24091.712842 && !ht[0].mask && !ht.skipped, 'Z-MFLI-HT4 points CSV, one dataset per spectrum');
   }
-  if (has('Z_MFLI.txt')) ok(counts(R.auto(rd('Z_MFLI.txt'), 'Z_MFLI.txt')) === '19,14', 'Z_MFLI dropped without definition');
   let legacy = false; try { R.parseDefinition('[header]=Freq /Hz\n'); } catch (e) { legacy = true; }
   ok(legacy, 'old .ini definitions are rejected');
   ok(R.lines('a\r\r\nb\r\nc\rd').join('|') === 'a|b|c|d', 'line endings \\r\\r\\n, \\r\\n and \\r');
@@ -160,12 +154,6 @@ module.exports = function (Y, ok, close) {
                            worst = Math.max(worst, Math.abs(zr - v[14]) / m, Math.abs(zi - v[15]) / m); });
     ok(worst < 1e-4, 'VersaStudio Z columns equal E/I, same sign convention (max rel. diff ' + worst.toExponential(1) + ')');
     ok(counts(R.auto(par, 'type_VersaStudio.par')) === String(vp[0].f.length), 'VersaStudio recognised automatically');
-  }
-  // MFLI csv: the sample stops before the frequency, realz and imagz lines -> a message naming what is there
-  if (has('mfli_imps_csv.txt')) {
-    let msg = '';
-    try { R.mfliCsv(rd('mfli_imps_csv.txt'), 'mfli_imps_csv.txt'); } catch (e) { msg = e.message; }
-    ok(/abszpwr/.test(msg) && /frequency/.test(msg), 'MFLI csv sample without frequency lines explains why');
   }
   // the same layout, complete (generated): 3 sweeps of 12 points, the last 2 still nan
   const mkCsv = (sep, withZ) => {

@@ -469,10 +469,22 @@ Y.cmd = (function () {
 
   function cloneTo(all) {
     if (!idle() || !haveModel() || !haveSel()) return;
-    var from = Y.state.first(), targets = all ? S.datasets.slice() : sel();
+    var from = Y.state.first(), others = (all ? S.datasets : sel()).filter(function (ds) { return ds !== from; });
+    if (!others.length) { ui.toast('There is no other ' + (all ? '' : 'selected ') + 'dataset to copy the parameters of ' + from.name + ' to.', 'warn'); return; }
+    // values in Ω·cm² (or another normalization) would be wrong in a dataset normalized differently: leave those out
+    var k0 = from.norm ? from.norm.k : 1, u0 = Y.state.zUnit(from);
+    var same = others.filter(function (d) { return (d.norm ? d.norm.k : 1) === k0 && Y.state.zUnit(d) === u0; });
+    var left = others.filter(function (d) { return same.indexOf(d) < 0; });
+    if (!same.length) {
+      ui.toast('The parameters of ' + from.name + ' were not copied: the other datasets are normalized differently, so the values would have another unit. ' +
+        'Normalize them the same way (Data, Normalize) first.', 'err');
+      return;
+    }
     snapshot('clone parameters');
-    Y.state.copyParams(from, targets);
-    ui.toast('Copied the parameters of ' + from.name + ' to ' + plural(targets.length - 1, 'other dataset') + '.', 'ok');
+    Y.state.copyParams(from, [from].concat(same));
+    ui.toast('Copied the parameters of ' + from.name + ' to ' + plural(same.length, 'other dataset') + '.' +
+      (left.length ? ' Left out ' + plural(left.length, 'dataset') + ' normalized differently (the values would have another unit): ' +
+        left.slice(0, 5).map(function (d) { return d.name; }).join(', ') + (left.length > 5 ? ', …' : '') + '.' : ''), left.length ? 'warn' : 'ok');
   }
 
   // ---------------------------------------------------------------- points and datasets
@@ -1032,7 +1044,7 @@ Y.cmd = (function () {
     ['smooth>>s&d', 'Savitzky–Golay, s points on each side, degree d'],
     ['average', 'mean of the selected datasets'],
     ['fit, globalfit', 'fit the selected datasets one by one, or together'],
-    ['clone_all, clone_active', 'copy the parameters of the first selected dataset'],
+    ['clone_all, clone_active', 'copy the parameters of the dataset shown in Parameters to all, or to the selected datasets (not to datasets normalized differently)'],
     ['mask, unmask', 'mask the points inside the current plot view, or show them all again'],
     ['mask>>f1&f2', 'mask the points from frequency f1 to f2 (Hz; 1k, 2.5M, 10m allowed), whatever the plot shows'],
     ['simulate', 'new dataset from the circuit and the current parameters'],
@@ -1164,5 +1176,5 @@ Y.cmd = (function () {
            labelDialog: labelDialog, clearLabels: clearLabels, addLabels: addLabels, zhitSelected: zhitSelected, kkSelected: kkSelected, drtSelected: drtSelected,
            inView: inView, unmask: unmask, deleteDatasets: deleteDatasets, simulate: simulate, demo: demo,
            runCommand: runCommand, saveProject: saveProject, saveParams: saveParams, showHelp: showHelp, openHelp: openHelp,
-           why: why, syncButtons: syncButtons };
+           why: why, syncButtons: syncButtons, parseFreq: parseFreq };
 })();

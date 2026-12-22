@@ -155,7 +155,9 @@
   function initDrtView() {
     var sel = $('#drt-view'), views = document.querySelectorAll('#drt-views .drt-view');
     function open(name) {
-      if (!document.querySelector('#drt-views .drt-view[data-sec="' + name + '"]')) name = 'g';
+      // compared with the views, never put in a selector: a stored value may be anything (a quote would throw)
+      var known = Array.prototype.some.call(views, function (v) { return v.getAttribute('data-sec') === name; });
+      if (!known) name = 'g';
       views.forEach(function (v) { v.classList.toggle('on', v.getAttribute('data-sec') === name); });
       sel.value = name;
       Y.state.store('drtsec', name);
@@ -165,7 +167,10 @@
     open(Y.state.load('drtsec') || 'g');
   }
 
-  function runFit() { if (fitMode() === 'global') Y.cmd.globalFit(); else Y.cmd.fitSelected(); }
+  function runFit() {
+    if (Y.paramsPanel.commitEditing) Y.paramsPanel.commitEditing();   // F9 while typing a value: fit from that value
+    if (fitMode() === 'global') Y.cmd.globalFit(); else Y.cmd.fitSelected();
+  }
 
   function init() {
     Y.state.restore();

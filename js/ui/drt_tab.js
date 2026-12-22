@@ -74,10 +74,13 @@ Y.drtTab = (function () {
     var trio = [P.res, P.g, P.z];
     trio.forEach(function (a) { a.o.onSeriesKey = function () { Y.plots.seriesDialog('drt'); }; });   // L: show or hide series
     trio.forEach(function (a) {
+      // the others follow the x range and the autoscale state (setXView alone turns autoscale off, so a reset of
+      // one plot would leave the others frozen on their old view as λ or the data change)
       a.o.onView = function (v) {
         trio.forEach(function (b) {
           if (b === a) return;
           b.setXView(v.x0, v.x1);
+          b.auto = a.auto;
         });
       };
     });
@@ -224,7 +227,7 @@ Y.drtTab = (function () {
   }
 
   function describe(o) {
-    return (o.method === 'gold' ? 'Gold, ' + o.iterations + ' iterations' : (o.method === 'fisk' ? 'Fisk' : 'Tikhonov') + ', λ = ' + fmt(o.lambda)) +
+    return (o.method === 'gold' ? 'Gold, ' + o.iterations + ' iterations' : 'Tikhonov, λ = ' + fmt(o.lambda)) +
       ', data ' + { both: 'Zr and Zi', im: 'Zi', re: 'Zr' }[o.source];
   }
 

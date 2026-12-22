@@ -2,3 +2,5 @@
 .unslop-anything/
 # screenshots written by tests/browser_test.py
 test-output/
+# Python bytecode (tests/browser_fixtures.py)
+__pycache__/

@@ -139,13 +139,17 @@ Notepad, recognised from the start of the file).
   decimal commas are accepted whenever the separator is not a comma.
 * **Table with column headers**: any text table whose header names a frequency, a real and an imaginary column
   (`frequency, realz, imagz`, `freq/Hz, Re(Z)/Ohm, -Im(Z)/Ohm`, `Freq, Zreal, Zimag`, `Z'`, `-Z''` …): EC-Lab,
-  Gamry and similar exports. A `chunk` column (Zurich Instruments LabOne) splits the sweeps into datasets; a
+  Gamry and similar exports. A `chunk` column (Zurich Instruments LabOne) splits the sweeps into datasets; without
+  one, a frequency that comes back (one already met in the current sweep, not just repeated on the next row) starts
+  another dataset, so sweeps written one after the other under one header become one dataset each. A
   `-Im` column is negated (typographic signs such as `−Z″` count as `-Z''`). Without real and imaginary columns, a
-  modulus and a phase (`|Z|`, `Zmod` …; `Phase`, `Zphz`, `θ` …, in degrees unless the heading says rad) are
-  converted. Dropped files whose headings name a frequency but no such columns are read by position (f, Zr, Zi)
-  with a warning. Files written by *Save data* are read back this way, names, normalization and masked
+  modulus and a phase (`|Z|`, `Zmod` …; `Phase`, `Zphz`, `θ` …, in degrees unless the heading says rad; LabOne's
+  `phasez` is in radians) are converted. With spaces between the columns, a unit in brackets stays with its heading
+  (`Freq (kHz) Z' (kOhm) Z'' (kOhm)`). Fields in double quotes may hold the separator; in a comma-separated file a
+  comma inside quotes groups thousands (`"1,000.5"`). Dropped files whose headings name a frequency but cannot be
+  used (other quantities, or more headings than data columns) are read by position (f, Zr, Zi) with a warning. Files written by *Save data* are read back this way, names, normalization and masked
   points included.
-  Frequency and impedance units in headings are converted to Hz and Ω, including `kHz`, `KHz`, `KHZ`, `Kohm`, `kΩ` and spelled-out prefixes. `M` means mega and `m` milli. Missing or unrecognized units default to Hz and Ω. Sigma columns use their own heading units; polar magnitudes are converted before resolving Zr and Zi.
+  Frequency and impedance units in headings are converted to Hz and Ω, including `kHz`, `KHz`, `KHZ`, `Kohm`, `kΩ` and spelled-out prefixes. `M` means mega and `m` milli. A line of units just under the headings (`Hz  kOhm  kOhm`) is read the same way. An angular frequency (`omega`, `ω`, `angular frequency`, `rad/s`) is divided by 2π. Missing or unrecognized units default to Hz and Ω. Sigma columns use their own heading units; polar magnitudes are converted before resolving Zr and Zi.
 * **MFLI CSV preset** (`MFLI_csv.xml`, through Custom format, xml) (Zurich Instruments LabOne sweeper export, `;` or `,`): one line per field and sweep,
   `chunk;timestamp;size;fieldname;values…`. Each chunk is a dataset (`name_0`, `name_1` …); f comes from the
   `frequency` line (or `grid`), Z from `realz` and `imagz` (or `absz` and `phasez`, the phase in radians); points
@@ -369,7 +373,9 @@ and error bars are drawn on the Nyquist, Zr and Zi plots.
   Given for every method; a parameter that ends on a limit gets none, but it stays in $J^\mathsf{T}J$ when the data
   determine it, so the errors of the others include what is not known about it (single fits; a global fit holds it
   fixed). With measured σ as weights the factor is $\max(1, \chi^2_\text{red})$: the σ give the scale, and a fit
-  worse than they allow widens the errors, never narrows them. A fit needs more values (2N) than fitted parameters;
+  worse than they allow widens the errors, never narrows them. A parameter the data do not determine (it has no
+  effect, or cannot be told apart from another one, as R1 and R2 in series) gets none, and the errors of the others
+  are given with it left out. A fit needs more values (2N) than fitted parameters;
   otherwise it is refused. On simulated spectra with noise matching the weights, these errors agree
   with the scatter of repeated fits. Large errors (tens of %) or strongly correlated parameters usually mean the
   data do not determine that parameter: fix it or simplify the circuit.
@@ -576,7 +582,7 @@ Masks apply to fits only: a masked point is left out of every fit, and everythin
 Analyses leave out masked points* changes that for the DRT, the Kramers–Kronig test, Z-HIT, spline, smooth and average
 (a masked outlier then no longer enters them; in an average, a point masked in every dataset keeps the mean of all).
 
-* **Plots**: masked points stay on the plots, hollow and pale. They do not count for autoscale, and the 3D view
+* **Plots**: masked points stay on the plots, hollow. They do not count for autoscale, and the 3D view
   does not draw them (both are display only).
 * **DRT, Z-HIT, the Kramers–Kronig test, average, spline and smooth** use masked points. Z-HIT still reports a real gap
   in the frequencies, for example after points are deleted.
@@ -613,9 +619,6 @@ $$Z(\omega) = R_\infty + R_\text{pol}\int_{-\infty}^{\infty} \frac{g(\tau)}{1 + 
 * **Method**:
   * **Tikhonov (NNLS)**: $\min_g \lVert A g - y\rVert^2 + \lambda^2\lVert g\rVert^2$ with $g \ge 0$
     (active-set non-negative least squares, Bro & De Jong).
-  * **Fisk**: iterated Tikhonov, starting from the Tikhonov solution:
-    $g \leftarrow \max\!\left(0,\; g + 0.1\,(A^\mathsf{T}A + \lambda^2 I)^{-1} A^\mathsf{T}(y - A g)\right)$,
-    stopped when |g| changes by less than 0.25 %.
   * **Gold**: multiplicative deconvolution of the non-negative system; the number of iterations regularises
     (50 000 by default, 100 to 100 000 with the slider; fewer = smoother).
 * **Data**: Zr and Zi, Zi only or Zr only.
@@ -892,7 +895,7 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 | `smooth>>s&d` | Savitzky–Golay, s points on each side, degree d |
 | `average` | Mean of the selected datasets |
 | `fit`, `globalfit` | Fit the selected datasets one by one, or together |
-| `clone_all`, `clone_active` | Copy the parameters of the dataset shown in the Parameters panel to all, or to the selected datasets |
+| `clone_all`, `clone_active` | Copy the parameters of the dataset shown in the Parameters panel to all, or to the selected datasets; datasets normalized differently are left out, since the values would have another unit |
 | `mask`, `unmask` | Mask the points inside the current plot view, or show them all again |
 | `mask>>f1&f2` | Mask the points from frequency f1 to f2 (Hz; 1k, 2.5M, 10m allowed), whatever the plot shows |
 | `simulate` | New dataset from the circuit and the current parameters |
@@ -919,6 +922,7 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 | Parameters tab | ← → right of the dataset name: cycle through the selected datasets (selection kept), or select the previous/next dataset when one is selected |
 | Dataset list | ↑/↓ select, Ctrl+A all, Shift+click or Shift+↑/↓ range, Ctrl+click one more (keys: Ctrl+↑/↓ move the cursor, Space adds or removes its row), Delete, F2 or double-click to rename, drag or Alt+↑/↓ to reorder |
 | Circuit drawing | Click to select, or ←/→ next and previous element or group, ↑ the group around it, ↓ its first part; Delete to remove, Ctrl+Z to undo, Esc to deselect |
+| Templates list | ↑/↓ choose a template, Enter inserts it (a mouse pick inserts at once) |
 | Tabs, plot views | ←/→ move between tabs, or between Nyquist, Zr, Zi, \|Z\|, θ and 3D, when one has the focus |
 | Menus | ↑/↓ move, ←/→ open the next menu, Home/End, Esc closes |
 | Side panel edge | Drag to resize, ←/→ when focused, double-click to reset |
@@ -939,7 +943,7 @@ js/core/linalg.js     Cholesky solve and inverse
 js/core/fit.js        weights, residuals, TRDL, LM (bounded / unbounded), Nelder–Mead, statistics
 js/core/globalfit.js  global fit with shared and local parameters (block Levenberg–Marquardt)
 js/core/dataops.js    noise, Zi sign, correction factor, log spline, Savitzky–Golay, average, view selection
-js/core/drt.js        DRT (Tikhonov NNLS, Fisk, Gold, λ search, peaks) and Z-HIT
+js/core/drt.js        DRT (Tikhonov NNLS, Gold, λ search, peaks) and Z-HIT
 js/core/kk.js         Kramers–Kronig test (Lin-KK): linear least squares on a chain of RC elements
 js/core/modelrank.js  Bayesian ranking (Laplace evidence, priors.txt parser, equivalent-circuit classes)
 js/io/readers.js      3 columns, tables with headers, MFLI, ZView, VersaStudio, XML definitions, format detection

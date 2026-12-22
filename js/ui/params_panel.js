@@ -234,8 +234,8 @@ Y.paramsPanel = (function () {
       { key: 'analysisMasked', label: 'Analyses leave out masked points', type: 'check',
         hint: 'DRT, Kramers–Kronig test, Z-HIT, spline, smooth and average. Off: masks apply to circuit fits only, and the analyses use every point.' }] },
     { legend: 'Simulation', fields: [
-      { key: 'simStart', label: 'Start frequency /Hz', type: 'num', positive: true },
-      { key: 'simEnd', label: 'End frequency /Hz', type: 'num', positive: true },
+      { key: 'simStart', label: 'Start frequency /Hz', type: 'num', positive: true, freq: true },
+      { key: 'simEnd', label: 'End frequency /Hz', type: 'num', positive: true, freq: true },
       { key: 'simPoints', label: 'Points, log spaced', type: 'int', min: 2, max: Y.state.LIMITS.points }] },
     { legend: 'Plots', fields: [
       { key: 'plotScale', label: 'Scale axes to', type: 'select', options: [['data', 'Scale to data'], ['model', 'Scale to model'], ['both', 'Scale to both']], hint: 'Uses the other source if the chosen one has no visible, usable points. Also in the plot toolbar.' },
@@ -248,6 +248,7 @@ Y.paramsPanel = (function () {
   ];
   // what a numeric field accepts, for the message shown when a value is refused
   function rangeText(f) {
+    if (f.freq) return 'enter a positive frequency, for example 1000, 1k or 2.5M';
     if (f.type === 'int') return 'enter a whole number' + (f.min != null && f.max != null ? ' from ' + f.min + ' to ' + f.max : f.min != null ? ' of at least ' + f.min : '');
     return f.positive ? 'enter a positive number' : 'enter a valid number';
   }
@@ -283,7 +284,7 @@ Y.paramsPanel = (function () {
     var f = spec(k), v;
     if (el.type === 'checkbox') v = el.checked;
     else if (f.type === 'int' || f.type === 'num') {
-      v = Y.ui.parseNum(el.value);
+      v = f.freq ? Y.cmd.parseFreq(el.value) : Y.ui.parseNum(el.value);   // frequencies take SI prefixes (1k, 2.5M)
       if (f.type === 'int' && !f.strict) v = Math.round(v);
       var bad = !isFinite(v) || (f.min != null && v < f.min) || (f.max != null && v > f.max) || (f.strict && !Number.isInteger(v)) || (f.positive && !(v > 0));
       el.classList.toggle('invalid', bad);
@@ -434,5 +435,12 @@ Y.paramsPanel = (function () {
     renderList(); renderLimits();
   }
 
-  return { init: init, fmtVal: fmtVal };
+  // A value typed in a field and not yet committed (Enter or Tab) is committed now: F9 starts a fit from it rather
+  // than from the old value (the fit blurs the field, and a running fit would then throw the text away).
+  function commitEditing() {
+    var a = document.activeElement;
+    if (editing && a && a.classList && a.classList.contains('pv') && a.closest('#param-list')) commitInput(a);
+  }
+
+  return { init: init, fmtVal: fmtVal, commitEditing: commitEditing };
 })();

@@ -4,6 +4,7 @@
  *  The code in the field is checked while it is typed: an error is shown at once, a valid code that differs from the
  *  circuit in use is announced as not applied yet (with its parameter count) and Apply becomes the primary button.
  *  Show values (setting schematicValues) writes the parameters of the dataset shown under each element of the drawing.
+ *  Templates list: a mouse pick inserts the template; from the keyboard ↑ ↓ choose one and Enter inserts it.
  */
 Y.modelEditor = (function () {
   'use strict';
@@ -215,12 +216,22 @@ Y.modelEditor = (function () {
     tp.innerHTML = '<option value="">Insert a template…</option>' + TEMPLATES.map(function (t, i) {
       return '<option value="' + i + '">' + t[0] + ':  ' + t[1] + '</option>';
     }).join('');
-    tp.addEventListener('change', function () {
+    // A pick with the mouse inserts at once. From the keyboard, the arrow keys only move through the list (some browsers
+    // send "change" for every arrow on a closed list) and Enter inserts the template shown (WCAG 3.2.2).
+    var tpKey = false;
+    function insertTemplate() {
       if (tp.value === '') return;
       var t = TEMPLATES[+tp.value];
       tp.value = '';
       insert(Y.circuit.parse(t[1], { number: false }));
+    }
+    tp.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { if (tp.value !== '') { e.preventDefault(); tpKey = false; insertTemplate(); } return; }
+      tpKey = !e.altKey && e.key !== ' ' && (/^(Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown)$/.test(e.key) || e.key.length === 1);
     });
+    tp.addEventListener('mousedown', function () { tpKey = false; });
+    tp.addEventListener('change', function () { if (tpKey) { tpKey = false; return; } insertTemplate(); });
+    tp.addEventListener('blur', function () { tpKey = false; tp.value = ''; });
     var seg = document.querySelectorAll('#mode-seg [data-mode]');
     seg.forEach(function (b) {
       b.addEventListener('click', function () {

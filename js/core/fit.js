@@ -525,14 +525,25 @@ Y.defineCore('fit', function (Y) {
       for (q = 0; q < nf; q++) if (!atBound[P.free[q]] || diag[q] > 1e-10 * maxd) wide.push(q);
       var cols = wide, inv = wide.length > idx.length ? cov(wide) : null;
       if (!inv) { cols = idx; inv = cov(idx); }
+      // still singular: parameters the data do not determine, one with no effect or several that depend on each
+      // other (R1 and R2 in series), have no SE; the others get theirs with those left out (Y.linalg.dependent)
+      var und = null;
       if (!inv && maxd > 0) {
-        var sens = idx.filter(function (q2) { return diag[q2] > 1e-12 * maxd; });
-        if (sens.length && sens.length < idx.length) { cols = sens; inv = cov(sens); }
+        var ni = idx.length, G = new Float64Array(ni * ni), off = new Uint8Array(ni);
+        for (a = 0; a < ni; a++) for (c = 0; c <= a; c++) {
+          var ga = idx[a] * m, gb = idx[c] * m, gt = 0;
+          for (i = 0; i < m; i++) gt += J[ga + i] * J[gb + i];
+          G[a * ni + c] = gt; G[c * ni + a] = gt;
+        }
+        var u = LA.dependent(G, ni, off, maxd), keep = [];
+        und = new Uint8Array(nf);
+        for (a = 0; a < ni; a++) { if (u[a]) und[idx[a]] = 1; if (!off[a]) keep.push(idx[a]); }
+        if (keep.length && keep.length < ni) { cols = keep; inv = cov(keep); }
       }
       if (inv) for (a = 0; a < cols.length; a++) {
         q = cols[a];
         var j = P.free[q], vv = s2 * inv[a * cols.length + a];
-        if (atBound[j]) continue;
+        if (atBound[j] || (und && und[q])) continue;
         if (vv >= 0 && P.p[j] !== 0) se[j] = P.isLog[q] ? 100 * Math.sqrt(vv) : 100 * Math.sqrt(vv) * P.sc[q] / Math.abs(P.p[j]);
       }
     }

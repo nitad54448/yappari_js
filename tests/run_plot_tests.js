@@ -10,7 +10,7 @@ function element() {
     appendChild() {}, setAttribute(k, v) { (this.attrs = this.attrs || {})[k] = v; }, getContext: () => ctx, getBoundingClientRect: () => ({ left: 0, top: 0 }),
     addEventListener(k, fn) { this.events[k] = fn; } };
 }
-const elements = new Map(), frames = [], storage = new Map();
+const elements = new Map(), frames = [], storage = new Map(), winListeners = {};
 const theme = { fontSize: 11, titleSize: 12, ms: 1, ls: 1, font: 'sans-serif', series: ['#00f'], parts: ['#f00'] };
 const sb = vm.createContext({ console, setTimeout(fn) { frames.push(fn); return frames.length; }, clearTimeout() {},
   document: { createElement: element, querySelectorAll: () => [], querySelector(s) {
@@ -18,7 +18,8 @@ const sb = vm.createContext({ console, setTimeout(fn) { frames.push(fn); return 
     return elements.get(s);
   } },
   localStorage: { setItem: (k, v) => storage.set(k, v), getItem: k => storage.get(k) || null },
-  window: { addEventListener() {}, devicePixelRatio: 1 },
+  window: { addEventListener(k, fn) { (winListeners[k] = winListeners[k] || []).push(fn); },
+            removeEventListener(k, fn) { winListeners[k] = (winListeners[k] || []).filter(g => g !== fn); }, devicePixelRatio: 1 },
   requestAnimationFrame(fn) { frames.push(fn); return frames.length; }
 });
 function load(f) { vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8'), sb, { filename: f }); }
@@ -179,5 +180,26 @@ test('the parameter row under the mouse draws the model at 0.9 and 1.1 times tha
   assert.deepStrictEqual({ ...P.nyq.view }, before);
   show('bode'); assert.equal(P.mod.series.filter(s => String(s.group).startsWith('ghost')).length, 3);
   Y.plots.ghost(null); flush(); show('nyq'); assert(!P.nyq.series.some(s => String(s.group).startsWith('ghost')));
+});
+test('an equal-scale plot comes back to the same view after being made narrower and wider again', () => {
+  const host = element(), p = new Y.Plot2D(host, { equal: true });
+  p.setSeries([{ x: [0, 10], y: [0, 5], hover: true }]); flush();
+  p.auto = false;
+  const v0 = { ...p.view };
+  for (let k = 0; k < 3; k++) { host.clientWidth = 300; p.resize(); host.clientWidth = 600; p.resize(); }
+  for (const key of ['x0', 'x1', 'y0', 'y1']) assert(Math.abs(p.view[key] - v0[key]) < 1e-9 * (v0.x1 - v0.x0), key + ' ' + p.view[key] + ' vs ' + v0[key]);
+  p.destroy();
+});
+test('a double-click on a point autoscales without clicking the point; a single click clicks it once', () => {
+  let clicks = 0;
+  const p = new Y.Plot2D(element(), { onPointClick: () => { clicks++; } });
+  p.setSeries([{ x: [1, 2, 3], y: [1, 2, 3], hover: true }]); flush();
+  const X = p.px(p.tx(2)), Yp = p.py(p.ty(2));
+  const press = detail => { p.canvas.events.mousedown({ clientX: X, clientY: Yp, button: 0, detail, preventDefault() {} }); winListeners.mouseup.forEach(fn => fn({})); };
+  press(1); press(2); p.canvas.events.dblclick(); flush();
+  assert.equal(clicks, 0);
+  press(1); flush();
+  assert.equal(clicks, 1);
+  p.destroy();
 });
 console.log(checks + ' plot scaling checks passed.');

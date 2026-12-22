@@ -47,7 +47,7 @@
   --plot-title-size: 12px;    /* axis titles */
   --plot-marker-size: 3.2px;  /* data points; all markers and lines of the plots scale with these two */
   --plot-line-width: 1.5px;
-  --plot-masked-opacity: 0.45;
+  --plot-masked-opacity: 1;    /* masked points are hollow; fading them would take some series colours below 3:1 */
   --plot-area-opacity: 0.3;
   --plot-band-opacity: 0.15;   /* the ±10 % band of the parameter under the mouse */
   --plot-errorbar-opacity: 0.5;
@@ -317,7 +317,6 @@ table.grid small { color: var(--ink-3); }
 .prow .pl[hidden] { display: none; }
 .prow .pl.local { color: var(--warn); }
 .prow .pl:disabled { cursor: default; opacity: .5; }
-.prow.fixed .pl { opacity: .45; }
 .param-list.global .prow { grid-template-columns: 62px minmax(0, 1fr) 46px 52px 24px 24px; }
 .prow .pf { justify-self: center; }
 .prow .pf:indeterminate { accent-color: var(--warn); }
@@ -418,7 +417,8 @@ body.dropping .drop-hint { display: flex; }
 label.chk { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
 .schematic .part .sym { fill: var(--pc); }
 .schematic .part .sym-line, .schematic .part .sym-box { stroke: var(--pc); }
-.schematic .part .sym-txt, .schematic .part .lbl { fill: var(--pc); }
+/* text stays in ink: the part colours are graphics (3:1), some are below 4.5:1 for 11-12 px text */
+.schematic .part .sym-txt { fill: var(--ink); }
 
 /* ---------- DRT tab ---------- */
 .drt-tools { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; padding: 4px 2px 2px; }

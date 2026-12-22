@@ -1,7 +1,8 @@
 /* Regression tests for the review fixes (LM damping, project loading, missing fields, normalization of
  * remembered values, space-separated export, fit metadata, null statistics), and for the second review (MFLI csv
  * recursion, endless tick loops, global-fit standard errors, fit status, model-only export, masked points in
- * spline and smooth, DRT block in Save data, MFLI phase, element start values, Gold iterations);
+ * spline and smooth, DRT block in Save data, MFLI phase, element start values, Gold iterations), and for the
+ * code review of 1.52 (Fisk DRT removed, SE of dependent parameters, table headings, units, quotes and repeated sweeps);
  * called from run_core_tests.js */
 'use strict';
 module.exports = function (Y, ok, close) {
@@ -75,7 +76,7 @@ module.exports = function (Y, ok, close) {
     const d0 = Y.state.defaults(), changed = {};
     // every switch the other way, and other valid values for the DRT choices
     Object.keys(d0).forEach(k => { if (typeof d0[k] === 'boolean') changed[k] = !d0[k]; });
-    Object.assign(changed, { drtMethod: 'fisk', drtSource: 'im', drtLambda: -1.5, drtX: 'tau', resid: 'rel', theme: 'dark', maxIter: 777 });
+    Object.assign(changed, { drtMethod: 'gold', drtSource: 'im', drtLambda: -1.5, drtX: 'tau', resid: 'rel', theme: 'dark', maxIter: 777 });
     Object.keys(changed).forEach(k => { S.settings[k] = changed[k]; });
     ok(['contrib', 'showLabels', 'schematicValues'].every(k => k in changed), 'the new switches are among the settings checked');
     Y.elementOverrides = { Q: [{ def: 2e-6, min: 1e-9, max: 1e-3, fit: true }, { def: 0.9 }] };
@@ -341,6 +342,53 @@ module.exports = function (Y, ok, close) {
     Y.state.setParam('R1', 75, [dm]);
     const p3 = Y.state.partsFor(dm);
     ok(p3 !== p1 && Math.abs(p3[0].re[0] - 75) < 1e-12, 'partsFor invalidates when a parameter changes');
+  }
+
+  // ---------- code review of 1.52: Fisk DRT removed, SE of dependent parameters, table reader
+  {
+    let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+    const prog = Y.fit.getProg('R1(R2C1)(R3Q1)'), f = Y.dataops.logspace(1e-2, 1e6, 81), z = Y.circuit.impedance(prog, f, [10, 100, 1e-6, 50, 1e-3, 0.8]);
+    const ds = { f, zr: Float64Array.from(z.re, v => v * (1 + 0.01 * rnd())), zi: Float64Array.from(z.im, v => v * (1 + 0.01 * rnd())), mask: new Uint8Array(f.length) };
+    // Fisk was removed (no better than Tikhonov at its own best λ, and 5 to 6 times slower): a stored 'fisk' falls back
+    ok(!Y.state.cleanSettings || Y.state.cleanSettings({ drtMethod: 'fisk' }).drtMethod === 'tikhonov', 'a stored Fisk DRT method falls back to Tikhonov');
+    ok(Y.drt.compute(ds, { method: 'fisk', lambda: 1e-3, source: 'both' }).err === Y.drt.compute(ds, { method: 'tikhonov', lambda: 1e-3, source: 'both' }).err,
+       'the DRT has no Fisk method any more: any method other than Gold is Tikhonov');
+
+    // data on which the SE used to be NaN for every parameter (JᵀJ singular)
+    let s5 = 5; const r5 = () => { s5 = (s5 * 1103515245 + 12345) % 2147483648; return s5 / 2147483648; };
+    const cdc = 'R1R2(R3C1)', pg = Y.fit.getProg(cdc), fq = Y.dataops.logspace(1e-1, 1e5, 41), zz = Y.circuit.impedance(pg, fq, [5, 5, 100, 1e-6]);
+    const zr5 = Float64Array.from(zz.re), zi5 = Float64Array.from(zz.im);
+    for (let k = 0; k < 41; k++) { zr5[k] *= 1 + 0.003 * (2 * r5() - 1); zi5[k] *= 1 + 0.003 * (2 * r5() - 1); }
+    const r = Y.fit.run({ cdc, f: fq, zr: zr5, zi: zi5,
+      p: Float64Array.of(3, 7, 50, 2e-6), fit: Uint8Array.of(1, 1, 1, 1), lo: Float64Array.of(1e-7, 1e-7, 1e-7, 1e-14), hi: Float64Array.of(1e10, 1e10, 1e10, 1e5),
+      weight: 'mod', method: 'LMB', maxIter: 500, tol: 1e-12 });
+    const vague = v => isNaN(v) || v > 100;          // no SE, or one so large that the value is not determined
+    ok(vague(r.se[0]) && vague(r.se[1]) && r.se[2] > 0 && r.se[2] < 1 && r.se[3] > 0 && r.se[3] < 1,
+       'R1 and R2 in series are not determined, R3 and C1 keep their SE (' + Array.from(r.se).map(v => v.toFixed(3)).join(', ') + ')');
+
+    const R = Y.readers, one = (t, name) => R.autoRead(t, name || 'x.txt', []);
+    let d = one("Frequency (kHz) Z' (kOhm) Z'' (kOhm)\n1 2 -3\n0.1 4 -5\n");
+    ok(d.format === 'table with column headers' && d[0].f[0] === 1000 && d[0].zr[0] === 2000 && d[0].zi[0] === -3000, 'space-separated headings with units in brackets');
+    d = one("Freq (Hz) |Z| (Ohm) Phase (deg)\n1000 10 -90\n100 20 -90\n");
+    ok(Math.abs(d[0].zr[0]) < 1e-9 && Math.abs(d[0].zi[0] + 10) < 1e-9, 'space-separated |Z| and phase headings with units');
+    d = one("Zi (Ohm) Zr (Ohm) f (Hz)\n-5 10 1000\n-8 20 100\n");
+    ok(d[0].f[0] === 1000 && d[0].zr[0] === 10 && d[0].zi[0] === -5, 'space-separated headings in another order');
+    d = one("Angular frequency (rad/s)\tZ'\tZ''\n6283.185307179586\t2\t-3\n628.3185307179586\t4\t-5\n");
+    ok(Math.abs(d[0].f[0] - 1000) < 1e-9, 'an angular frequency in rad/s is divided by 2π');
+    d = one("Freq\tZ'\tZ''\nHz\tkOhm\tkOhm\n1000\t10\t-5\n100\t20\t-8\n");
+    ok(d[0].zr[0] === 10000 && d[0].zi[1] === -8000 && d[0].f.length === 2, 'a line of units under the headings');
+    d = one('Freq/Hz,Zr,Zi\n"1,000",10.5,-5.2\n100,20.1,-8\n');
+    ok(d[0].f[0] === 1000 && d[0].zr[0] === 10.5 && d[0].zi[0] === -5.2, 'quoted thousands in a comma-separated table');
+    d = one("frequency\tabsz\tphasez\n1000\t10\t-0.5\n100\t20\t-0.6\n");
+    ok(Math.abs(d[0].zi[0] - 10 * Math.sin(-0.5)) < 1e-9, 'LabOne phasez is in radians');
+    d = one("Freq/Hz\tZr\tZi\n1000\t10\t-5\n100\t20\t-8\n10\t30\t-9\n1000\t11\t-6\n100\t21\t-9\n10\t31\t-10\n");
+    ok(d.length === 2 && d[0].f.length === 3 && d[1].zr[0] === 11, 'sweeps one after the other under one header become two datasets');
+    d = one("Freq/Hz\tZr\tZi\n1000\t10\t-5\n1000\t10.1\t-5\n100\t20\t-8\n");
+    ok(d.length === 1 && d[0].f.length === 3, 'a frequency repeated on the next row does not start another sweep');
+    d = one("1000 10 -5\n100 20 -8\n10 30 -9\n1000 11 -6\n100 21 -9\n");
+    ok(d.length === 2 && d[1].f.length === 2, 'numeric blocks: a sweep that starts again is another dataset');
+    d = one("Freq Hz Z' Ohm Z'' Ohm\n1000 10 -5\n100 20 -8\n");
+    ok(d.format === 'numeric columns f, Zr, Zi' && /not recognised/.test(d.warning || ''), 'headings that do not fit the data columns: read by position with a warning');
   }
 };
 
