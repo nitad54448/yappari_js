@@ -61,6 +61,7 @@
         <label>Method <select id="drt-method"><option value="tikhonov">Tikhonov (NNLS)</option><option value="fisk">Fisk</option><option value="gold">Gold</option></select></label>
         <label>Data <select id="drt-source"><option value="both">Zr and Zi</option><option value="im">Zi only</option><option value="re">Zr only</option></select></label>
         <label class="drt-par"><span id="drt-par-name">λ</span><input type="range" id="drt-slider" aria-label="Regularisation λ, power of ten"><input id="drt-par" class="num" spellcheck="false" autocomplete="off" aria-label="Regularisation value"></label>
+        <label class="chk" id="drt-auto-l"><input type="checkbox" id="drt-auto"> Auto</label>
         <button type="button" id="drt-search">Search λ…</button>
       </div>
       <div class="drt-tools">
@@ -137,7 +138,7 @@
         <p>Yet Another Program for Analysis and Research in Impedance. One equivalent circuit is fitted to one or to thousands of impedance spectra. Browser version of <a href="https://nitad54448.github.io/yappari-5-1/" target="_blank" rel="noopener">Yappari 5.1</a> (LabVIEW) by Nita Dragoe, Université Paris-Saclay, ICMMO. All calculations run locally in your browser (in parallel Web Workers when available); nothing is uploaded, and settings and the last circuit are remembered by this browser.</p>
         <h2>Working with it</h2>
         <ol>
-          <li>Drop impedance files on the window, or read them from File (BioLogic <code>.mpt</code>, Gamry <code>.dta</code>, ZView <code>.z</code>, VersaStudio <code>.par</code>, Zurich Instruments MFLI, SP2M <code>hp4192a</code> and <code>Z-MFLI-HT4</code> CSVs, tables with column headers, three columns, or custom XML presets). To try the program right away, choose File, Load 24 demo spectra (or type <code>demo</code> in the command line at the bottom).</li>
+          <li>Drop impedance files on the window, or read them from File (BioLogic <code>.mpt</code>, Gamry <code>.dta</code>, ZView <code>.z</code>, VersaStudio <code>.par</code>, Zurich Instruments MFLI, SP2M <code>hp4192a</code> and <code>Z-MFLI-HT4</code> CSVs, tables with column headers, three columns, or custom XML presets). To try the program right away, choose File, Load the demo (24 simulated SOFC spectra with their circuit; or type <code>demo</code> in the command line at the bottom).</li>
           <li>Build the circuit in the Model tab by clicking elements or picking a template, type a circuit code, or run Analysis, Search models on one dataset.</li>
           <li>Select a dataset, set start values (mouse wheel over a parameter), tick the parameters to fit, then click Fit in the top bar (or press <kbd>F9</kbd>). Switch the mode to Global for one fit with shared parameters.</li>
           <li>For many spectra: in Parameters, copy the values to all datasets; select all with <kbd>Ctrl</kbd>+<kbd>A</kbd> in the list; click Fit in the top bar to fit them in parallel.</li>

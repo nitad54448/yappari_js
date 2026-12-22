@@ -420,7 +420,7 @@ Y.paramsPanel = (function () {
     Y.bus.on('params', renderValues);
     Y.bus.on('stats', renderValues);
     Y.bus.on('data', renderValues);
-    Y.bus.on('settings', syncSettings);
+    Y.bus.on('settings', function (k) { syncSettings(); if (k === '*') renderElementDefaults(); });   // '*': a project or undo may bring other element values
     Y.bus.on('fitmode', renderValues);
     Y.bus.on('shared', function () { renderValues(); renderLimits(); });
     Y.bus.on('limits', renderLimits);

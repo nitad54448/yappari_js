@@ -195,6 +195,17 @@ function job(sim, p0, fitMask, method, weight) {
   [0, 1, 2, 3].forEach(j => close(g2.sets[0].p[j], s1.p[j], 1e-5, 'all-shared global = single fit, ' + pr.names[j]));
 }
 
+// ---------- DRT peaks: split at the low points between humps ----------
+{
+  const pk = (cdc, pv, lambda) => { const s = simulate(cdc, pv, 71, 0, 1); return Y.drt.compute({ f: s.f, zr: s.zr, zi: s.zi }, { method: 'tikhonov', source: 'both', lambda }).peaks; };
+  const two = pk('R(RC)(RC)', [10, 100, 1e-5, 100, 3e-5], 1e-2);    // τ = 1 ms and 3 ms: two humps that overlap
+  ok(two.length === 2, 'two R‖C 3x apart in τ give two DRT peaks, got ' + two.length);
+  ok(two.length === 2 && Math.abs(two[0].tau / 1e-3 - 1) < 0.15 && Math.abs(two[1].tau / 3e-3 - 1) < 0.15, 'DRT peak τ near 1 ms and 3 ms (sorted by falling f)');
+  ok(two.length === 2 && two.every(p => Math.abs(p.R / 100 - 1) < 0.1), 'DRT peak R near 100 Ω each');
+  const one = pk('R(RQ)', [10, 100, 1e-5, 0.8], 1e-2);
+  ok(one.length === 1 && Math.abs(one[0].R / 100 - 1) < 0.05, 'one R‖Q gives one DRT peak');
+}
+
 // ---------- worker source compiles and runs in a clean context ----------
 {
   const workerMain = function () { self.onmessage = function (e) { self.postMessage(Y.fit.run(e.data)); }; };

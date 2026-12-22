@@ -36,7 +36,16 @@ Open the [program](https://nitad54448.github.io/yappari_js/index.html) in Chrome
 ## 1. Quick start
 
 1. **Read data**: *File → Auto: detect the format*, a specific format in *File*, or simply drop files on the window. To try the program,
-   *File → Load 24 demo spectra* (or type `demo` in the command line).
+   *File → Load the demo* (or type `demo` in the command line): 24 simulated spectra of an anode-supported solid
+   oxide fuel cell from 650 to 880 °C, with their circuit `R(RQ)(RQ)GWs` and, in each dataset, the values that made
+   it. The circuit is of the kind the Karlsruhe group of E. Ivers-Tiffée uses for such cells (A. Leonide, V. Sonn,
+   A. Weber, E. Ivers-Tiffée, *J. Electrochem. Soc.* 155 (2008) B36): ohmic resistance R0; two R‖Q of the anode, near
+   20 kHz and 2.5 kHz at 800 °C; a Gerischer element of the cathode, near 150 Hz; a short finite Warburg for gas
+   diffusion in the anode substrate, near 4 Hz. The values are typical ones chosen for the demo, not those of the
+   paper, and the lead inductance is left out. The resistances follow Arrhenius laws, so the arcs shrink and move up
+   in frequency as the temperature rises; 0.3 % noise is added. Fit them to see how well the values come back, or open
+   the DRT tab to see the four processes. When datasets of your own use another circuit, the demo asks first; Undo
+   brings the circuit back.
 2. **Build the circuit** in the **Model** tab: click elements of the palette, pick a template, or type a circuit
    code such as `R(RQ)(RQ)` and press *Apply*.
 3. **Select a dataset** in the side panel (**Datasets** tab).
@@ -88,7 +97,7 @@ the plots must be plain values (#hex, rgb(), rgba()).
 
 | Menu | Items |
 |---|---|
-| **File** | Read: Auto (detect the format) · **separator** · 3 columns · Table with column headers · ZView · **separator** · BioLogic MPT · Gamry DTA · VersaStudio .par · Custom format, xml. Open project · Save project · **separator** · Load 24 demo spectra. |
+| **File** | Read: Auto (detect the format) · **separator** · 3 columns · Table with column headers · ZView · **separator** · BioLogic MPT · Gamry DTA · VersaStudio .par · Custom format, xml. Open project · Save project · **separator** · Load the demo (24 SOFC spectra and their circuit). |
 | **Data** | Undo the last command. Mask points in the current view · Unmask selected datasets · Delete points in the current view · Delete selected datasets. Normalize · Negate Zi. Add random noise · Spline to a log frequency grid · Smooth (Savitzky–Golay) · Average selected datasets. Save parameters of selected · Save data of selected · **separator** · Simulate spectrum. |
 | **Analysis** | Report of selected datasets · **separator** · Show / Save the DRT of selected datasets · DRT λ search. Z-HIT of selected datasets · Kramers–Kronig test of selected datasets. Label a frequency on the Nyquist plot · Clear Nyquist labels. Search models · Help. |
 
@@ -589,8 +598,8 @@ $$Z(\omega) = R_\infty + R_\text{pol}\int_{-\infty}^{\infty} \frac{g(\tau)}{1 + 
 
 * $R_\infty$ is fitted together with g: one more unknown (≥ 0, not regularised) of the same least squares;
   $R_\text{pol}$ is the area of the fitted distribution. With Zi alone, $R_\infty$ is the mean of what remains of Zr.
-  (Yappari 5.1 took $R_\infty$ = Zr at the highest frequency, too high when the high-frequency arc is not complete:
-  on the demo spectra 705 Ω instead of 50 Ω, the missing part showing up as extra peaks.)
+  (Yappari 5.1 took $R_\infty$ = Zr at the highest frequency, too high when the high-frequency arc is not complete,
+  the missing part showing up as extra peaks.)
 * τ is log-spaced over $1/\omega_\text{max} … 1/\omega_\text{min}$ with the density of the data, at least 10 points
   per decade (so gaps in the frequencies leave no holes in g) and at most 20 (the cost grows as the cube of the
   number of τ values, so dense sweeps stay fast). Masked points are used.
@@ -609,7 +618,7 @@ $$Z(\omega) = R_\infty + R_\text{pol}\int_{-\infty}^{\infty} \frac{g(\tau)}{1 + 
   * **Gold**: multiplicative deconvolution of the non-negative system; the number of iterations regularises
     (50 000 by default, 100 to 100 000 with the slider; fewer = smoother).
 * **Data**: Zr and Zi, Zi only or Zr only.
-* **λ** (or iterations for Gold): slider, value and **Search λ…** (see below). Larger λ = smoother g, larger misfit. The slider spans λ = 10⁻⁶ … 1
+* **λ** (or iterations for Gold): slider, value, **Auto** and **Search λ…** (see below). Larger λ = smoother g, larger misfit. The slider spans λ = 10⁻⁶ … 1
   (Gold: 100 … 100 000 iterations); a value typed outside it (λ from 10⁻¹² to 10³, Gold from 1 iteration) widens it.
 * **Show**: g (distribution, normalised to an area of 1 over ln τ), Spectrum (measured and rebuilt Zr, −Zi),
   Residuals (Zr − Zr drt and Zi − Zi drt, signed, absolute or % of |Z| as the *Residuals* setting says), Peaks (table).
@@ -626,7 +635,13 @@ one, while g shows them all (up to 12); inductive points are reported there too.
 Scans λ from 10⁻⁶ to 1 (or Gold iterations from 100 to 50 000) and plots the rms misfit of the DRT and a re–im cross-validation (Zr predicted by a DRT
 of Zi alone, its R∞ the mean of what remains of Zr, compared with the measured Zr, for information). The suggested value is the strongest regularisation
 whose misfit stays within 10 % (and 0.1 percentage point) of the best one: the elbow where more smoothing starts to
-cost accuracy. Click the plot to choose another value.
+cost accuracy. Click the plot to choose another value. Choosing a value turns Auto off.
+
+**Auto** (on by default) does the same search without the dialog for the first selected dataset, each time that
+dataset, its points, the method or the data used change, and uses the suggested value for every distribution drawn
+and for *Save DRT*. The search scans the misfit alone (without the cross-validation), in short slices, so the window
+stays responsive; the summary line says "Choosing λ…" meanwhile and then gives the value with "(Auto)". The value
+found is kept per dataset until its data change. Moving the slider or typing a value turns Auto off.
 
 ### Peaks
 
@@ -634,6 +649,13 @@ For each peak of g: $f = 1/(2\pi\tau)$, $\tau = \exp(\text{g-weighted mean of } 
 $R = R_\text{pol} \times \text{area of the peak}$, $C = \tau / R$, and the fraction of $R_\text{pol}$. Useful as start
 values: each peak is roughly one R‖C (or R‖Q) element. The line under the toolbar gives $R_\infty$, $R_\text{pol}$
 and the misfit; the line below the table says how $R_\infty$ was found and gives the grid size.
+The g plot marks the same peaks on the curve of the first selected dataset: a dot on g at the τ of the peak, a dashed
+line down to the axis, and the number of the peak in the table with its frequency (or τ, on the τ axis).
+
+A peak is a stretch of g above 0.1 % of its maximum, split at the low points between its humps: two neighbouring
+maxima are separate peaks when g between them falls below 75 % of the lower one, so overlapping arcs (two R‖C three
+times apart in τ, for example) give one peak each, while a shallower dip is taken as a wiggle of one peak. Peaks with
+less than 0.2 % of $R_\text{pol}$ are left out.
 
 ### Save DRT
 
@@ -801,7 +823,7 @@ or double-click renames; drag to reorder. `select>>text` selects by name (regula
 | **Decimal mark** | The parameters, data and DRT text files write numbers with the *Local* mark (the one the browser's language uses), a point or a comma: *Settings → Data files*, and also in the *Save data* dialog. With the comma separator they are always points. |
 | **Save data of selected…** | Measured and/or model Zr, Zi (and σ when present), one block per dataset, chosen separator; masked points included, marked in a `masked` column. **Contributions** (off by default) adds `partK_Zr`, `partK_Zi` (at the row's frequency) for each part in series of the circuit (named on a `#contributions` line); values below 10⁻⁹ of the part's largest \|Z\| are written as 0. These columns are ignored when reading. Read back with *Auto*, the `Yappari_JS.xml` preset or *Table with column headers*; a file with the model values only reads back as data. |
 | **Report of selected datasets** | HTML: statistics, parameters and six plots per dataset (Nyquist, Zr, Zi with residuals, \|Z\|, phase). Up to 30 datasets it opens in a new tab; otherwise it is downloaded. |
-| **Save project** (Ctrl+S) | JSON: data, masks, labels, circuit, limits, shared flags, settings, parameters and statistics of every dataset, and the Log (its lines, without the *Restore before* buttons: from the opening of the page, or from the project opened last, which brings its own Log). *Open project* restores everything. |
+| **Save project** (Ctrl+S) | JSON: data, masks, labels, circuit, limits, shared flags, every setting (including *Show contributions*, *Show values*, *Show labels* and the DRT choices), the start values and limits of new elements, parameters and statistics of every dataset, and the Log (its lines, without the *Restore before* buttons: from the opening of the page, or from the project opened last, which brings its own Log). *Open project* restores everything. |
 | **Save PNG** | The current plot. |
 | **Save DRT** | See [Save DRT](#save-drt). |
 | **Settings file** | *Settings → Save settings… / Load settings… / Reset settings*. |
@@ -884,7 +906,7 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 | `drt`, `drt_save`, `drt_search` | Show the DRT; save it; search the regularisation |
 | `zhit` | Z-HIT check |
 | `kk`, `kk>>M` | Kramers–Kronig test (Lin-KK); M RC elements, chosen automatically when omitted |
-| `demo` | Add 24 simulated spectra |
+| `demo` | Add 24 simulated SOFC spectra (650 to 880 °C) with their circuit and values |
 | `undo` | Go back one step (repeat to go further) |
 | `help` | The list of commands (also the **?** button) |
 

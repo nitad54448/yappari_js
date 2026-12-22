@@ -29,7 +29,7 @@ Y.state = (function () {
     return { sep: 'auto', decimal: 'local', method: 'TRDL', weight: 'mod', maxIter: 2500, tol: 1e-12,
              simStart: 1e-3, simEnd: 1e6, simPoints: 128, maxPlots: 60, legendMax: 24,
              nyqEqual: true, nyqSquare: false, plotScale: 'data', plotAuto: true, resid: 'abs', phase: 'deg', view3d: 'nyq', useSigma: false, analysisMasked: false, theme: 'system', contrib: false, contribStacked: false, showLabels: true, schematicValues: true,
-             drtMethod: 'tikhonov', drtSource: 'both', drtLambda: -3, drtIter: Math.log10(5e4), drtX: 'f' };   // Gold: 50 000 iterations
+             drtMethod: 'tikhonov', drtSource: 'both', drtAuto: true, drtLambda: -3, drtIter: Math.log10(5e4), drtX: 'f' };   // Gold: 50 000 iterations
   }
 
   var S = {
@@ -482,6 +482,9 @@ Y.state = (function () {
     // settings: known keys with the type of the default; anything else keeps the default value
     if (doc.settings != null && !isObj(doc.settings)) bad('settings');
     var settings = cleanSettings(doc.settings);
+    // start values and limits of new elements (Settings); what the file lacks takes the built-in values
+    if (doc.elements != null && !isObj(doc.elements)) bad('element start values');
+    var elements = cleanElementOverrides(doc.elements);
     // circuit
     var m = doc.model == null ? {} : doc.model, tree = null, prog = null;
     if (!isObj(m)) bad('model');
@@ -520,13 +523,15 @@ Y.state = (function () {
     var log = (Array.isArray(doc.log) ? doc.log : []).filter(function (e) {
       return isObj(e) && typeof e.msg === 'string' && typeof e.t === 'string' && !isNaN(Date.parse(e.t));
     }).slice(-5000).map(function (e) { return { t: e.t, kind: KINDS.indexOf(e.kind) >= 0 ? e.kind : 'info', msg: e.msg.slice(0, 2000) }; });
-    return { settings: settings, tree: tree, limits: limits, shared: shared, raws: raws, log: log };
+    return { settings: settings, elements: elements, tree: tree, limits: limits, shared: shared, raws: raws, log: log };
   }
 
   // replaces the circuit, datasets and settings with a project from prepareProject (does not throw)
   function commitProject(pj) {
     S.settings = pj.settings;
     store('settings', S.settings);
+    Y.elementOverrides = pj.elements;
+    saveElementOverrides();
     S.datasets = []; S.sel.clear(); S.focus = null;
     setModel(pj.tree, { limits: pj.limits, shared: pj.shared, quiet: true });
     S.datasets = pj.raws.map(makeDataset);

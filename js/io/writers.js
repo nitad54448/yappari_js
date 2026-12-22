@@ -133,6 +133,7 @@ Y.writers = (function () {
     var doc = {
       format: 'yappari-js-project', version: 1, saved: stamp(),
       settings: state.settings,
+      elements: Y.elementOverrides || {},
       model: { cdc: m.prog ? m.prog.cdc : '', limits: m.limits, shared: m.shared },
       datasets: state.datasets.map(function (ds) {
         return { name: ds.name, f: arr(ds.f), zr: arr(ds.zr), zi: arr(ds.zi), mask: arr(ds.mask),

@@ -209,21 +209,52 @@ Y.drt = (function () {
     return { rinf: rinf, rpol: P.scale * area, area: area > 0 ? 1 : 0, g: g, zr: zr, zi: zi };
   }
 
+  // Peaks of g: each stretch above 0.1 % of the maximum, split at the low points between its humps. Two neighbouring
+  // maxima are separate peaks when g between them falls below SPLIT times the lower of the two (a dip of at least 25 %);
+  // a shallower dip is a wiggle of one peak. The area of each part gives R, its g-weighted mean of ln τ gives τ.
+  var SPLIT = 0.75;
   function peaks(P, g, rpol) {
-    var n = P.nt, max = 0, out = [], cur = null, j;
+    var n = P.nt, max = 0, out = [], j;
     for (j = 0; j < n; j++) max = Math.max(max, g[j]);
     var thr = max * 1e-3;
-    for (j = 0; j <= n; j++) {
-      if (j < n && g[j] > thr) {
-        if (!cur) cur = { a: 0, m: 0 };
-        var a = g[j] * P.dl[j];
-        cur.a += a; cur.m += a * P.lt[j];
-      } else if (cur) { out.push(cur); cur = null; }
+    for (j = 0; j < n; j++) {
+      if (!(g[j] > thr)) continue;
+      var a = j;
+      while (j < n && g[j] > thr) j++;
+      splitAt(g, a, j).forEach(function (seg) {
+        var p = { a: 0, m: 0 };
+        for (var k = seg[0]; k < seg[1]; k++) { var w = g[k] * P.dl[k]; p.a += w; p.m += w * P.lt[k]; }
+        out.push(p);
+      });
     }
     return out.map(function (p) {
       var tau = Math.exp(p.m / p.a), R = rpol * p.a;
       return { tau: tau, f: 1 / (2 * Math.PI * tau), R: R, C: tau / R, share: p.a };
     }).filter(function (p) { return p.share > 0.002; }).sort(function (a, b) { return b.f - a.f; });
+  }
+  // [start, end) of the parts of the stretch g[a..b): local maxima, merged while the dip between two neighbours is
+  // shallow, then cut at the lowest point between the ones left (that point goes to the part before it)
+  function splitAt(g, a, b) {
+    var tops = [], k;
+    for (k = a; k < b; k++) {
+      var l = k > a ? g[k - 1] : -Infinity, r = k + 1 < b ? g[k + 1] : -Infinity;
+      if (g[k] >= l && g[k] > r) tops.push(k);            // a plateau counts once, at its last point
+    }
+    function low(i, j) { var m = i; for (var q = i; q <= j; q++) if (g[q] < g[m]) m = q; return m; }
+    var merged = true;
+    while (merged && tops.length > 1) {
+      merged = false;
+      var best = -1, worst = 0;                            // merge the shallowest dip first
+      for (k = 0; k + 1 < tops.length; k++) {
+        var v = g[low(tops[k], tops[k + 1])], d = v / Math.min(g[tops[k]], g[tops[k + 1]]);
+        if (d > SPLIT && d > worst) { worst = d; best = k; }
+      }
+      if (best >= 0) { tops.splice(g[tops[best]] >= g[tops[best + 1]] ? best + 1 : best, 1); merged = true; }
+    }
+    var segs = [], s0 = a;
+    for (k = 0; k + 1 < tops.length; k++) { var cut = low(tops[k], tops[k + 1]) + 1; segs.push([s0, cut]); s0 = cut; }
+    segs.push([s0, b]);
+    return segs;
   }
 
   function compute(ds, o) {
@@ -255,30 +286,31 @@ Y.drt = (function () {
   }
 
   // lambda search, done step by step by the caller: step(k) for value k, in increasing k (for Gold, each step
-  // continues the iterations of the previous one up to values[k])
-  function scanner(ds, o, values) {
-    var P = prepare(ds), K = kernels(P), n = P.n, sF = system(P, K, o.source || 'both'), sI = system(P, K, 'im');
+  // continues the iterations of the previous one up to values[k]). errOnly: the misfit alone, without the re–im
+  // cross-validation (half the work; cv stays NaN), enough for bestIndex (automatic λ).
+  function scanner(ds, o, values, errOnly) {
+    var P = prepare(ds), K = kernels(P), n = P.n, sF = system(P, K, o.source || 'both'), sI = errOnly ? null : system(P, K, 'im');
     var res = { values: values, err: new Float64Array(values.length).fill(NaN), cv: new Float64Array(values.length).fill(NaN) };
     function score(k, xF, xI) {
-      var uF = unpack(P, K, sF, xF), uI = unpack(P, K, sI, xI), e = 0, cv = 0;
+      var uF = unpack(P, K, sF, xF), uI = sI ? unpack(P, K, sI, xI) : null, e = 0, cv = 0;
       for (var m = 0; m < n; m++) {
         var mod = Math.hypot(P.zr[m], P.zi[m]);
         if (!(mod > 0)) continue;
         var de = Math.hypot(uF.zr[m] - P.zr[m], uF.zi[m] - P.zi[m]) / mod;
-        var dc = (uI.zr[m] - P.zr[m]) / mod;
+        var dc = uI ? (uI.zr[m] - P.zr[m]) / mod : NaN;
         e += de * de;
         cv += dc * dc;
       }
       res.err[k] = Math.sqrt(e / n); res.cv[k] = Math.sqrt(cv / n);
     }
     if (o.method === 'gold') {
-      var stF = goldStart(sF), stI = goldStart(sI);
+      var stF = goldStart(sF), stI = sI && goldStart(sI);
       return { total: values.length, result: res, step: function (k) {
-        score(k, goldAdvance(stF, values[k]), goldAdvance(stI, values[k]));
+        score(k, goldAdvance(stF, values[k]), stI && goldAdvance(stI, values[k]));
       } };
     }
-    var NF = normal(sF), NI = normal(sI), fn = o.method === 'fisk' ? fisk : tikhonov;
-    return { total: values.length, result: res, step: function (k) { score(k, fn(NF, sF, values[k]), fn(NI, sI, values[k])); } };
+    var NF = normal(sF), NI = sI && normal(sI), fn = o.method === 'fisk' ? fisk : tikhonov;
+    return { total: values.length, result: res, step: function (k) { score(k, fn(NF, sF, values[k]), sI && fn(NI, sI, values[k])); } };
   }
   // suggested value: the strongest regularisation whose misfit stays within 10 % of the best misfit and at most
   // 0.1 percentage point above it (largest lambda, or fewest Gold iterations): where smoothing starts to cost accuracy

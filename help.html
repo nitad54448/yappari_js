@@ -63,6 +63,7 @@ td:first-child { white-space: nowrap; }
   <div class="brand"><b>Yappari JS</b><span lang="ja">やっぱり</span></div>
   <ol>
     <li><a href="#start">Getting started</a></li>
+    <li><a href="#demo">Demo data</a></li>
     <li><a href="#server">Running it</a></li>
     <li><a href="#data">Reading data</a></li>
     <li><a href="#datasets">Datasets</a></li>
@@ -93,7 +94,7 @@ td:first-child { white-space: nowrap; }
 
 <h2 id="start">Getting started</h2>
 <ol>
-  <li><b>Read data</b> with File (Auto detects the format) or drop files on the window. New datasets appear at the top of the Datasets list. To try the program, use File, <i>Load 24 demo spectra</i>.</li>
+  <li><b>Read data</b> with File (Auto detects the format) or drop files on the window. New datasets appear at the top of the Datasets list. To try the program, use File, <i>Load the demo</i>, or type <code>demo</code> in the command line: 24 simulated fuel-cell spectra with their circuit and values (see <a href="#demo">Demo data</a>).</li>
   <li><b>Build a circuit</b> in the Model tab: click elements in the palette, insert a template, or type a circuit code such as <code>R(RQ)(RQ)</code> and press Enter.</li>
   <li><b>Set start values</b> in the Parameters side panel: type a value, or turn the mouse wheel over a parameter. Tick <i>fit</i> for the parameters to fit.</li>
   <li><b>Fit</b>: click Fit in the top bar or press <kbd>F9</kbd>. Several selected datasets are fitted in parallel, each on its own; switch the mode to Global (Fit options side panel) for one fit with shared parameters.</li>
@@ -101,6 +102,21 @@ td:first-child { white-space: nowrap; }
   <li><b>Save</b> the project from File (<kbd>Ctrl</kbd>+<kbd>S</kbd>), parameters and data from Data, or an HTML report from Analysis.</li>
 </ol>
 <p>Not sure which circuit to use? Analysis, <a href="#search">Search models</a> fits a catalogue of circuits to one spectrum and ranks them.</p>
+
+<h2 id="demo">Demo data</h2>
+<p>File, <i>Load the demo</i> (or the command <code>demo</code>) adds 24 spectra of an anode-supported solid oxide fuel cell (SOFC), named <code>sofc_650C</code> to <code>sofc_880C</code>: one every 10 °C from 650 to 880 °C, 71 frequencies from 1 MHz to 0.1 Hz (10 per decade). They are <b>simulated</b>, not measured: each is computed from a circuit, then 0.3 % of |Z| of random noise is added to Zr and Zi. The circuit is set in the Model tab, and every dataset carries the values that made it, with the usual fit ticks, so the model is drawn over the data at once.</p>
+<p><b>The circuit</b>, <code>R(RQ)(RQ)GWs</code>, is of the kind the Karlsruhe group of E. Ivers-Tiffée uses for such cells, where each element stands for one physical process (A. Leonide, V. Sonn, A. Weber, E. Ivers-Tiffée, J. Electrochem. Soc. 155 (2008) B36). The values are typical ones chosen for the demo, not those of the paper. Values at 800 °C, and the activation energy of each resistance:</p>
+<table>
+  <tr><th>Element</th><th>Process</th><th>Values at 800 °C</th><th>Activation energy</th></tr>
+  <tr><td>R1</td><td>ohmic resistance R0: ion conduction in the electrolyte, contacts</td><td>60 mΩ</td><td>0.75 eV</td></tr>
+  <tr><td>R2‖Q1</td><td>P3A, anode: charge transfer at the triple-phase boundary, high frequency</td><td>12 mΩ, n = 0.95, peak near 20 kHz</td><td>1.0 eV</td></tr>
+  <tr><td>R3‖Q2</td><td>P2A, anode: charge transfer and ionic transport in the anode functional layer</td><td>35 mΩ, n = 0.85, peak near 2.5 kHz</td><td>1.0 eV</td></tr>
+  <tr><td>G1</td><td>P2C, cathode: oxygen surface exchange and bulk diffusion in a mixed conductor (Gerischer)</td><td>R = 45 mΩ, τ = 1.06 ms (near 150 Hz)</td><td>1.3 eV for R, 0.9 eV for τ</td></tr>
+  <tr><td>Ws1</td><td>P1A, gas diffusion in the anode substrate (short finite Warburg)</td><td>R = Aw·B = 22 mΩ, B = 0.315 s<sup>½</sup> (near 4 Hz)</td><td>−0.1 eV: rises slightly with temperature</td></tr>
+</table>
+<p>The resistances follow Arrhenius laws, R(T) = R(800 °C)·exp[(E<sub>a</sub>/k)(1/T − 1/1073 K)]. The CPE coefficients Q stay fixed, so a thermally activated arc shrinks and moves to higher frequency as the temperature rises, as in a measurement; the gas-diffusion arc hardly moves. At 650 °C the electrode arcs dominate (R<sub>pol</sub> ≈ 0.73 Ω); at 880 °C they shrink to about 0.06 Ω and gas diffusion becomes a visible part of the polarisation. The lead inductance of a real cell is left out, so the DRT sees no inductive points.</p>
+<p><b>Things to try.</b> Spectra: the Nyquist plot of all datasets, the 3D view, <i>Contributions</i> to see each process. Model tab: <i>Show values</i> writes the values of the dataset shown under each element. Fit: change some values and fit to see how well they come back. At low temperature the gas-diffusion values are the hardest to recover, because that arc is small and overlaps the cathode arc, and the noise blurs it. Global fit: share the Q, n and B values, which do not depend on temperature here, and leave the resistances and the Gerischer τ local. DRT tab: with <i>Auto</i> λ, the distribution at 800 °C shows the four processes as separate peaks, marked and listed in the peaks table with their R and C; selecting several temperatures shows them move. Save the fitted resistances (Data, <i>Save parameters of selected</i>) to make an Arrhenius plot elsewhere.</p>
+<p>If datasets of your own use another circuit, the demo asks before it replaces that circuit; <i>Undo</i> brings it back. Without datasets, it sets its circuit without asking.</p>
 
 <h2 id="server">Running it: web server or local file</h2>
 <p>Yappari JS is a set of static files (<code>index.html</code>, <code>js/</code>, <code>catalog/</code>, <code>config/</code>). Fits run in Web Workers built inside the page, so most of the program also works when <code>index.html</code> is opened directly from disk.</p>
@@ -239,7 +255,7 @@ td:first-child { white-space: nowrap; }
 
 <h2 id="drt">Distribution of relaxation times (DRT tab)</h2>
 <p class="eq">Z(ω) = R<sub>∞</sub> + R<sub>pol</sub> ∫ g(τ) / (1 + jωτ) d ln τ,  ∫ g d ln τ = 1</p>
-<p>R<sub>∞</sub> is fitted with the distribution, R<sub>pol</sub> is the area of g. Methods: Tikhonov with non-negativity (regularisation λ), Fisk (iterated Tikhonov), Gold (multiplicative deconvolution; fewer iterations = smoother). The data can be Zr and Zi, Zi only or Zr only; masked points are used. <i>Search λ</i> scans the regularisation and suggests the strongest one whose misfit stays within 10 % of the best. Views: the distribution (normalised to an area of 1), the rebuilt spectrum, the signed residuals (absolute or % of |Z|, as the <i>Residuals</i> setting) and the peaks (R, τ, f, C = τ/R and share of R<sub>pol</sub> of each peak). A line under the toolbar gives the misfit, R<sub>∞</sub>, R<sub>pol</sub> and the number of peaks of the first selected dataset, says which views show it alone, and warns about inductive points. <i>Save DRT</i> writes distributions, spectra and peaks of all selected datasets.</p>
+<p>R<sub>∞</sub> is fitted with the distribution, R<sub>pol</sub> is the area of g. Methods: Tikhonov with non-negativity (regularisation λ), Fisk (iterated Tikhonov), Gold (multiplicative deconvolution; fewer iterations = smoother). The data can be Zr and Zi, Zi only or Zr only; masked points are used. <i>Search λ</i> scans the regularisation and suggests the strongest one whose misfit stays within 10 % of the best. <i>Auto</i> (on by default) makes that choice by itself for the first selected dataset, again whenever its data, the method or the data used change, and uses it for every distribution drawn and for <i>Save DRT</i>; moving the slider, typing a value or choosing one in <i>Search λ</i> turns it off. Views: the distribution (normalised to an area of 1), the rebuilt spectrum, the signed residuals (absolute or % of |Z|, as the <i>Residuals</i> setting) and the peaks (R, τ, f, C = τ/R and share of R<sub>pol</sub> of each peak). A peak is a stretch of g, split at the low points between humps when g falls below 75 % of the lower hump. The g plot marks these peaks on the curve of the first selected dataset, numbered as in the table, with a dashed line down to the axis and the frequency or τ of each. A line under the toolbar gives the misfit, R<sub>∞</sub>, R<sub>pol</sub> and the number of peaks of the first selected dataset, says which views show it alone, and warns about inductive points. <i>Save DRT</i> writes distributions, spectra and peaks of all selected datasets.</p>
 <div class="note"><b>Capacitive vs. inductive behavior:</b> Yappari calculates a real, non-negative distribution <i>g(τ) ≥ 0</i> using a series resistive-capacitive (RC) Voigt kernel. If the measured spectrum contains inductive contributions (such as high-frequency lead inductance or low-frequency inductive loops from intermediate adsorption or corrosion), mask these points before computing the DRT to prevent distortion of R<sub>∞</sub> and the capacitive peaks. For causality testing of spectra with inductive features, use the <i>Kramers–Kronig test</i> (Analysis menu), which explicitly supports inductive branches (<i>jωL</i>).</div>
 
 <h2 id="checks">Z-HIT and Kramers–Kronig test (Analysis menu)</h2>
@@ -316,7 +332,7 @@ param    Q_n       normal  0.85  0.15</code></pre>
 <h3>What each entry writes</h3>
 <table>
   <tr><th>Entry</th><th>Writes</th></tr>
-  <tr><td>Save project</td><td>a <code>.json</code> file with the circuit, limits, settings, all datasets (data, masks, σ, labels, values, fit statistics, normalisation) and the Log; File, Open project or a drop reads it back</td></tr>
+  <tr><td>Save project</td><td>a <code>.json</code> file with the circuit, limits, every setting (with Show contributions, Show values, Show labels and the DRT choices), the start values and limits of new elements, all datasets (data, masks, σ, labels, values, fit statistics, normalisation) and the Log; File, Open project or a drop reads it back</td></tr>
   <tr><td>Save parameters of selected</td><td>a tab-separated table: one line per dataset with R^2, χ²<sub>w</sub>, χ²<sub>red</sub>, then each parameter and its SE % (<i>at limit</i>, <i>fixed</i> or NaN when none)</td></tr>
   <tr><td>Save data of selected</td><td>one block per dataset: measured and/or model Zr, Zi, σ, the mask, and optionally the contribution of each part of the series chain; Auto or <i>Table with column headers</i> reads it back</td></tr>
   <tr><td>Report of selected datasets</td><td>an HTML report with the circuit drawing, settings, statistics, parameters with standard errors and six plots per dataset (opened in a new tab up to 30 datasets, saved as a file above)</td></tr>
@@ -341,7 +357,7 @@ param    Q_n       normal  0.85  0.15</code></pre>
   <tr><td><code>mask&gt;&gt;f1&amp;f2</code></td><td>mask the points from frequency f1 to f2 (Hz), whatever the plot shows</td></tr>
   <tr><td><code>simulate</code></td><td>new dataset from the circuit and the current parameters</td></tr>
   <tr><td><code>select&gt;&gt;text</code></td><td>select the datasets whose name contains text (regular expressions work)</td></tr>
-  <tr><td><code>demo</code></td><td>add 24 simulated spectra</td></tr>
+  <tr><td><code>demo</code></td><td>add 24 simulated SOFC spectra (650 to 880 °C) with their circuit and values</td></tr>
   <tr><td><code>undo</code></td><td>go back one step</td></tr>
   <tr><td><code>label&gt;&gt;f</code>, <code>unlabel</code></td><td>label the point nearest to f on the Nyquist plot, or remove the labels</td></tr>
   <tr><td><code>contrib</code></td><td>show or hide the contributions of the parts in series</td></tr>
@@ -372,6 +388,7 @@ param    Q_n       normal  0.85  0.15</code></pre>
 <p>N. Dragoe, Materials Lab 2024, 3, 230031, <a href="https://doi.org/10.54227/mlab.20230031">doi:10.54227/mlab.20230031</a>. Browser version of Yappari 5.1 (LabVIEW), Université Paris-Saclay, ICMMO.<br>This Help file and major parts of the Web version are written by an AI. </p>
 <p class="muted">DRT and Kramers–Kronig references:</p>
 <ul class="muted">
+  <li>A. Leonide, V. Sonn, A. Weber, E. Ivers-Tiffée, Evaluation and modeling of the cell resistance in anode-supported solid oxide fuel cells, J. Electrochem. Soc. 155 (2008) B36 (the kind of circuit used by the <a href="#demo">demo data</a>).</li>
   <li>B. A. Boukamp, J. Electrochem. Soc. 142 (1995) 1885 (Kramers–Kronig test); M. Schönleber, D. Klotz, E. Ivers-Tiffée, Electrochim. Acta 131 (2014) 20 (Lin-KK).</li>
   <li>B. A. Boukamp, Distribution (function) of relaxation times, successor to complex nonlinear least squares analysis of electrochemical impedance spectroscopy?, J. Phys. Energy 2 (2020) 042001, <a href="https://doi.org/10.1088/2515-7655/aba9e0">doi:10.1088/2515-7655/aba9e0</a>.</li>
   <li>K. T. Malkow, Reply to 'A comment on "On the futility of the Fuoss–Kirkwood relation" by Gradišar &amp; Boškoski (Electrochem. Commun. 182 (2026) 108100)', SSRN (2026), <a href="https://ssrn.com/abstract=6952403">ssrn.com/abstract=6952403</a>; Ž. Gradišar, P. Boškoski, Electrochem. Commun. 182 (2026) 108100, <a href="https://doi.org/10.1016/j.elecom.2025.108100">doi:10.1016/j.elecom.2025.108100</a>.</li>

@@ -68,6 +68,30 @@ module.exports = function (Y, ok, close) {
     ok(S.settings.method === 'TRDL' && S.settings.maxIter === 2500 && S.settings.tol === 1e-6, 'unknown setting values fall back to the defaults');
   }
 
+  // ---------- 2b. a project keeps every setting, the start values of new elements and the labels
+  {
+    reset('R(RQ)');
+    S.settings = Y.state.defaults();                 // the cases above leave some changed
+    const d0 = Y.state.defaults(), changed = {};
+    // every switch the other way, and other valid values for the DRT choices
+    Object.keys(d0).forEach(k => { if (typeof d0[k] === 'boolean') changed[k] = !d0[k]; });
+    Object.assign(changed, { drtMethod: 'fisk', drtSource: 'im', drtLambda: -1.5, drtX: 'tau', resid: 'rel', theme: 'dark', maxIter: 777 });
+    Object.keys(changed).forEach(k => { S.settings[k] = changed[k]; });
+    ok(['contrib', 'showLabels', 'schematicValues', 'drtAuto'].every(k => k in changed), 'the new switches are among the settings checked');
+    Y.elementOverrides = { Q: [{ def: 2e-6, min: 1e-9, max: 1e-3, fit: true }, { def: 0.9 }] };
+    S.datasets[0].notes = [100];
+    const doc = JSON.parse(Y.writers.projectJSON(S));
+    S.settings = Y.state.defaults(); Y.elementOverrides = {}; S.datasets[0].notes = [];
+    Y.state.loadProject(doc);
+    const lost = Object.keys(d0).filter(k => JSON.stringify(S.settings[k]) !== JSON.stringify(k in changed ? changed[k] : d0[k]));
+    ok(!lost.length, 'every setting comes back from a project' + (lost.length ? ', not: ' + lost.join(', ') : ''));
+    ok(Y.elementOverrides.Q && Y.elementOverrides.Q[0].def === 2e-6 && Y.elementOverrides.Q[1].def === 0.9, 'start values of new elements come back from a project');
+    ok(S.datasets.some(d => d.notes.length === 1 && d.notes[0] === 100), 'frequency labels come back from a project');
+    Y.state.loadProject(Object.assign({}, doc, { elements: undefined }));
+    ok(Object.keys(Y.elementOverrides).length === 0, 'a project without element start values leaves the built-in ones');
+    S.settings = Y.state.defaults(); Y.elementOverrides = {};
+  }
+
   // ---------- 3. missing fields do not shift columns
   {
     for (const [sep, ch] of [['comma', ','], ['semicolon', ';'], ['tab', '\t']]) {

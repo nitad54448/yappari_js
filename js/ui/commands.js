@@ -765,21 +765,42 @@ Y.cmd = (function () {
   function report() { if (haveModel() && haveSel()) Y.report.open(sel()); }
 
   // ---------------------------------------------------------------- demo data
-  function demo() {
+  // 24 simulated spectra of an anode-supported solid oxide fuel cell from 650 to 880 °C, with the circuit that made
+  // them and its values in each dataset. The circuit is of the kind the Karlsruhe group of E. Ivers-Tiffée uses for
+  // such cells (Leonide, Sonn, Weber, Ivers-Tiffée, J. Electrochem. Soc. 155 (2008) B36): ohmic R0; two R‖Q of the
+  // anode (P3A near 20 kHz, P2A near 2.5 kHz at 800 °C); a Gerischer element of the cathode (P2C near 150 Hz); a finite
+  // Warburg for gas diffusion in the anode substrate (P1A near 4 Hz). The values are typical ones chosen for the demo,
+  // not taken from the paper; the lead inductance is left out so that the DRT sees no inductive points. The
+  // resistances follow Arrhenius laws (activation energies in eV, reference 800 °C); the CPE Q stay fixed, so the
+  // arcs move in frequency with temperature, as in a measurement. Noise: 0.3 % of |Z|.
+  var DEMO_CDC = 'R(RQ)(RQ)GWs';
+  function demoValues(tc) {
+    var T = tc + 273.15, act = function (ea) { return Math.exp(ea / 8.617e-5 * (1 / T - 1 / 1073.15)); };
+    function rq(R, f, n, ea) { return [R * act(ea), Math.pow(1 / (2 * Math.PI * f), n) / R, n]; }   // Q from τ = (RQ)^(1/n)
+    var B = Math.sqrt(2.5 / (2 * Math.PI * 4)), Rd = 0.022 * act(-0.1);                          // Ws: peak near 2.5/B² rad/s
+    return [0.06 * act(0.75)].concat(rq(0.012, 2e4, 0.95, 1.0), rq(0.035, 2.5e3, 0.85, 1.0),
+      [0.045 * act(1.3), act(0.9) / (2 * Math.PI * 150), Rd / B, B]);
+  }
+  async function demo() {
     if (!idle()) return;
-    var tree = Y.circuit.parse('R(RQ)(RQ)'), prog = Y.circuit.compile(tree), f = Y.dataops.logspace(1e6, 1e-2, 71), raws = [];
+    var tree = Y.circuit.parse(DEMO_CDC), prog = Y.circuit.compile(tree), f = Y.dataops.logspace(1e6, 0.1, 71), raws = [];
+    if (S.model.prog && S.datasets.length && S.model.cdc !== prog.cdc) {   // datasets of one's own: say what changes
+      var ok = await ui.confirm('The demo uses its own circuit, ' + prog.cdc + ', which replaces ' + S.model.cdc +
+        ' for all datasets. Undo brings the current circuit back.', 'Load the demo', false, 'Load the demo');
+      if (!ok || !idle()) return;                       // the page stayed live during the question
+    }
     for (var i = 0; i < 24; i++) {
-      var p = Float64Array.from([50 * (1 + 0.01 * i), 1.2e4 * Math.exp(-0.07 * i), 2e-10, 0.93, 4e4 * Math.exp(-0.05 * i), 6e-7, 0.82]);
-      var z = Y.circuit.impedance(prog, f, p), d = { name: 'demo_' + (i < 10 ? '0' : '') + i, f: f, zr: z.re, zi: z.im };
-      Y.dataops.addNoise(d, 1, 'z');
+      var tc = 650 + 10 * i, v = demoValues(tc), z = Y.circuit.impedance(prog, f, Float64Array.from(v)), p = {}, fit = {};
+      prog.params.forEach(function (pp, j) { p[pp.name] = v[j]; fit[pp.name] = Y.paramDefault(pp.kind, pp.pi).fit; });   // ticks as for a new element
+      var d = { name: 'sofc_' + tc + 'C', f: f, zr: z.re, zi: z.im, p: p, fit: fit };
+      Y.dataops.addNoise(d, 0.3, 'z');
       raws.push(d);
     }
-    var setCircuit = !S.model.prog;
     snapshot('demo spectra');                           // before the circuit is set: undo removes it again
-    if (setCircuit) Y.state.setModel(tree);
-    Y.state.addDatasets(raws);
-    ui.toast('Added 24 simulated spectra of R(RQ)(RQ) with 1 % noise' + (setCircuit ? ', and set that circuit' : '') +
-      '. Fit demo_00, clone its parameters to all, select all and fit.', 'ok');
+    if (S.model.cdc !== prog.cdc) Y.state.setModel(tree);
+    Y.state.addDatasets(raws);                          // at the top of the list, 650 °C first and selected
+    ui.toast('Added 24 simulated spectra of an anode-supported SOFC from 650 to 880 °C, with the circuit ' + prog.cdc +
+      ' and the values that made them. Fit them to see how well the values come back, or open the DRT tab to see the four processes.', 'ok');
   }
 
   // ---------------------------------------------------------------- history (js/history.js)
@@ -1016,7 +1037,7 @@ Y.cmd = (function () {
     ['mask>>f1&f2', 'mask the points from frequency f1 to f2 (Hz; 1k, 2.5M, 10m allowed), whatever the plot shows'],
     ['simulate', 'new dataset from the circuit and the current parameters'],
     ['select>>text', 'select the datasets whose name contains text (regular expressions work)'],
-    ['demo', 'add 24 simulated spectra'],
+    ['demo', 'add 24 simulated SOFC spectra (650 to 880 °C) with their circuit and values'],
     ['undo', 'go back one step, repeat to go further; the Log has a Restore button on each action'],
     ['label>>f', 'label the point nearest to f on the Nyquist plot (1k, 2.5M, 10m allowed)'],
     ['unlabel', 'remove the labels of the selected datasets'],
@@ -1111,7 +1132,7 @@ Y.cmd = (function () {
              ['VersaStudio .par…', function () { read('versa'); }, 'read'],
              ['Custom format, xml', customDialog, 'read'], null,
              ['Open project…', function () { read('project'); }, 'read'], ['Save project', saveProject, 'saveProject'], null,
-             ['Load 24 demo spectra', demo, 'read']],
+             ['Load the demo: 24 SOFC spectra and their circuit', demo, 'read']],
       data: [['Undo the last command', undo, 'undo'], null,
              ['Mask points in the current view', function () { inView(false); }, 'inView'], ['Unmask selected datasets', unmask, 'unmask'],
              ['Delete points in the current view…', function () { inView(true); }, 'deleteInView'], ['Delete selected datasets', deleteDatasets, 'edit'], null,

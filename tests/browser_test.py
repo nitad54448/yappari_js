@@ -107,9 +107,10 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     # demo spectra through the command line
     pg.fill('#cmdline', 'demo'); pg.press('#cmdline', 'Enter'); pg.wait_for_timeout(400)
     print('datasets:', pg.evaluate('Y.state.S.datasets.length'), 'circuit:', pg.evaluate('Y.state.S.model.cdc'))
-    pg.evaluate("""() => { const S = Y.state.S; Y.state.selectIds([S.datasets[0].id]);
-      const v = {R1: 60, R2: 1e4, Q1: 3e-10, Q1_n: 0.9, R3: 3e4, Q2: 1e-6, Q2_n: 0.8};
-      Object.keys(v).forEach(n => Y.state.setParam(n, v[n])); ['Q1_n', 'Q2_n'].forEach(n => Y.state.setFit(n, true)); }""")
+    # the demo brings its circuit and the values that made each spectrum: start the fit away from them
+    assert pg.evaluate('Y.state.S.model.cdc') == 'R1(R2Q1)(R3Q2)G1Ws1' and pg.evaluate('Y.state.S.datasets[0].name') == 'sofc_650C'
+    pg.evaluate("""() => { const S = Y.state.S; Y.state.selectIds([S.datasets[0].id]); const d = Y.state.first();
+      Object.keys(d.p).forEach(n => Y.state.setParam(n, d.p[n] * (n.endsWith('_n') ? 0.97 : 1.3))); }""")
     pg.evaluate("Y.app.showSide('fit')"); pg.click('#btn-fit'); pg.wait_for_timeout(100)
     pg.wait_for_function('!Y.state.S.busy', timeout=30000)
     print('single fit:', status(pg))
@@ -135,7 +136,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     shot(pg, '4_model')
     pg.click('#node-undo'); print('after undo:', pg.evaluate('Y.state.S.model.cdc'))
     pg.fill('#cdc', 'R(RQ'); pg.press('#cdc', 'Enter'); print('bad code message:', pg.inner_text('#cdc-msg'))
-    pg.fill('#cdc', 'R(RQ)(RQ)'); pg.press('#cdc', 'Enter')
+    pg.fill('#cdc', 'R(RQ)(RQ)GWs'); pg.press('#cdc', 'Enter')
     pg.click('[data-tab="params"]'); pg.wait_for_timeout(200); shot(pg, '5_params')
     print('limits header:', pg.inner_text('#limits thead').replace('\t', ' | '))
     # limit edits, shared flags and renames take a restore point: undo brings them back
@@ -175,7 +176,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     # ---- help, undo, contributions, labels, fit status, measured sigma, DRT, Z-HIT, dark mode
     pg.fill('#cmdline', 'help'); pg.press('#cmdline', 'Enter'); pg.wait_for_timeout(300)
     print('help from the command line opens a dialog:', pg.evaluate('document.getElementById("dlg").open')); pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
-    pg.evaluate("Y.cmd.runCommand('select>>^demo_00$')"); pg.wait_for_timeout(100)
+    pg.evaluate("Y.cmd.runCommand('select>>^sofc_650C$')"); pg.wait_for_timeout(100)
     z0 = pg.evaluate('Y.state.first().zr[5]')
     pg.fill('#cmdline', 'rndz>>5'); pg.press('#cmdline', 'Enter'); pg.wait_for_timeout(100)
     z1 = pg.evaluate('Y.state.first().zr[5]')
@@ -196,7 +197,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     print('  stats:', pg.inner_text('#param-stats').replace('\n', ' | '))
     pg.evaluate("Y.app.showTab('zr')"); pg.wait_for_timeout(300); shot(pg, 'a_sigma_zr')
     pg.evaluate("Y.state.setSetting('useSigma', false)")
-    pg.evaluate("Y.cmd.runCommand('select>>^demo_00$')"); pg.click('[data-tab="drt"]'); pg.wait_for_timeout(600)
+    pg.evaluate("Y.cmd.runCommand('select>>^sofc_650C$')"); pg.click('[data-tab="drt"]'); pg.wait_for_timeout(600)
     print('DRT:', pg.inner_text('#drt-peaks').replace('\n', ' | ')[:420])
     shot(pg, 'b_drt')
     pg.click('#drt-search'); pg.wait_for_function('document.getElementById("scan-msg") && !/Computing/.test(document.getElementById("scan-msg").textContent)', timeout=60000); pg.wait_for_timeout(200)
@@ -205,7 +206,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     pg.select_option('#drt-method', 'gold'); pg.wait_for_timeout(3000); print('gold:', pg.inner_text('#drt-peaks').split('\n')[-1][:160])
     pg.select_option('#drt-method', 'tikhonov'); pg.wait_for_timeout(300)
     pg.set_viewport_size({'width': 1100, 'height': 650})
-    pg.evaluate("Y.cmd.runCommand('select>>^demo_0[0-3]$')"); pg.click('[data-tab="drt"]'); pg.wait_for_timeout(800)
+    pg.evaluate("Y.cmd.runCommand('select>>^sofc_6[5-8]0C$')"); pg.click('[data-tab="drt"]'); pg.wait_for_timeout(800)
     print('DRT curves drawn for 4 selected:', pg.evaluate("Y.drtTab.plots()[1].series.length"))
     with pg.expect_download() as dl:
         pg.click('#drt-all')
@@ -224,7 +225,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     pg.set_viewport_size({'width': 1440, 'height': 900})
     pg.fill('#cmdline', 'zhit'); pg.press('#cmdline', 'Enter'); pg.wait_for_timeout(400); print('zhit:', status(pg))
     # history: restore from the Log, then undo the restore
-    pg.evaluate("Y.cmd.runCommand('select>>^demo_01$')"); pg.wait_for_timeout(100)
+    pg.evaluate("Y.cmd.runCommand('select>>^sofc_660C$')"); pg.wait_for_timeout(100)
     v0 = pg.evaluate('[Y.state.first().zr[3], Y.state.first().zi[3]]')
     for c in ['rndz>>4', 'negate_zi']:
         pg.fill('#cmdline', c); pg.press('#cmdline', 'Enter'); pg.wait_for_timeout(150)
@@ -240,7 +241,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     print('  info:', pg.inner_text('#history-info')[:120])
     shot(pg, 'd_log')
     # contributions follow the legend; normalization by electrode area and back
-    pg.evaluate("Y.cmd.runCommand('select>>^demo_02$')"); pg.evaluate("Y.app.showTab('nyq')"); pg.wait_for_timeout(100)
+    pg.evaluate("Y.cmd.runCommand('select>>^sofc_670C$')"); pg.evaluate("Y.app.showTab('nyq')"); pg.wait_for_timeout(100)
     pg.keyboard.press('F9'); pg.wait_for_timeout(1500)
     contrib(pg, True); pg.evaluate("Y.app.showTab('nyq')"); pg.wait_for_timeout(300)
     cvis = pg.evaluate("""() => { const n = Y.plots._plots.nyq, id = Y.state.first().id, parts = () => n.visibleSeries().filter(s => String(s.group).startsWith('part')).length;
@@ -272,7 +273,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     pg.evaluate("Y.app.showTab('nyq')"); pg.evaluate('Y.state.selectAll()'); pg.wait_for_timeout(300); shot(pg, '9_dark_nyq')
     # ---- menus and buttons follow the situation; square Nyquist plot
     pg.emulate_media(color_scheme='light')
-    pg.evaluate("Y.cmd.runCommand('select>>^demo_03$')"); pg.evaluate("Y.app.showTab('nyq')"); pg.wait_for_timeout(200)
+    pg.evaluate("Y.cmd.runCommand('select>>^sofc_680C$')"); pg.evaluate("Y.app.showTab('nyq')"); pg.wait_for_timeout(200)
     unm = lambda: [m for m in menu_state('data') if m[0].startswith('Unmask')][0]
     a = unm(); pg.evaluate("Y.state.first().mask[2] = 1; Y.bus.emit('data')"); pg.wait_for_timeout(50); b2 = unm()
     pg.evaluate("Y.state.first().mask[2] = 0; Y.bus.emit('data')")
@@ -350,7 +351,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     t0 = time.time(); pg.click('#btn-stop'); pg.wait_for_function('!Y.state.S.busy', timeout=120000); dt = time.time() - t0
     after = pg.evaluate("Y.state.selected().map(d => d.p.R2)")
     print('stop: busy cleared %.2f s after Stop | values of the datasets not fitted unchanged: %s |' % (dt, before == after), status(pg)[:90])
-    pg.evaluate("Y.state.setSetting('method', 'TRDL'); Y.state.setSetting('maxIter', 2500); Y.cmd.runCommand('select>>^demo_0[0-2]$')")
+    pg.evaluate("Y.state.setSetting('method', 'TRDL'); Y.state.setSetting('maxIter', 2500); Y.cmd.runCommand('select>>^sofc_6[5-7]0C$')")
     pg.click('#btn-fit'); pg.wait_for_function('!Y.state.S.busy', timeout=60000)
     print('  next fit after the stop:', status(pg)[:70])
     # a project saved with its Log, written in UTF-16 and opened through the file reader: the Log comes back with its

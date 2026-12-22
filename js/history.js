@@ -67,7 +67,8 @@ Y.history = (function () {
     if (b) b.remove();
     if (pending === pt.id) pending = null;
   }
-  // opts.settings: also keep the settings (for actions that replace them, such as opening a project).
+  // opts.settings: also keep the settings and the start values of new elements (for actions that replace them, such as
+  // opening a project).
   // opts.merge: a key for a burst of small edits (mouse wheel or arrow keys on one parameter). While the newest restore
   // point has the same key and is less than MERGE_MS old (counted from the last edit), no new one is taken, so the
   // burst is one step of undo and older restore points are not pushed out.
@@ -77,6 +78,7 @@ Y.history = (function () {
     var recs = S.datasets.map(record);
     var pt = { id: nextId++, label: label, time: new Date(), cdc: S.model.cdc, limits: JSON.parse(JSON.stringify(S.model.limits)),
                settings: opts && opts.settings ? JSON.parse(JSON.stringify(S.settings)) : null,
+               elements: opts && opts.settings ? JSON.parse(JSON.stringify(Y.elementOverrides || {})) : null,
                shared: Object.assign({}, S.model.shared), recs: recs, sel: Array.from(S.sel), simCount: S.simCount, merge: merge, at: now };
     if (fullSize(pt) > MAX_BYTES) {                      // the datasets alone take more than the memory for restore points
       recs.forEach(forget); relink(); pending = null;
@@ -94,6 +96,7 @@ Y.history = (function () {
   function takePending() { var p = pending; pending = null; return p; }
 
   function apply(pt) {
+    if (pt.elements) { Y.elementOverrides = JSON.parse(JSON.stringify(pt.elements)); Y.state.saveElementOverrides(); }
     if (pt.settings) Y.state.replaceSettings(JSON.parse(JSON.stringify(pt.settings)));
     if (pt.cdc !== S.model.cdc) Y.state.setModel(pt.cdc ? Y.circuit.parse(pt.cdc) : null, { limits: pt.limits, shared: pt.shared, quiet: true });
     else {

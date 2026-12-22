@@ -28,7 +28,7 @@ Y.datasetsPanel = (function () {
   function render() {
     if (!S.datasets.length) {
       list.innerHTML = '<div class="empty-list"><p>No datasets yet.</p><p>Use File, drop files on this window, or ' +
-        '<button type="button" class="link" data-act="demo">load 24 demo spectra</button>.</p></div>';
+        '<button type="button" class="link" data-act="demo">load the demo (24 SOFC spectra and their circuit)</button>.</p></div>';
     } else list.innerHTML = S.datasets.map(rowHTML).join('');
     list.setAttribute('role', S.datasets.length ? 'listbox' : 'group');     // the empty list holds a text and a button, not options
     if (S.datasets.length) list.setAttribute('aria-multiselectable', 'true'); else list.removeAttribute('aria-multiselectable');

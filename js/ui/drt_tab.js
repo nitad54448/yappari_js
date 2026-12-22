@@ -4,6 +4,12 @@
  *  A summary line under the toolbar, in every view, gives the misfit, R∞, Rpol and number of peaks of the first
  *  selected dataset and says which views show it alone. Residuals are signed, Z − Z drt, absolute or relative to
  *  |Z| as the Residuals setting says, on a linear axis.
+ *  Auto (setting drtAuto, on by default): λ, or the Gold iterations, is the value Search λ would suggest for the first
+ *  selected dataset, found again when that dataset, its data, the method or the data used change (a scan of the
+ *  misfit alone, in slices, kept per dataset) and used for every distribution drawn. Moving the slider, typing a
+ *  value or choosing one in Search λ turns Auto off.
+ *  The peaks of the table are marked on the g plot of the first selected dataset: a dot on g at the τ of the peak,
+ *  a dashed line down to the axis, and the number of the peak in the table with its frequency or τ.
  */
 Y.drtTab = (function () {
   'use strict';
@@ -51,6 +57,10 @@ Y.drtTab = (function () {
     $('#drt-par').setAttribute('aria-label', gold() ? 'Gold iterations' : 'Regularisation λ');
     if (document.activeElement !== $('#drt-par')) $('#drt-par').value = parText();
     $('#drt-search').textContent = gold() ? 'Search iterations…' : 'Search λ…';
+    $('#drt-auto').checked = !!st.drtAuto;
+    $('#drt-auto-l').title = 'Chooses ' + (gold() ? 'the number of iterations' : 'λ') + ' for the first selected dataset: the value Search ' +
+      (gold() ? 'iterations' : 'λ') + ' would suggest, the strongest regularisation whose misfit stays within 10 % of the best. ' +
+      'It is used for every distribution drawn and for Save DRT. Moving the slider or typing a value turns Auto off.';
   }
 
   function tipG(s, i) {
@@ -80,10 +90,12 @@ Y.drtTab = (function () {
       };
     });
     function set(key, val) { Y.state.setSetting(key, val); syncControls(); schedule(); }
+    function manual(key, val) { Y.state.setSetting('drtAuto', false); set(key, val); }   // a value of one's own: Auto off
     $('#drt-method').addEventListener('change', function (e) { set('drtMethod', e.target.value); });
     $('#drt-source').addEventListener('change', function (e) { set('drtSource', e.target.value); });
     $('#drt-x').addEventListener('change', function (e) { Y.state.setSetting('drtX', e.target.value); [P.res, P.g, P.z].forEach(function (p) { p.setOptions({ xlabel: xLabel() }); }); render(true); });
-    $('#drt-slider').addEventListener('input', function (e) { set(gold() ? 'drtIter' : 'drtLambda', +e.target.value); });
+    $('#drt-slider').addEventListener('input', function (e) { manual(gold() ? 'drtIter' : 'drtLambda', +e.target.value); });
+    $('#drt-auto').addEventListener('change', function (e) { set('drtAuto', e.target.checked); });
     // typed value: Gold iterations from 1 to LIMITS.goldIter, λ from 1e-12 to 1000 (Y.state.LIMITS); outside the
     // slider's range, the slider is widened to it (syncControls)
     $('#drt-par').addEventListener('change', function (e) {
@@ -94,13 +106,13 @@ Y.drtTab = (function () {
           'λ: enter a number from 1E' + L.lambdaLog[0] + ' to 1E' + L.lambdaLog[1] + '.', 'warn');
         syncControls(); return;
       }
-      set(gold() ? 'drtIter' : 'drtLambda', lg);
+      manual(gold() ? 'drtIter' : 'drtLambda', lg);
     });
     $('#drt-search').addEventListener('click', searchDialog);
     $('#drt-all').addEventListener('click', saveSelected);
     ['selection', 'data', 'datasets'].forEach(function (ev) { Y.bus.on(ev, function () { if (visible()) schedule(); }); });
     Y.bus.on('settings', function (k) {
-      if (k === '*' || k === 'analysisMasked') { syncControls(); if (visible()) schedule(); }
+      if (k === '*' || k === 'analysisMasked' || k === 'drtAuto') { syncControls(); if (visible()) schedule(); }
       else if (k === 'resid' && current) render(true);
     });
     Y.bus.on('theme', function () { if (current) render(false); });
@@ -133,6 +145,7 @@ Y.drtTab = (function () {
   function update() {
     var my = ++gen, sel = Y.plots.plotted(), ds = Y.state.first() || sel[0];
     if (!ds) { current = null; lastId = null; clear('Select one or more datasets to see their distribution of relaxation times.'); return; }
+    if (S.settings.drtAuto && !autoReady(ds, my)) return;     // λ is being chosen; update() runs again when it is
     var o = opts(), rest = sel.filter(function (d) { return d !== ds; });
     var list = gold() ? [ds] : [ds].concat(rest).slice(0, MAX_OVERLAY), all = [], t0 = performance.now(), i = 1;
     try { ds.drt = calc(ds, o); all.push({ ds: ds, r: ds.drt }); }
@@ -154,6 +167,36 @@ Y.drtTab = (function () {
       if (i < list.length) setTimeout(more, 0); else show(true);
     })();
   }
+  // Auto: the value Search λ would suggest for ds (Y.drt.bestIndex on a scan of the misfit), kept in ds.drtAuto with
+  // the method, data used and a fingerprint of the points; true when it is known (and set), false while it is scanned
+  function fingerprint(ad) {
+    var h = 0;
+    for (var k = 0; k < ad.f.length; k++) h += Math.log(ad.f[k]) + (k + 1) * ad.zr[k] + (k + 2) * ad.zi[k];
+    return ad.f.length + ':' + h;
+  }
+  function useAuto(v) {
+    if (v == null) return;
+    var key = gold() ? 'drtIter' : 'drtLambda', lv = Math.log10(v);
+    if (S.settings[key] !== lv) { Y.state.setSetting(key, lv); syncControls(); }
+  }
+  function autoReady(ds, my) {
+    var st = S.settings, ad = Y.state.analysisData(ds), key = [st.drtMethod, st.drtSource, !!st.analysisMasked, fingerprint(ad)].join('|');
+    if (ds.drtAuto && ds.drtAuto.key === key) { useAuto(ds.drtAuto.value); return true; }
+    var values = Y.drt.scanValues(st.drtMethod, gold() ? 25 : 31), sc, k = 0, what = gold() ? 'the number of Gold iterations' : 'λ';
+    try { sc = Y.drt.scanner(ad, { method: st.drtMethod, source: st.drtSource }, values, true); }
+    catch (e) { ds.drtAuto = { key: key, value: null }; return true; }      // the DRT itself says what is wrong
+    (function step() {
+      if (my !== gen) return;                                                // a newer update took over
+      var t = performance.now();
+      while (k < sc.total && performance.now() - t < 30) sc.step(k++);
+      if (k < sc.total) { summary('Choosing ' + what + ' for ' + ds.name + '… ' + Math.round(100 * k / sc.total) + ' %'); setTimeout(step, 0); return; }
+      var b = Y.drt.bestIndex(sc.result, st.drtMethod);
+      ds.drtAuto = { key: key, value: b >= 0 ? values[b] : null };
+      update();
+    })();
+    return false;
+  }
+
   function clear(msg) {
     [P.res, P.g, P.z].forEach(function (p) { p.o.empty = emptyText(); p.setSeries([]); });
     $('#drt-peaks').innerHTML = '<p class="hint">' + esc(msg) + '</p>';
@@ -174,6 +217,7 @@ Y.drtTab = (function () {
     });
     if (auto) [P.res, P.g, P.z].forEach(function (p) { p.auto = true; });
     P.g.o.legend = multi;
+    P.g.notes = peakNotes(r, xf, multi ? Y.plots.color(current.ds) : C.g, 'g' + current.ds.id);
     P.g.setSeries(current.all.map(function (it) {
       return { name: it.ds.name, group: 'g' + it.ds.id, x: Float64Array.from(it.r.tau, function (t) { return xf ? 1 / (2 * Math.PI * t) : t; }), y: it.r.g,
                color: multi ? Y.plots.color(it.ds) : C.g, mode: multi ? 'lines' : 'area', width: multi ? 1.6 : 1.4, hover: true, legend: true, r: it.r };
@@ -194,12 +238,30 @@ Y.drtTab = (function () {
     var others = multi ? ' The spectrum, residuals and peaks are those of ' + name + ', the first of ' + n + ' selected datasets; g shows ' +
       (current.left > 0 ? current.all.length + ' of them (the most drawn at once).' : 'all ' + current.all.length + '.') :
       (gold() && S.sel.size > 1 ? ' Gold is slow: only ' + name + ', the first selected dataset, is computed.' : '');
-    summary(name + ': misfit ' + (100 * r.err).toFixed(2) + ' % rms, R∞ = ' + fmt(r.rinf) + ' ' + u + ', Rpol = ' + fmt(r.rpol) + ' ' + u + ', ' +
+    var auto = S.settings.drtAuto ? (gold() ? parText() + ' iterations' : 'λ = ' + parText()) + ' (Auto), ' : '';
+    summary(name + ': ' + auto + 'misfit ' + (100 * r.err).toFixed(2) + ' % rms, R∞ = ' + fmt(r.rinf) + ' ' + u + ', Rpol = ' + fmt(r.rpol) + ' ' + u + ', ' +
       (np ? np + (np === 1 ? ' peak.' : ' peaks.') : 'no peak.') + others, r.inductive ? name + ': ' + inductiveNote(r) : '');
     $('#drt-peaks').innerHTML = '<table class="grid compact"><thead><tr><th>Peaks of ' + esc(name) + '</th><th>1/(2πτ) /Hz</th><th>τ /s</th><th>R /' + u + '</th><th>C = τ/R /' + Y.state.unitFor('F', current.ds) + '</th><th>of Rpol</th></tr></thead><tbody>' +
       (rows || '<tr><td colspan="6">No peak</td></tr>') + '</tbody></table><p class="hint">R∞ ' +
       (r.source === 'im' ? 'is the mean of what remains of Zr' : 'is fitted with g') + ', Rpol is the area of g. ' + r.f.length + ' points, ' + r.tau.length + ' τ values, ' +
       Math.round(current.ms) + ' ms. R and C of each peak are estimates, useful as start values.</p>';
+  }
+
+  // g at time constant tau, interpolated in ln τ (the τ grid is in either order)
+  function gAt(r, tau) {
+    var t = r.tau, g = r.g, n = t.length, lt = Math.log(tau);
+    for (var j = 0; j + 1 < n; j++) {
+      var a = Math.log(t[j]), b = Math.log(t[j + 1]);
+      if ((lt - a) * (lt - b) <= 0) return a === b ? g[j] : g[j] + (g[j + 1] - g[j]) * (lt - a) / (b - a);
+    }
+    return NaN;
+  }
+  // the peak markers of the g plot, numbered as in the peaks table
+  function peakNotes(r, xf, color, group) {
+    return r.peaks.map(function (p, k) {
+      return { x: xf ? p.f : p.tau, y: gAt(r, p.tau), color: color, ink: Y.theme.get().ink, group: group, drop: true,
+               text: (k + 1) + ': ' + (xf ? Y.plots.fmtF(p.f, 3) : fmt(p.tau) + ' s') };
+    }).filter(function (nt) { return isFinite(nt.y); });
   }
 
   function describe(o) {
@@ -291,9 +353,10 @@ Y.drtTab = (function () {
       closed = true;
       if (plot) plot.destroy();
       if (v == null) return;
+      Y.state.setSetting('drtAuto', false);                // a chosen value: Auto would replace it
       Y.state.setSetting(isGold ? 'drtIter' : 'drtLambda', Math.log10(v));
       syncControls(); schedule(true);
-      Y.ui.toast('DRT ' + (isGold ? 'iterations set to ' + v : 'λ set to ' + fmt(v)) + '.', 'ok');
+      Y.ui.toast('DRT ' + (isGold ? 'iterations set to ' + v : 'λ set to ' + fmt(v)) + '. Auto is off.', 'ok');
     });
   }
 

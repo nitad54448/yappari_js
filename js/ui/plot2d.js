@@ -29,6 +29,8 @@
  *  The canvas says what it shows in its aria-label (axes, series, ranges), kept up to date by draw().
  *  series.shape: 0 square (default), 1 circle, 2 triangle, 3 diamond, 4 triangle pointing down, so that datasets
  *         differ by more than their colour.
+ *  plot.notes: labelled points drawn over the series, [{x, y, text, color, ink, group, drop}] (frequency labels,
+ *         DRT peaks); a note with a group is hidden with that series, drop adds a dashed line down to the x axis.
  */
 Y.Plot2D = (function () {
   'use strict';
@@ -715,20 +717,26 @@ Y.Plot2D = (function () {
     else if (shape === 3) { a = h * 1.41; c.moveTo(x, y - a); c.lineTo(x + a, y); c.lineTo(x, y + a); c.lineTo(x - a, y); c.closePath(); }
     else { a = h * 1.5; var d = shape === 4 ? -1 : 1; c.moveTo(x, y - d * a); c.lineTo(x + a, y + d * a * 0.8); c.lineTo(x - a, y + d * a * 0.8); c.closePath(); }
   }
-  // labels attached to data points (frequency labels on Nyquist plots): {x, y, text, color}
+  // labels attached to data points (frequency labels on Nyquist plots, DRT peaks): {x, y, text, color, ink, group, drop};
+  // ink: colour of the text if not color; group: hidden with that series group; drop: a dashed line down to the x axis
   P._notes = function (c, T) {
     if (!this.notes || !this.notes.length) return;
-    var b = this.box, self = this;
+    var b = this.box, self = this, h = this.hidden;
     c.font = T.fontSize + 'px ' + T.font; c.textBaseline = 'bottom'; c.textAlign = 'left'; c.lineJoin = 'round';
     this.notes.forEach(function (nt) {
+      if (nt.group != null && h.has(nt.group)) return;
       var a = self.tx(nt.x), bb = self.ty(nt.y);
       if (!isFinite(a) || !isFinite(bb)) return;
       var X = self.px(a), Yp = self.py(bb);
       if (X < b.x0 || X > b.x1 || Yp < b.y0 || Yp > b.y1) return;
+      if (nt.drop) {
+        c.save(); c.strokeStyle = nt.color; c.lineWidth = 1; c.setLineDash([4, 3]);
+        c.beginPath(); c.moveTo(X, Yp); c.lineTo(X, b.y1); c.stroke(); c.restore();
+      }
       c.fillStyle = nt.color; c.beginPath(); c.arc(X, Yp, 3.2 * T.ms, 0, 2 * Math.PI); c.fill();
       var tw = c.measureText(nt.text).width, tx = X + 7 + tw > b.x1 ? X - 7 - tw : X + 7, ty = Yp - T.fontSize - 6 < b.y0 ? Yp + T.fontSize + 6 : Yp - 5;
       c.lineWidth = 3; c.strokeStyle = T.bg; c.strokeText(nt.text, tx, ty);
-      c.fillStyle = nt.color; c.fillText(nt.text, tx, ty);
+      c.fillStyle = nt.ink || nt.color; c.fillText(nt.text, tx, ty);
     });
   };
   // inFrame: only points inside the frame, so a point just past the edge does not hide a nearer one inside it
