@@ -269,7 +269,8 @@ td:first-child { white-space: nowrap; }
 <h3>Options</h3>
 <table>
   <tr><th>Option</th><th></th></tr>
-  <tr><td>Maximum elements, allowed elements</td><td>which circuits of the catalogue are fitted</td></tr>
+  <tr><td>Maximum elements, allowed elements</td><td>which circuits of the catalogue are fitted. Circuits listed in <a href="#priors"><code>catalog/priors.txt</code></a> that the catalogue does not contain are fitted too, if all their elements are ticked: with the default catalogue, circuits with Wo, Ws, G or HN come only from that list.</td></tr>
+  <tr><td>Also fit the circuits listed … that have more elements than the maximum</td><td>off by default: adds the larger circuits of <code>catalog/priors.txt</code> (up to 11 elements in the shipped file)</td></tr>
   <tr><td>Ranking</td><td>Bayesian (default, <a href="#bayes">below</a>) or BIC with an extra penalty λ per element</td></tr>
   <tr><td>Random starts per circuit</td><td>4 to 32 (default 8). Start values are drawn so that every element is visible in the measured window: a random frequency inside the data range and a random |Z| around the measured ones (n of Q between 0.6 and 1). Starts run in rounds of 4; a circuit stops early once two starts reach the same minimum.</td></tr>
   <tr><td>Seed</td><td>the same seed gives the same starts, whatever the number of workers</td></tr>
@@ -317,7 +318,7 @@ param    Q_n       normal  0.85  0.15</code></pre>
   <tr><td><code>param name normal mean sd</code></td><td>normal prior of n, α or β</td></tr>
 </table>
 <p>Parameter names: R, C, L, Q, Q_n, W, Wo_A, Wo_B, Ws_A, Ws_B, G_R, G_tau, HN_R, HN_tau, HN_a, HN_b. Lines that cannot be read are reported in the status line of the search and skipped.</p>
-<p>The shipped draft weights each circuit as 1 + its occurrences in the literature list of Van Haeverbeke et al. (circuits from published studies in seven domains, with their DOIs in the comments) + 2 × the reviews and benchmarks that present it as a standard model (Lazanas &amp; Prodromidis; Gamry; Zhang et al.; Schaeffer, Gasper et al.). Adapt it to your field: raise the circuits your community uses, set 0 for those that make no physical sense for your system.</p>
+<p>The shipped draft weights each circuit as 1 + its occurrences in the literature list of Van Haeverbeke et al. (circuits from published studies in seven domains, with their DOIs in the comments) + 2 × the reviews and benchmarks that present it as a standard model (Lazanas &amp; Prodromidis; Gamry; Zhang et al.; Schaeffer, Gasper et al.). Circuits without a counted source have a fixed weight: 2 for standard models, 1 for plausible extensions and for the circuits of the open AIA-EIS library. Every listed circuit is fitted, also when the catalogue does not contain it (see the options above). Adapt it to your field: raise the circuits your community uses, set 0 for those that make no physical sense for your system.</p>
 
 <h2 id="saving">Saving and opening data</h2>
 <p>The program does not keep the datasets between sessions: save before closing the page. Saved files are downloaded by the browser.</p>

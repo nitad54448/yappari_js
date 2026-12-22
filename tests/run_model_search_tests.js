@@ -225,5 +225,48 @@ async function equivSelectHold(){
   finished('apply');await pOpen;assert(applied);console.log('PASS equivSelectHold');
  }finally{finished(null);await pOpen.catch(()=>{});}
 }
-(async()=>{for(const action of ['cancel','apply','stopApply','completeApply','applySigma','reject','failedFinal','noSeed'])await lifecycle(action);await equivSelectHold();})().catch(e=>{console.error(e);process.exitCode=1});
+// circuits of the prior file that the catalogue does not contain
+{
+ const text=fs.readFileSync(path.join(__dirname,'../catalog/priors.txt'),'utf8'),pr=Y.modelRank.parsePriors(text);
+ const all=Object.fromEntries(Object.keys(Y.elements).map(k=>[k,true])),rclqw={R:1,C:1,L:1,Q:1,W:1},present=Object.create(null);
+ for(let n=1;n<=5;n++)fs.readFileSync(path.join(__dirname,`../catalog/models_${n}_elements.txt`),'utf8').split(/\r?\n/).forEach(l=>{if(l&&l[0]!=='#')present[Y.modelRank.canon(Y.circuit.parse(l))]=true;});
+ const codes=(a,m,big)=>M.listedCircuits(pr,present,a,m,big).map(x=>x.cdc);
+ assert.deepEqual(codes(rclqw,5,false),[],'the catalogue has every listed R, C, L, Q, W circuit up to 5 elements');
+ const five=codes(all,5,false);
+ for(const c of ['RWo','RWs','RG','(RC)GG','R(C[RWs])','R(Q[RWo])'])assert(five.includes(c),c+' is fitted from the list');
+ assert(M.listedCircuits(pr,present,all,5,false).every(x=>x.count<=5));
+ const every=codes(all,5,true);
+ for(const k in pr.circuits)assert(present[k]||every.includes(pr.circuits[k].code),pr.circuits[k].code+' must be reachable');
+ assert.deepEqual(M.listedCircuits(Y.modelRank.parsePriors('circuit\tRWo\t0\n'),{},all,5,true),[],'weight 0 stays excluded');
+ // the largest ones give valid fit jobs
+ for(const x of M.listedCircuits(pr,present,all,5,true)){const c=M.candidate(x.cdc,all,x.count),j=M.jobs(c,data,{method:'TRDL',weight:'mod2',maxIter:5,tol:1e-8},M.streamFor(1,c.prog.cdc),1)[0];assert(j.p.length===x.parameters&&Array.from(j.p).every(isFinite),x.cdc);}
+ console.log('PASS listed circuits outside the catalogue');
+}
+// a whole search with the real fit: RWo is only in the prior file, and must win on its own spectrum
+async function listedSearch(mode){
+ const f=Float64Array.from({length:25},(_,i)=>Math.pow(10,4-6*i/24)),z=Y.circuit.impedance(Y.circuit.compile(Y.circuit.parse('RWo')),f,Float64Array.from([20,50,2]));
+ const d={f,zr:z.re.map((v,k)=>v*(1+2e-3*Math.sin(7*k))),zi:z.im.map((v,k)=>v*(1+2e-3*Math.cos(5*k)))},ds={id:'l',fit:{},p:{}};
+ let finished,finish=new Promise(r=>finished=r),body,applied=null,fitted=new Set();
+ global.fetch=async url=>({ok:true,status:200,text:async()=>/priors/.test(url)?'default\t0.5\ncircuit\tRWo\t2\ncircuit\tR(QR)\t9\ncircuit\tRWs\t0\ncircuit\tR(C[RWo])\t3\ncircuit\tRG\t2\n':/models_2/.test(url)?'RC\nRQ\nRW\n':/models_3/.test(url)?'R(RQ)\nR(RC)\n':''});
+ global.document={createElement:tag=>new Node(tag)};
+ Y.ui={toast:(m,k)=>{if(k==='err')throw Error(m)},modal:async opts=>{
+  body=opts.body;const c=body.controls;
+  if(opts.title==='Search models'){Object.assign(c,{'.search-max':{value:'3'},'.search-mode':{value:mode},'.search-large':{checked:mode==='bic'},'.search-kinds input[type=checkbox]:checked':['R','C','Q','W','Wo','Ws'].map(value=>({value})),
+   '.search-starts':{value:'8'},'.search-seed':{value:'3'},'.search-maxse':{value:'50'},'.search-drop-bounds':{checked:false},'.search-drop-se':{checked:false}});return true;}
+  ['.search-status','.search-progress','.search-count','tbody','.search-note'].forEach(k=>c[k]=new Node('p'));c['.search-results']={classList:{toggle(){}}};opts.onOpen(body);
+  const wait=setInterval(()=>{if(/^Search (complete|stopped)/.test(c['.search-status'].textContent)){clearInterval(wait);finished('apply');}},20);return finish;}};
+ Y.app={fitMode:()=>'single'};
+ Y.state={S:{busy:false,datasets:[ds],settings:{method:'TRDL',weight:'mod2',maxIter:300,tol:1e-10}},selected:()=>[ds],fitData:()=>d,setBusy:v=>{Y.state.S.busy=v},setModel:t=>{applied=Y.circuit.compile(t).cdc},applyResult:()=>{}};
+ Y.history={take:()=>{}};Y.bus={emit:()=>{}};
+ Y.pool={fitMany:(batch,cb)=>({promise:new Promise(r=>setTimeout(()=>{batch.forEach((j,i)=>{fitted.add(j.cdc);cb(Y.fit.run(j),i);});r([]);},0)),cancel(){}})};
+ await M.open();
+ const big=mode==='bic';
+ assert.equal(applied,'R1Wo1',mode+': the listed circuit wins on its own spectrum');
+ assert.equal(fitted.has('R1(C1[R2Wo1])'),big,'more elements than the maximum only when asked for');
+ assert(!fitted.has('R1Ws1'),'weight 0 is not fitted');assert(!fitted.has('R1G1'),'an element that is not ticked is not fitted');
+ assert.equal([...fitted].filter(c=>c==='R1(Q1R2)'||c==='R1(R2Q1)').length,1,'a circuit of both sources is fitted once');
+ assert(body.controls['.search-count'].textContent.includes((big?2:1)+' added from catalog/priors.txt'),body.controls['.search-count'].textContent);
+ console.log('PASS search of listed circuits '+mode);
+}
+(async()=>{for(const action of ['cancel','apply','stopApply','completeApply','applySigma','reject','failedFinal','noSeed'])await lifecycle(action);await equivSelectHold();await listedSearch('bayes');await listedSearch('bic');})().catch(e=>{console.error(e);process.exitCode=1});
 console.log(checks+' model search tests passed');

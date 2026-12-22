@@ -23,8 +23,9 @@
 # No published statistics of how often each circuit is used were found: the ML studies that collected circuits from
 # papers (Zhu et al., arXiv:1907.01802, ~250 spectra, 5 classes; Schaeffer et al. S23) report class sets, not
 # literature frequencies. The literature list below is therefore the only occurrence count.
-# The last section (textbook circuits without a counted source) uses a fixed scale instead: 2 = standard textbook
-# model, 1 = plausible extension; raise them by the rule above once sources are added.
+# The sections after the literature list (circuits without a counted source) use a fixed scale instead: 2 = standard
+# textbook model, 1 = plausible extension or circuit of a library; raise them by the rule above once sources are added.
+# The search also fits the circuits listed here that the catalogue does not contain (Wo, Ws, G; more than 7 elements).
 #   lit  Literature list of M. Van Haeverbeke, M. Stock, B. De Baets, "Equivalent electrical circuits and their use across
 #        electrochemical impedance spectroscopy application domains", IEEE Access 10 (2022) 51363,
 #        doi:10.1109/ACCESS.2022.3174067: 120 circuits from published studies in 7 domains (animals, plants,
@@ -42,6 +43,9 @@
 #        Z24   R. Zhang et al., npj Mater. Degrad. 8 (2024) 120, doi:10.1038/s41529-024-00537-8 (corrosion, coatings)
 #        S23   J. Schaeffer, P. Gasper et al., J. Electrochem. Soc. 170 (2023) 060512, arXiv:2302.03362 (solid-state
 #              batteries, BatteryDEV / QuantumScape benchmark classes)
+#   Not counted in the weights:
+#        K24   S. Karmakar, arXiv:2406.15467 (2024) (tutorial review, electroceramics: grain, grain boundary, electrode)
+#        AIA   circuit library of AIA-EIS, github.com/DreamBoatOve/aia_eis (MIT licence)
 #
 default	0.5
 #
@@ -185,3 +189,106 @@ circuit	R(Q[R(CW)])	1	CPE in parallel with R in series with (C parallel W)
 # Multi-relaxation ladders
 circuit	R(QR)(QR)(QR)(QR)	1	four ZARCs (multi-interface cells)
 circuit	R(RC)(RC)(RC)(RC)	1	four-element Voigt ladder (distributed time constants)
+# Solid electrolytes, ceramics and mixed conductors, without a series resistance (added 2026-12-22)
+circuit	(RQ)	2	one depressed arc, bulk or grain boundary (K24, Fig. 6a)
+circuit	(RC)(RC)	2	bulk + grain boundary, ideal (brick-layer model)
+circuit	(RQ)Q	2	one depressed arc + blocking electrode
+circuit	(RQ)(RQ)Q	2	bulk + grain boundary + blocking electrode
+circuit	(RQC)	2	bulk with dielectric relaxation: R, CPE and high-frequency C in parallel
+circuit	(RQC)(RQ)	2	bulk (R, CPE, C) + grain boundary
+circuit	(RC)Q	1	ideal bulk arc + blocking electrode
+circuit	(RC)C	1	ideal bulk arc + ideally blocking electrode
+circuit	(RC)(RQ)	1	ideal bulk + depressed grain-boundary arc
+circuit	(RC)(RC)Q	1	ideal bulk + grain boundary + blocking electrode
+circuit	(RC)(RC)C	1	ideal bulk + grain boundary + ideally blocking electrode
+circuit	(RQC)Q	1	bulk (R, CPE, C) + blocking electrode
+circuit	(RQC)(RQC)	1	bulk + grain boundary, both R, CPE, C
+circuit	(RQC)(RQ)Q	1	bulk (R, CPE, C) + grain boundary + blocking electrode
+circuit	(RQ)W	1	one depressed arc + diffusion at the electrode
+circuit	(RQ)(RQ)W	1	bulk + grain boundary + diffusion at the electrode
+# Circuits of the AIA-EIS library (added 2026-12-22, all with weight 1: the library shows that a circuit is in use,
+# not how often). 38 more circuits of that library were already listed above and keep their weight; R(CR)(CR)S was left
+# out (element S not defined there). Its O (tanh) is written Ws and its T (coth) Wo, the usual meaning of these letters.
+circuit	(C[CQ])	1	AIA
+circuit	(C[RW])	1	AIA
+circuit	(Q[RQ])	1	AIA
+circuit	(R[WsR])	1	AIA
+circuit	(C[R(LR)])	1	AIA
+circuit	(CR[CR])	1	AIA
+circuit	LR(CR)	1	AIA
+circuit	R(CR)Ws	1	AIA
+circuit	R(CR)Wo	1	AIA
+circuit	LR(CR)Q	1	AIA
+circuit	LRQ(QR)	1	AIA
+circuit	R(CR[CR])	1	AIA
+circuit	R(CR[QR])	1	AIA
+circuit	R(QR[LR])	1	AIA
+circuit	R(QR[WsR])	1	AIA
+circuit	R(QR[QR])	1	AIA
+circuit	R(RC)(RW)	1	AIA
+circuit	(CR[CR][CR])	1	AIA
+circuit	(CR[LR][LR])	1	AIA
+circuit	LR(C[R(CR)])	1	AIA
+circuit	LR(CR[QR])	1	AIA
+circuit	LR(CR)(QR)	1	AIA
+circuit	LR(Q[R(CR)])	1	AIA
+circuit	LR(Q[R(QR)])	1	AIA
+circuit	LR(QR[CR])	1	AIA
+circuit	R(C[R(C[RWs])])	1	AIA
+circuit	R(C[R(C[RWo])])	1	AIA
+circuit	R(C[R(Q[RW])])	1	AIA
+circuit	R(CR)(CR)Ws	1	AIA
+circuit	R(CR)(CR)Wo	1	AIA
+circuit	R(CRQ[RW])	1	AIA
+circuit	R(QR)(R[WsR])	1	AIA
+circuit	R(C[R(Q[R(CR)])])	1	AIA
+circuit	R(C[R(Q[R(QR)])])	1	AIA
+circuit	R(C[R(QR)])(CR)	1	AIA
+circuit	R(CR[CR][CR])	1	AIA
+circuit	R(CR[QR][QR])	1	AIA
+circuit	R(CR[QR])(CR)	1	AIA
+circuit	R(CR[RW])(QR)	1	AIA
+circuit	R(CR)(QR)(CR)	1	AIA
+circuit	R(Q[R(Q[R(CR)])])	1	AIA
+circuit	R(QR[CR][CR])	1	AIA
+circuit	R(QR[CR][LR])	1	AIA
+circuit	R(QR[CR][WsR])	1	AIA
+circuit	R(QR[LR][LR])	1	AIA
+circuit	R(QR[QR][CR])	1	AIA
+circuit	R(QR[QR][WsR])	1	AIA
+circuit	R(QR)(QR)(CR)	1	AIA
+circuit	(CR[CR][CR][CR])	1	AIA
+circuit	(CR[LR][LR][LR])	1	AIA
+circuit	(QR[WsR][LR][LR])	1	AIA
+circuit	LR(C[R(Q[R(CR)])])	1	AIA
+circuit	LR(C[R(QR)])(CR)	1	AIA
+circuit	LR(CR[QR][RW])	1	AIA
+circuit	LR(CR[QR])(CR)	1	AIA
+circuit	LR(Q[R(LR)(CR)])	1	AIA
+circuit	LR(QR[LR][CR])	1	AIA
+circuit	R(C[R(Q[R(C[RW])])])	1	AIA
+circuit	R(C[R(Q[RW])])(CR)	1	AIA
+circuit	R(Q[R(QR)(Q[RW])])	1	AIA
+circuit	LR(C[R(Q[R(C[RW])])])	1	AIA
+circuit	R(C[R(Q[R(LR)(CR)])])	1	AIA
+circuit	R(CR[LR][LR][WsR])	1	AIA
+circuit	R(CR[QR][LR][CR])	1	AIA
+circuit	R(Q[R(C[R(LR)(CR)])])	1	AIA
+circuit	R(Q[R(Q[R(Q[R(CR)])])])	1	AIA
+circuit	R(QR[CR][LR][WsR])	1	AIA
+circuit	R(QR[CR][RW])(CR)	1	AIA
+circuit	R(QR[LR][LR][WsR])	1	AIA
+circuit	R(QR[QR][LR][WsR])	1	AIA
+circuit	R(QR[QR][QR][CR])	1	AIA
+circuit	(CR[CR][CR][CR][CR])	1	AIA
+circuit	(CR[LR][LR][LR][LR])	1	AIA
+circuit	(QR[WsR][CR][LR][QR])	1	AIA
+circuit	(QR[WsR][LR][LR][QR])	1	AIA
+circuit	LR(C[R(Q[R(LR)(CR)])])	1	AIA
+circuit	LR(CR[QR][LR][CR])	1	AIA
+circuit	LR(Q[R(C[R(LR)(CR)])])	1	AIA
+circuit	LR(Q[R(Q[R(LR)(CR)])])	1	AIA
+circuit	LR(QR[CR][LR][CR])	1	AIA
+circuit	R(Q[R(C[R(C[RW])])])(CR)	1	AIA
+circuit	R(CR[LR][LR][WsR][QR])	1	AIA
+circuit	R(QR[WsR][LR][LR][QR])	1	AIA

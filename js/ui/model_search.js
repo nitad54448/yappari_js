@@ -21,6 +21,21 @@ Y.modelSearch = (function () {
     return { tree: tree, prog: Y.circuit.compile(tree), elements: els.length, canon: Y.modelRank.canon(tree), key: Y.modelRank.elementKey(tree) };
   }
 
+  // circuits of the prior file that the catalogue lacks (Wo, Ws, G, HN, or more elements than its files): the search fits
+  // them as well. present: canonical codes already found in the catalogue; anySize: also those with more than max elements.
+  function listedCircuits(priors, present, allowed, max, anySize) {
+    var out = [];
+    Object.keys(priors.circuits).forEach(function (key) {
+      var item = priors.circuits[key];
+      if (present[key] || !(item.weight > 0)) return;
+      var count = Y.circuit.elements(Y.circuit.parse(item.code)).length;
+      if (count > max && !anySize) return;
+      var c = candidate(item.code, allowed, count);
+      if (c) out.push({ cdc: item.code, count: count, parameters: c.prog.names.length });
+    });
+    return out;
+  }
+
   // ---------------------------------------------------------------- seeded random numbers
   // mulberry32: small, fast, good enough for start values; one stream per circuit from (seed, code)
   function mulberry32(a) {
@@ -268,7 +283,8 @@ Y.modelSearch = (function () {
     setup.innerHTML = '<label>Maximum elements <select class="search-max">' + Array.from({ length: 7 }, function (_, i) {
       return '<option' + (i === 4 ? ' selected' : '') + '>' + (i + 1) + '</option>'; }).join('') + '</select></label><p>Allowed circuit elements</p><div class="search-kinds">' + kinds.map(function (k) {
       return '<label><input type="checkbox" value="' + k + '"' + (DEFAULT_KINDS[k] ? ' checked' : '') + '> ' + k + '</label>'; }).join(' ') + '</div>' +
-      '<p class="hint">The shipped circuit catalogue covers combinations of R, C, L, Q and W.</p>' +
+      '<p class="hint">The shipped circuit catalogue covers combinations of R, C, L, Q and W. Circuits with Wo, Ws, G or HN are fitted only if they are listed in catalog/priors.txt.</p>' +
+      '<p><label><input type="checkbox" class="search-large"> Also fit the circuits listed in catalog/priors.txt that have more elements than the maximum</label></p>' +
       '<p><label>Ranking <select class="search-mode"><option value="bayes" selected>Bayesian: evidence × literature prior (catalog/priors.txt)</option>' +
       '<option value="bic">BIC: fit + complexity penalty</option></select></label></p>' +
       '<p><label>BIC element penalty λ <input class="search-penalty" type="range" min="0" max="10" step="0.25" value="1" disabled> <output class="search-penalty-value">1</output></label></p>' +
@@ -300,6 +316,7 @@ Y.modelSearch = (function () {
     var max = Number(setup.querySelector('.search-max').value), allowed = {};
     setup.querySelectorAll('.search-kinds input[type=checkbox]:checked').forEach(function (e) { allowed[e.value] = true; });
     var mode = modeSel && modeSel.value === 'bic' ? 'bic' : 'bayes';
+    var large = setup.querySelector('.search-large'), anySize = !!(large && large.checked);
     var nStarts = Number(setup.querySelector('.search-starts').value), seed = Number(setup.querySelector('.search-seed').value.trim()) >>> 0;
     var filters = { bounds: setup.querySelector('.search-drop-bounds').checked, se: setup.querySelector('.search-drop-se').checked,
                     maxSE: num(setup.querySelector('.search-maxse').value) };
@@ -314,7 +331,7 @@ Y.modelSearch = (function () {
     var rows = [], selected = null, stopped = false, closed = false, active = null, controller = new AbortController(), logOther = -Infinity;
     function sink(lw) { logOther = Y.modelRank.logAddExp(logOther, lw); }
     var activeModels = [], priorText = '';
-    var scanned = 0, fitted = 0, invalid = 0, excluded = 0, attempts = 0, early = 0, rejected = 0, total = null, workers = workerCount(), label = 'Loading catalogue', dirty = true;
+    var scanned = 0, listed = 0, fitted = 0, invalid = 0, excluded = 0, attempts = 0, early = 0, rejected = 0, total = null, workers = workerCount(), label = 'Loading catalogue', dirty = true;
     var sortKey = 'score', ascending = false;
     var body = document.createElement('div');
     // [key, title, class of the column (style.css: c-num right-aligned, c-code circuit codes …)]
@@ -368,7 +385,7 @@ Y.modelSearch = (function () {
       if (closed) return;
       body.querySelector('.search-status').textContent = total === null ? label + (stopped ? '.' : ', counting eligible models…') :
         label + ' · ' + fitted + ' of ' + total + ' models done' + (stopped || fitted >= total ? '' : ', ' + (total - fitted) + ' remaining') + '.';
-      body.querySelector('.search-count').textContent = scanned + ' models scanned · ' + fitted + ' circuits fitted · ' + attempts + ' fits completed · ' +
+      body.querySelector('.search-count').textContent = scanned + ' models scanned · ' + (listed ? listed + ' added from catalog/priors.txt · ' : '') + fitted + ' circuits fitted · ' + attempts + ' fits completed · ' +
         early + ' stopped early (same minimum twice) · ' + invalid + ' invalid/skipped · ' + (excluded ? excluded + ' excluded (prior weight 0) · ' : '') +
         rejected + ' rejected (no converged fit' + (filters.bounds || filters.se ? ', or discarded by your filters' : '') + ') · ' + workers + ' workers' + (priorText ? ' · ' + priorText : '') + '.';
       var progress = body.querySelector('.search-progress');
@@ -451,8 +468,9 @@ Y.modelSearch = (function () {
     timer = setInterval(render, 400);
     async function run() {
       try {
+        var priors = await loadPriors(controller.signal), present = Object.create(null);
         if (mode === 'bayes') {
-          metric.priors = await loadPriors(controller.signal);
+          metric.priors = priors;
           priorText = 'priors: ' + metric.priors.source + ' (' + metric.priors.listed + ' circuits listed, default weight ' + metric.priors.defaultWeight + ')' +
             (metric.priors.warnings.length ? ', ' + metric.priors.warnings.length + ' warning(s): ' + metric.priors.warnings.slice(0, 3).join('; ') : '');
         }
@@ -472,6 +490,7 @@ Y.modelSearch = (function () {
             try {
               var c = candidate(cdc, allowed, n);
               if (!c) continue;
+              if (priors.circuits[c.canon]) present[c.canon] = true;
               if (c.prog.names.length >= 2 * data.f.length) { invalid++; continue; }
               if (mode === 'bayes' && !(Y.modelRank.weightOf(metric.priors, c.canon) > 0)) { excluded++; continue; }
               catalogue.push({ cdc: cdc, count: n });
@@ -479,6 +498,13 @@ Y.modelSearch = (function () {
           }
         }
         if (stopped) return;
+        // the listed circuits come first: they are few, and a search that is stopped early has then tried them
+        var extra = listedCircuits(priors, present, allowed, max, anySize).filter(function (item) {
+          if (item.parameters < 2 * data.f.length) return true;
+          invalid++; return false;
+        });
+        listed = extra.length;
+        catalogue = extra.concat(catalogue);
         total = catalogue.length; render();
         // Bounded batches fill the worker budget: each round sends up to four starts per circuit.
         var batchSize = Math.max(1, Math.ceil(workers / ROUND));
@@ -575,7 +601,7 @@ Y.modelSearch = (function () {
       }
     } finally { Y.state.setBusy(false); }
   }
-  return { open: open, why: why, candidate: candidate, jobs: jobs, startValues: startValues, dataRanges: dataRanges, streamFor: streamFor,
+  return { open: open, why: why, candidate: candidate, listedCircuits: listedCircuits, jobs: jobs, startValues: startValues, dataRanges: dataRanges, streamFor: streamFor,
            assess: assess, displayRows: displayRows, workerCount: workerCount, plot: plot, scoring: scoring, loadPriors: loadPriors,
            quality: quality, unreliable: unreliable, refinementJob: refinementJob, consider: consider, newItem: newItem };
 })();
