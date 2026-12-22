@@ -141,19 +141,19 @@ test('the Options menu shows what applies to the plot shown, with ticks for what
   const labels = () => [...openOptions().filter(it => !it.sep).map(it => it.label)];
   Y.state.setModel(Y.circuit.parse('R(RC)')); Y.state.selectIds(S.datasets.map(d => d.id)); flush();
   Y.state.setSetting('contrib', false); show('nyq');
-  assert.deepStrictEqual(labels(), ['Autoscale', 'Square', 'Plot labels', 'Contributions', 'Show labels', 'Click labels a point', 'Label frequency…', 'Show or hide series…']);
+  assert.deepStrictEqual(labels(), ['Autoscale', 'Square', 'Plot labels', 'Contributions', 'Frequency labels', 'Click labels a point', 'Label frequency…', 'Show or hide series…']);
   option('Contributions').act(); flush();
   assert.equal(S.settings.contrib, true); assert.equal(option('Contributions').checked, true);
   assert.equal(option('Stacked contributions').checked, false);
   option('Stacked contributions').act(); flush(); assert.equal(S.settings.contribStacked, true);
   Y.state.first().notes = [1000]; assert(option('Clear labels'));
   const click = option('Click labels a point'); assert.equal(click.checked, false); click.act(); assert.equal(option('Click labels a point').checked, true);
-  // Show labels: on by default; off hides the labels without removing them
-  assert.equal(Y.state.cleanSettings({}).showLabels, true); assert.equal(option('Show labels').checked, true);
+  // Frequency labels: on by default; off hides the labels without removing them
+  assert.equal(Y.state.cleanSettings({}).showLabels, true); assert.equal(option('Frequency labels').checked, true);
   Y.plots.refresh(false); flush(); assert.equal(P.nyq.notes.length, 1);
-  option('Show labels').act(); flush();
+  option('Frequency labels').act(); flush();
   assert.equal(S.settings.showLabels, false); assert.equal(P.nyq.notes.length, 0); assert.deepStrictEqual(Y.state.first().notes, [1000]);
-  option('Show labels').act(); flush(); assert.equal(P.nyq.notes.length, 1);
+  option('Frequency labels').act(); flush(); assert.equal(P.nyq.notes.length, 1);
   show('zi'); assert.deepStrictEqual(labels(), ['Autoscale', 'Contributions', 'Show or hide series…']);
   show('bode'); assert.deepStrictEqual(labels(), ['Autoscale', 'Contributions', 'Show or hide series…']);
   // |Z|: one dashed |Zk| per part of the series chain, never setting the limits; the phase plot has none

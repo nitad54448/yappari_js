@@ -350,7 +350,7 @@ Y.plots = (function () {
   // the Nyquist plot, Contributions to Nyquist, Zr, Zi and |Z|, θ, Stacked contributions to the Nyquist plot while contributions are shown,
   // Clear labels to a selection with labels. Show or hide series… is the keyboard form of a click on the legend.
   // Plot labels (setting nyqLegend, on by default) shows or hides the legend, the names of the curves; it hides no curve.
-  // Show labels hides the frequency labels without removing them (saved with the settings, on by default; adding a
+  // Frequency labels (setting showLabels, on by default) hides these labels without removing them (adding a
   // label turns it on again). Click labels a point is not saved: it starts off with each session.
   var clickLabels = false;
   function optionsMenu(btn) {
@@ -368,7 +368,7 @@ Y.plots = (function () {
     }
     if (nyq) {
       items.push({ sep: true });
-      items.push(toggle('Show labels', 'showLabels', 'Show the frequency labels of the selected datasets. Off hides them without removing them; adding a label turns this on again.'));
+      items.push(toggle('Frequency labels', 'showLabels', 'Show the frequency labels of the selected datasets. Off hides them without removing them; adding a label turns this on again.'));
       items.push({ label: 'Click labels a point', checked: clickLabels, tip: 'Clicking a point of the Nyquist plot adds or removes its frequency label.',
                    act: function () { clickLabels = !clickLabels; } });
       items.push({ label: 'Label frequency…', act: Y.cmd.labelDialog, off: Y.cmd.why('edit') });

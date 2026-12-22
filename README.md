@@ -520,7 +520,7 @@ on, and the commands of the plot shown; items that do not apply are left out:
 | Plot labels | Nyquist | on/off, on by default: shows the legend with the names of the curves (datasets, fit, contributions); off hides only the names, also in the saved image |
 | Contributions | Nyquist, Zr, Zi, \|Z\|, θ | on/off, the same setting as *Show contributions* in the Model tab (see [What is drawn](#what-is-drawn)) |
 | Stacked contributions | Nyquist, while contributions are shown | on/off |
-| Show labels | Nyquist | on/off, on by default: hides the frequency labels without removing them |
+| Frequency labels | Nyquist | on/off, on by default: shows the frequencies written at labelled points; off hides them without removing them |
 | Click labels a point | Nyquist | on/off, see [Frequency labels](#frequency-labels); starts off in each session |
 | Label frequency… | Nyquist | |
 | Clear labels | Nyquist, when a selected dataset has labels | |
@@ -570,8 +570,8 @@ reappear when the selection changes. Reports always include data and model curve
 
 *Label frequency…* (or `label>>1k`) labels the point nearest to that frequency, masked or not, in every selected
 dataset on the Nyquist plot; with *Click labels a point*, clicking a point adds or removes its label. *Clear labels*
-removes them. *Show labels* (on by default, saved with the settings) hides them without removing them; adding a label
-turns it on again.
+removes them. Turning off *Frequency labels* (plot *Options* menu, on by default, saved with the settings) hides them
+without removing them; adding a label turns it on again.
 
 ### Mouse
 
@@ -836,7 +836,7 @@ or double-click renames; drag to reorder. `select>>text` selects by name (regula
 | **Decimal mark** | The parameters, data and DRT text files write numbers with the *Local* mark (the one the browser's language uses), a point or a comma: *Settings → Data files*, and also in the *Save data* dialog. With the comma separator they are always points. |
 | **Save data of selected…** | Measured and/or model Zr, Zi (and σ when present), one block per dataset, chosen separator; masked points included, marked in a `masked` column. **Contributions** (off by default) adds `partK_Zr`, `partK_Zi` (at the row's frequency) for each part in series of the circuit (named on a `#contributions` line); values below 10⁻⁹ of the part's largest \|Z\| are written as 0. These columns are ignored when reading. Read back with *Auto*, the `Yappari_JS.xml` preset or *Table with column headers*; a file with the model values only reads back as data. |
 | **Report of selected datasets** | HTML: statistics, parameters and six plots per dataset (Nyquist, Zr, Zi with residuals, \|Z\|, phase). Up to 30 datasets it opens in a new tab; otherwise it is downloaded. |
-| **Save project** (Ctrl+S) | JSON: data, masks, labels, circuit, limits, shared flags, every setting (including *Show contributions*, *Show values*, *Plot labels*, *Show labels* and the DRT choices), the start values and limits of new elements, parameters and statistics of every dataset, and the Log (its lines, without the *Restore before* buttons: from the opening of the page, or from the project opened last, which brings its own Log). *Open project* restores everything. |
+| **Save project** (Ctrl+S) | JSON: data, masks, labels, circuit, limits, shared flags, every setting (including *Show contributions*, *Show values*, *Plot labels*, *Frequency labels* and the DRT choices), the start values and limits of new elements, parameters and statistics of every dataset, and the Log (its lines, without the *Restore before* buttons: from the opening of the page, or from the project opened last, which brings its own Log). *Open project* restores everything. |
 | **Save PNG** | The current plot. |
 | **Save DRT** | See [Save DRT](#save-drt). |
 | **Settings file** | *Settings → Save settings… / Load settings… / Reset settings*. |
