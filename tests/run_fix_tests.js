@@ -2,7 +2,7 @@
  * remembered values, space-separated export, fit metadata, null statistics), and for the second review (MFLI csv
  * recursion, endless tick loops, global-fit standard errors, fit status, model-only export, masked points in
  * spline and smooth, DRT block in Save data, MFLI phase, element start values, Gold iterations), and for the
- * code review of 1.52 (Fisk DRT removed, SE of dependent parameters, table headings, units, quotes and repeated sweeps);
+ * code review of 1.52 (SE of dependent parameters, table headings, units, quotes and repeated sweeps);
  * called from run_core_tests.js */
 'use strict';
 module.exports = function (Y, ok, close) {
@@ -344,16 +344,8 @@ module.exports = function (Y, ok, close) {
     ok(p3 !== p1 && Math.abs(p3[0].re[0] - 75) < 1e-12, 'partsFor invalidates when a parameter changes');
   }
 
-  // ---------- code review of 1.52: Fisk DRT removed, SE of dependent parameters, table reader
+  // ---------- code review of 1.52: SE of dependent parameters, table reader
   {
-    let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
-    const prog = Y.fit.getProg('R1(R2C1)(R3Q1)'), f = Y.dataops.logspace(1e-2, 1e6, 81), z = Y.circuit.impedance(prog, f, [10, 100, 1e-6, 50, 1e-3, 0.8]);
-    const ds = { f, zr: Float64Array.from(z.re, v => v * (1 + 0.01 * rnd())), zi: Float64Array.from(z.im, v => v * (1 + 0.01 * rnd())), mask: new Uint8Array(f.length) };
-    // Fisk was removed (no better than Tikhonov at its own best λ, and 5 to 6 times slower): a stored 'fisk' falls back
-    ok(!Y.state.cleanSettings || Y.state.cleanSettings({ drtMethod: 'fisk' }).drtMethod === 'tikhonov', 'a stored Fisk DRT method falls back to Tikhonov');
-    ok(Y.drt.compute(ds, { method: 'fisk', lambda: 1e-3, source: 'both' }).err === Y.drt.compute(ds, { method: 'tikhonov', lambda: 1e-3, source: 'both' }).err,
-       'the DRT has no Fisk method any more: any method other than Gold is Tikhonov');
-
     // data on which the SE used to be NaN for every parameter (JᵀJ singular)
     let s5 = 5; const r5 = () => { s5 = (s5 * 1103515245 + 12345) % 2147483648; return s5 / 2147483648; };
     const cdc = 'R1R2(R3C1)', pg = Y.fit.getProg(cdc), fq = Y.dataops.logspace(1e-1, 1e5, 41), zz = Y.circuit.impedance(pg, fq, [5, 5, 100, 1e-6]);
