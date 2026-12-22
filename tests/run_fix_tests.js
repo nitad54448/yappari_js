@@ -77,7 +77,7 @@ module.exports = function (Y, ok, close) {
     Object.keys(d0).forEach(k => { if (typeof d0[k] === 'boolean') changed[k] = !d0[k]; });
     Object.assign(changed, { drtMethod: 'fisk', drtSource: 'im', drtLambda: -1.5, drtX: 'tau', resid: 'rel', theme: 'dark', maxIter: 777 });
     Object.keys(changed).forEach(k => { S.settings[k] = changed[k]; });
-    ok(['contrib', 'showLabels', 'schematicValues', 'drtAuto'].every(k => k in changed), 'the new switches are among the settings checked');
+    ok(['contrib', 'showLabels', 'schematicValues'].every(k => k in changed), 'the new switches are among the settings checked');
     Y.elementOverrides = { Q: [{ def: 2e-6, min: 1e-9, max: 1e-3, fit: true }, { def: 0.9 }] };
     S.datasets[0].notes = [100];
     const doc = JSON.parse(Y.writers.projectJSON(S));

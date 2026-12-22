@@ -286,31 +286,30 @@ Y.drt = (function () {
   }
 
   // lambda search, done step by step by the caller: step(k) for value k, in increasing k (for Gold, each step
-  // continues the iterations of the previous one up to values[k]). errOnly: the misfit alone, without the re–im
-  // cross-validation (half the work; cv stays NaN), enough for bestIndex (automatic λ).
-  function scanner(ds, o, values, errOnly) {
-    var P = prepare(ds), K = kernels(P), n = P.n, sF = system(P, K, o.source || 'both'), sI = errOnly ? null : system(P, K, 'im');
+  // continues the iterations of the previous one up to values[k])
+  function scanner(ds, o, values) {
+    var P = prepare(ds), K = kernels(P), n = P.n, sF = system(P, K, o.source || 'both'), sI = system(P, K, 'im');
     var res = { values: values, err: new Float64Array(values.length).fill(NaN), cv: new Float64Array(values.length).fill(NaN) };
     function score(k, xF, xI) {
-      var uF = unpack(P, K, sF, xF), uI = sI ? unpack(P, K, sI, xI) : null, e = 0, cv = 0;
+      var uF = unpack(P, K, sF, xF), uI = unpack(P, K, sI, xI), e = 0, cv = 0;
       for (var m = 0; m < n; m++) {
         var mod = Math.hypot(P.zr[m], P.zi[m]);
         if (!(mod > 0)) continue;
         var de = Math.hypot(uF.zr[m] - P.zr[m], uF.zi[m] - P.zi[m]) / mod;
-        var dc = uI ? (uI.zr[m] - P.zr[m]) / mod : NaN;
+        var dc = (uI.zr[m] - P.zr[m]) / mod;
         e += de * de;
         cv += dc * dc;
       }
       res.err[k] = Math.sqrt(e / n); res.cv[k] = Math.sqrt(cv / n);
     }
     if (o.method === 'gold') {
-      var stF = goldStart(sF), stI = sI && goldStart(sI);
+      var stF = goldStart(sF), stI = goldStart(sI);
       return { total: values.length, result: res, step: function (k) {
-        score(k, goldAdvance(stF, values[k]), stI && goldAdvance(stI, values[k]));
+        score(k, goldAdvance(stF, values[k]), goldAdvance(stI, values[k]));
       } };
     }
-    var NF = normal(sF), NI = sI && normal(sI), fn = o.method === 'fisk' ? fisk : tikhonov;
-    return { total: values.length, result: res, step: function (k) { score(k, fn(NF, sF, values[k]), sI && fn(NI, sI, values[k])); } };
+    var NF = normal(sF), NI = normal(sI), fn = o.method === 'fisk' ? fisk : tikhonov;
+    return { total: values.length, result: res, step: function (k) { score(k, fn(NF, sF, values[k]), fn(NI, sI, values[k])); } };
   }
   // suggested value: the strongest regularisation whose misfit stays within 10 % of the best misfit and at most
   // 0.1 percentage point above it (largest lambda, or fewest Gold iterations): where smoothing starts to cost accuracy

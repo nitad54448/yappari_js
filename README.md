@@ -44,7 +44,8 @@ Open the [program](https://nitad54448.github.io/yappari_js/index.html) in Chrome
    diffusion in the anode substrate, near 4 Hz. The values are typical ones chosen for the demo, not those of the
    paper, and the lead inductance is left out. The resistances follow Arrhenius laws, so the arcs shrink and move up
    in frequency as the temperature rises; 0.3 % noise is added. Fit them to see how well the values come back, or open
-   the DRT tab to see the four processes. When datasets of your own use another circuit, the demo asks first; Undo
+   the DRT tab and run *Search λ…* (it suggests about 0.03) to see the four processes; at the default λ = 0.001 the
+   noise splits them into extra peaks. When datasets of your own use another circuit, the demo asks first; Undo
    brings the circuit back.
 2. **Build the circuit** in the **Model** tab: click elements of the palette, pick a template, or type a circuit
    code such as `R(RQ)(RQ)` and press *Apply*.
@@ -618,7 +619,7 @@ $$Z(\omega) = R_\infty + R_\text{pol}\int_{-\infty}^{\infty} \frac{g(\tau)}{1 + 
   * **Gold**: multiplicative deconvolution of the non-negative system; the number of iterations regularises
     (50 000 by default, 100 to 100 000 with the slider; fewer = smoother).
 * **Data**: Zr and Zi, Zi only or Zr only.
-* **λ** (or iterations for Gold): slider, value, **Auto** and **Search λ…** (see below). Larger λ = smoother g, larger misfit. The slider spans λ = 10⁻⁶ … 1
+* **λ** (or iterations for Gold): slider, value and **Search λ…** (see below). Larger λ = smoother g, larger misfit. The slider spans λ = 10⁻⁶ … 1
   (Gold: 100 … 100 000 iterations); a value typed outside it (λ from 10⁻¹² to 10³, Gold from 1 iteration) widens it.
 * **Show**: g (distribution, normalised to an area of 1 over ln τ), Spectrum (measured and rebuilt Zr, −Zi),
   Residuals (Zr − Zr drt and Zi − Zi drt, signed, absolute or % of |Z| as the *Residuals* setting says), Peaks (table).
@@ -635,13 +636,8 @@ one, while g shows them all (up to 12); inductive points are reported there too.
 Scans λ from 10⁻⁶ to 1 (or Gold iterations from 100 to 50 000) and plots the rms misfit of the DRT and a re–im cross-validation (Zr predicted by a DRT
 of Zi alone, its R∞ the mean of what remains of Zr, compared with the measured Zr, for information). The suggested value is the strongest regularisation
 whose misfit stays within 10 % (and 0.1 percentage point) of the best one: the elbow where more smoothing starts to
-cost accuracy. Click the plot to choose another value. Choosing a value turns Auto off.
-
-**Auto** (on by default) does the same search without the dialog for the first selected dataset, each time that
-dataset, its points, the method or the data used change, and uses the suggested value for every distribution drawn
-and for *Save DRT*. The search scans the misfit alone (without the cross-validation), in short slices, so the window
-stays responsive; the summary line says "Choosing λ…" meanwhile and then gives the value with "(Auto)". The value
-found is kept per dataset until its data change. Moving the slider or typing a value turns Auto off.
+cost accuracy. Click the plot to choose another value. The value chosen is used for every distribution drawn, for
+*Save DRT*, for the DRT columns of *Save data* and for the report.
 
 ### Peaks
 
