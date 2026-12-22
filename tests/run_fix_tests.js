@@ -180,6 +180,7 @@ module.exports = function (Y, ok, close) {
   // ---------- settings files: values of the wrong type are ignored, missing keys keep the current values
   {
     const d = Y.state.defaults();
+    ok(d.weight === 'mod2', 'default weight of each point: 1/|Z|²');
     ok(d.nyqSquare === false, 'square Nyquist plot is off by default');
     const st = Y.state.cleanSettings({ maxIter: 'abc', nyqEqual: 'false', nyqSquare: true, tol: -1, method: 'XX', bogus: 1, simPoints: Infinity },
                                      Object.assign({}, d, { maxPlots: 7 }));

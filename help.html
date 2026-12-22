@@ -211,8 +211,8 @@ td:first-child { white-space: nowrap; }
 <p class="eq">χ²<sub>w</sub> = Σ<sub>k</sub> w<sub>k</sub> [(Zr<sub>calc</sub> − Zr)² + (Zi<sub>calc</sub> − Zi)²]</p>
 <table>
   <tr><th>Weight</th><th>w<sub>k</sub></th><th>Use</th></tr>
-  <tr><td>1/|Z|</td><td>1/|Z<sub>k</sub>|</td><td>default; a compromise between equal and relative weights</td></tr>
-  <tr><td>1/|Z|²</td><td>1/|Z<sub>k</sub>|²</td><td>relative errors; matches noise proportional to |Z|</td></tr>
+  <tr><td>1/|Z|</td><td>1/|Z<sub>k</sub>|</td><td>a compromise between equal and relative weights; the default before version 1.64</td></tr>
+  <tr><td>1/|Z|²</td><td>1/|Z<sub>k</sub>|²</td><td>default; relative errors, matches noise proportional to |Z|</td></tr>
   <tr><td>1</td><td>1</td><td>absolute errors; dominated by the largest |Z|</td></tr>
   <tr><td>measured σ</td><td>1/σ² for each part</td><td>Settings, <i>Use measured standard deviations</i>, when the file has them; points without one get the median relative error of the others</td></tr>
 </table>
@@ -265,18 +265,18 @@ td:first-child { white-space: nowrap; }
 <h2 id="search">Model search</h2>
 <p>Analysis, <i>Search models</i> fits every circuit of a catalogue to the selected dataset (one dataset, Individual fit mode) and ranks them. It needs a <a href="#server">web server</a>.</p>
 <h3>Catalogue</h3>
-<p><code>catalog/models_N_elements.txt</code> list all series/parallel topologies with N elements, without duplicates by order or grouping and without directly repeated R, C, L or W (which reduce to one). They are written by <code>script/generate_models.py</code>; the default files use R, C, L, Q, W, and the script can include Wo, Ws, G and HN. The counts grow fast (R, C, L, Q, W: 1106 circuits with 4 elements, 9632 with 5, 89 670 with 6, 873 588 with 7), so restrict the elements and the size: the time is roughly the number of circuits × starts.</p>
+<p><code>catalog/models_N_elements.txt</code> list all series/parallel topologies with N elements, without duplicates by order or grouping and without directly repeated R, C, L or W (which reduce to one). They are written by <code>script/generate_models.py</code>; the default files use R, C, L, Q, W, and the script can include Wo, Ws, G and HN. The counts grow fast (R, C, L, Q, W: 1106 circuits with 4 elements, 9632 with 5, 89 670 with 6, 873 588 with 7), so restrict the elements and the size: the time grows with the number of circuits and of starts.</p>
 <h3>Options</h3>
 <table>
   <tr><th>Option</th><th></th></tr>
   <tr><td>Maximum elements, allowed elements</td><td>which circuits of the catalogue are fitted. Circuits listed in <a href="#priors"><code>catalog/priors.txt</code></a> that the catalogue does not contain are fitted too, if all their elements are ticked: with the default catalogue, circuits with Wo, Ws, G or HN come only from that list.</td></tr>
   <tr><td>Also fit the circuits listed … that have more elements than the maximum</td><td>off by default: adds the larger circuits of <code>catalog/priors.txt</code> (up to 11 elements in the shipped file)</td></tr>
   <tr><td>Ranking</td><td>Bayesian (default, <a href="#bayes">below</a>) or BIC with an extra penalty λ per element</td></tr>
-  <tr><td>Random starts per circuit</td><td>4 to 32 (default 8). Start values are drawn so that every element is visible in the measured window: a random frequency inside the data range and a random |Z| around the measured ones (n of Q between 0.6 and 1). Starts run in rounds of 4; a circuit stops early once two starts reach the same minimum.</td></tr>
+  <tr><td>Random starts per circuit</td><td>8 to 64 (default 32). Start values are drawn so that every element is visible in the measured window: a random frequency inside the data range and a random |Z| around the measured ones (n of Q between 0.6 and 1). Each start is the best of 16 such draws: the one whose curve is nearest to the data in ln|Z| and phase. Every start gets a short fit of up to 30 iterations, and the six best different results are fitted to the end (the next six when none of these converges). More starts take longer and miss the best fit of a circuit less often.</td></tr>
   <tr><td>Seed</td><td>the same seed gives the same starts, whatever the number of workers</td></tr>
   <tr><td>Discard circuits with …</td><td>off by default: converged fits are kept, and parameters at a limit or with a large standard error are only listed in Notes</td></tr>
 </table>
-<p>Your fit settings (method, weights, iterations, tolerance, measured σ) are used. Each circuit gets one refinement fit from its best start. Stop keeps the results so far.</p>
+<p>Your fit settings (method, weights, tolerance, measured σ) are used; your iteration limit applies to the full fits. Stop keeps the full fits done so far.</p>
 <h3>The results table</h3>
 <table>
   <tr><th>Column</th><th></th></tr>
@@ -286,7 +286,7 @@ td:first-child { white-space: nowrap; }
   <tr><td>Δ ln P</td><td>log posterior against the best class (−2.3 = ten times less probable); the tooltip gives ln evidence and ln prior</td></tr>
   <tr><td>Prior</td><td>weight of the circuit in the prior file (tooltip: the literature note)</td></tr>
   <tr><td>RMS %</td><td>rms residual relative to |Z|</td></tr>
-  <tr><td>Same minimum</td><td>starts that reached the best fit, of those run: 1 / 8 means the best fit was found once, so a better one may exist</td></tr>
+  <tr><td>Same minimum</td><td>starts whose short fit led to the best fit, of those run: 1 / 32 means the best fit was found once, so a better one may exist</td></tr>
   <tr><td>Notes</td><td>parameters at a limit, without a standard error, or with one above the chosen % (poorly determined)</td></tr>
   <tr><td>Residuals</td><td>Zr (solid) and Zi (dashed) residuals in % of |Z| versus log f</td></tr>
 </table>

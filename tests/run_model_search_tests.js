@@ -5,7 +5,7 @@ const M=Y.modelSearch, allowed=Object.fromEntries(Object.keys(Y.elements).map(k=
 let checks=0;function test(name,fn){fn();checks++;console.log('PASS '+name);}
 test('all nine types and exact multi-letter filtering',()=>{for(const k of Object.keys(Y.elements))assert(M.candidate(k,allowed,1));assert.equal(M.candidate('Wo',{W:true},1),null);assert.equal(M.candidate('RC',allowed,1),null);assert.throws(()=>M.candidate('evil',allowed,1));});
 const c=M.candidate('R(Q[WoHN])',allowed,4),data={f:Float64Array.from([1,10,100]),zr:Float64Array.from([100,100,100]),zi:new Float64Array(3)};
-test('requested number of starts; every Q/HN parameter fitted within bounds',()=>{let calls=0;const rnd=()=>{calls++;return .25};const j=M.jobs(c,data,{method:'TRDL',weight:'mod',maxIter:100,tol:1e-8},rnd,6);assert.equal(j.length,6);assert.equal(calls,6*5*c.elements);for(const job of j){assert(Array.from(job.fit).every(v=>v===1));assert(job.p.every((p,i)=>p>=job.lo[i]&&p<=job.hi[i]));assert.equal(job.maxIter,100);}assert.equal(M.jobs(c,data,{},()=>.5).length,4);assert(c.prog.names.includes('Q1_n'));assert(c.prog.names.includes('HN1_a'));});
+test('requested number of starts; every Q/HN parameter fitted within bounds',()=>{let calls=0;const rnd=()=>{calls++;return .25};const j=M.jobs(c,data,{method:'TRDL',weight:'mod',maxIter:100,tol:1e-8},rnd,6);assert.equal(j.length,6);assert.equal(calls,6*16*5*c.elements);assert(j.every(x=>x.starts.length===16*x.p.length));for(const job of j){assert(Array.from(job.fit).every(v=>v===1));assert(job.p.every((p,i)=>p>=job.lo[i]&&p<=job.hi[i]));assert.equal(job.maxIter,100);}assert.equal(M.jobs(c,data,{},()=>.5).length,32);assert(c.prog.names.includes('Q1_n'));assert(c.prog.names.includes('HN1_a'));});
 test('starts make every element visible in the measured window',()=>{
  const d={f:Float64Array.from([1,10,100,1000]),zr:Float64Array.from([1e4,5e3,1e3,100]),zi:Float64Array.from([-1e3,-2e3,-500,-10])};
  const rg=M.dataRanges(d),cc=M.candidate('R(RC)L(QW)',allowed,6),z=(w,re,im)=>Math.hypot(re,im);
@@ -72,16 +72,32 @@ test('quality: failures rejected; limits and large SE noted, discarded only on r
  assert.equal(M.unreliable(c,{...good,atBound:[1],se:[NaN]},{bounds:true}),'parameter at a limit');
  assert.equal(M.unreliable(c,{...good,se:[50]},{se:true}),'');
 });
-test('same minimum counted over independent starts only',()=>{
- const c=M.candidate('R',allowed,1),item=M.newItem(c,1),e=(chi2,lw)=>({chi2,lw});
- M.consider(item,e(2,1),{reject:'',notes:[]});M.consider(item,e(1,5),{reject:'',notes:[]});assert.equal(item.hits,1);
- M.consider(item,e(1*(1+1e-8),4.9),{reject:'',notes:[]});assert.equal(item.hits,2);assert.equal(item.best.lw,5);
- M.consider(item,e(1,5.1),{reject:'',notes:[]},true);assert.equal(item.hits,2,'refinement not counted');assert.equal(item.best.lw,5.1);
- M.consider(item,e(0.5,9),{reject:'too weak',notes:[]});assert.equal(item.kept.lw,5.1,'discarded fit not kept');assert.equal(item.best.lw,9);
+test('same minimum counts the starts of every group that ends at the best fit',()=>{
+ const c=M.candidate('R',allowed,1),item=M.newItem(c,1),e=(chi2,lw)=>({chi2,lw}),good={reject:'',notes:[]};
+ M.consider(item,e(2,1),good,7);M.consider(item,e(1,5),good,3);assert.equal(item.hits,3);
+ M.consider(item,e(1*(1+1e-8),4.9),good,2);assert.equal(item.hits,5);assert.equal(item.best.lw,5);
+ M.consider(item,e(1,5.1),good,1);assert.equal(item.hits,6);assert.equal(item.best.lw,5.1);assert.equal(item.kept.lw,5.1);
+ M.consider(item,e(0.5,9),{reject:'too weak',notes:[]},1);assert.equal(item.kept.lw,5.1,'discarded fit not kept');assert.equal(item.best.lw,9);assert.equal(item.hits,1);
 });
-test('final fit clones the best parameters and keeps user settings and all flags',()=>{
+test('short fits are grouped by chi2, best first, failed ones left out',()=>{
+ const r=(chi2w,ok=true)=>({ok,p:[1],chi2w}),g=M.groups([r(5),r(1.0005),r(NaN),r(1),r(0.1,false),r(5.004),r(1.1),null]);
+ assert.deepEqual(g.map(x=>[x.result.chi2w,x.count]),[[1,2],[1.1,1],[5,2]]);assert.deepEqual(M.groups([]),[]);
+});
+test('a fit with several sets of start values begins from the one nearest to the data',()=>{
+ const f=Float64Array.from({length:20},(_,i)=>Math.pow(10,5-i/4)),cc=M.candidate('R(RC)',allowed,3),z=Y.circuit.impedance(cc.prog,f,Float64Array.from([10,100,1e-5]));
+ const d={f,zr:z.re,zi:z.im},set={method:'TRDL',weight:'mod2',maxIter:1,tol:1e-10},far=[1e6,1e6,1e-12],near=[11,90,1.1e-5];
+ const j=M.jobs(cc,d,set,M.streamFor(1,'x'),1)[0],one=(starts,p)=>Y.fit.run(Object.assign({},j,{starts:starts&&Float64Array.from(starts),p:Float64Array.from(p)}));
+ const want=one(null,near);
+ for(const s of [[...far,...near],[...near,...far],[NaN,NaN,NaN,...near]])assert.deepEqual(Array.from(one(s,far).p),Array.from(want.p));
+ assert.deepEqual(Array.from(one([NaN,NaN,NaN],near).p),Array.from(want.p),'p when no set gives a curve');
+ const zero={...j,zr:Float64Array.from(d.zr),zi:Float64Array.from(d.zi),weight:'unit',starts:Float64Array.from([...far,...near])};zero.zr[3]=zero.zi[3]=0;assert(Y.fit.run(zero).ok,'a point with Z = 0 does not stop the choice');
+ const before=Array.from(j.p);Y.fit.run(j);assert.deepEqual(Array.from(j.p),before,'the job is not changed');
+});
+test('short fits are limited; the full fit continues from their parameters with the user settings and all flags',()=>{
  const c=M.candidate('Q',allowed,1), job=M.jobs(c,{...data,sr:[1,1,1],si:[2,2,2]},{method:'LMB',weight:'unit',maxIter:900,tol:1e-9},()=>.5)[0];
- const result={p:Float64Array.from([1e-8,.8])}, final=M.refinementJob(job,result);
+ const result={p:Float64Array.from([1e-8,.8])}, short=M.shortJob(job), final=M.finishJob(job,result);
+ assert.equal(short.maxIter,30);assert.equal(short.hessian,false);assert.equal(short.starts,job.starts);assert.equal(job.maxIter,900);assert.equal(M.shortJob({...job,maxIter:5}).maxIter,5);
+ assert.equal(final.starts,null,'the draws must not replace the parameters of the short fit');assert.equal(final.hessian,true);
  assert.deepEqual(Array.from(final.p),[1e-8,.8]);final.p[0]=1;assert.equal(result.p[0],1e-8);
  for(const key of ['method','weight','maxIter','tol','fit','lo','hi','sr','si'])assert.equal(final[key],job[key]);
 });
@@ -106,7 +122,7 @@ async function lifecycle(action){
   if(opts.title==='Search models'){
    assert(opts.body.innerHTML.includes('type="range"'));assert(opts.body.innerHTML.includes('value="1"'));
    b.controls['.search-max']={value:'1'};b.controls['.search-kinds input[type=checkbox]:checked']=[{value:'R'}];
-   b.controls['.search-starts']={value:'8'};b.controls['.search-seed']={value:'12345'};b.controls['.search-maxse']={value:'50'};
+   b.controls['.search-starts']={value:'16'};b.controls['.search-seed']={value:'12345'};b.controls['.search-maxse']={value:'50'};
    b.controls['.search-drop-bounds']={checked:false};b.controls['.search-drop-se']={checked:action==='reject'};return true;
   }
   b.controls['.search-status']=new Node('p');b.controls['.search-progress']=new Node('progress');b.controls['.search-count']=new Node('p');b.controls['tbody']=new Node('tbody');
@@ -114,10 +130,10 @@ async function lifecycle(action){
   progress=()=>{
    if(action==='cancel'){finished(null);return;}
    if(action==='stopApply'){opts.buttons[0].onClick();assert(busy);assert.equal(applied,0);}
-   if(['completeApply','applySigma','reject','failedFinal','noSeed'].includes(action)){
+   if(['completeApply','applySigma','reject','noSeed'].includes(action)){
     assert(b.controls['.search-status'].textContent.includes('2 of 2 models done'));
     assert.equal(b.controls['.search-progress'].value,2);assert.equal(b.controls['.search-progress'].max,2);
-    if(action!=='noSeed')assert(b.controls['.search-count'].textContent.includes('2 stopped early'));
+    assert(b.controls['.search-count'].textContent.includes((action==='noSeed'?32:34)+' fits completed'),b.controls['.search-count'].textContent);
    }
    if(action==='reject'||action==='noSeed'){
     assert(b.controls['.search-count'].textContent.includes('2 rejected'));
@@ -131,17 +147,18 @@ async function lifecycle(action){
  Y.state={S:{busy:false,datasets:[ds],settings:{method:'TRDL',weight:'mod2',maxIter:50,tol:1e-8}},selected:()=>[ds],fitData:()=>action==='applySigma'?sdata:data,
   setBusy:v=>{busy=v;Y.state.S.busy=v},setModel:(t,o)=>{applied++;modelOpts=o},applyResult:(d,r,m)=>{ds.p.R1=r.p[0];meta=m}};
  Y.history={take:()=>history++};Y.bus={emit:()=>{}};
- function result(){return {ok:true,p:Float64Array.from([100]),msg:'converged',se:[action==='reject'?60:1],atBound:[0]};}
+ function result(){return {ok:true,p:Float64Array.from([100]),chi2w:1,msg:'converged',se:[action==='reject'?60:1],atBound:[0]};}
  Y.pool={fitMany:(batch,callback,_,options)=>{
   calls++;assert.equal(options.workerCount,12);const phase=calls;
-  assert.equal(batch.length,phase===1||action==='noSeed'?8:2);
-  if(phase===2&&action!=='noSeed')batch.forEach(j=>{assert.equal(j.p[0],100);assert.equal(j.weight,'mod2');assert.equal(j.method,'TRDL');assert.equal(j.fit[0],1);});
+  // two circuits with 16 short fits each; all came to the same chi2, so one full fit each
+  assert.equal(batch.length,phase===1?32:2);if(phase===1)assert(batch.every(j=>j.maxIter===30&&j.starts));
+  if(phase===2&&action!=='noSeed')batch.forEach(j=>{assert.equal(j.p[0],100);assert.equal(j.weight,'mod2');assert.equal(j.method,'TRDL');assert.equal(j.fit[0],1);assert.equal(j.maxIter,50);assert.equal(j.starts,null);});
   let resolve;const promise=new Promise(r=>resolve=r);
   setTimeout(()=>{
-   if(phase===1&&['cancel','stopApply'].includes(action)){callback(result(),0);setTimeout(progress,450);return;}
-   if(phase===2&&action==='apply'){callback(result(),0);setTimeout(progress,450);return;}
-   batch.forEach((_,i)=>callback(action==='noSeed'?{ok:false,msg:'failed'}:phase===2&&action==='failedFinal'?{ok:false,msg:'failed'}:result(),i));resolve([]);
-   if(phase===2)setTimeout(progress,450);
+   if(phase===1&&action==='cancel'){callback(result(),0);setTimeout(progress,450);return;}
+   if(phase===2&&['apply','stopApply'].includes(action)){callback(result(),0);setTimeout(progress,450);return;}
+   batch.forEach((_,i)=>callback(action==='noSeed'?{ok:false,msg:'failed'}:result(),i));resolve([]);
+   if(phase===2||action==='noSeed')setTimeout(progress,450);
   },0);
   return {promise,cancel:()=>{cancelled++;resolve([])}};
  }};
@@ -151,8 +168,31 @@ async function lifecycle(action){
  if(['cancel','reject','noSeed'].includes(action)){assert.equal(applied,0);assert.equal(history,0);assert.deepEqual(ds.p,{});}
  else{assert.equal(applied,1);assert.equal(history,1);assert.equal(ds.p.R1,100);assert.equal(ds.fit.R1,true);
   assert(modelOpts&&modelOpts.limits&&modelOpts.limits.R1,'limits passed to setModel');assert.equal(meta.weight,action==='applySigma'?'sigma':'mod2');if(action==='applySigma')assert.equal(meta.sigma,'measured');}
- assert.equal(calls,['cancel','stopApply'].includes(action)?1:2);
+ assert.equal(calls,['cancel','noSeed'].includes(action)?1:2);
  console.log('PASS lifecycle '+action);
+}
+// the six best groups are finished; the next ones only when none of these converges
+async function nextGroups(){
+ for(const good of [0,7,99]){
+  let finished,finish=new Promise(r=>finished=r),body,ds={id:'g',fit:{},p:{}};const sizes=[];
+  global.fetch=async url=>({ok:true,status:200,text:async()=>/models_1/.test(url)?'R\n':'default\t1\n'});
+  global.document={createElement:tag=>new Node(tag)};
+  Y.ui={toast:(m,k)=>{if(k==='err')throw Error(m)},modal:async opts=>{
+   body=opts.body;const k=body.controls;
+   if(opts.title==='Search models'){Object.assign(k,{'.search-max':{value:'1'},'.search-kinds input[type=checkbox]:checked':[{value:'R'}],'.search-starts':{value:'16'},'.search-seed':{value:'1'},'.search-maxse':{value:'50'},'.search-drop-bounds':{checked:false},'.search-drop-se':{checked:false}});return true;}
+   ['.search-status','.search-progress','.search-count','tbody','.search-note'].forEach(s=>k[s]=new Node('p'));k['.search-results']={classList:{toggle(){}}};opts.onOpen(body);
+   const wait=setInterval(()=>{if(/^Search (complete|stopped)/.test(k['.search-status'].textContent)){clearInterval(wait);finished(null);}},20);return finish;}};
+  Y.state={S:{busy:false,datasets:[ds],settings:{method:'TRDL',weight:'mod2',maxIter:50,tol:1e-8}},selected:()=>[ds],fitData:()=>data,setBusy:v=>{Y.state.S.busy=v}};
+  // short fits: chi2 1, 2, 3 ... in groups of two starts; the full fit of group g converges when g >= good
+  Y.pool={fitMany:(batch,cb)=>{sizes.push(batch.length);const phase=sizes.length;return {promise:new Promise(r=>setTimeout(()=>{batch.forEach((j,i)=>{const g=phase===1?i>>1:Math.round(j.p[0]-100);
+   cb({ok:true,p:Float64Array.from([100+g]),chi2w:1+g,se:[1],atBound:[0],msg:phase>1&&g>=good?'converged':'iteration limit reached'},i);});r([]);},0)),cancel(){}};}};
+  await M.open();
+  assert.deepEqual(sizes,good===0?[16,6]:[16,6,2],'fits per phase');
+  const rows=body.controls['tbody'].children,count=body.controls['.search-count'].textContent;
+  assert.equal(rows.length,good===99?0:1);assert(count.includes(good===99?'1 rejected':'0 rejected'),count);assert(count.includes('1 circuits fitted'),count);
+  if(good===0)assert.equal(rows[0].children[9].textContent,'2 / 16','same minimum: the two starts of the best group');
+ }
+ console.log('PASS best groups finished first');
 }
 async function equivSelectHold(){
  const css=fs.readFileSync(path.join(__dirname,'../style.css'),'utf8');
@@ -181,17 +221,17 @@ async function equivSelectHold(){
  const findEqRow=()=>{const tb=body&&body.controls['tbody'];return tb&&tb.children.find(r=>r.children[2]&&r.children[2].children.length)||null;};
  function mockFit(cdc){
   const five=!/1\(C1R2\)|R1\(C1R2\)/.test(cdc)&&cdc.length>8;
-  if(!five){const j=new Float64Array(9);j[0]=j[4]=j[8]=1e4;return {ok:true,p:Float64Array.from([10,1e-5,300]),msg:'converged',se:[1,1,1],atBound:[0,0,0],jtj:j,free:Uint16Array.from([0,1,2])};}
+  if(!five){const j=new Float64Array(9);j[0]=j[4]=j[8]=1e4;return {ok:true,chi2w:2,p:Float64Array.from([10,1e-5,300]),msg:'converged',se:[1,1,1],atBound:[0,0,0],jtj:j,free:Uint16Array.from([0,1,2])};}
   const j=new Float64Array(25);for(let k=0;k<5;k++)j[k*6]=1e6;
-  return {ok:true,p:Float64Array.from(/\[/.test(cdc)?pL:pV),msg:'converged',se:[1,1,1,1,1],atBound:[0,0,0,0,0],jtj:j,free:Uint16Array.from([0,1,2,3,4])};
+  return {ok:true,chi2w:1,p:Float64Array.from(/\[/.test(cdc)?pL:pV),msg:'converged',se:[1,1,1,1,1],atBound:[0,0,0,0,0],jtj:j,free:Uint16Array.from([0,1,2,3,4])};
  }
  Y.pool={fitMany:(batch,callback)=>{
   calls++;const my=calls;let resolve;const promise=new Promise(r=>resolve=r);
   setTimeout(()=>{
-   const five=batch.some(j=>j.p.length===5);
-   if(five&&my>2){ // Hold back one 5-element circuit completion until after mouse hold begins
-    batch.forEach((j,i)=>{if(i===0)callback(mockFit(j.cdc),i);});
-    setTimeout(()=>{batch.forEach((j,i)=>{if(i>0)callback(mockFit(j.cdc),i);});resolve([]);},550);
+   if(my===2){ // Full fits: hold back the 3-element circuit until after the mouse hold begins
+    const later=j=>j.p.length!==5;assert.equal(batch.filter(later).length,1);assert.equal(batch.length,3);
+    batch.forEach((j,i)=>{if(!later(j))callback(mockFit(j.cdc),i);});
+    setTimeout(()=>{batch.forEach((j,i)=>{if(later(j))callback(mockFit(j.cdc),i);});resolve([]);},550);
    }else{batch.forEach((j,i)=>callback(mockFit(j.cdc),i));resolve([]);}
   },0);
   return {promise,cancel:()=>{resolve([])}};
@@ -268,5 +308,5 @@ async function listedSearch(mode){
  assert(body.controls['.search-count'].textContent.includes((big?2:1)+' added from catalog/priors.txt'),body.controls['.search-count'].textContent);
  console.log('PASS search of listed circuits '+mode);
 }
-(async()=>{for(const action of ['cancel','apply','stopApply','completeApply','applySigma','reject','failedFinal','noSeed'])await lifecycle(action);await equivSelectHold();await listedSearch('bayes');await listedSearch('bic');})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{for(const action of ['cancel','apply','stopApply','completeApply','applySigma','reject','noSeed'])await lifecycle(action);await nextGroups();await equivSelectHold();await listedSearch('bayes');await listedSearch('bic');})().catch(e=>{console.error(e);process.exitCode=1});
 console.log(checks+' model search tests passed');

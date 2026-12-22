@@ -28,7 +28,8 @@
  *
  *  job = { id, cdc, f, zr, zi (Float64Array, unmasked points), p (all parameters, circuit order),
  *          fit (Uint8Array 1 = free), lo, hi (limits), method, weight, maxIter, tol, hessian (optional: also return jtj,
- *          the curvature JᵀJ in natural coordinates, and free, the parameters it covers) }
+ *          the curvature JᵀJ in natural coordinates, and free, the parameters it covers), starts (optional: several sets
+ *          of start values one after the other, used instead of p: the fit starts from the set nearest to the data) }
  */
 Y.defineCore('fit', function (Y) {
   'use strict';
@@ -623,11 +624,33 @@ Y.defineCore('fit', function (Y) {
   function status(msg) { return /^(converged|no free parameters)/.test(msg || '') && (msg || '').indexOf(LIMIT_NOTE) < 0 ? 'ok' : 'warn'; }
 
   // ---------------------------------------------------------------- entry point (also used inside workers)
+  // The set of start values in job.starts whose curve is nearest to the data: least sum of (ln|Z| difference)² +
+  // (phase difference)². Logarithms, because a random start may be decades off and must still be comparable. A
+  // screening costs one model evaluation, a fit hundreds. job.p when no set gives a finite curve.
+  function nearestStart(job, prog) {
+    var n = job.f.length, np = prog.names.length, count = Math.floor(job.starts.length / np), best = job.p, least = Infinity, k;
+    var w = new Float64Array(n), lnz = new Float64Array(n), ph = new Float64Array(n), re = new Float64Array(n), im = new Float64Array(n);
+    for (k = 0; k < n; k++) { w[k] = 2 * Math.PI * job.f[k]; lnz[k] = Math.log(Math.hypot(job.zr[k], job.zi[k])); ph[k] = Math.atan2(job.zi[k], job.zr[k]); }
+    var ev = Y.circuit.makeEvaluator(prog, w);
+    for (var s = 0; s < count; s++) {
+      var p = job.starts.slice(s * np, (s + 1) * np), sum = 0;
+      ev(p, re, im);
+      for (k = 0; k < n; k++) {
+        if (lnz[k] === -Infinity) continue;                 // a point with Z = 0 has no logarithm
+        var a = Math.log(Math.hypot(re[k], im[k])) - lnz[k], b = Math.abs(Math.atan2(im[k], re[k]) - ph[k]);
+        if (b > Math.PI) b = 2 * Math.PI - b;
+        sum += a * a + b * b;
+      }
+      if (sum < least) { least = sum; best = p; }           // false for NaN too
+    }
+    return best;
+  }
   function run(job) {
     var t0 = Date.now();
     try {
       var prog = getProg(job.cdc);
       if (prog.names.length !== job.p.length) throw new Error('parameter count does not match the circuit');
+      if (job.starts) job = Object.assign({}, job, { p: nearestStart(job, prog) });
       var P = new Problem(job, prog);
       if (P.n < 1) return { id: job.id, ok: false, msg: 'no data points left (all masked?)' };
       if (!Number.isInteger(job.maxIter) || job.maxIter < 1 || job.maxIter > 65535) throw new Error('Maximum iterations must be an integer from 1 to 65535');

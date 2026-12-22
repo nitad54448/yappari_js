@@ -1,14 +1,18 @@
-/* Catalogue search: bounded memory, seeded data-informed random starts plus a refinement per model, cancellable worker fits.
- * Starts: each element gets values that make it visible in the measured window (a random frequency inside the data
+/* Catalogue search: bounded memory, seeded data-informed random starts, short fits of all of them and full fits of the
+ * best, cancellable worker fits.
+ * Draws: each element gets values that make it visible in the measured window (a random frequency inside the data
  * range and a random |Z| around the measured ones), drawn from a generator seeded per circuit, so a search with the same
- * seed gives the same starts whatever the batch order or the number of workers. Starts run in rounds of four; a circuit
- * stops early once two starts reach the same minimum.
+ * seed gives the same starts whatever the batch order or the number of workers.
+ * Starts: a start is the draw nearest to the data out of DRAWS (Y.fit does this screening, in the workers). Every start
+ * gets a short fit (SHORT iterations). Short fits that came to the same χ² (within GROUP) form a group; the best fit of
+ * each of the FINISH best groups is then continued to the end with the user's settings. Many short fits find the
+ * lowest minimum more often than a few long ones, in the same time.
  * Converged fits are kept; parameters at a limit or with a large standard error are noted in the table (and can be
  * discarded by the user), since a poorly determined parameter does not make the circuit wrong. */
 Y.modelSearch = (function () {
   'use strict';
   var kinds = ['R', 'C', 'L', 'Q', 'W', 'Wo', 'Ws', 'G', 'HN'];
-  var ROUND = 4, START_CHOICES = [4, 8, 16, 32], DEFAULT_STARTS = 8, SAME_MIN = 1e-6;
+  var START_CHOICES = [8, 16, 32, 64], DEFAULT_STARTS = 32, DRAWS = 16, SHORT = 30, FINISH = 6, GROUP = 1e-3, SAME_MIN = 1e-6;
   function why() {
     if (Y.state.S.busy) return Y.state.busyText();
     if (Y.app.fitMode() !== 'single') return 'Model search fits one dataset: choose Individual in the Fit options panel.';
@@ -82,7 +86,7 @@ Y.modelSearch = (function () {
     }
     return NaN;
   }
-  // start values of one circuit: every element visible in the measured window, inside its limits
+  // one draw of start values of a circuit: every element visible in the measured window, inside its limits
   function startValues(c, rng, ranges) {
     var p = [], lo = [], hi = [], el = null;
     c.prog.params.forEach(function (pp) {
@@ -96,15 +100,34 @@ Y.modelSearch = (function () {
     });
     return { p: p, lo: lo, hi: hi };
   }
-  // count fit jobs of a circuit (random: a generator, or Math.random; ranges: dataRanges(data))
+  // count fit jobs of a circuit, one per start (random: a generator, or Math.random; ranges: dataRanges(data)). Each
+  // carries its DRAWS draws one after the other in starts; the fit begins from the one nearest to the data.
   function jobs(c, data, settings, random, count, ranges) {
-    random = random || Math.random; count = count || ROUND; ranges = ranges || dataRanges(data);
-    var wantH = !settings || settings.hessian !== false;
+    random = random || Math.random; count = count || DEFAULT_STARTS; ranges = ranges || dataRanges(data);
+    var wantH = !settings || settings.hessian !== false, np = c.prog.names.length;
     return Array.from({ length: count }, function (_, start) {
-      var s = startValues(c, random, ranges);
-      return Object.assign({}, data, settings, { id: start, cdc: c.prog.cdc, p: Float64Array.from(s.p),
-        lo: Float64Array.from(s.lo), hi: Float64Array.from(s.hi), fit: new Uint8Array(s.p.length).fill(1), hessian: wantH });
+      var draws = new Float64Array(DRAWS * np), s;
+      for (var i = 0; i < DRAWS; i++) { s = startValues(c, random, ranges); draws.set(s.p, i * np); }
+      return Object.assign({}, data, settings, { id: start, cdc: c.prog.cdc, p: draws.slice(0, np), starts: draws,
+        lo: Float64Array.from(s.lo), hi: Float64Array.from(s.hi), fit: new Uint8Array(np).fill(1), hessian: wantH });
     });
+  }
+  // the short fit of a start (the curvature is needed only for the full fits)
+  function shortJob(job) { return Object.assign({}, job, { maxIter: Math.min(SHORT, job.maxIter), hessian: false }); }
+  // a short fit continued to the end with the user's settings
+  function finishJob(job, result) {
+    return Object.assign({}, job, { id: 'finish', p: Float64Array.from(result.p), starts: null });
+  }
+  // the short fits of a circuit in groups of the same χ² (relative difference within GROUP), best first:
+  // { result: the best fit of the group, count: how many starts came to it }
+  function groups(results) {
+    var out = [];
+    results.filter(function (r) { return r && r.ok && r.p && isFinite(r.chi2w); }).sort(function (a, b) { return a.chi2w - b.chi2w; }).forEach(function (r) {
+      var last = out[out.length - 1];
+      if (last && r.chi2w <= last.result.chi2w * (1 + GROUP)) last.count++;
+      else out.push({ result: r, count: 1 });
+    });
+    return out;
   }
 
   // ---------------------------------------------------------------- quality of a fit
@@ -134,10 +157,6 @@ Y.modelSearch = (function () {
     return { reject: reject, notes: notes };
   }
   function unreliable(c, result, filters) { return quality(c, result, filters).reject; }
-  function refinementJob(job, result) {
-    return Object.assign({}, job, { id: 'refinement', p: Float64Array.from(result.p) });
-  }
-
 
   // ---------------------------------------------------------------- figure of merit
   // opts.mode: 'bayes' (evidence × literature prior, Y.modelRank; needs opts.priors and opts.ranges) or 'bic' (default)
@@ -217,15 +236,20 @@ Y.modelSearch = (function () {
       return direction * (typeof av === 'string' ? av.localeCompare(bv) : av - bv) || b.lw - a.lw;
     });
   }
-  // a circuit being searched: its starts, the best fit, how many starts reached it, the best fit kept for the table
-  function newItem(c, seed) { return { c: c, rng: streamFor(seed, c.prog.cdc), started: 0, job0: null, best: null, hits: 0, kept: null, retained: false, done: false }; }
-  // one more fit of the item: the best minimum and the number of starts that reached it (relative χ² within SAME_MIN);
-  // refined: the refinement of the best fit, which is not an independent start
-  function consider(item, entry, q, refined) {
+  // a circuit being searched: its starts, its short fits and their groups not yet finished, the best full fit, how many
+  // starts came to it, the best full fit kept for the table
+  function newItem(c, seed) {
+    return { c: c, rng: streamFor(seed, c.prog.cdc), started: 0, job0: null, shorts: [], groups: [], converged: false, left: 0,
+             best: null, hits: 0, kept: null, retained: false };
+  }
+  // one more full fit of the item, from a group of count starts: the best minimum and the number of starts that came to
+  // it (groups whose full fits end at the same χ² within SAME_MIN count together)
+  function consider(item, entry, q, count) {
     if (!entry) return;
     var b = item.best;
-    if (!b || entry.chi2 < b.chi2 * (1 - SAME_MIN)) { item.best = entry; item.hits = refined && b ? item.hits : 1; }
-    else if (entry.chi2 <= b.chi2 * (1 + SAME_MIN)) { if (!refined) item.hits++; if (entry.lw > b.lw) item.best = entry; }
+    entry.hits = count || 1;
+    if (!b || entry.chi2 < b.chi2 * (1 - SAME_MIN)) { item.best = entry; item.hits = entry.hits; }
+    else if (entry.chi2 <= b.chi2 * (1 + SAME_MIN)) { item.hits += entry.hits; if (entry.lw > b.lw) item.best = entry; }
     if (q && !q.reject && (!item.kept || entry.lw > item.kept.lw)) { entry.notes = q.notes; item.kept = entry; }
   }
   function plot(canvas, samples) {
@@ -291,7 +315,7 @@ Y.modelSearch = (function () {
       '<p><label>Random starts per circuit <select class="search-starts">' + START_CHOICES.map(function (n) {
         return '<option' + (n === DEFAULT_STARTS ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></label> ' +
       '<label>Seed <input class="search-seed" inputmode="numeric" size="11" value="' + seed0 + '"></label></p>' +
-      '<p class="hint">Starts are drawn inside the measured frequency and |Z| window, in rounds of 4; a circuit stops early once two starts reach the same minimum. The same seed gives the same starts.</p>' +
+      '<p class="hint">Each start is the best of ' + DRAWS + ' random draws inside the measured frequency and |Z| window. Every start gets a short fit; the best ' + FINISH + ' different ones are fitted to the end. More starts take longer and miss the best fit less often. The same seed gives the same starts.</p>' +
       '<p>Discard circuits with <label><input type="checkbox" class="search-drop-bounds"> a parameter at a limit</label> ' +
       '<label><input type="checkbox" class="search-drop-se"> a standard error above</label> <input class="search-maxse" inputmode="decimal" size="4" value="50"> %</p>' +
       '<p class="search-error" role="alert"></p>';
@@ -331,7 +355,7 @@ Y.modelSearch = (function () {
     var rows = [], selected = null, stopped = false, closed = false, active = null, controller = new AbortController(), logOther = -Infinity;
     function sink(lw) { logOther = Y.modelRank.logAddExp(logOther, lw); }
     var activeModels = [], priorText = '';
-    var scanned = 0, listed = 0, fitted = 0, invalid = 0, excluded = 0, attempts = 0, early = 0, rejected = 0, total = null, workers = workerCount(), label = 'Loading catalogue', dirty = true;
+    var scanned = 0, listed = 0, fitted = 0, invalid = 0, excluded = 0, attempts = 0, rejected = 0, total = null, workers = workerCount(), label = 'Loading catalogue', dirty = true;
     var sortKey = 'score', ascending = false;
     var body = document.createElement('div');
     // [key, title, class of the column (style.css: c-num right-aligned, c-code circuit codes …)]
@@ -343,9 +367,9 @@ Y.modelSearch = (function () {
       '<details class="search-how"><summary>How the ranking works, and the counts of this search</summary><p class="search-count"></p><p>' + (mode === 'bayes' ? 'Ranked by posterior probability: Laplace evidence of the fit (fit quality and an Occam factor for each parameter, against priors scaled to the measured window) × literature prior of the circuit (Prior: its weight in catalog/priors.txt). ' :
         'Ranked by BIC (fit weighting, ln m per parameter and λ ln m per element); P % from BIC weights. ') +
       'P % is relative to all circuits searched (equivalent ones counted once); Δ ln P against the best. Equivalent: circuits with the same elements whose model curves differ by less than ' + (100 * Y.modelRank.EQUIV) + '% of the residuals (they cannot be told apart on these data) are one row, ranked as one model (highest prior of its forms, mean evidence); choose one in the list to apply it. ' +
-      'Up to ' + nStarts + ' starts per circuit (seed ' + seed + ') + one refinement, with your fit settings. Notes: parameters at a limit or with a standard error above ' + filters.maxSE + '%' +
+      nStarts + ' starts per circuit (seed ' + seed + '), each with a short fit of up to ' + SHORT + ' iterations; the best ' + FINISH + ' different ones are fitted to the end with your fit settings. Notes: parameters at a limit or with a standard error above ' + filters.maxSE + '%' +
       (filters.bounds || filters.se ? '; circuits with ' + [filters.bounds ? 'a parameter at a limit' : '', filters.se ? 'such a standard error' : ''].filter(Boolean).join(' or ') + ' are discarded' : '') +
-      '. Same minimum: starts that reached the best fit. Residuals: Zr solid, Zi dashed, normalized by |Z|. Click a row to select it; click a column title to sort.</p></details>' +
+      '. Same minimum: starts whose short fit led to the best fit. Residuals: Zr solid, Zi dashed, normalized by |Z|. Click a row to select it; click a column title to sort.</p></details>' +
       '<div class="search-scroll"><table class="search-results"><thead><tr>' + columns.map(function (c) {
       return '<th data-sort="' + c[0] + '" class="' + c[2] + '"><button type="button">' + c[1] + '</button></th>'; }).join('') + '</tr></thead><tbody></tbody></table></div>';
     body.querySelectorAll('th[data-sort]').forEach(function (th) {
@@ -372,9 +396,12 @@ Y.modelSearch = (function () {
       var e = item.kept;
       if (!e || item.retained) return;
       item.retained = true;
-      e.hits = e === item.best ? item.hits : 1; e.starts = item.started; e.lo = item.job0.lo; e.hi = item.job0.hi;
+      if (e === item.best) e.hits = item.hits;
+      e.starts = item.started; e.lo = item.job0.lo; e.hi = item.job0.hi;
       if (Y.modelRank.addEntry(rows, e, 100, sink)) dirty = true;
     }
+    // all fits of a circuit are done
+    function finished(item) { fitted++; if (item.kept) retain(item); else rejected++; }
     function stop() {
       var wasStopped = stopped;
       stopped = true; controller.abort(); if (active) active.cancel();
@@ -386,7 +413,7 @@ Y.modelSearch = (function () {
       body.querySelector('.search-status').textContent = total === null ? label + (stopped ? '.' : ', counting eligible models…') :
         label + ' · ' + fitted + ' of ' + total + ' models done' + (stopped || fitted >= total ? '' : ', ' + (total - fitted) + ' remaining') + '.';
       body.querySelector('.search-count').textContent = scanned + ' models scanned · ' + (listed ? listed + ' added from catalog/priors.txt · ' : '') + fitted + ' circuits fitted · ' + attempts + ' fits completed · ' +
-        early + ' stopped early (same minimum twice) · ' + invalid + ' invalid/skipped · ' + (excluded ? excluded + ' excluded (prior weight 0) · ' : '') +
+        invalid + ' invalid/skipped · ' + (excluded ? excluded + ' excluded (prior weight 0) · ' : '') +
         rejected + ' rejected (no converged fit' + (filters.bounds || filters.se ? ', or discarded by your filters' : '') + ') · ' + workers + ' workers' + (priorText ? ' · ' + priorText : '') + '.';
       var progress = body.querySelector('.search-progress');
       if (total !== null) { progress.max = Math.max(1, total); progress.value = total ? fitted : 1; }
@@ -506,48 +533,47 @@ Y.modelSearch = (function () {
         listed = extra.length;
         catalogue = extra.concat(catalogue);
         total = catalogue.length; render();
-        // Bounded batches fill the worker budget: each round sends up to four starts per circuit.
-        var batchSize = Math.max(1, Math.ceil(workers / ROUND));
+        // Bounded batches: as many circuits as workers, so that the few full fits of each still fill the worker budget.
+        var batchSize = Math.max(1, workers);
         for (var offset = 0; offset < total && !stopped; offset += batchSize) {
           var models = catalogue.slice(offset, offset + batchSize).map(function (item) { return newItem(candidate(item.cdc, allowed, item.count), seed); });
           activeModels = models;
           label = 'Fitting models ' + (offset + 1) + '–' + Math.min(total, offset + batchSize);
-          for (;;) {
-            var batch = [], owners = [];
-            models.forEach(function (item) {
-              if (item.done) return;
-              var k = Math.min(ROUND, nStarts - item.started), js = jobs(item.c, data, settings, item.rng, k, ranges);
-              if (!item.job0) item.job0 = js[0];
-              item.started += k;
-              js.forEach(function (j) { batch.push(j); owners.push(item); });
+          var owners = [], batch = [];
+          models.forEach(function (item) {
+            var js = jobs(item.c, data, settings, item.rng, nStarts, ranges);
+            item.job0 = js[0]; item.started = nStarts;
+            js.forEach(function (j) { batch.push(shortJob(j)); owners.push(item); });
+          });
+          active = Y.pool.fitMany(batch, function (result, index) {
+            if (closed || stopped) return;
+            attempts++; owners[index].shorts.push(result);
+          }, null, { workerCount: workers });
+          await active.promise; active = null;
+          if (stopped) break;
+          models.forEach(function (item) { item.groups = groups(item.shorts); item.shorts = []; });
+          label = 'Finishing models ' + (offset + 1) + '–' + Math.min(total, offset + batchSize);
+          // the best groups of each circuit; when none of their fits converges, the next best ones
+          var pending = models;
+          while (pending.length && !stopped) {
+            var owned = [], from = [];
+            pending.forEach(function (item) {
+              item.left = 0;
+              item.groups.splice(0, FINISH).forEach(function (g) { item.left++; owned.push(item); from.push(g); });
+              if (!item.left) finished(item);
             });
-            if (!batch.length) break;
-            active = Y.pool.fitMany(batch, function (result, index) {
+            if (!owned.length) break;
+            active = Y.pool.fitMany(from.map(function (g, i) { return finishJob(owned[i].job0, g.result); }), function (result, index) {
               if (closed || stopped) return;
-              var item = owners[index]; attempts++;
-              consider(item, assess(item.c, result, data, metric), quality(item.c, result, filters));
+              var item = owned[index]; attempts++; item.left--;
+              if (result.ok && /^converged/.test(result.msg || '')) item.converged = true;
+              consider(item, assess(item.c, result, data, metric), quality(item.c, result, filters), from[index].count);
+              if (!item.left && (item.converged || !item.groups.length)) finished(item);
             }, null, { workerCount: workers });
             await active.promise; active = null;
-            if (stopped) break;
-            models.forEach(function (item) {
-              if (item.done) return;
-              if (item.hits >= 2 && item.started < nStarts) { item.done = true; early++; }
-              else if (item.started >= nStarts) item.done = true;
-            });
+            pending = pending.filter(function (item) { return !item.converged && item.groups.length; });
           }
           if (stopped) break;
-          var finalItems = models.filter(function (item) { return !!item.best; });
-          models.forEach(function (item) { if (!item.best) { fitted++; rejected++; } });
-          if (finalItems.length) {
-            label = 'Refining models ' + (offset + 1) + '–' + Math.min(total, offset + batchSize);
-            active = Y.pool.fitMany(finalItems.map(function (item) { return refinementJob(item.job0, item.best.result); }), function (result, index) {
-              if (closed || stopped) return;
-              var item = finalItems[index]; attempts++; fitted++;
-              consider(item, assess(item.c, result, data, metric), quality(item.c, result, filters), true);
-              if (item.kept) retain(item); else rejected++;
-            }, null, { workerCount: workers });
-            await active.promise; active = null;
-          }
           activeModels = [];
           await new Promise(function (r) { setTimeout(r, 0); });
         }
@@ -603,5 +629,5 @@ Y.modelSearch = (function () {
   }
   return { open: open, why: why, candidate: candidate, listedCircuits: listedCircuits, jobs: jobs, startValues: startValues, dataRanges: dataRanges, streamFor: streamFor,
            assess: assess, displayRows: displayRows, workerCount: workerCount, plot: plot, scoring: scoring, loadPriors: loadPriors,
-           quality: quality, unreliable: unreliable, refinementJob: refinementJob, consider: consider, newItem: newItem };
+           quality: quality, unreliable: unreliable, shortJob: shortJob, finishJob: finishJob, groups: groups, consider: consider, newItem: newItem };
 })();

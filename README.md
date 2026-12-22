@@ -340,8 +340,8 @@ over the N unmasked frequencies, with the weight (Fit options tab or Settings):
 
 | Weight | $w_k$ | Use |
 |---|---|---|
-| 1/\|Z\| (default) | $1/\lvert Z_k\rvert$ | Yappari default, compromise |
-| 1/\|Z\|² | $1/\lvert Z_k\rvert^2$ | Relative (proportional) errors, all decades count equally |
+| 1/\|Z\| | $1/\lvert Z_k\rvert$ | Compromise between equal and relative weights (the default before version 1.64) |
+| 1/\|Z\|² (default) | $1/\lvert Z_k\rvert^2$ | Relative (proportional) errors, all decades count equally |
 | 1 | 1 | Absolute errors, large impedances dominate |
 | measured σ | $1/\sigma_{r,k}^2$ and $1/\sigma_{i,k}^2$ for each part | When the file gives standard deviations (option in Settings) |
 
@@ -868,7 +868,7 @@ more), and are lost when the page is closed: *Save project* keeps a state for go
 | Group | Setting | Default | Meaning |
 |---|---|---|---|
 | Fit | Method | TRDL | See [Methods](#methods) (also in the Fit options tab). |
-| | Weight of each point | 1/\|Z\| | See [Quantity minimised](#quantity-minimised) (also in the Fit options tab). |
+| | Weight of each point | 1/\|Z\|² | See [Quantity minimised](#quantity-minimised) (also in the Fit options tab). |
 | | Maximum iterations | 2500 | Integer from 1 to 65535 (u16 > 0), synchronized with the Fit options tab. For Nelder–Mead one iteration is n simplex steps. |
 | | Stop when χ² changes less than | 10⁻¹² | Relative change between two iterations. |
 | Data files | Column separator | Detect automatically | 3-column files and saved data. |
@@ -1036,9 +1036,9 @@ In Individual mode, select exactly one dataset and open **Analysis → Search mo
 
 The search also fits, before the catalogue and in both ranking modes, the circuits listed in `catalog/priors.txt` that the catalogue files do not contain, as long as all their elements are ticked. The shipped catalogue has only R, C, L, Q and W, so circuits with Wo, Ws, G or HN come only from this list. Listed circuits with more elements than the chosen maximum are fitted when **Also fit the circuits listed in catalog/priors.txt that have more elements than the maximum** is ticked (off by default). The counts under *How the ranking works* tell how many circuits were added.
 
-The search filters and counts eligible models before fitting, then shows a progress bar with completed/remaining models and completed fits. Each eligible circuit gets eight independent random starts by default (selectable from 4 to 32) with start values scaled to the measured frequency and impedance window, followed by one final refinement fit starting from the best finite random result. Starts run in rounds of four and stop early once two starts reach the same minimum. All fits use the current solver, weighting, sigma, tolerance and iteration settings. If none of the random fits produces a finite successful result, the refinement is skipped and reported. Every parameter is free, including Q's exponent and HN's shape parameters. Models with at least as many parameters as real plus imaginary observations are skipped.
+The search filters and counts eligible models before fitting, then shows a progress bar with completed/remaining models and completed fits. Each eligible circuit gets 32 random starts by default (selectable from 8 to 64). A start is the best of 16 random draws, scaled to the measured frequency and impedance window: the one whose curve is nearest to the data in ln|Z| and phase. Every start gets a short fit of up to 30 iterations. Short fits that came to the same χ² (within 0.1%) count as one result, and the six best different results are fitted to the end; when none of the six converges, the next six are tried, and so on. All fits use the current solver, weighting, sigma and tolerance; the iteration limit of the settings applies to the full fits. A circuit without a converged full fit is counted as rejected. More starts take longer and miss the best fit of a circuit less often. Every parameter is free, including Q's exponent and HN's shape parameters. Models with at least as many parameters as real plus imaginary observations are skipped.
 
-The search uses `Math.max(1, Math.min(12, (navigator.hardwareConcurrency || 4) - 1))` workers. Small batches let workers fit multiple circuits concurrently when there are more than four workers. The browser reports logical cores, not necessarily physical cores. If workers are unavailable, the existing main-thread fallback runs; Stop then waits for the current individual fit to finish.
+The search uses `Math.max(1, Math.min(12, (navigator.hardwareConcurrency || 4) - 1))` workers. Each batch holds as many circuits as there are workers, which fit them concurrently. The browser reports logical cores, not necessarily physical cores. If workers are unavailable, the existing main-thread fallback runs; Stop then waits for the current individual fit to finish.
 
 Circuits with the same elements whose fitted curves differ on the dataset by less than 10% of the residuals (such as Voigt and ladder forms) are grouped into one equivalence class, retaining up to 100 classes in the live table. Two ranking modes are available:
 
@@ -1049,4 +1049,4 @@ By default, converged fits are kept and parameters at a limit, without a standar
 
 Click any column title to sort ascending/descending. Sorting only changes display order; retention always uses the ranking score (`ln P` or `FOM`). Residual mini-plots show Zr as a solid and Zi as a dashed line, with labeled percentage ticks, a zero line and logarithmic frequency ticks in Hz (written with SI prefixes: 100, 1.2k); each plot scales to its own residual range. The Residuals column sorts by RMS.
 
-**Stop** retains completed fits, including completed starts of partially fitted circuits. When the search ends or is stopped, the top-ranked row is selected and gets the focus, *Stop* goes away and *Cancel* becomes *Close*. The explanation of the ranking and the counts of the search are under *How the ranking works* above the table. From `file://` the search stops at once with a message saying that the catalogue needs a web server. Click a row (optionally choosing an equivalent form from its dropdown) and **Apply circuit** to stop and install its circuit, best fitted values, parameter limits from the search, all fit flags and statistics. Applying is undoable. **Cancel** (**Close** once the search has ended) or Escape stops the search and leaves the current model and parameters unchanged. The selected dataset stays protected while the results dialog is open. Worker circuit caches are bounded.
+**Stop** retains completed full fits, including those of partially finished circuits; circuits that only had short fits are not listed. When the search ends or is stopped, the top-ranked row is selected and gets the focus, *Stop* goes away and *Cancel* becomes *Close*. The explanation of the ranking and the counts of the search are under *How the ranking works* above the table. From `file://` the search stops at once with a message saying that the catalogue needs a web server. Click a row (optionally choosing an equivalent form from its dropdown) and **Apply circuit** to stop and install its circuit, best fitted values, parameter limits from the search, all fit flags and statistics. Applying is undoable. **Cancel** (**Close** once the search has ended) or Escape stops the search and leaves the current model and parameters unchanged. The selected dataset stays protected while the results dialog is open. Worker circuit caches are bounded.
