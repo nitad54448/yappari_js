@@ -33,11 +33,16 @@ test('canonical codes ignore numbering, order, grouping and reducible repeats', 
 test('the shipped catalog/priors.txt reads without warnings', () => {
   const pr = R.parsePriors(fs.readFileSync(path.join(__dirname, '..', 'catalog', 'priors.txt'), 'utf8'));
   assert.deepEqual(pr.warnings, []);
-  assert(pr.listed >= 80, pr.listed + ' circuits');
-  assert.equal(pr.defaultWeight, 0.5);
+  assert(pr.listed >= 300, pr.listed + ' circuits');
   const w = s => R.weightOf(pr, R.canon(Y.circuit.parse(s)));
-  assert(w('R(C[RW])') > w('R(RQ)') && w('R(RQ)') > pr.defaultWeight && w('(RQ)R') === w('R(RQ)'));
-  assert.equal(w('R(LQ)(QW)(RC)'), 0.5);
+  assert(w('R(RQ)') > w('R(RQ)(RQ)') && w('R(RQ)(RQ)') > w('R(C[RW])') && w('R(C[RW])') > w('(RQ)(RQ)') && w('(RQ)R') === w('R(RQ)'));
+  // circuits that nobody published weigh far less than any published one, the odder and larger the less
+  for (const s of ['(QQQQQ)', 'QQQQQ', '(Q[(QQ)QQ])', '(QQ)(QQ)Q', 'R(QQ)(QQ)', 'R(LQ)(QW)(RC)', '(LC[LW])Q']) assert(w(s) < 0.01, s + ' ' + w(s));
+  assert(w('(QQQQQ)') < 1e-3 && w('(QQQQQ)') > 0 && w('(QQQQQQ)') < w('(QQQQQ)'));
+  const five = fs.readFileSync(path.join(__dirname, '..', 'catalog', 'models_5_elements.txt'), 'utf8').split(/\r?\n/).filter(Boolean);
+  let listed = 0, other = 0;
+  five.forEach(c => { const k = R.canon(Y.circuit.parse(c)), x = R.weightOf(pr, k); if (pr.circuits[k]) listed += x; else { other += x; assert(x <= 0.5, c + ' ' + x); } });
+  assert(other < listed / 3, 'listed 5-element circuits ' + listed + ', all others together ' + other);
   assert.equal(pr.params.Q_n.type, 'normal'); assert.equal(pr.params['*'].k, 2);
 });
 
@@ -49,6 +54,19 @@ test('prior file: bad lines reported and skipped, duplicate canonical warned, we
   const pr0 = R.parsePriors('circuit\tR(RQ)\t0\n');
   assert.equal(R.logPrior(pr0, R.canon(Y.circuit.parse('(QR)R'))), -Infinity);
   assert.equal(pr.params.Q_n.sd, 0.15, 'built-in kept');
+});
+
+test('circuits that are not listed: weight by size, times the rules, up to the maximum', () => {
+  const pr = R.parsePriors('default\t3\nunlisted\t2\t0.2\nunlisted\t4\t0.01\nunlisted\tmax\t0.5\nrule\tR\t10\nrule\tC_beside_C\t0.5\nrule\tL_parallel\t0\nrule\tno_series_R\t0.1\ncircuit\tRC\t7\n');
+  assert.deepEqual(pr.warnings, []);
+  const w = s => R.weightOf(pr, R.canon(Y.circuit.parse(s))), near = (a, b, m) => assert(Math.abs(a - b) < 1e-12, m + ' ' + a);
+  assert.equal(w('RC'), 7); near(w('L'), 0.3, 'no line for so few elements: default');
+  near(w('QW'), 0.02, 'no series R'); near(w('RQW'), 0.5, 'maximum'); near(w('(CQ)W'), 0.01, 'size 3 takes the line of 2');
+  near(w('R(C[QW])'), 0.1, 'R'); near(w('R(QCW)'), 0.05, 'Q beside C'); near(w('(QQQQQ)'), 0.01 * 0.1 / 16, 'larger than the last line');
+  assert.equal(w('R(QLW)'), 0, 'a factor 0 excludes'); assert(w('R(LR)Q') > 0, '(LR) is not excluded');
+  assert.equal(R.parsePriors('unlisted\t0\t1\nunlisted\t2\nunlisted\t3\t-1\nrule\tfoo\t1\nrule\tR\t\nrule\tconstructor\t1\n').warnings.length, 6);
+  const f = R.structure(Y.circuit.parse('LR(QQ[RWo])(R[RW])(LR)'));
+  assert.deepEqual([f.elements, f.R, f.L, f.Q, f.W, f.no_series_R, f.C_beside_C, f.L_parallel, f.parallel_without_C], [11, 5, 2, 2, 2, 0, 1, 0, 1]);
 });
 
 // Laplace evidence of a one-parameter model against direct integration over ln R (known σ, then unknown noise scale)

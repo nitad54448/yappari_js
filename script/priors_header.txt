@@ -1,0 +1,50 @@
+# Yappari JS - prior weights of circuits for the model search (Analysis, Search models, ranking "Bayesian").
+# Edit freely: one entry per line, fields separated by a TAB (or two or more spaces); lines starting with # are comments.
+# The file is read when a search starts. It is written by script/build_priors.js from catalog/prior_sources.tsv, which
+# lists every paper behind a weight; running the script again overwrites changes made here.
+#
+#   circuit  <code>  <weight>  [comment]
+#       weight of a circuit: about the number of papers found that use it (see Sources). Any Boukamp code: element numbers, order,
+#       grouping and directly repeated R, C, L or W in series or in parallel do not matter (R(RQ), (QR)R and R1(Q1R2)
+#       are the same entry). Each circuit must appear only once. Weight 0 excludes a circuit.
+#   unlisted  <elements>  <weight>
+#       weight of a circuit that is not listed, by its number of elements, before the rules. Larger circuits than the
+#       last line take the weight of the last line. "unlisted  max  <weight>": no circuit that is not listed weighs more.
+#   rule  <feature>  <factor>
+#       multiplies the weight of a circuit that is not listed, once for each time the feature occurs. 0 excludes such
+#       circuits. Features: R, C, L, Q, W (number of these elements; W counts W, Wo, Ws and G), no_series_R, C_beside_C,
+#       L_parallel, parallel_without_C.
+#   default  <weight>
+#       weight of a circuit that is not listed, when there is no unlisted line.
+#   param  <element>[_<parameter>]  window  <k>
+#       prior of a parameter that spans decades (R, C, L, Q, Aw, B, tau): log-normal, centred on the range of values
+#       the measured spectrum can show (its frequencies and |Z|), which spans +-k standard deviations. * = all of them.
+#   param  <element>_<parameter>  normal  <mean>  <sd>
+#       normal prior of a linear parameter (Q_n, HN_a, HN_b).
+#   Parameter names: R, C, L, Q, Q_n, W, Wo_A, Wo_B, Ws_A, Ws_B, G_R, G_tau, HN_R, HN_tau, HN_a, HN_b.
+#   Wo = finite-space (reflective, coth) Warburg, Ws = finite-length (transmissive, tanh) Warburg.
+#
+# The search adds ln(weight) to the log evidence of a circuit: only ratios of weights matter. Against weight 1, weight
+# 100 is +4.6 and weight 0.001 is -6.9; data of good quality easily overrule that.
+#
+# Sources ({circuits} circuits, {papers} papers and reviews)
+#   text    circuits written as a code, such as Rs(Qdl[RctW]), in the text of open-access papers. 24160 papers of Europe PMC
+#           with an equivalent circuit, a Nyquist plot with charge transfer or a constant phase element were read by a
+#           program on 2026-12-22 (script/mine_circuits.py); about 1000 write their circuit in this way. In most of the
+#           others it is only a drawing, which was not read.
+#   list    literature list of M. Van Haeverbeke, M. Stock, B. De Baets, IEEE Access 10 (2022) 51363,
+#           doi:10.1109/ACCESS.2022.3174067: circuits of published studies in 7 domains.
+#   review  reviews, tutorials, comparisons and other papers read one by one, many from the drawing of the circuit.
+#   drawing M. Klemm, T. Fromling, J. Comput. Chem. 45 (2024) 1380, doi:10.1002/jcc.27334, Fig. 9: circuits that a program
+#           recognised in the figures of 20479 papers (circuits, not papers; 74 % read correctly). Half of the number is
+#           added to the weight, but not more than the papers of the other sources give, because the program misreads
+#           some circuits in the same way each time. The number in the comment is the full one.
+#   library circuits offered by programs or earlier versions of this file, without a paper: weight 0.5.
+#           Circuits known only from "drawing" have this weight too.
+# Limits: corrosion and battery papers write codes more often than others, so their circuits are over-represented. A paper
+# can be behind both a text and a drawing count. The papers read one by one are a choice, not a random sample.
+#
+param	*	window	2	all decade-spanning parameters
+param	Q_n	normal	0.85	0.15	CPE exponent: about 0.6-1 for double layers and films; near 0.5 diffusion-like
+param	HN_a	normal	0.8	0.2
+param	HN_b	normal	0.8	0.2

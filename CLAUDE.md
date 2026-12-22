@@ -15,6 +15,7 @@ node tests/run_core_tests.js          # core, IO, DRT, Z-HIT, fix tests (also ru
 node tests/run_xml_tests.js
 node tests/run_plot_tests.js
 node tests/run_modelrank_tests.js
+node tests/run_priors_tests.js        # catalog/priors.txt against its sources (after a change of either: node script/build_priors.js)
 node tests/run_model_search_tests.js
 node tests/run_worker_search_tests.js
 node tests/run_review9_tests.js

@@ -1,7 +1,9 @@
 /*  Bayesian ranking of the model search (DOM-free, also used by the Node tests).
  *
  *  Posterior of a circuit M given the spectrum D:  P(M | D) ∝ P(D | M) P(M)
- *    P(M)      literature prior: the weight of the circuit in catalog/priors.txt (editable), or the default weight.
+ *    P(M)      literature prior: the weight of the circuit in catalog/priors.txt (editable; about the number of papers that
+ *              use it). A circuit that is not listed gets the weight of its number of elements (unlisted lines) times a
+ *              factor for each structural feature (rule lines, see structure), or the default weight without such lines.
  *    P(D | M)  evidence, Laplace approximation at the fitted optimum θ* (natural coordinates: ln p for parameters that span
  *              decades, p for n, α, β):
  *                ln P(D|M) ≈ ln L(θ*) + ln π(θ*) + (k/2) ln 2π − ½ ln det(JᵀJ / s² + Σπ⁻¹)
@@ -36,16 +38,35 @@ Y.modelRank = (function () {
   }
   function elementKey(tree) { return Y.circuit.elements(tree).map(function (e) { return e.k; }).sort().join(','); }
 
+  // structural features that the rule lines of the prior file refer to: how often each occurs in the circuit
+  var RULES = { R: 1, C: 1, L: 1, Q: 1, W: 1, no_series_R: 1, C_beside_C: 1, L_parallel: 1, parallel_without_C: 1 };
+  function structure(tree) {
+    var f = { elements: 0, R: 0, C: 0, L: 0, Q: 0, W: 0, no_series_R: 1, C_beside_C: 0, L_parallel: 0, parallel_without_C: 0 };
+    (function walk(n) {
+      if (n.t === 'e') { f.elements++; var k = /^W|^G$/.test(n.k) ? 'W' : n.k; if (k in f) f[k]++; return; }
+      var own = n.c.filter(function (x) { return x.t === 'e'; }).map(function (x) { return x.k; });
+      var caps = own.filter(function (k) { return k === 'C' || k === 'Q'; }).length, L = own.indexOf('L') >= 0;
+      if (caps > 1) f.C_beside_C += caps - 1;                                 // C or Q directly in series or in parallel
+      if (n.t === 'p') {
+        if (L && !(n.c.length === 2 && own.indexOf('R') >= 0)) f.L_parallel++;  // L as a branch of its own, except (LR)
+        if (!L && !caps) f.parallel_without_C++;                              // no branch that is a single C, Q or L
+      } else if (n === tree && own.indexOf('R') >= 0) f.no_series_R = 0;
+      n.c.forEach(walk);
+    })(tree);
+    if (tree.t === 'e' && tree.k === 'R') f.no_series_R = 0;
+    return f;
+  }
+
   // ---------------------------------------------------------------- prior file
   var PARAM_KEYS = {};
   Object.keys(Y.elements).forEach(function (k) { Y.elements[k].params.forEach(function (p) { PARAM_KEYS[k + p.suffix] = p.scale; }); });
   function builtin() {
-    return { defaultWeight: 1, circuits: Object.create(null), listed: 0,
+    return { defaultWeight: 1, circuits: Object.create(null), listed: 0, unlisted: [], maxUnlisted: Infinity, rules: {},
              params: { '*': { type: 'window', k: 2 }, Q_n: { type: 'normal', mean: 0.85, sd: 0.15 },
                        HN_a: { type: 'normal', mean: 0.8, sd: 0.2 }, HN_b: { type: 'normal', mean: 0.8, sd: 0.2 } },
              warnings: [], source: 'built-in' };
   }
-  // circuit, default and param lines (see catalog/priors.txt); unreadable lines are reported in warnings and skipped
+  // circuit, default, unlisted, rule and param lines (see catalog/priors.txt); unreadable lines are reported in warnings and skipped
   function parsePriors(text) {
     var pr = builtin();
     pr.source = 'catalog/priors.txt';
@@ -56,6 +77,17 @@ Y.modelRank = (function () {
       if (what === 'default') {
         var d = Number(f[1]);
         if (d > 0 && isFinite(d)) pr.defaultWeight = d; else bad('default weight must be positive');
+      } else if (what === 'unlisted') {
+        var size = Number(f[1]), uw = Number(f[2]);
+        if (!f[2] || !(uw >= 0) || !isFinite(uw)) bad('unlisted needs a weight >= 0');
+        else if (f[1].toLowerCase() === 'max') pr.maxUnlisted = uw;
+        else if (size >= 1 && size === Math.floor(size)) pr.unlisted[size] = uw;
+        else bad('unlisted needs a number of elements or max');
+      } else if (what === 'rule') {
+        var factor = Number(f[2]);
+        if (!Object.prototype.hasOwnProperty.call(RULES, f[1])) bad('unknown rule ' + f[1]);
+        else if (f[2] && factor >= 0 && isFinite(factor)) pr.rules[f[1]] = factor;
+        else bad('rule ' + f[1] + ' needs a factor >= 0');
       } else if (what === 'circuit') {
         var w = Number(f[2]);
         if (!(w >= 0) || !isFinite(w)) { bad('weight of ' + f[1] + ' must be a number >= 0'); return; }
@@ -79,7 +111,18 @@ Y.modelRank = (function () {
     });
     return pr;
   }
-  function weightOf(priors, key) { var c = priors.circuits[key]; return c ? c.weight : priors.defaultWeight; }
+  // weight of a circuit (canonical code): listed, or from its number of elements and structure. A size without its own
+  // unlisted line takes that of the nearest smaller size that has one, else the default weight.
+  function weightOf(priors, key) {
+    var c = priors.circuits[key];
+    if (c) return c.weight;
+    if (!priors.unlisted.length) return priors.defaultWeight;
+    var f = structure(Y.circuit.parse(key, { number: false })), n = Math.min(f.elements, priors.unlisted.length - 1);
+    while (n > 0 && priors.unlisted[n] == null) n--;
+    var w = n > 0 ? priors.unlisted[n] : priors.defaultWeight;
+    Object.keys(priors.rules).forEach(function (r) { if (f[r]) w *= Math.pow(priors.rules[r], f[r]); });
+    return Math.min(w, priors.maxUnlisted);
+  }
   function logPrior(priors, key) { var w = weightOf(priors, key); return w > 0 ? Math.log(w) : -Infinity; }
 
   // ---------------------------------------------------------------- parameter priors
@@ -193,6 +236,6 @@ Y.modelRank = (function () {
   // log of the total weight: the classes in the table and those that left it (other, from sink)
   function logTotal(classes, other) { return classes.reduce(function (s, cl) { return logAddExp(s, cl.lw); }, other == null ? -Infinity : other); }
 
-  return { canon: canon, elementKey: elementKey, parsePriors: parsePriors, builtin: builtin, weightOf: weightOf, logPrior: logPrior,
+  return { canon: canon, elementKey: elementKey, structure: structure, parsePriors: parsePriors, builtin: builtin, weightOf: weightOf, logPrior: logPrior,
            paramPrior: paramPrior, evidence: evidence, equivalent: equivalent, addEntry: addEntry, logTotal: logTotal, logAddExp: logAddExp, EQUIV: EQUIV };
 })();

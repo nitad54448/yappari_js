@@ -1,0 +1,2499 @@
+# Papers behind the weights of catalog/priors.txt (read by script/build_priors.js, not by the program)
+# circuit	papers	kind	source (DOI, PMC number or other)	code as written, or note
+[(CR)R]	1	text	10.3390/nano13050826	R(RC)
+[(Q[RW])R]	1	text	10.1021/acschembio.2c00913	RS[(RCTW)∥Q]
+[(Q[RW])R]	1	text	10.3390/jfb14030161	R[Q(RW)]
+[(QR)R]	1	text	10.3390/ma16062332	R(RQ)
+[(QR)(QR)LR]	1	text	10.1021/acsomega.3c00047	LRs(RctQdl) (RfQf)
+[(QR)R]	1	text	10.3390/molecules28072898	[R(R1CPE1)]
+[(QR)R]	1	text	10.3390/ma16072753	Rs(CPEcoat|Rcoat)
+[(Q[(Q[RW])R])R]	1	text	10.3390/nano13071272	R(Q(R(Q(RW))))
+[(CR)RW]	1	text	10.1021/acsomega.3c00361	R(CR)W
+[(QR)R]	1	text	10.1039/d3ra01837g	(Rs (CPE Rct))
+[(QR)R]	1	text	10.1021/acsomega.2c07853	R(QR)
+[(Q[(QR)R])R]	1	text	10.1021/acsomega.2c07853	R(Q(R(QR)))
+[(Q[QR])R]	1	text	10.3390/bios13040486	(Rs(Q1[RctQ2]))
+[(QR)R]	1	text	10.3390/gels9040336	Rb + R1/Q1
+[(QR)R]	1	text	10.3390/nano13081407	R(QR)
+[(C[(QR)R])R]	1	text	10.3390/mi14040726	[Rs(C[Rct(RntQ)])]
+[(QR)(QR)R]	1	text	10.3390/mi14040726	[Rs(RQ)(RQ)]
+[(QR)(QR)(QR)]	1	text	10.3390/ma16083231	(RHF//CPEHF)-(RMF//CPEMF)-(RLF//CPELF)
+(R[CR])	1	text	10.1002/advs.202300099	R1/(R2 + C2)
+[(CR)R]	1	text	10.1007/s00604-023-05780-5	(R[CR])
+[(C[(CR)R])R]	1	text	10.1007/s00604-023-05780-5	R(C[R(RC)])
+[(C[RW])R]	1	text	10.1007/s00604-023-05780-5	R(C[RW])
+[(Q[RW])R]	1	text	10.1093/nsr/nwac268	R1(CPE1(R2W1))
+[(C[(QR)R])R]	1	text	10.3390/ma16093300	Rs(Cc(Rc(Qdl(Rct))))
+[(QR)(QR)R]	1	text	10.3390/ma16093496	R(QR)(QR)
+[(QR)R]	1	text	10.3390/ma16093496	R(QR)
+[(Q[RW])R]	1	text	10.3390/ma16093378	Rs(Qdl(RctW))
+(C[RW])	1	text	10.3390/nano13091473	((Rf + Zw)/Cf)
+[(CR)(C[RW])]	1	text	10.3390/nano13091473	(Rf/Cf − Cf/(Rf + Zw))
+[(CR)(Q[RW])R]	1	text	10.1039/d3ra01958f	[R(Q(RW))(CR)]
+[(QR)(QR)(QR)Q]	1	text	10.1021/acsomega.2c07883	((R1/Q1) + (R2/Q2) + (R3/Q3) + Q4)
+[(QR)(QR)Q]	1	text	10.1021/acsomega.2c07883	((R1/Q1) + (R2/Q2) + Q3)
+[(Q[RW])R]	1	text	10.3390/bios13050513	[Rs(Q[RetW])]
+[(QR)(QR)R]	1	text	10.3390/gels9050361	Rs(QcoatRcoat)(QdlRct)
+[(QR)R]	1	text	10.3390/gels9050361	Rs(QdlRct)
+[(CR)(CR)R]	1	text	10.3390/s23104761	R(RC)(RC)
+[(Q[(QR)R])R]	1	text	10.3390/ma16103835	R(Q(R(QR)))
+[(QR)R]	1	text	10.3390/mi14051059	(Rs(RctCPES2))
+[(QR)R]	1	text	10.3390/membranes13050502	Rb-(Rgb-CPE)
+[(QR)(QR)R]	1	text	10.3390/ma16113919	RΩ(R1Q1)(R2Q2)
+[(QR)QR]	1	text	10.3390/nano13111713	RΩ + QCPE//Rct
+[(Q[(QR)R])R]	1	text	10.3390/nano13111764	R(Q(R(QR)))
+[(Q[(QR)R])R]	1	text	10.1039/d3ra01696j	Rs(Qb(Rb(QfRp)))
+[(CR)R]	1	text	10.5599/admet.1575	[Rs(RctCdl)]
+[(Q[RW])R]	1	text	10.1021/acsbiomaterials.2c01494	[R(Q[RW])]
+[(CR)(CR)RW]	1	text	10.1039/d3ra02488a	R1 + (R2/C2) + (R3/C3) + W1
+[(CR)RW]	1	text	10.1039/d3ra02488a	R1 + (R2/C2) + W1
+[(CR[(CR)R])R]	1	text	10.1021/acsami.3c03962	Re[RsCs[Rc[RaCa]]]
+[(CR)R]	1	text	10.3762/bjnano.14.54	R1(R2C)
+[(QR)R]	1	text	10.3762/bjnano.14.54	R1(QR2)
+[(Q[RW])R]	1	text	10.3762/bjnano.14.54	R1(Q[R2W])
+[(CR)(CR)(CR)R]	1	text	10.1021/acsmeasuresciau.2c00070	R1(C1R2)(C2R3)(C3R4)
+[(CR)(CR)R]	1	text	10.1021/acsmeasuresciau.2c00070	R0(R1C1)(R2C2)
+[(CR)R]	1	text	10.1021/acsmeasuresciau.2c00070	R(RC)
+[(C[(C[(CR)R])R])R]	1	text	10.1021/acsmeasuresciau.2c00070	R1(C1[R2(C2[R3(C3R4)])])
+[(C[RW])R]	1	text	10.1021/acsmeasuresciau.2c00070	Ru(Cdl[RctZw])
+[(R[CR])R]	1	text	10.1021/acsmeasuresciau.2c00070	(R[R(RC)])
+[(QR)(QR)]	1	text	10.3390/membranes13060586	(Rb-CPEb) (Relectrode–CPEelectrode)
+[(QR)LR]	1	text	10.3390/membranes13060586	LRb (Relectrode–CPEelectrode)
+[(C[(C[RW])R])R]	1	text	10.3390/ma16124326	R (C (R (C (RW))))
+[(C[(QR)R])R]	1	text	10.3390/ma16124326	R (C (R (QR)))
+[(C[(Q[(QR)R])R])R]	1	text	10.3390/ma16124326	R (C (R (Q (R (QR))))}
+[(QR)R]	1	text	10.3390/ma16134809	[R(QR)]
+[(C[RW])R]	1	text	10.1039/d3ra03898j	[Rs(C[RctW])]
+[(QR)(QR)R]	1	text	10.3390/ma16144906	R(QR)(QR)
+[(QR)(QR)R]	1	text	10.3390/ma16145020	R(RQ)(RQ)
+[(Q[(Q[RW])R])R]	1	text	10.55730/1300-0527.3471	R(Q(R(Q(RW))))
+[(QR)QR]	1	text	10.1016/j.isci.2023.107002	R0//R1Q1//R2Q2
+[(QR)Q]	1	text	10.1002/ski2.225	CPE (R2Q1)
+[(QR)R]	1	text	10.1002/ski2.225	R1(R2Q)
+[(CR)(CR)R]	1	text	10.1021/acsomega.3c02089	(R1 + R2/C2 + R3/C3)
+[(Q[RW])R]	1	text	10.1021/acsomega.3c03220	RS(CPE[RCTW])
+[(QR)(QR)W]	1	text	10.1021/acsami.3c01383	[R1Q1][R2Q2]W
+[(Q[(Q[RW])R])R]	1	text	10.3390/ma16155258	Rs(Qdl(Rct(Qcs(RcsW))))
+[(QR)(QR)QR]	1	text	10.1021/acsami.3c05240	Re(R1Q1)(R2Q2)Qg
+[(QR)QR]	1	text	10.1021/acsami.3c05240	Re(R1Q1)Qg
+[(QR)LR]	1	text	10.1021/acsami.3c08667	L-Rohm-(RQ)
+[(Q[(QR)(QR)R])R]	1	text	10.3390/nano13162310	Rs(CPEf (Rpore(((CPEdlRct)(CPEdiffRdiff)))))
+[(Q[(QR)R])R]	1	text	10.3390/nano13162310	Rs(CPEf(Rpore(CPEdlRct)))
+[([(QR)(QR)][LR])R]	1	text	10.3390/nano13162310	Rs(((CPEdlRct)(CPEdiffRdiff))(LRL))
+[(Q[RW])R]	1	text	10.3390/nano13162369	[Rs(Q[RctW])]
+[(QR)R]	1	text	10.1038/s41598-023-42610-3	R(RQ)
+[(QR)(QR)]	1	text	10.1039/d3ra05508f	[(Rg//CPEg) + (Rgb//CPEgb)]
+[(QR)(QR)R]	1	text	10.3390/bios13090887	(QR)R(QR)
+[(Q[(QR)R])R]	1	text	10.3390/ma16196551	R(Q(R(QR)))
+[(CR)(CR)R]	1	text	10.3390/s23198242	R(R1C1)(R2C2)
+[(QR)(QR)(QR)R]	1	text	10.1039/d3ra04991d	Rs (RHF//CPEHF RMF//CPEMF RLF//CPELF)
+[(Q[(Q[RW])R])R]	1	text	10.1038/s41598-023-44870-5	Rs(Q1(R1(Q2(R2W))))
+[(R[(RW)Q])Q]	1	text	10.1038/s41598-023-44870-5	Q1(R1(Q2(R2W)))
+[(CR)R]	1	text	10.1039/d3ra05017c	R(RC)
+[(Q[(CR)R])R]	1	text	10.3390/ma16206630	R(Q(R(CR)))
+[(QR)R]	1	text	10.3390/molecules28207106	R(QR)
+[(Q[(QR)R])R]	1	text	10.3390/molecules28207106	R(Q(R(QR)))
+[(C[(Q[(CR)R])R])R]	1	text	10.1002/advs.202304045	(R(C(R(Q(R(CR))))))
+[(QR)(QR)R]	1	text	10.1039/d3ra01507f	R0(R1Q1)(R2Q2)
+[(C[RW])R]	1	text	10.3390/s23229211	[R(C[RW])]
+[(Q[RW])R]	1	text	10.3390/s23229211	[R(Q[RW])]
+[(QR)(QR)R]	1	text	10.1021/acsaem.3c01966	Re(RiQi)(RwQw)
+[(QR)R]	1	text	10.1039/d3ra06742d	Rs (QRct)
+[(C[RW])R]	1	text	10.3390/nano13233002	R(C(RW))
+[(Q[(CR)R])R]	1	text	10.3390/polym15234587	Rs(Q(R1(CdlRct)))
+[(Q[(Q[RW])R])R]	1	text	10.3390/polym15234587	Rs(Q(R1(Q(RctW))))
+[(CR)(CR)LR]	1	text	10.1021/acsami.3c08377	LRΩ(RctC1)(R1C2)
+[(CR)(CR)(C[RW])CR]	1	text	10.1021/acsami.3c10480	Rsol(RCEICCEI)(RctCdl)([RelecW]Celec) Ci
+[(CR)R]	1	text	10.3390/ma16247681	Rs(RpCp)
+[(QR)(QR)]	1	text	10.1016/j.heliyon.2023.e23193	(R1Q1)(R2Q2)
+[(C[(QR)R])R]	1	text	10.3390/s24010039	[Rs([Rct(RiQi)]Cdl)]
+[(CR)RW]	1	text	10.1038/s41598-024-52057-9	Rs [RctC]W
+[(Q[(QR)R])R]	1	text	10.3390/ma17020457	R(Q(R(QR)))
+[(QR)R]	1	text	10.3390/molecules29020352	R1 + Q2/R2
+[(QR)(Q[RW])R]	1	text	10.3390/ma17020458	Rs(Qdl(RpW))(QdlRt)
+[(Q[(Q[RW])R])R]	1	text	10.3390/ma17020458	Rs(Qc(Rp(Qdl(RtW))))
+[(QR)(QR)QR]	1	text	10.1038/s41467-024-45864-1	R(RQ)(RQ)Q
+[(QR)R]	1	text	10.1021/acsabm.3c00948	R(QR)
+[(QR)(Q[(CW)R])R]	1	text	10.1007/s00604-024-06233-3	R1(QfRf) (Qdl[Rct(CaW)])
+[(Q[(CW)R])R]	1	text	10.1007/s00604-024-06233-3	R1(Qdl[Rct(CaZW)])
+[(QR)(QR)Q]	1	text	10.1039/d3ra08968a	[R1Q1][R2Q2][Q3]
+[(QR)(QR)]	1	text	10.1039/d3ra08968a	[R1Q1][R2Q2]
+[(Q[(CR)R])R]	1	text	10.1038/s41598-024-56510-7	R1(Q(R2(CR3)))
+[(QR)R]	1	text	10.3390/ma17051022	(Rs(QdlRct))
+[(QR)R]	1	text	10.1021/acsomega.4c00208	Rs (Rcr CPE)
+[(QR)R]	1	text	10.3390/mi15030296	[R1 + Q2/R2]
+[(QR)R]	1	text	10.3390/ma17061378	R(QR)
+[(Q[(Q[(QR)R])R])R]	1	text	10.1039/d4ra00413b	Rs(Qcoat(Rcoat(Q1(R1(QdlRct)))))
+[(QR)(QR)R]	1	text	10.1002/ansa.202100062	R1(CPE1R2) (CPE2R3)
+[(QR)R]	1	text	10.1002/ansa.202100062	R1(CPE1R2)
+[(CR)(C[(QR)R])R]	1	text	10.1016/j.isci.2024.109551	R1+C1/(R2+Q2/R3)+C4/R4
+[(Q[RW])R]	1	text	10.1021/acs.langmuir.3c03943	RS[(RCTW)∥Q]
+[(Q[RWs])R]	1	text	10.3390/s24072149	Rs (Q(RcWs))
+[(QR)R]	1	text	10.1039/d4ra01581a	Rg + (Rgb//CPEgb)
+[(QR)(QR)R]	1	text	10.3390/nano14080673	Rohm − (RE1 − CPE1) − (RE2 − CPE2)
+[(QR)R]	1	text	10.1038/s41598-024-60093-8	Rs (Qdl Rct)
+[(R[CR])C]	1	text	10.1038/s41598-024-60093-8	Cbf (Rbf (Cdl Rct))
+[(CR)RW]	1	text	10.1016/j.heliyon.2024.e29724	Rs(CdlRct)W
+[(C[(QR)R])R]	1	text	10.3390/ma17092129	Rs (Cpore(Rpore(QdlRct)))
+[(RW)CR]	1	text	10.3390/molecules29092129	R1(R2W1)C1
+[(C[(CR)R])R]	1	text	10.3390/ma17092168	R(C(R(CR)))
+[(Q[RW])R]	1	text	10.1039/d4ra02390k	[R(Q(RW))]
+[(LQR)LR]	1	text	10.3390/ijms25105313	(CPE//Rct//L- RL)
+[(C[RW])R]	1	text	10.3390/molecules29102228	R(C(RW))
+[(QR)(QR)R]	1	text	10.3390/molecules29102392	[Rs(RfQf)(RctQdl)]
+[(CR)(QR)]	1	text	10.1021/acsami.4c01835	[(QR)(CR)]
+[(QR)R]	1	text	10.1002/ski2.349	R1(R2Q)
+[(CR)R]	1	text	10.3390/ma17112785	R(CR)
+[(Q[RW])R]	1	text	10.1021/acsami.4c04567	RS([RctZW]Qdl)
+[(QR)(QR)RW]	1	text	10.1371/journal.pone.0305611	R1+Q2/R2+Q3/R3+W4
+[(Q[RW])R]	1	text	10.33073/pjm-2024-013	R(Q[RW])
+[(RW)Q]	1	text	10.1007/s00604-024-06479-x	CPE[RctW]
+[(QR)R]	1	text	10.3390/bioengineering11060621	R1 + Q/R2
+[(CR)(C[RW])R]	1	text	10.3390/bios14060262	R(C(RW))(CR)
+[(Q[RW])R]	1	text	10.3390/bios14060262	R(Q(RW))
+[(QR[LR])R]	1	text	10.3390/ma17122815	Rs(CPEdlRct(LRL))
+[(Q[(QR)R])R]	1	text	10.3390/ma17122815	Rs(CPEf(Rpore(CPEdlRct)))
+[(Q[RW])R]	1	text	PMC11204644	Rs(CPE(RctW))
+[(C[(QR)R])R]	1	text	10.3390/polym16121706	[Rs([Rct(RiQi)]Cdl)]
+[(Q[(QR)R])R]	1	text	10.3390/polym16121706	[Rs([Rct(RiQi)]Qdl)]
+[(Q[(QR)R])R]	1	text	10.3390/ma17133322	R(Q(R(QR)))
+[(QR)(QR)(QR)R]	1	text	10.3390/molecules29132991	Rs (RHF//CPEHF RMF//CPEMF RLF//CPELF)
+[(CR)(CR)R]	1	text	10.1039/d4ra03525a	R(CR)(CR)
+[(QR)(QR)R]	1	text	10.1021/acsaem.4c00824	Rs(RHFCPEHF)(RLFCPELF)
+[(C[RW])R]	1	text	10.1021/acsomega.4c02158	R[C(RW)]
+[(QR)R]	1	text	10.3390/ma17143523	R(QR)
+[(Q[(QR)R])R]	1	text	10.3390/ma17143523	R(Q(R(QR)))
+[(QR)(QR)R]	1	text	10.3390/polym16142048	R0 (CPE1 R1) (CPE2 R2)
+[(CR)R]	1	text	10.1039/d4se00451e	(R(RC))
+[(QR)RWo]	1	text	10.1039/d4ra04562a	[Rs(Rct//CPE)Wo]
+[(QR)(QR)R]	1	text	10.1038/s41598-024-68566-6	[R(QR)(QR)]
+(CQR)	1	text	10.3390/ma17153797	(R1//C1//CPE)
+[(Q[(Q[RW])R])R]	1	text	10.3390/polym16152184	Rs(Q(R1(Q(RctW))))
+[(QR)R]	1	text	10.1177/09544119231159178	R1 (R2Q)
+[(QR)(QR)(QR)R]	1	text	10.1038/s41598-024-59030-6	Rs + Rb‖CPE1 + Rgb‖CPE2 + Relec‖CPE3
+[(QR)(QR)R]	1	text	10.1038/s41598-024-59030-6	Rs + Rgb‖CPE1 + Relec‖CPE2
+[(Q[(LR)(QR)R])R]	1	text	10.1016/j.fmre.2023.03.001	Rs(Q1(R1(Q2R2)(LR)))
+[(CR)R]	1	text	10.1371/journal.pone.0306164	Rpo[CcorRcor]
+[(Q[(QR)R])R]	1	text	10.1371/journal.pone.0306164	Rb[Qc(Rpo(QcorRcor))]
+[(QR)Q]	1	text	10.1039/d4ta03165b	Q + R/Q
+[(QR)(QR)R]	1	text	10.1021/jacsau.4c00409	[R(RQ)(RQ)]
+[(QR)(QR)R]	1	text	10.3390/ma17164035	Rs(Q1Rt)(Q2Rb)
+[(QR)QR]	1	text	10.3390/ma17164035	Rs((Q1Rt(Q2Rb)))
+[(QR)Q]	1	text	10.3390/foods13172705	(RQ)Q
+[(QR)(QR)R]	1	text	10.1016/j.heliyon.2024.e37363	R(QR)(QR)
+[(QR)R]	1	text	10.1039/d4ra04249b	(R(RQ))
+[(Q[RW])R]	1	text	10.1039/d4ra04249b	(R(Q(RW)))
+[(QR)(QR)(QR)R]	1	text	10.1039/d4ra04253k	Rs(R1/CPE1)(R2/CPE2)(R3/CPE3)
+[(QR)(QR)R]	1	text	10.1002/advs.202401130	R0(R1Q1)(R2Q2)
+[(QR)R]	1	text	10.1021/acsomega.4c03919	R(QR)
+[(CR)(QR)(QR)R]	1	text	10.1007/s40820-024-01523-0	R1-(QR2)-(QR3)-(CR4)
+[(CR)(QR)R]	1	text	10.1007/s40820-024-01523-0	R1-(QR2)-(CR3)
+[(Q[(CR)R])R]	1	text	10.3390/mi15091156	R(Q(R(CR)))
+[(QR)QR]	1	text	10.1038/s41598-024-73606-2	R1(R2Q1)Q2
+[(QR)R]	1	text	10.1038/s41598-024-73606-2	R1(R2Q)
+[(Q[RW])R]	1	text	10.1038/s41467-024-52630-w	R(Q(RW))
+[(RW)QR]	1	text	10.1039/d4ra05493h	Rs CPE (Rct − Zw)
+[(QR[QR])R]	1	text	10.1039/d4ra04757e	R(QR(QR))
+[(Q[(Q[RW])R])R]	1	text	10.1039/d4ra04757e	R(Q(R(Q(RW))))
+[(QR)Q]	1	text	10.1021/acs.chemmater.4c00979	(R1Q1) + Q2
+[(CR)R]	1	text	10.1002/adhm.202102637	R(RC)
+[(QR)(QR)LR]	1	text	10.1021/acsami.4c07968	LR0(Q1/R1)(Q2/R2)
+[(Q[RW])R]	1	text	10.1007/s00604-024-06738-x	Rs(Qdl[RCTW])
+[(QR)(QR)(QR)R]	1	text	10.1073/pnas.2408205121	Rs(RctQct)(RadQad)(RwQw)
+[(QR)R]	1	text	10.3390/molecules29194571	R(QR)
+[(QRW)R]	1	text	10.3390/molecules29194571	R(QR(W))
+[(CR)R]	1	text	10.3390/ma17204985	R (CR)
+[(QR)R]	1	text	10.3390/ma17204985	R (QR)
+[(Q[(Q[RW])R])R]	1	text	10.3390/ma17204964	R(Q(R(Q(RW))))
+[(QR[CR][QQR])R]	1	text	10.3390/molecules29204813	Rs(QRct(QRCPE)(CdlRdl))
+[(Q[RW])R]	1	text	10.3390/polym16202903	RA(Q[RctW])
+[(C[(Q[RW])R])R]	1	text	10.3390/ma17215145	Rs(Csl(Rp(Qdl(RtsW))))
+[(QR)R]	1	text	10.3390/ma17215296	R(QR)
+[(QR)CR]	1	text	10.3390/ma17215249	RC(RQ)
+[(Q[(QR)R])R]	1	text	10.3390/ma17215211	R(Q(R(QR)))
+[(CR)(CR)CR]	1	text	10.1021/acsami.4c13891	(Rc)(RbCb)(RgbCgb)(Cbe)
+[(CR)CR]	1	text	10.1021/acsami.4c13891	(Rc)(RtCt)(Cbe)
+[(QR)(QR)(QR)R]	1	text	10.1039/d4ra06104g	[Rs + (Rg//CPEg) + (Rgb//CPEgb) + (Re//CPEe)]
+[(CR)R]	1	text	10.1039/d4ra06477a	R(RC)
+[(CQR)R]	1	text	10.1038/s41598-024-78875-5	Rs (QFC RCT)
+[(CR[CR])CQ]	1	text	10.1038/s41598-024-78875-5	QFC (RFC (Cdl RCT))
+[(CR)(CR)(QR)R]	1	text	10.1038/s41598-024-79758-5	Rs (CRct)(QR)(CR)
+[(QR)(QR)]	1	text	10.1039/d4ra06928e	(R1Q1) (R2Q2)
+[(QR)(QR)(QR)CR]	1	text	10.3390/gels10110705	RA(CPE1/RB) (CPE2/RC) (CPE3/RD)
+[(QR)(QR)R]	1	text	10.3390/gels10110705	RA(CPE1/RB)(CPE3/RD)
+[(QR)(QR)(QR)R]	1	text	10.3390/molecules29225299	Rs (RHF//CPEHF RMF//CPEMF RLF//CPELF)
+[(CR)(LR)(QR)(QR)R]	1	text	10.1002/advs.202406934	(RL)R(RQ)(RQ)(RC)
+[(CR)R]	1	text	10.1002/advs.202406934	R(RC)
+[(LR)(QR)R]	1	text	10.1002/advs.202406934	(RL)R(RQ)
+[(LR)(QR)]	1	text	10.1002/advs.202406934	(RL)(RQ)
+[(QR)R]	1	text	10.1038/s41467-024-54593-4	Rs-(CPE-Rp)
+[(QR)(QR)R]	1	text	10.1002/adhm.202401875	R1(Q1||R2)(Q2||R3)
+[(Q[QR])R]	1	text	10.1002/adhm.202401875	R1(Q1||(R2Q2))
+[(R[(R[(RW)Q])Q])Q]	1	text	10.1016/j.heliyon.2024.e39054	(Qp(Rs(Qr(Rr(Qdl(RctZw))))))
+[(QR)R]	1	text	10.3390/ma17235900	R(QR)
+[(Q[(QR)R])R]	1	text	10.3390/ma17235900	R(Q(R(QR)))
+[(CR)(QR)R]	1	text	10.1021/acsami.4c13794	Rs(Cp//Rp(Rct//CPEdl))
+[(CR)RWs]	1	text	10.1021/acsami.4c13794	Rs(Cp//Rp(Ws))
+[(QR)R]	1	text	10.1021/acsami.4c13794	Rs(Rct//CPEdl)
+[(QQR)R]	1	text	10.1021/acsomega.4c08837	Rs(RCTQCPE)
+[(QR)R]	1	text	10.1021/acsami.4c13292	R(QR)
+[(Q[(QR)R])R]	1	text	10.1021/acsami.4c13292	R(Q[R[QR)])
+[(CR)(CR)(Q[RW])R]	1	text	10.3390/bios14120636	[Rs(Q[RctW])(R1C1)(R2C2)]
+[(CR)(Q[RW])R]	1	text	10.3390/bios14120636	[Rs(Q[RctW])(R1C1)]
+[(R[QR])Q]	1	text	10.3390/ma17246176	Q1(R1(Q2R2))
+[(QR)QR]	1	text	10.1002/cssc.202400615	Re(RiQi)Qw
+[(QR)(QR)R]	1	text	10.1016/j.heliyon.2024.e39913	R1(R2Q2)(R3Q3)
+[(QR)R]	1	text	10.3390/molecules30010084	Rs(QRct)
+[(QR)R]	1	text	10.3390/nano15010018	R(QR)
+[(Q[RW])R]	1	text	10.3390/nano15010018	R(Q(RW))
+[(CR)R]	1	text	10.1109/tbme.2024.3416440	(CTR) RCT
+[(QR)R]	1	text	10.1021/acsomega.4c04805	Rs(CPE1(Rct))
+[(Q[(QR)R])R]	1	text	10.1021/acsomega.4c04805	Rs(CPE1(R1(CPE2(Rct))))
+[(QR)R]	1	text	10.1016/j.mtbio.2025.101473	Rs (QdlRct)
+[(Q[QR])R]	1	text	10.3389/fmicb.2025.1475572	Rs(Q1(R1Q2))
+[(CR)(CR)R]	1	text	10.1021/acschemneuro.4c00801	R(RC)(RC)
+[(CR)(Q[RW])R]	1	text	10.3390/ijms26030913	[Rs(CPE[RctW])(R1C1)]
+[(Q[RW])R]	1	text	10.3390/ijms26030913	[Rs(CPE[RctW])]
+[(QR)(QR)]	1	text	10.3390/ma18030529	(RbQb)(ReQe)
+[(QR)R]	1	text	10.3390/ma18030602	R(QR)
+[(CR[RW])(QR)(QR)R]	1	text	10.1021/acs.chemmater.4c02974	[Rs(R1Q) (R2Q) ([R3W]CR4)]
+[(QR)Q]	1	text	10.1002/advs.202409668	(RQ) + Q
+[(QR)(QR)R]	1	text	10.1038/s41467-025-56638-8	RS(Q1R1)(Q2R2)
+[(CR)([(CR)Q][RW])R]	1	text	10.1021/acsomega.4c10281	[R([RW][Q(RC)])(RC)]
+[(Q[RW])R]	1	text	10.1021/acsomega.4c10281	[R([RW]Q)]
+[(Q[RW])R]	1	text	10.1021/acsami.4c17869	RS([RctZW]Qdl)
+[(R[QR])Q]	1	text	10.1016/j.mtbio.2025.101519	Qp(Rp(Qdl(Rct)))
+[(QR)(Q[RW])R]	1	text	10.3390/bios15020067	Rs(Qdl[RtcW])(Rct2Qdl2)
+[(Q[RW])R]	1	text	10.3390/bios15020067	Rs(Qdl[RctW])
+[(CR)R]	1	text	10.1021/jacsau.4c01159	R(RC)
+[(Q[(QR)R])R]	1	text	10.1039/d4na01011f	Rs(Qf(Rf(QdlRct)))
+[(Q[(CR)R])R]	1	text	10.3390/ma18050977	Rs (Qf (Rf (CdlRct)))
+[(Q[(QR)R])R]	1	text	10.3390/ma18050977	Rs (Qf (Rf (QdlRct)))
+[(C[RW])R]	1	text	10.55730/1300-0527.3714	Rs (Cdl(RctW))
+[(CQ)CR]	1	text	10.1002/smsc.202300349	(R CE//Q CE)—R
+(CQR)	1	text	10.1039/d5ra01165e	(Rg//C1//CPE1)
+[(QR)(QR)(QR)LR]	1	text	10.3390/molecules30061330	L-Rs-[(R1/CPE1)-(R2/CPE2)-R1/CPE3)
+[(QR)(QR)(QR)R]	1	text	10.1038/s41598-025-94354-x	Rs(Q1R1)(Q2R2)(Q3R3)
+[(Q[RW])R]	1	text	10.1021/acssensors.4c03175	[Rs([RctW]CPE)]
+[(Q[RW])R]	1	text	10.1039/d5ra00762c	R(Q[RW]]
+[(C[RW])R]	1	text	10.1002/smll.202500080	R(C(RW))
+[(CR)R]	1	text	10.1038/s41467-025-58388-z	R(CR)
+[(QR)(QR)(QR)R]	1	text	10.3390/ma18071511	R(QR)(QR)(QR)
+[(QR)(QR)Q]	1	text	10.1021/acs.inorgchem.4c05576	(Rgr/Qgr) + (Rbr/Qbr) + Qel
+[(CR)RWs]	1	text	10.1038/s41467-025-59240-0	Rs(Rp//Cp)Ws
+[(QR)(QR)R]	1	text	10.1021/acs.chemmater.5c00206	R1 + Q2/R2 + Q3/R3
+[(Q[RW])R]	1	text	10.3390/bios15040264	R(Q(RW))
+[(QR)(QR)(QR)LR]	1	text	10.3390/nano15080585	L0Rs(R1-CPE1)(R2-CPE2)(R3-CPE3)
+[(QR)(Q[RW])R]	1	text	10.3390/s25082454	[Rs (CPE1(R1W))(CPE2R2)]
+[(C[(QR)R])R]	1	text	10.1039/d4ra09103e	(R(C(R(QR))))
+[(QR)R]	1	text	10.1039/d4ra09103e	(R(QR))
+[(QR)R]	1	text	10.1039/d5ra00301f	R(QR)
+[(Q[(QR)R])R]	1	text	10.1039/d5ra00301f	R(Q(R(QR)))
+[(CR[(CR)R])R]	1	text	10.1126/sciadv.adv8168	Re[RsCs[Rc[RaCa]]]
+(Q[(QR)R])	1	text	10.1021/acsomega.5c01560	(Q1/(R1 + Q2/R2))
+[(QR)(QR)RW]	1	text	10.1039/d5ra00543d	R1 + Q2/R2 + Q3/R3 + W4
+[(QR)(QR)R]	1	text	10.3390/ma18092017	[Rs(RctQdl)Rb(QsRs)]
+[(QR)QR]	1	text	10.3390/ma18092077	R(RQ)Q
+[(QR)R]	1	text	10.3390/ma18092122	Rs(Qf Rf)
+[(Q[(CR)R])R]	1	text	10.3390/ma18092122	Rs(Qf(Rf(CdlRct)))
+[(QR)R]	1	text	10.3390/ma18092072	R(RQ)
+[(Q[(QR)R])R]	1	text	10.3390/ma18092111	Rel(Qf(Rf(Qdl(Rct))))
+[(Q[RW])R]	1	text	10.3390/ma18092111	Rel(Qdl(RctW))
+[(CQR)(CQR)]	1	text	10.3390/nano15090668	Q1/R1/C1 + Q2/R2/C2
+[(QR)LR]	1	text	10.1002/open.202400053	[Rel+Qdl/Rct (R+L)]
+[(Q[(Q[RW])R])R]	1	text	10.1002/open.202400053	Rel+Qdl/(Rct+Qp/(Rp+W)]
+[(CR)(QR)R]	1	text	10.1021/acsomega.5c01141	(RC)(RQ)R
+[(CR)(QR)W]	1	text	10.1021/acsomega.5c01141	(RC)W(RQ)
+[(C[QR])CR]	1	text	10.1021/acsomega.4c11211	R1([R2Q1]C1)C2
+[(C[QR])R]	1	text	10.1021/acsomega.4c11211	R1([R2Q1]C1)
+[(QR)R]	1	text	10.1186/s12951-025-03443-6	Rs(QdlRct)
+[(Q[(QR)R])R]	1	text	10.1186/s12951-025-03443-6	Rs(Qc(Rc(QdlRct)))
+[(QR)(Q[RW])R]	1	text	10.1002/smsc.202400516	R1 + Q2/R2 + Q3/(R3 + W3)
+[(Q[RW])R]	1	text	10.1002/smll.202502297	RS(CPE(RctW))
+[(QR)QR]	1	text	10.1073/pnas.2500584122	R1 + (R2 || CPE) + CPE
+[(QR)(QR)R]	1	text	10.1021/acsami.4c22116	R(QR)(QR)
+[(QR)R]	1	text	10.1021/acsami.4c22116	R(QR)
+[(Q[RW])R]	1	text	10.1038/s41598-025-04357-x	RS(CPE(RctW))
+[(CQR)R]	1	text	10.1021/acsomega.4c10111	R(CQR)R
+[(QR)(Q[RW])R]	1	text	10.1002/gch2.202500011	R1 + Q1/R2 + Q2/(R3 + W3)
+[(Q[QR])R]	1	text	10.1126/sciadv.adv5865	R1-p(CPE1,R2-CPE2)
+[(CRW)R]	1	text	10.3390/s25113266	(Rs [Cdl-Rct-W])
+[(CR)R]	1	text	10.3390/s25113346	R(RC)
+[(CW)R]	1	text	10.1021/acs.langmuir.5c00932	R(WC)
+[(Q[RW])R]	1	text	10.1039/d5ra03037d	[R[Q(RW)]]
+[(C[RW])R]	1	text	10.3390/bios15060353	[Rs (Cdl [Ret ZW])]
+[(CR)(CR)R]	1	text	10.3390/bios15060385	R(R1C1)(R2C2)
+(R[QR])	1	text	10.3390/nano15120948	R1∥(R2–CPE)
+[(CR)(CR)R]	1	text	10.1002/smll.202501927	Rs‐R1//C1‐R2//C2
+(Q[CRW])	1	text	10.1002/chem.202501011	Q|(R CTW)
+[(QR)(QR)RW]	1	text	10.1002/smll.202502150	R1(Q1R2)(Q2R3)W
+[(C[(Q[RW])R])R]	1	text	10.3390/ma18133126	R(C(R(Q(RW))))
+[(QR)R]	1	text	10.3390/ma18133126	(R(QR))
+[(CR)R]	1	text	10.3390/polym17131803	R(C(R))
+[(Q[(QR)R])R]	1	text	10.3390/ma18143215	Rs(Qf(Rf(QdlRct)))
+[(Q[(QR)R])R]	1	text	10.3390/medicina61071271	R(Q(R(QR)))
+[(QR)(QR)(QR)R]	1	text	10.3390/molecules30142921	Rsol(RtQt)(RpQp)(RctQdl)
+[(QRW)CR]	1	text	10.1039/d5ra03192c	[Rb(QRctW)C]
+[(QR)(QR)R]	1	text	10.1002/anie.202502213	R(QR)(QR)
+[(CR)R]	1	text	10.1038/s41598-025-13976-3	(R1 + C2/R2)
+(Q[(Q[RW])R])	1	text	10.3390/ma18153566	(CPEf‖(Rf—CPEdl‖(Rct—W))]
+[(QR)R]	1	text	10.3390/ma18153679	Rs (Rct CPE)
+[(Q[(QR)R])R]	1	text	10.1039/d5na00317b	Rb + [Qcc∥(Rc + (Qcdl∥Rct))]
+[(Q[RW])R]	1	text	10.1038/s42004-025-01643-7	[R([RctW]Q)]
+[(CR)(CR)R]	1	text	10.1021/acsami.5c08661	[R(RC)(RC)]
+[(QR)R]	1	text	10.1021/acsmeasuresciau.5c00056	R(RQ)
+[(QR)R]	1	text	10.1021/acsaem.5c01487	R(RQ)
+[(CR)(CR)RWo]	1	text	10.1126/sciadv.adu9264	R(RC)(RC)Wo
+[(QR)R]	1	text	10.1039/d5ra04201a	Rs(CPEdlRct)
+[(Q[(QR)R])R]	1	text	10.1039/d5ra04201a	Rs(CPEdl(Rct(CPEfRf)))
+[(QR)R]	1	text	10.1002/smll.202505254	RS (CPE‐RP )
+[(QR)(QR)Q]	1	text	10.1021/acs.jpcc.5c04260	((R1Q1)(R2Q2)Q3)
+[(Q[(QR)R])R]	1	text	10.1002/anie.202510345	[R(Q[R(Q[RT])])]
+[(QR)R]	1	text	10.3390/ma18174058	(Rs(CPE-Rct))
+[(Q[(QR)R])R]	1	text	10.3390/ma18174064	R(Q(R(QR)))
+[(R[QR])Q]	1	text	10.3390/ma18174064	Q(R(QR))
+[(QR)(QR)R]	1	text	10.3390/molecules30173648	[Rs(QdlRct)(QfRf)]
+[(QR)(Q[RW])R]	1	text	10.1007/s00604-025-07021-3	R1(R2Q1)(Q2[R3W1])
+[(QR)(QR)R]	1	text	10.1021/acsomega.5c05184	[R (RQ)(RQ)]
+[(Q[(QR)R])R]	1	text	10.1039/d5ra04373e	Rs(Qct(Rct(QceRce)))
+[(QR)(Q[RW])CR]	1	text	10.1039/d5ra06413a	Rs(QSEIRSEI)(QD(RCTW))CDL
+[(QR)(Q[RW])R]	1	text	10.1039/d5ra06413a	Rs(QSEIRSEI)(QD(RCTW))
+[(CR)R]	1	text	10.1021/acsomega.5c04852	R(RC)
+[(CR)(CR)R]	1	text	10.3390/bios15090596	Rs(R1C1)(RctC)
+[(CR)R]	1	text	10.3390/bios15090596	Rs(RctC)
+[(C[RW])R]	1	text	10.3390/bios15090596	Rs([RctW]C)
+[(Q[RW])R]	1	text	10.3390/bios15090596	Rs([RctW]Q)
+[(CR)(QR)R]	1	text	10.3390/ma18184346	R(CR)(QR)
+[(Q[(QR)R])R]	1	text	10.3390/ma18184346	(R1(Q2(R2(Q3R3))))
+[(Q[(R[QR])Q])R]	1	text	10.3390/ma18184346	R(Q(Q(R(QR))))
+[(R[QR])Q]	1	text	10.3390/ma18184255	Qf (Rf (QdlRct))
+[(Q[RW])R]	1	text	10.3390/mi16091014	R(Q(RW))
+[(QR)R]	1	text	10.3390/membranes15090282	R(QR)
+[(QR)R]	1	text	10.1039/d5na00765h	(Rs + Rct/CPE)
+[(CR)(CR)RW]	1	text	10.1039/d5ra06521f	R1–(R2‖C1)–(R3‖C2)–W
+[(QR)(QR)R]	1	text	10.1039/d5ra06243h	(Rs(RfCPEf)(RctCPEdl))
+[(QR)R]	1	text	10.3390/ma18194545	R1 + CPE1/R2
+[(Q[(QR)R])R]	1	text	10.3390/ma18194545	R1 + CPE1/(R2 + CPE2/R3)
+[(CR)(CR)]	1	text	10.3390/s25196260	(RC)(RC)
+[(CR)Q]	1	text	10.1021/acsmeasuresciau.5c00065	(R∥C – CPE)
+[(QR)Q]	1	text	10.1039/d5ta07185b	(R-CPE)-CPE
+[(Q[(QR)R])R]	1	text	10.3390/ma18204651	Rs(Qf(Rf(QdlRct)))
+[(CR)R]	1	text	10.3390/molecules30204062	R(CR)
+[(CR)R]	1	text	10.1021/acssuschemeng.5c04274	R(RC)
+[(CR)R]	1	text	10.1002/open.202500140	Rs[RctCdl]
+[(QR)R]	1	text	10.1039/d5ra06144j	RS + (R-CPE)
+[(QR)(QR)R]	1	text	10.3390/ma18225083	[R(QR)(QR)]
+[(Q[(QR)R])R]	1	text	10.3390/ma18225083	[R(Q[R(QR)])]
+[(Q[(Q[RW])R])R]	1	text	10.3390/ma18225083	[R(Q[R(Q[RW])])]
+[(QR)QR]	1	text	10.1038/s41598-025-26453-8	R1+(Q2‖R2) + Q3
+[(QR)R]	1	text	10.1038/s41598-025-27271-8	Rs (QdlRct)
+[(QR)QR]	1	text	10.1038/s41598-025-25772-0	R1bQ1b (R1bCPE1)
+[(Q[(Q[(CR)R])R])R]	1	text	10.1038/s41598-025-25772-0	R(Q(R(Q(R(CR)))))
+[(QR)QR]	1	text	10.3390/molecules30234587	Rs − (Rm||CPEm) − Rct − (CPEdl)
+[(QR)RW]	1	text	10.3390/polym17233225	(Rs–(CPE‖Rct)–W)
+[(Q[RW])R]	1	text	10.1038/s41598-025-29948-6	Rs(Q(RctW))
+[(RW)Q]	1	text	10.1038/s41598-025-29948-6	Q(RctW)
+[(QR)R]	1	text	10.1038/s41598-025-23923-x	Rs – [(CPE || Rct) + Rp]
+[(QR)(QR)(QR)R]	1	text	10.1080/14686996.2025.2593686	Rel(RSEIQSEI)(RgbQgb)(RctQdl)
+[(QR)RWo]	1	text	10.1038/s41598-025-30835-3	(Rs–(Rct||CPE)–Wo)
+[(QR)R]	1	text	10.3389/fbioe.2025.1725414	R (QR)
+[(Q[(Q[RW])R])R]	1	text	10.3389/fbioe.2025.1725414	R (Q (R (Q (RW))))
+[(CR)R]	1	text	10.1021/jacsau.5c01196	R(CR)
+[(CR)RW]	1	text	10.3390/mi16121334	R1 + C2/R2 + W3
+[(QR)(QR)R]	1	text	10.3390/ma18245519	Rs–(Rb ∥ CPEb)–(Rgb ∥ CPEgb)
+[(QR)R]	1	text	10.3390/ma18245519	Rs–(Rb ∥ CPEb)
+[(Q[(QR)R])R]	1	text	10.1021/acsomega.5c08628	R(Q(R(QR)))
+[(QR)(QR)R]	1	text	10.1021/acsomega.5c09717	R(QR)(QR)
+[(Q[(QR)R])R]	1	text	10.3390/ma19010143	Rsol(Qfilm(Rfilm(QiRct)))
+[(QR)(QR)QR]	1	text	10.1038/s41598-025-31055-5	(Rs-(Rb||CPEb)-(Rgb||CPEgb)- CPEel)
+[(QR)(QR)R]	1	text	10.1038/s41467-025-67014-x	R1 + Q1/R2 + Q2/R3 +
+[(CR)R]	1	text	10.1002/adma.202512163	RE(R||C)
+[(QR)(QR)R]	1	text	10.1038/s41467-025-67439-4	Rs(Q1Ro)(Q2Rct)
+[(QR)RW]	1	text	10.1039/d5na00946d	[Rs–(Rct‖CPEdl)–W]
+[(QR)(QR)R]	1	text	10.1039/d5ra08533k	Rs–(R1∥CPE1)–(R2∥CPE2)
+[(QR)RW]	1	text	10.1039/d5ra08533k	Rs–(R1∥CPE1)–W1
+[(CR)R]	1	text	10.3390/bios16010033	Rs(Cdl–Rp)
+[(Q[(QR)R])R]	1	text	10.3390/e28010105	Rs(CPE1(Rp(CPE2Rct)))
+[(R[(R[CR])Q])Q]	1	text	10.3390/e28010105	CPE1(Rp(CPE2(Rsp(CRct))))
+[(QR)(Q[(QR)R])R]	1	text	10.3390/ma19020444	Rs + Q1/(Rf + Q2/Rct) + Q3/R4
+[(Q[(QR)R])R]	1	text	10.3390/ma19020444	Rs + Q1/(Rf + Q2/Rct)
+[(Q[(Q[LR])R])R]	1	text	10.3390/ma19020444	Rs + Q1/(Rf + Q2/(Rct + L))
+[(Q[(Q[RW])R])R]	1	text	10.3390/ma19020444	Rs(Q1(Rf(Q2(Rct W))))
+[(CR)RW]	1	text	10.3390/mi17010089	(R1 + C2/R2 + W3)
+[(Q[RW])R]	1	text	10.3390/nano16020087	[R(Q[RW])]
+[(QR)(QR)R]	1	text	10.3390/nano16020121	Rs(QofRof)(QdlRct)
+[(QR)R]	1	text	10.3390/nano16020121	Rs(RcCPEc)
+[(QR[(QW)R])R]	1	text	10.3390/nano16020121	Rs(Rc(Rct(ZwCPEdl))CPEc)
+[(R[QW])QR]	1	text	10.3390/nano16020121	(Rc(Rct(ZwCPEdl))CPEc)
+[(RW)QR]	1	text	10.3390/mi17010082	[Rs[Rct W]Q)
+[(QR)R]	1	text	10.1039/d5ra09120a	R(RQ)
+[(Q[(QR)R])R]	1	text	10.1039/d5ra09120a	R(Q(R(RQ)))
+[(Q[(QR)R])R]	1	text	10.1016/j.mtbio.2026.102794	Rs(Qp(Rp(QctRct)))
+[(Q[(Q[RW])R])R]	1	text	10.1016/j.mtbio.2026.102794	Rs(Qp(Rp(Qct(Rct(Zw)))))
+[(QR)R]	1	text	10.1039/d5ra06705g	R(RQ)
+[(Q[RW])R]	1	text	10.1039/d5ra06705g	R(Q[RW])
+[(QR)R]	1	text	10.1039/d5ra09725h	(R(QR))
+[(QR)(Q[(QR)R])R]	1	text	10.1016/j.mtbio.2026.102817	R (QR) (Q (R (QR)))
+[(QR)(QR)LR]	1	text	10.1021/acsaem.5c03443	L(R0)(R1Q1)(R2Q2)
+[(QR)(QR)]	1	text	10.1038/s41378-025-01155-3	(R1/CPE1 + R2/CPE2)
+[(CQR)(QR)Q]	1	text	10.1021/acsomega.5c12260	(Rg//Cg//CPEg) + (Rgb//CPEgb) + CPEe
+[(CR)(CR)R]	1	text	10.1021/acspolymersau.5c00142	R(RC)(RC)
+[(CR)RW]	1	text	10.1039/d6ra00448b	Rs–(Rct‖Cdl)–W
+[(CR)CR]	1	text	10.1021/acs.analchem.5c07422	R(R||C)C
+[(CR)R]	1	text	10.1021/acs.analchem.5c07422	R(R||C)
+[(R[(RW)Q])Q]	1	text	10.1038/s41598-025-26341-1	Q (R (Q (RW)))
+[(QR)(QR)]	1	text	10.1039/d5ra09859a	(R1‖CPE1) + (R2‖CPE2)
+[(QR)(QR)R]	1	text	10.3390/ma19040770	Rs-(Qf//Rf)-(Qdl//Rct)
+[(QR)R]	1	text	10.3390/ma19040770	Rs-(Qdl//Rct)
+[(RWo)Q]	1	text	10.3390/ma19040746	CPE (Rct//Wo)
+[(C[(C[RW])R])R]	1	text	10.3390/s26041401	R(C(R(C(R(W)))))
+[(C[(Q[RW])R])R]	1	text	10.3390/s26041401	(R(C(R(Q(RW)))))
+[(QR)RW]	1	text	10.3390/s26041401	R(QR)(W)
+[(QR)R]	1	text	10.3390/s26041401	R(QR)
+[(QR)(QR)R]	1	text	10.1039/d5ra09259k	R0(RQ)(RQ)
+[(CR)(QW)]	1	text	10.1007/s44345-026-00047-x	(RC)(QW)
+[(CR)(RW)]	1	text	10.1007/s44345-026-00047-x	(RC)(WR)
+[(QR)R]	1	text	10.1038/s41598-026-38984-9	Rs − (Rct∥CPE)
+[(C[RW])R]	1	text	10.1007/s00604-026-07880-4	(R(C(RW)))
+[(C[(Q[RW])R])R]	1	text	10.3390/ma19051032	R(C(R(Q(RW))))
+[(QR)(QR)RWo]	1	text	10.3390/ijms27052322	(RS–(RSEI‖CPESEI)–(RCT‖CPECT)–WO)
+[(QR)R]	1	text	10.1039/d5ra09738j	R(QR)
+[(QR)(QR)R]	1	text	10.1371/journal.pone.0342446	Rs–(CPEf ‖ Rf)–(CPEdl ‖ Rct)
+[(C[RW])R]	1	text	10.1007/s00604-025-07782-x	(R(C(RW)))
+[(QR)R]	1	text	10.1039/d5sd00227c	R1 − (CPEdl//Rp)
+[(CR)(CR)RW]	1	text	10.1039/d6ra00129g	R (CR)(CR)W
+[(CR)R]	1	text	10.1039/d6ra00129g	R (CR)
+[(QR)(Q[RW])R]	1	text	10.1039/d6ra00127k	R1 + Q2/(R2 + W2) + Q3/R3
+[(QR)R]	1	text	10.1038/s41598-026-41857-w	(Rs–[Rct‖CPE])
+[(QR)(QR)R]	1	text	10.1039/d6ra00478d	Rs−(CPE1−Rc)–(CPE2−Rct)
+[(QR)R]	1	text	10.1039/d6ra00478d	Rs−(CPE1−Rc)
+[(QR)(QR)R]	1	text	10.3390/jfb17030158	(R1 + (Q2∥R2) + (Q3∥R3))
+[(QR)CQR]	1	text	10.3390/jfb17030158	R1 + Q2/R2 + Q3 + C4
+[(QR)(QR)(QR)R]	1	text	10.1038/s41467-026-69870-7	Rs + (RSEI/CPESEI) + (RCT/CPECT) + (Rint/CPEint)
+[(R[CR])C]	1	text	10.1038/s41598-026-43631-4	C (R (C (R)))
+[(QR)R]	1	text	10.1038/s41598-026-41526-y	Rs(RctQ)
+[(Q[RW])R]	1	text	10.1007/s00604-026-07987-8	Rs (CPE [Rct Zw])
+[(QR)R]	1	text	10.3390/ma19071370	Rs(QRct)
+[(QR[QR])R]	1	text	10.3390/ma19071473	Rs(Q1R1(Q2R2))
+[(Q[RW])R]	1	text	10.3390/s26072089	[R(Q[RW])]
+[(CR)R]	1	text	10.1038/s41598-026-47435-4	Rs(RctCdl)
+[(QR)(QR)R]	1	text	10.1016/j.isci.2026.115499	Rs (CPEopRop) (CPEiPRiP)
+[(CR)R]	1	text	10.1038/s41467-026-70392-5	Ru (Cdl Rct)
+[(QR)(QR)Q]	1	text	10.1039/d6sc00740f	R/Q + R/Q + Q
+[(QR)(Q[RW])R]	1	text	10.3390/bios16040185	R(Q(RW))(QR)
+[(C[RW])R]	1	text	10.3390/bios16040199	R1(C2[R3W1])
+[(QR)RW]	1	text	10.3390/gels12040294	(Rs–(Rct||CPE)–Zw)
+[(Q[(QR)R])R]	1	text	10.3390/mi17040407	R1 + Q1/(R2 + Q3/R3)
+[(CR)(QR)]	1	text	10.3390/s26082365	Rf|Cf+(Rct|CPEdl]
+[(C[QR])R]	1	text	10.1021/jacsau.5c01737	R1 + C1/(R2 + Q2)
+(CQR)	1	text	10.1039/d5ra08777e	R1//C1//CPE1
+[(Q[(QR)R])R]	1	text	10.1016/j.bioactmat.2025.12.038	R(Q(R(QR)))
+[(CQ)R]	1	text	10.1021/acsomega.6c02824	R REC || CPE2
+[(W[QR])R]	1	text	10.1007/s00604-026-08100-9	R1[(R2Q)W]
+[(QR)(QR)R]	1	text	10.1038/s44172-026-00638-z	R0 − (R1∥CPE1) − (R2∥CPE2)
+[(QR)R]	1	text	10.1039/d6ra02584f	Rs + (Rgb∥CPEgb)
+[(QR)R]	1	text	10.1039/d6ra01849a	Rs(QRp)
+[(QR)R]	1	text	10.3390/nano16090547	Rs(CPE1//R1)
+[(QR)R]	1	text	10.3390/ma19091837	R(QR)
+[(QR[QR])R]	1	text	10.3390/ma19091837	R(RQ(RQ))
+[(CR)R]	1	text	10.1126/sciadv.aef2453	[R(RC)]
+[(CR)(QR)R]	1	text	10.1021/acsami.6c03306	R(RC)(RQ)
+[(CR)R]	1	text	10.1007/s44211-026-00896-z	Rs(RctCdl)
+[(QR)(QR)(QR)LR]	1	text	10.1039/d6ra03050e	L-RS-(RHF-CPEHF)–(RIF-CPELF)–(RLF-CPELF)
+[(QR)R]	1	text	10.3390/ma19102008	Rs–(Rct‖CPE)
+[(CR)(CR)RW]	1	text	10.3390/ma19101956	RΩ + Rsf//Csf + Rct//Cct + W
+[(QR)R]	1	text	10.3390/ma19102032	Rs+(CPEc∥Rc)
+[(Q[(QR)R])R]	1	text	10.3390/ma19102032	Rs+[CPEc∥(Rc+(CPEdl∥Rct))]
+[(Q[(QR)R])R]	1	text	10.3390/ma19101939	Rs(Qf(Rf(QdlRct)))
+[(QR)(QR)RW]	1	text	10.3390/s26103103	Rs-(Rct//CPE1)-(R1//CPE2)-W
+[(QR)(QR)RW]	1	text	10.1039/d6ra01648k	R1 + Q2/R2 + Q3/R3 + W4
+[(QR)(QR)R]	1	text	10.1039/d6ra02083f	R(QR)(QR)
+[(Q[RW])R]	1	text	10.1039/d6ra02083f	R(Q(RW))
+[(QR)(QR)]	1	text	10.1021/acs.energyfuels.6c00185	(RbQb)(RgbQgb)
+[(QR)R]	1	text	10.1021/acsomega.6c02389	Rs-R||CPE
+[(QR)R]	1	text	10.3390/ma19112256	Rs(QRct)
+[(QR)(QR)R]	1	text	10.3390/ma19112332	Rs(Q1R1) (Q2R2)
+[(QR)Q]	1	text	10.1039/d6na00322b	CPEel + [Rbulk‖CPEgb]
+[(QR)R]	1	text	10.1039/d6na00322b	Rs + [Rgb‖CPEgb]
+[(QR)R]	1	text	10.1186/s13065-026-01861-7	Rs–(CPEdl∥Rct)
+[(QR)QR]	1	text	10.1021/acsnanoscienceau.5c00167	[R(RQ)Q]
+[(QR)R]	1	text	10.3390/bioengineering13060592	Rs + (CPE∥Rct)
+[(QR)(QR)R]	1	text	10.3390/gels12060534	R1 − (R2//CPE1) − (R3//CPE2]
+[(Q[(QR)R])R]	1	text	10.3390/ma19122566	Rs(CPEc(Rc(CPEtRt)))
+[(QR)R]	1	text	10.1038/s41598-026-57768-9	Rs–(Rct‖CPE)
+[(QR)R]	1	text	10.1073/pnas.2530456123	Rs+(Rct‖CPE)
+[(QR)QR]	1	text	10.1021/acsomega.6c04438	R1(R2 CPE1) CPE2
+[(QR)Q]	1	text	10.1021/acsomega.6c04438	CPE1(R1 CPE2)
+[(R[QR])C]	1	text	10.1021/acsomega.6c04438	C1[R1(R2 CPE1)]
+[(CQR)(CR)]	1	text	10.1039/d6ra01665k	(RQC) (RC)
+[(QR)R]	1	text	10.1039/d6ra02938h	[Rs (CPE‖Rct)]
+[(QR)R]	1	text	10.1039/d6ra03140d	(Rs + CPE//Rct)
+[(QR)R]	1	text	10.1002/advs.75676	Rs(CPE||Rct)
+[(C[RW])R]	1	text	10.1038/s41598-026-49731-5	R(C(RW))
+[(C[RW])CR]	1	text	10.1021/acsomega.5c12290	Rs(Cdl(RctW))Cpc
+[(QR)RW]	1	text	10.1039/d6ra01358a	Rs–(Rct‖CPE)–W
+[(QR)(QR)R]	1	text	10.1021/acs.langmuir.6c00099	[R(QR)(QR)]
+[(QR)(Q[RW])R]	1	text	10.1021/acs.langmuir.6c00099	[R(QR)(Q[RW])]
+[(QR)R]	1	text	10.1021/acs.langmuir.6c00099	[R(QR)]
+[(QR)R]	1	text	10.3390/ma19132863	Rs-(R1||CPE)
+[(QR)R]	1	text	10.3390/ma19132724	R(Q(R))
+[(QR)R]	1	text	10.1002/advs.76564	Rs ‐(Rct ∥CPE)
+[(QR)Q]	1	text	10.1021/acs.chemmater.6c00948	(RQ)Q
+[(CR[QR])R]	1	text	10.1371/journal.pone.0353846	R(CR(QR))
+[(Q[RW])CR]	1	text	10.1038/s41598-026-62039-8	R1 + Q2 / (R2 + W2) + C3
+[(CR)(CR)RW]	1	text	10.1021/acsami.6c05262	R1 + C1/R2 + C2/R3 + Wd
+[(QR)(QR)R]	1	text	10.1039/d6ra03297d	Rs + (Rct‖CPE) + (Rct‖CPE)
+[(QR)R]	1	text	10.1002/advs.76777	(R (QR))
+[(QR)(QR)]	1	text	10.1186/s11671-026-04796-z	(R1‖CPE1) – (R2‖CPE2)
+[(QR)(QR)LR]	1	text	10.1021/acsphyschemau.6c00066	LR(RQ)(RQ)
+[(QR)(QR)R]	1	text	10.1021/acsphyschemau.6c00066	R(RQ)(RQ)
+[(QR)LR]	1	text	10.1021/acsami.6c06472	Lohm-RE1-(RE2-CPE1)
+[(Q[RW])R]	1	text	10.1038/s41598-026-51039-3	R1 + [Q2/(R2 + W2)]
+[(C[RW])R]	1	text	10.1039/d6ra04549a	R1 + C2/(R2 + W2)
+[(QR)R]	1	text	10.3390/gels12070623	R1 + (R2||Q2) +
+[(QR)R]	1	text	10.3390/ma19142994	Rs−(R1//CPE1)
+[(QR)R]	1	text	10.3390/ma19143093	Rs (QdlRct)
+[(Q[(QR)R])R]	1	text	10.3390/ma19143093	Rs (Q1 (R1 (Q2R2)))
+[(QR)R]	1	text	10.3390/nano16140870	Rs(QdlRct)
+[(Q[(QR)R])R]	1	text	10.3390/nano16140870	R1(Q2[R4(Q5R7)])
+[(QR)(QR)R]	1	text	10.3390/s26144433	Rs + (Rpor||CPE1) + (Rct||CPE2)
+[(QR)R]	1	text	10.3390/s26144433	Rs + (Rct||CPE)
+[(CR)(CRW)R]	1	text	10.1021/acsomega.6c02201	R(CR)(CRW)
+[(CR)R]	1	text	10.1039/d6ra03519a	R1 + (R2‖C2)
+[(QR)R]	1	text	10.1039/d6ra04511a	Rs − (Q‖Rct)
+[(QR)(QR)R]	1	text	10.1038/s41598-026-65428-1	(Rs(CPE1-R1)(CPE2-R2))
+[(QR)R]	1	text	10.3390/ma19153314	(Rf(QdlRct))
+[(Q[(QR)R])R]	1	text	10.3390/ma19153314	R(Q(R(QR)))
+[(Q[(QR[LR])R])R]	1	text	10.3390/ma19153314	(R(Q(R(QR(LR)))))
+[(QR)(QR)RW]	1	text	10.3390/ma19153311	[R(RQ)W(RQ)]
+[(QR)R]	1	text	10.1016/j.ultsonch.2026.107996	RS-(RCT||CPE)
+[(QR)(QR)R]	1	text	10.1038/s41598-026-61523-5	(R1 + (R2//CPE1) + (R3//CPE2))
+[(QR)(QR)R]	1	text	10.1039/d6ra05073e	Rs − (R1‖Q1) − [(R2 + R3)‖Q2]
+[(QR)(Q[RW])R]	1	text	10.1039/d6ra05073e	Rs(R1‖Q1) − [(R2 + W)‖Q2]
+[(QR)RW]	1	text	10.1039/d6ra06110a	Rs − (Rct‖CPE) − Wd
+[(CR)(QR)]	1	text	10.1039/d6ra05511g	(RgCg)(RgbQgb)
+[(C[RW])R]	1	text	10.1021/acsmeasuresciau.5c00207	(R(C[RW]))
+[(Q[(QR)R])R]	1	text	10.1038/s41598-026-49284-7	Rs(CPE1(Rp(CPE2Rct)))
+[(Q[(QR)R])R]	1	text	10.3390/ma19163460	Rs-CPE1||(R1-(CPE2||R2))
+[(QR)RW]	1	text	10.3390/membranes16080263	Rs(RctQ)W
+[(QR)RW]	1	text	10.3390/mi17080911	Rs–(Rct∥CPE)–W
+[(QR)R]	1	text	10.3390/molecules31162771	R(QR)
+[(QR)R]	1	text	10.3390/s26165036	Rs+(Rp∥CPE)
+[(QR)R]	1	text	10.1016/j.bpr.2026.100281	R[QR]
+[(QR)R]	1	text	10.1016/j.jare.2025.12.024	Rs (QRp)
+[(QR)R]	1	text	10.1002/advs.77341	(Rs + (Rct || CPE))
+[(QRW)R]	1	text	10.1038/s41598-026-68500-y	[Rs(CPE Rct W)]
+[(QR)R]	1	text	10.1002/advs.77692	RS ‐(Rct ∥CPEdl )
+[(QR[QR])R]	1	text	10.1039/d6ra06458b	R(QR(QR))
+[(Q[RW])R]	1	text	10.1039/d6ra06458b	R(Q(RW))
+[(QR)R]	1	text	10.1038/s41598-026-67441-w	R1 + (R2‖CPE)
+[(Q[RW])R]	1	text	10.3390/ma19173697	R(Q(RW))
+[(QR)(QR)R]	1	text	10.3390/ma19173741	R(QR)(QR)
+[(QR)(QR)R]	1	text	10.3390/polym18172150	[Rs(RfQf)(RctQdl)]
+[(Q[RW])R]	1	text	10.3390/polym18172150	[Rs(Qdl[RctW])]
+[(CR)RW]	1	text	10.1002/adma.202512950	Re(RiCi)W
+[(Q[(QR)R])R]	1	text	10.1039/d6ra05788h	R(Q(R(Q(R))))
+[(QR)R]	1	text	10.1039/d6ra07346h	Rs(Rct‖CPE)
+[(CR)(RW)QR]	1	text	10.1039/d6ra01487a	R1 + ((C1/R2) + Q2 + R3/W3)
+[(QR)(QR)RW]	1	text	10.1039/d6ra06165f	Rs − (R1‖CPE1) − (Rct‖CPE2) − W
+[(QR)RW]	1	text	10.1039/d6ra06459k	Rs–(Rct‖CPE)–W
+[(QR)RW]	1	text	10.3390/gels12090801	Rs–(Rct‖CPE)–W
+[(QR)R]	1	text	10.3390/jfb17090434	R1(CPE2 R2)
+[(CR)(CR)R]	1	text	10.3390/molecules31183269	Rs − (R1||C1) − (R2||C2)
+[(CR)(C[RW])R]	1	text	10.3390/molecules31183269	Rs − (R1||C1) − ((R2+Wd1)||C2)
+[(QR)(QR)R]	1	text	10.3390/ma19184027	Rs−(CPE1∥Rct1)−(CPE2∥Rct2)
+[(QR)R]	1	text	10.3390/nano16181126	Rs-(Rct||CPE)
+[(QR)RW]	1	text	10.3390/polym18182308	Rs–(Rct//CPE)–W
+[(CR)(CR)RW]	1	text	10.1039/d6ra07873g	R(CR)(CR)W
+[(CR)RW]	1	text	10.1039/d6ra03516g	Rs(CRct)W
+[(CR)R]	1	text	10.1039/d6ra03516g	Rs(CRct)
+[(CR)(Q[RW])R]	1	text	10.1039/d6ra07651c	R(Q(RW))(CR)
+[(QR)(Q[RW])R]	1	text	10.1039/d6ra07651c	R(Q(RW))(QR)
+[(QR)(QR)Q]	1	text	10.1021/acsomega.6c02071	(Q1/R1+Q2/R2+Q3)
+[(QR)Q]	1	text	10.1021/acsomega.6c02071	(Q1/R1+Q2)
+[(QR)(QR)LRW]	1	text	10.1016/j.isci.2026.117319	L–Rs–(RSEI ∥ CPE1)–(Rct∥ CPE2)–W
+[(Q[RW])R]	1	text	10.3389/fchem.2026.1940515	Rs + Q/(Rct + Zw)
+[(QR)(QR)R]	1	text	10.1021/acsomega.6c02353	Rs–(CPE1∥R1)–(CPE2∥Rct)
+[(QR)R]	1	text	10.1021/acsomega.6c02353	Rs–(CPE∥Rct)
+[(Q[(QR)R])R]	1	text	10.1016/j.mtbio.2026.103624	Rs(Qp(Rp(Qct(Rct))))
+[(QR)R]	1	text	10.1021/acsomega.6c06327	Rs (CPE(Rp)) –
+(Q[QR])	1	text	10.1039/d6sc03773a	(R–CPEdl)‖CPEgeo
+[(Q[(QR)R])R]	1	text	10.3390/ma19194092	Rs(Qc(Rcoat(QdlRct)))
+[(CR)(CR)R]	1	text	10.3390/ma19194184	R(CR)(CR)
+[(QR)CQR]	1	text	10.3390/ma19194153	R1 + (R2/CPE2) + CPE3 + C4
+[(QR[QR][RW])R]	1	text	10.3390/polym18192428	R((Q)(R)(QR)(WR))
+[(QR)(QR)R]	1	text	PMC13674511	[Rs–(CPE1‖R1)–(CPE2‖R2)]
+[(QR)R]	1	text	10.1039/d6ra08299h	(Rs + CPE/Rct)
+[(QR)R]	1	text	10.1126/sciadv.aei3178	Rs(Rp||Q)
+[(QR)(QR)R]	1	text	10.1039/d6ra08552k	R0 + (Rg//CPEg) + (Rgb//CPEgb)
+[(QR)(QR)R]	1	text	10.1021/acsmeasuresciau.6c00131	R(QR)(QR)
+[(QR)R]	1	text	10.1021/acsmeasuresciau.6c00131	R(QR)
+[(QR)CRW]	1	text	10.1016/j.ultsonch.2026.108119	Rs(RctQ)WC
+[(QR)R]	1	text	10.1039/d6ra04138h	Rs + (Rct‖CPE) +
+[(CR)R]	1	text	10.3390/bios16100561	[R1 + Cdl/R2]
+[(QR)(QR)R]	1	text	10.3390/gels12100932	Rs-(RHF ∥ QHF)-(RLF ∥ QLF)
+[(Q[(Q[LR])R])R]	1	text	10.3390/jfb17100485	R(CPE(R(CPE(RL))))
+[(QR)R]	1	text	10.3390/ma19204318	Rs(Q(Rct))
+[(Q[RW])R]	1	text	10.3390/molecules31203628	Rs(Q(RctW))
+[(QR)(QR)R]	1	text	10.3390/nano16201285	Rs − (Q1 ∥Rf) − (Q2 ∥Rct)
+[(Q[(QR)R])R]	1	text	10.3390/mi17101147	Rs(Qf(Rf(QdlRct)))
+[(QR)(QR)QRW]	1	text	10.3390/nano16201310	Rs + (RSEI‖CPESEI) + (Rct‖CPEdl) + CPEW
+[(QR)RW]	1	text	10.1039/d6ra09658a	Rs(CPE‖Rct)W
+[(QR)R]	1	text	10.1002/advs.78531	R1 + (CPE || R2)
+[(Q[RW])R]	1	text	10.1002/advs.78531	R1 + [CPE || (R2 + W)]
+[(QR)R]	1	text	10.1002/advs.78695	Rs+(Rct∥CPE)
+[(Q[RW])R]	1	text	10.1007/s00216-026-06754-1	R(Q(RW))
+[(QR)(QR)R]	1	text	10.1039/d6ra09155e	Rs–(Rg‖CPEg)–(Rgb‖CPEgb)
+[(QR)RW]	1	text	10.1039/d6ra08496f	(Rs − (Rct∥CPE) − Zw)
+[(QR)R]	1	text	10.1038/s42004-026-02139-8	Rb + Rint1/Q1
+[(CR)R]	1	text	10.1016/j.isci.2026.118145	Rs−(Rp ∥ C)
+[(Q[RW])R]	1	text	10.1126/sciadv.aei3615	R − ((R − W)||CPE)
+[(QR)(QR)RW]	1	text	10.1038/s41586-026-11282-0	(R1 + Q2/R2 + Q3/R3 + W4)
+[(CR)(QR)R]	1	text	10.1039/d6ra08618g	R0-p(R1, C1)-p(R2, CPE2)
+[(QR)R]	1	text	10.1021/acsomega.6c07546	Rs (Rp CPE)
+[(QR)(QR)R]	1	text	10.1039/d6ra08807d	R0(R1Q1)(R2Q2)
+[(QR)RW]	1	text	10.3390/ijms27219857	(R1 + Rct//CPE1 + W1)
+[(Q[(QR)R])R]	1	text	10.3390/ma19214528	Rs(Qfilm(Rfilm(QdlRct)))
+[(Q[(Q[RW])R])R]	1	text	10.3390/ma19214585	Rs(Qf(Rf(Qdl(RctW))))
+[(QR)R]	1	text	10.3390/molecules31213804	Rs + (Rct ∥ CPE)
+(C[RW])	1	text	10.3390/molecules31213837	(Cdl[RctW])
+[(C[(Q[RW])R])R]	1	text	10.3390/molecules31213837	[R([R(Q[RW])]C)]
+[(C[RW])(QR)R]	1	text	10.3390/molecules31213837	[Rs(RcoatQcoat)(Cdl[RctW])]
+[(QR)(QR)R]	1	text	10.3390/nano16211364	Rs − (R1//CPE1) − (R2//CPE2)
+[(QR)R]	1	text	10.3390/nano16211364	Rs − (R1//CPE1)
+[(QR)(QR)R]	1	text	10.3390/ma19214535	Rs(CPE1R1)(CPE2R2)
+[(QR)R]	1	text	10.3390/ma19214535	Rs(CPERct)
+[(QR)RW]	1	text	10.3390/nano16211346	Rs(CPE-Rct)Zw
+[(Q[(QR)R])R]	1	text	10.3390/ma19214616	Rs(Qf(Rf(QdlRct)))
+[(QR)(QR)R]	1	text	10.3390/nano16211415	Rs(Rp1‖CPE1)(Rp2‖CPE2)
+[(QR)R]	1	text	10.3390/ma19214762	Rs(QRct)
+[(QR)R]	1	text	10.3390/ma19214748	Rs(Q1R1)
+[(Q[(QR)R])R]	1	text	10.3390/ma19214748	Rs(Q1[R1(Q2R2)])
+[(CR)(CR)RW]	1	text	10.3390/ma19214689	Rs–(R1//C1)–(R2//C2)–W1
+[(Q[RW])R]	1	text	10.3390/nano16211397	Rs(Q(RctW))
+[(Q[RW])R]	1	text	10.3390/s26216729	Rs + Qdl‖(Rct + W)
+[(QR)R]	1	text	10.1098/rsos.251932	Rs (CPE–Rct)
+[(QR)QR]	1	text	10.1186/s13065-026-01904-z	Rs(Qf Rf)Qdl(Rct)
+[(Q[RW])R]	1	text	10.1186/s13065-026-01904-z	Rs(Qdl(RctW))
+[(QR)(QR)R]	1	text	10.3389/fchem.2026.2007035	R1 + (R2||Q2) + (R3||Q3)
+[(QR)R]	1	text	10.1186/s11671-026-04893-z	Rs(CPE//Rct)
+[(R[(R[(LR)Q])Q])R]	1	text	10.1093/rb/rbag170	Rs(Rcp(Qcp(Rct(Qdl(RcLc)))))
+[(R[(R[(QR)Q])Q])R]	1	text	10.1093/rb/rbag170	Rs(Rp(Qp(Re(Qe(RctQdl)))))
+[(QR)R]	1	text	10.1002/advs.78689	R(QR)
+[(QR)(QR)(QR)RWo]	1	text	10.1002/advs.78862	Rs−Rc∥Qc−Rf∥Qf−Qdl∥Rct+Wo
+[(Q[RW])R]	1	text	10.3390/ijms272210139	Rs + [Q‖(Rct + W)]
+[(C[RW])R]	1	text	10.3390/nano16221463	Rs–[Cdl || (Rct + Zw)]
+[(QR)RW]	1	text	10.3390/molecules31224163	Rs-(Rct ∥ CPE)-W
+[(QR)R]	1	text	10.3390/molecules31224173	Rs(Rct Qct)
+[(QR)Q]	1	text	10.1039/d6ra08423k	(R1‖CPE1–CPE2)
+[(QR)RW]	1	text	10.1002/smll.74817	Rs–(Rct||CPE)–W
+[(CR)R]	1	text	10.1002/adma.75667	R(CR)
+[(C[RW])R]	1	text	10.3390/ijms272310765	Rs(Cdl[RctZW])
+[(QR)R]	1	text	10.3390/ma19235014	Rs-Rct ‖CPE
+[(QR)R]	1	text	10.3390/ma19235209	Rs(Q1R1)
+[(Q[(QR)R])R]	1	text	10.3390/ma19235002	R(Q(R(QR)))
+[(Q[(QR)R])R]	1	text	10.3390/ma19234971	Rs(Qcoat[Rcoat(QdlRct)])
+[(QR)RWo]	1	text	10.3390/ma19235188	Rs–(Rct∥CPE)–Wo
+[(CR)(QR)R]	1	text	10.3390/ma19235019	Rs(Q1Rf)(CdlRct)
+[(QR)R]	1	text	10.3390/ma19235019	Rs(Q1Rct)
+[(QR)R]	1	text	10.3390/ma19235062	(Rs(QfRct))
+[(QR)R]	1	text	10.3390/polym18233028	[Rs(Rm‖CPE)]
+[(QR)RW]	1	text	10.3390/nano16231587	(Rs (CPE-Rct) Zw)
+[(QR)RW]	1	text	10.1002/advs.79307	R1 + (R2||CPE1) + W
+[(QR)LR]	1	text	PMC13879692	L − Rs − (Rct‖CPE)
+[(QR)(QR)RWs]	1	text	10.1021/acsami.6c05876	Rs + (CPESEI||RSEI) + (CPEct||Rct) + Ws1
+[(CR)R]	1	text	10.1007/s11671-009-9521-5	Rs (CscRp)
+[(CR)R]	1	text	10.3390/s90604955	Rel–CP‖RP
+[(CR)R]	1	text	10.3390/s120607669	R (CR)
+[(QR)Q]	1	text	10.3390/s130404428	CPE (R‖CPE)
+[(Q[RW])R]	1	text	PMC3926529	Rs(CPE[RetZw])
+[(CR)(CR)(CR)]	1	text	10.3390/ph7020136	(RsCs)(RmCm)(RΩCΩ)
+[(Q[RW])R]	1	text	10.1186/1556-276x-8-397	R1(Q[R2W])
+[(QR)(QR)R]	1	text	10.1038/srep05754	Rohm + R1||Q1 + R2||Q2
+[(QR)R]	1	text	10.1186/1556-276x-9-573	(R(QR))
+[(Q[RW])R]	1	text	10.1186/1556-276x-9-573	(R(Q(RW)))
+[(QR)R]	1	text	10.1016/j.jare.2014.01.004	Rs(QdlRct)
+[(Q[RW])R]	1	text	10.1038/srep09108	R1(Q[R2W1])
+[(QR)(QR)R]	1	text	10.1371/journal.pone.0130774	Rs(QiRi)(QoRo)
+[(QR)R]	1	text	10.1371/journal.pone.0130774	Rs(QiRi)
+[(C[RW])R]	1	text	10.1021/acs.langmuir.5b00944	R(C[RW])
+[(CR)(CR)R]	1	text	10.1186/s11671-015-1071-4	Rs(Rp1C1)(Rp2C1)
+[(CR)R]	1	text	10.1186/s11671-015-1071-4	Rs(RpC)
+[(Q[QR])R]	1	text	10.1016/j.dib.2015.08.016	R1[Q1(R2Q2)]
+[(QR)(QR)]	1	text	10.3390/s150924573	(R1CPE1) (R2CPE2)
+[(Q[(QR)R])R]	1	text	10.1038/srep17399	Rs(CPEf(Rf(CPEdlRt)))
+[(R[(R[QR])Q])Q]	1	text	10.1038/srep17399	CPEf(Rf(CPEdl(Rt(CPEdiffRdiff))))
+[(QR)(QR)(QR)LR]	1	text	10.1038/srep27359	LRs(R1/CPE1)(R2/CPE2)(R3/CPE3)
+[(QR)R]	1	text	10.1038/ncomms11857	Rs-(CPE-Rct)
+[(QR)(QR)R]	1	text	10.1038/srep28367	Rs(ReQ1)(RctQdl)
+[(QR)R]	1	text	10.1093/rb/rbw020	[Rs(QdRt)]
+[(CR)R]	1	text	10.1038/ncomms13066	R(R||C)
+[(QR)R]	1	text	10.1088/1468-6996/14/6/065005	Rs(CPE1 R1)
+[(QR)R]	1	text	10.1038/srep37428	Rs(QpRp)
+[(Q[(CR)R])R]	1	text	10.1038/srep38603	R(Q(R(CR)))
+[(CR)(CR)(CR)(CR)]	1	text	10.3390/membranes6040053	(RlCl)(RsCs)(RmCm)(RΩCΩ)
+[(QR)(QR)R]	1	text	10.1038/ncomms13990	Re (R1CPE1) (R2CPE2)
+[(Q[RW])(Q[RW])R]	1	text	10.1007/s10853-017-0911-2	R(Q(RW))(Q(RW))
+[(QR)R]	1	text	10.1371/journal.pone.0174440	R(QR)
+[(Q[(QR)R])R]	1	text	10.1371/journal.pone.0174440	R(Q(R(QR)))
+[(R[QW])R]	1	text	10.1155/2017/8786013	[R1(R2[Q1W1])]
+[(CQR)(CR)]	1	text	10.1038/s41598-017-00346-x	(RgC1)(RgbCPE1C2)
+[(QR)(QR)R]	1	text	10.3390/ma7010218	Rs(Q1Rct1)(Q2Rct2)
+[(Q[RW])(Q[RW])R]	1	text	10.3390/ma7010218	Rs(Q1(Rct1W1))(Q2(Rct2W2))
+[(Q[RW])R]	1	text	10.3390/ma7010218	Rs(Q(RctW))
+[(CR)(CR)RW]	1	text	10.3390/ma7053353	Re(RfCf)(RctCct)W
+[(CR)(QR)RW]	1	text	10.3390/ma7053353	Re(RfCf)(RctQ)W
+[(QR)R]	1	text	PMC5455723	R(RQ)
+[(QR)R]	1	text	PMC5455741	Rs(RctQ)
+[(Q[(QR)R])R]	1	text	10.3390/ma7086092	Rs(Qz [Rz(QdlRdl)])
+[(C[(QR)R])R]	1	text	10.3390/ma9090750	R(C(R(QR)))
+[(C[(Q[RW])R])R]	1	text	10.3390/ma9090750	R(C(R(Q(RW))))
+[(CR)(CR)R]	1	text	10.3390/ma9110874	Rs(Rp1Ce)(Rp2Cd)
+[(QR)(QR)R]	1	text	10.1038/ncomms15636	Rohm−(RdlCPEdl)−(RctCPEct)
+[(QR)R]	1	text	10.3389/fmicb.2017.01115	(R(RctCPE))
+[(QR)QR]	1	text	10.1021/acsomega.7b00463	[Re + RCT/QCT + Q]
+[(QR)(QR)R]	1	text	10.3390/ma10030255	Rs(Q2Rb) (Q3Rt)
+[(QR)R]	1	text	10.3390/ma10030255	Rs(Q3Rt)
+[(Q[(QR)R][LR])R]	1	text	10.3390/ma10070725	(R(Q(R(QR))(LR)))
+[(QR)R]	1	text	10.3762/bjnano.8.161	Rs(QdlRct)
+[(Q[CR])R]	1	text	10.3762/bjnano.8.161	Rs(Qel(RctCdl))
+[(QRW)R]	1	text	10.1038/s41598-017-10288-z	Rs[(RCT|W)||CPE]
+[(C[(CR[LR])R])R]	1	text	10.3390/ma10080858	Rs(Cf(Rp(CdlRt(RLL))))
+[(Q[RW])R]	1	text	10.1186/s13068-017-0929-3	R (Q [RW])
+[(QR)R]	1	text	10.1016/j.heliyon.2017.e00392	Rs(Q[Rctw])
+[(QR)(QR)QR]	1	text	10.1038/s41467-017-01187-y	R1(R2Q2)(R3Q3)Q4
+[(QR)(Q[RW])R]	1	text	10.1038/s41467-017-01187-y	R1(R2Q2)(Q3(R3W))
+[(QR)QR]	1	text	10.1038/s41467-017-01187-y	R1(R2Q2)Q56
+[(Q[(CR)R])R]	1	text	10.3390/ma10101112	Rs(Qf[Rf(CdlRc)])
+(Q[CRW])	1	text	10.1039/c5sc00560d	(Q[R CT W])
+[(QR)R]	1	text	10.1038/s41598-017-12203-y	[R(QR)]
+[(QR)R]	1	text	10.3389/fmicb.2017.02335	R(QR)
+[(Q[(QR)R])R]	1	text	10.3389/fmicb.2017.02335	R(Q(R(QR)))
+[(CR)(CRW)RW]	1	text	10.1038/s41598-018-20329-w	R(CR)(CRW)W33
+[(QR)(QR)R]	1	text	10.1038/s41598-018-19733-z	R (QR) (QR)
+[(Q[RW])R]	1	text	10.1038/s41598-018-19733-z	R (Q (RW))
+[(QR)(QR)LR]	1	text	10.3390/ma11010040	LRb(RgbQgb)(ReQe)
+[(QR)(QR)(QR)]	1	text	10.3390/ma11010048	(QR)(QR)(QR)
+[(QR)(QR)(Q[RW])]	1	text	10.3390/ma11010048	(QR)(QR)(Q(RW))
+[(QR)(QR)R]	1	text	10.1080/14686996.2018.1430448	R(RQ)(RQ)
+[(QQR)RW]	1	text	10.1038/s41598-018-22098-y	Rs(QCPE RCT)W
+[(QR)(QR)(QR)LR]	1	text	10.3390/ma11020196	LR (RQ)(RQ)(RQ)
+[(QR)(QR)]	1	text	10.3390/ma11020315	(RhfCPEhf) (RlfCPElf)
+[(Q[(QR)(QR)R])R]	1	text	10.1038/s41598-018-23927-w	Rs(CPEl(Rf(Rct1CPE2) (Rct2CPE3)))
+[(Q[(QR)R])R]	1	text	10.1038/s41598-018-23927-w	Rs(CPEl(Rf(RctCPE2)))
+[(C[CR])R]	1	text	10.1186/s40580-018-0141-6	(Rsol)(Cdl[CpsRct])
+[(QR)R]	1	text	10.1016/j.bioactmat.2018.01.004	Rel (Q Rp)
+[(QR)(QR)R]	1	text	10.2147/ijn.s162558	Rs (QpRp) (QdlRct)
+[(QR)R]	1	text	10.2147/ijn.s162558	Rs(QdlRct)
+[(Q[RW])R]	1	text	10.3390/s18041223	Rs (CPE[RctZw])
+[(QR)R]	1	text	10.3390/ma11040545	R(QR)
+[(Q[(QR)R])R]	1	text	10.3390/ma11040545	R(Q[R(QR)])
+[(Q[(QR)R][QR])R]	1	text	10.3390/ma11040545	(R(Q[RQ][R(QR)]))
+[(Q[(Q[RW])R])R]	1	text	10.3390/ma11040545	R(Q[R(Q[RW])])
+[(CR)R]	1	text	10.1021/acs.chemmater.8b00321	R(R∥C)
+[(QR)R]	1	text	10.3390/ma11050723	(R(QR))
+[(Q[(QR)R])R]	1	text	10.3390/ma11050723	R(Q[R(QR)])
+[(R[(QR)Q])C]	1	text	10.1038/s41598-018-28049-x	C2(R2(Q3(R3Qw)))
+[(Q[(QR)R])R]	1	text	10.3390/ma11060934	Rs(Qcoat(Rcoat(QdlRct)))
+[(QR[LR])R]	1	text	10.3390/nano8060411	Rs(QdlRct(RLL))
+[(Q[(Q[RW])R])R]	1	text	10.3390/nano8060411	Rs(Qf(Rf(Qdl(RctZw))))
+[(QR)(QR)R]	1	text	10.3390/s18072155	Rs(R1Q1) (R2Q2)
+[(C[RW])R]	1	text	10.1021/acsomega.8b01209	Rs (Cdl(RctZw))
+[(CR)(CR)R]	1	text	10.3390/ijms19082340	Rs (R1Cdl) (R2Cdl)
+[(Q[RW])R]	1	text	10.3390/molecules22050701	R(Q[RW])
+[(QR)(QR)R]	1	text	10.1021/acsaem.8b00586	Rhf – Rmf∥CPEmf – Rlf∥CPElf
+[(Q[RW])R]	1	text	10.3390/s18092868	R(Q(RW))
+[(QR)(Q[RW])R]	1	text	10.3390/bios8030084	Rs(QdlRct)(Qf[RfW])
+[([QR][QR])R]	1	text	10.1007/s40820-018-0192-6	R((RQ)(RQ))
+[(CR)R]	1	text	10.3390/ma11101982	R(RC)
+[(C[RW])R]	1	text	10.3390/molecules23102688	R (C (RW))
+[(QR)(QR)R]	1	text	10.3389/fmicb.2018.02760	R1 + R2/Q2 + R3/Q3
+[(QR)(QR)R]	1	text	10.1038/s41467-018-07790-x	[R(QR)(QR)]
+[(QR)(QR)R]	1	text	10.1016/j.isci.2018.12.006	R(QR) (QR)
+[(QR)(QR)R]	1	text	10.3390/bioengineering5040087	R(QR)(QR)
+[(QR)R]	1	text	10.5607/en.2018.27.6.593	R(RQ)
+[(QR)(QR)R]	1	text	10.1016/j.bioactmat.2018.08.003	Rs (Q1R1) (Q2R2)
+[(Q[(QR)R])R]	1	text	10.1016/j.bioactmat.2018.08.003	Rs (Q1 (R1 (Q2R2)))
+[(QR)(QR)R]	1	text	10.3389/fchem.2018.00675	[Relec + QCEI/RCEI+ QDL/RCT]
+[(Q[QR])R]	1	text	10.3389/fchem.2018.00675	[Relec + QCT/(RCT+Q)]
+[(Q[RW])R]	1	text	10.1038/s41598-018-37573-9	[R([RW]Q)]
+[(C[(QR)R])R]	1	text	10.3390/ma12030449	R(C(R(QR)))
+[(CR)(CR)R]	1	text	10.3390/s19030469	R(C1R1)(C2R2)
+[(QR)(QR)R]	1	text	10.1016/j.isci.2019.01.022	Rs(RctQ1) (RdQ2)
+[(QR)(QR)R]	1	text	10.3390/polym10060591	Rs(RctQdl)(RcoatQf)
+[(CQR)CR]	1	text	10.3390/nano9020288	(QDP RCP) RCCP
+[(Q[RW])R]	1	text	10.3390/toxins11020071	(R(Q(RW)))
+[(RW)QR]	1	text	10.3390/toxins11020071	(RQ(RW))
+[(QR)(QR)R]	1	text	10.3389/fmicb.2019.00398	Rs(RctQ1)(RdQ2)
+[(QR)(QR)R]	1	text	10.3390/ma12050760	Rs(QpRp)(QbRb)
+[(QR)(QR)R]	1	text	10.1186/s12951-019-0488-9	Rs(RpQp)(RtQt)
+[(QR)R]	1	text	10.1186/s12951-019-0488-9	Rs(RpQ)
+[(QR)R]	1	text	10.3390/bios9010022	R(QR)
+[(QR)(QR)CRW]	1	text	10.3390/nano9030484	(R1+(R2/Q2)+(R3/Q3+C3)+W3)
+[(QR)(QR)R]	1	text	10.1016/j.isci.2019.03.016	Rs-(Rct//CPE1)-(Rsc//CPE2)
+[(CQR)(CQR)]	1	text	10.1016/j.heliyon.2019.e01654	(RQC) (RQC)
+[(CQR)(CR)]	1	text	10.1016/j.heliyon.2019.e01654	(RQC) (RC)
+[(QR)(QR)(QR)]	1	text	10.3390/ma12081258	(RbQb)(RgbQgb)(RelQel)
+[(QR)(QR)R]	1	text	10.3390/ma12081258	Rb(RgbQgb)(RelQel)
+[(QR)R]	1	text	10.3390/ma12081233	RS(QRF)
+[(QR)(QR)R]	1	text	10.1186/s11671-019-2979-x	R1(R2Q2)(R3Q3)
+[(CR)R]	1	text	10.1016/j.heliyon.2019.e01720	[Rs(RpC)]
+[(Q[(QR)R])R]	1	text	10.3389/fmicb.2019.01111	Rs(Qf(Rf(RctQdl)))
+[(R[QR])Q]	1	text	10.3390/ma12091455	Q (R (QR))
+[(QR)(QR)R]	1	text	10.1186/s13068-019-1477-9	Rs (Rct1Q1) (Rct2Q2)
+[(QR)(QR)R]	1	text	10.3390/polym11050850	(Rs(RctQdl)(RcoatQf))
+[(CR)(C[(QR)R])LR]	1	text	10.1016/j.heliyon.2019.e01920	LR (C (R (QR))) (CR)
+[(CQR)(QR)QR]	1	text	10.1002/open.201900174	Rel (RSEIQSEI) (RCtQdl) Qw
+[(CR)R]	1	text	10.1007/s10544-019-0406-9	R(RC)
+[(C[QR])RW]	1	text	10.1021/acsomega.8b00596	[R(C{RQ})W]
+[(QR)(Q[RW])R]	1	text	10.1021/acsomega.9b01074	R(QR)(Q(RW))
+[(QR)Q]	1	text	10.1021/acsomega.8b02895	CPE (RandCPE)
+[(QR)R]	1	text	10.1021/acsomega.9b00632	(Rs + Qdl/Rct)
+[(QR[QR])R]	1	text	10.3390/ma12132082	(R(RQ(RQ)))
+[(R[(R[QW])Q])R]	1	text	10.3390/ma12152481	R{R[Q(R(QW))]}
+[(QR)R]	1	text	10.1038/s41598-019-48503-8	[R(RQ)]
+[(QR)RW]	1	text	10.3390/nano9081086	R1(R2∥CPE)W
+[(CR)(Q[RW])R]	1	text	10.1038/s41598-019-49735-4	R(Q(RW))(CR)
+[(CR)(C[RW])R]	1	text	10.3390/ma12172774	Ro(C1R1) (Cd(RpZw))
+[(CR)R]	1	text	10.3390/ma12172774	Ro(C1R1)
+[(QR)(QR)R]	1	text	10.3390/ma12183032	(Rs(QcRc)(QctRct))
+[(Q[(QR)R])R]	1	text	10.3390/ma12183032	(Rs(Qc(Rc(QctRct))))
+[(Q[(QR)R])R]	1	text	10.3390/ma12183013	Rs(CPEf (Rf (CPEdlRct)))
+[(CR)QR]	1	text	10.3390/polym11091449	Rs(CDLRct)Q1
+[(QR)R]	1	text	10.1021/acsomega.9b00783	(R1 + Q2/R2)
+[(QR)R]	1	text	10.3390/ma12193067	R(QR)
+[(CR[LR])R]	1	text	10.3390/ma12193255	Rs(CdlRt(RLL))
+[(C[(CR[LR])R])R]	1	text	10.3390/ma12193255	Rs(Cf(Rpore(CdlRt(RLL))))
+[(CR[(RW)C])R]	1	text	10.3390/s19194303	R(RC(C[RW]))
+[(QR)(QR)(QR)LR]	1	text	10.3390/ma12203441	LRs(R1Q1)(R2Q2)(R3Q3)
+[(QR)(QR)LR]	1	text	10.3390/ma12203441	LRs(R1Q1)(R2Q2)
+[(QR)(QR)(QR)L]	1	text	10.3390/membranes9100130	L(RQ)(RQ)(RQ)
+[(QR)(QR)LR]	1	text	10.3390/membranes9100130	RL(RQ)(RQ)
+[(QR)(QR)R]	1	text	10.3390/ma12223665	Rs (RctQ1) (RfQ2)
+[(C[RW])R]	1	text	10.3390/s19224962	R(C[RW])
+[(QR)(QR)R]	1	text	10.1021/acsomega.9b03193	R(R1Q1)(R2Q2)
+[(CR)R]	1	text	10.1038/s41598-019-56390-2	Rw (RC)
+[(CR)CLR]	1	text	10.3390/bios9040131	(RELEC + (Rct||Cdl))
+[(Q[RW])CR]	1	text	10.3390/nano9121770	Re(Q(RctZw))Cl
+[(Q[RW])R]	1	text	10.3390/s19245411	Re[CPE(RctZW)]
+[(LQ[(QR)(QR)LR])R]	1	text	10.3390/ma13010111	Rs(QLBL(RLBL(QcRc)(QdlRct)))
+[(QR)(QR)R]	1	text	10.3390/ma13010111	Rs(QcRc)(QdlRct)
+[(QR)R]	1	text	10.3390/ma13010111	Rs(QdlRct)
+[(QR)(QR)R]	1	text	10.3390/ma13030560	Rb(RgbQgb)(RelQel)
+[(CR)(CR)R]	1	text	10.3390/ma13030777	R(CR)(CR)
+[(Q[(QR)R])R]	1	text	10.3390/ma13030738	Rs(Qc(Rpo(Qdl Rct)))
+[(Q[(QR[LR])R])R]	1	text	10.3390/ma13030738	Rs(Qc(Rpo(Qdl Rct(L RL))))
+[(QR)(QR)R]	1	text	10.3389/fmicb.2020.00303	R(QR)(QR)
+[(QR)R]	1	text	10.1021/acsomega.9b03475	(R(QR))
+[(Q[(Q[RW])R])R]	1	text	10.1021/acsomega.9b03475	R(Q(R(Q(RW))))
+[(CR)RW]	1	text	10.3390/nano10020247	(R1 + R2/C2 + Wd)
+[(QR)(QR)R]	1	text	10.3390/polym12020439	Rs-Qdl|Rct–Qp|Rp
+[(QR)R]	1	text	10.3390/polym12020439	Rs-(Qdl|Rp)|Rct
+[(CR)R]	1	text	10.1038/s41598-020-61124-w	Rs(ClRd)
+[(QR)R]	1	text	10.1038/s41598-020-61124-w	Rs(QRd)
+[(CR)(C[RW])R]	1	text	10.1021/acsomega.9b03820	Rs(Cdl[RctZw])(Rct1Cdl1)
+[(C[RW])R]	1	text	10.1021/acsomega.9b03820	Rs(Cdl[RctZw])
+[(Q[(Q[LR])R])R]	1	text	10.1016/j.bioactmat.2020.03.005	Rs(Q1(Rct(Q2(LRL))))
+[(QR)(QR)QR]	1	text	10.3390/nano10030424	Re(R1Q1)(R2Q2)Q3
+[(QR)(QR)Q]	1	text	10.3390/ma13071719	(RgCPEg)(RgbCPEgb)CPE
+[(C[(QR)R])R]	1	text	10.1038/s41598-020-64653-6	Rs+C/[R1+Q/R2]
+[(QR)R]	1	text	10.1016/j.bioactmat.2020.04.016	R (QR)
+[(Q[(QR)R])R]	1	text	10.1016/j.bioactmat.2020.04.016	R (Q (R (QR)))
+[(Q[(QR)R])R]	1	text	10.3390/ma13081867	Rs(Qf(Rf(QdlRct)))
+[(CR)(QR)(QR)(Q[RW])R]	1	text	10.3390/s20082315	[Rs(Q1[RctW])(R1Q2)(R2C)(R3Q2)]
+[(CR)R]	1	text	10.1021/acsomega.0c01091	Rr – {Rd ∥ CPR3}
+[(QR)(Q[RW])R]	1	text	10.1038/s41598-020-66393-z	R (Q(RW))(QR)
+[(QR)R]	1	text	10.3390/ma13112532	Rs-(R|CPE)
+[(C[RW])CR]	1	text	10.3390/nano10061034	R (C (WR)) C
+[(Q[RW])R]	1	text	10.3389/fchem.2020.00553	R[Q(RW)]
+[(C[(QR)R])R]	1	text	10.3390/ma13143220	Rs(C1(R1(CPE2R2)))
+[(QR)(QR)]	1	text	10.1016/j.ceramint.2020.08.284	(RgCPEg) (RgbCPEgb)
+[(QR)(QR)]	1	text	10.3390/nano10081438	(RgQg)(RgbQgb)
+[(Q[RW])R]	1	text	10.1021/acsomega.0c02846	R(Q(RW))
+[(C[(QQ[LR])R])R]	1	text	10.1016/j.bioactmat.2020.08.013	Rs(C1(Rct(QCPE(RLL))))
+[(Q[(QR)R])R]	1	text	10.3390/ma13173694	R(Q(R(QR)))
+[(QR)R]	1	text	10.3390/ma13173783	Rs(RtQt)
+[(CR)(CR)R]	1	text	10.3390/s20174738	R(RC)(RC)
+[(Q[(QR)R])R]	1	text	10.1016/j.bioactmat.2020.09.019	Rs (Qp (Rp (QctRct)))
+[(QR)R]	1	text	10.1021/acsomega.0c02345	R(QR)
+[(QR[QRW])R]	1	text	10.1021/acsomega.0c02882	Rs (QfRf(QdlRctW))
+[(Q[RW])R]	1	text	10.1042/bsr20202571	R1 + Q2/(R2 + W2)
+[(QR)R]	1	text	10.3390/ma13235511	(RS (RPCPE))
+[(CR)R]	1	text	10.3906/kim-1906-23	(R(RC))
+[(QR)R]	1	text	10.3390/nano10122376	R (RQ)
+[(QR)(QR)R]	1	text	10.1016/j.ultsonch.2020.105406	(Rs(QpRp)(QbRb))
+[(QR)R]	1	text	10.1016/j.ultsonch.2020.105406	Rs(RfQf)
+[(Q[(QR)R])R]	1	text	10.1016/j.ultsonch.2020.105406	Rs(Qo(Ro(QiRi)))
+[(QR[LR][LR])R]	1	text	10.3390/s21010299	R (QR (LR) (LR))
+[(CR)(C[(QR)R])R]	1	text	10.3390/ma14010188	R (C (R (QR))) (CR)
+[(C[(C[(CR)R])R])R]	1	text	10.3390/ma14010039	R(C(R(C(R(CR)))))
+[(QR)(QR)R]	1	text	10.1186/s11671-020-03447-1	Rs(QfRf)(QdlRct)
+[(QR)(QR)RW]	1	text	10.1002/advs.202003178	(Rs(RSEICPE1)(RctCPE2)Zw)
+[(CR)(CR)R]	1	text	10.3390/nano11010202	(R (CR) (CR))
+[(Q[RW])CR]	1	text	10.1002/cssc.202002229	(R1+(Q/(R2+W))+C)
+[(CQR)(CR)]	1	text	10.1038/s41598-021-82399-7	(RCQ)(RC)
+[(QR)(QR)R]	1	text	10.1038/s41598-021-83066-7	R (R CPE) (R CPE)
+[(QQR)R]	1	text	10.1098/rsos.201577	Rs[QCPERct]
+[(QQ[(CR)R])R]	1	text	10.1098/rsos.201577	Rs[QCPE[Rb[CdlRct]]]
+[(CR)(C[(Q[RW])R])R]	1	text	10.1021/acsomega.0c05034	R(C(R(Q(RW)))) (CR)
+[(R[CW])R]	1	text	10.3906/kim-2009-12	R(R(CW))
+[(Q[RW])R]	1	text	10.1016/j.jpha.2020.03.013	[Rs (Q[Rct W])]
+[(Q[RW])R]	1	text	10.1021/acsomega.0c06141	R(Q(RW))
+[(Q[(QR)R])R]	1	text	10.3390/ma14051188	(Rs(Q1(R1(Q2R2))))
+[(C[RW])R]	1	text	10.3390/s21051872	[Rs([RctW]C)]
+[(QR)(QR)(QR)(QR)]	1	text	10.1021/acsomega.0c05942	(RQ) (RQ) (RQ) (RQ)
+[(QR)(QR)(QR)LR]	1	text	10.3390/membranes11030196	LRΩ-(RLF1-CPELF1)-(RLF2-CPELF2)-(RHF-CPEHF)
+[(QR)(QR)GLR]	1	text	10.3390/membranes11030196	LRΩ-(RHF-CPEHF)-(RLF1-CPELF1)-G
+[(QR)(QR)LR]	1	text	10.3390/membranes11030196	LRΩ-(RLF-CPELF)-(RMF-CPEMF)
+[(RW)QR]	1	text	10.1038/s41598-021-85015-w	RS(Q[RCT|W])
+[(CR)(C[RW])R]	1	text	10.3389/fchem.2021.641147	[Rs(C1[RctW])(RC2)]
+[(CR)(Q[RW])R]	1	text	10.3389/fchem.2021.641147	[Rs(Q[RctW])(RC2)]
+[(Q[RW])R]	1	text	10.3389/fchem.2021.641147	[Rs(Q[RctW])]
+[(QR)(QR)R]	1	text	10.1007/s10856-021-06507-9	R(RQ)(RQ)
+[(Q[RW])R]	1	text	10.1007/s10856-021-06507-9	R([RW]Q)
+[(CR)QR]	1	text	10.1021/acsomega.0c06167	R1 + C1/R2 + Q3
+[(QR)R]	1	text	10.1038/s41598-021-87858-9	R(QR)
+[(QQR)R]	1	text	10.1371/journal.pone.0251524	Rs[QCPERct]
+[(QQ[(CR)R])R]	1	text	10.1371/journal.pone.0251524	Rs[QCPE[Rb[CdlRct]]]
+[(CR)(CR)R]	1	text	10.3390/s21092949	R(RC)(RC)
+[(QR)(QR)R]	1	text	10.3389/fmicb.2021.663757	RS(R1CPE1) (R2CPE2)
+[(QR)(QR)R]	1	text	10.3389/fchem.2021.621057	(R1 + Q2/R2 + Q3/R3)
+[(CQR)(CR)]	1	text	10.3390/nano11051105	(Rg Cg) (Rgb Qgb Cgb)
+(CQR)	1	text	10.3390/ma14102579	(CPE2||R2||C2)
+[(QR)(QR)R]	1	text	10.1007/s40820-020-00574-3	Rohm (RgbCPEgb)(ReCPEe)
+(C[CR])	1	text	10.1088/1741-2552/abf0d6	C || (C+R+C)
+[(QR)LR]	1	text	10.3390/membranes11060425	L1 + R1 + Q1/R2
+[(Q[RW])R]	1	text	10.3390/nano11061557	Rs + Qct/(Rct + Zw)
+[(QR)(QR)]	1	text	10.1038/s41467-021-24297-0	(Qbulk/Rbulk)+(Qdl/Rct)
+[(QR)QR]	1	text	10.1038/s41598-021-93539-4	R1(R2Q2)Q3
+[(Q[RW])R]	1	text	10.3390/bios11070210	R(Q(RW))
+[(CR)(CR)RW]	1	text	10.3390/molecules26144316	Rel(RSEICSEI)(RctCdl)W
+[(QR)R]	1	text	10.3390/ma14143933	R(QR)
+[(QR)(Q[RW])R]	1	text	10.3390/ma14144053	Rs(QcRc)(Qdl(RctW))
+[(CR)(CR)]	1	text	10.1016/j.heliyon.2021.e07585	(RC) (RC)
+[(QR)(QR)R]	1	text	10.1093/nsr/nwaa213	R(QR)(QR)
+(Q[QR])	1	text	10.3390/ma14164352	(R-CPEdl)‖CPEgeo
+[(QR)(QR)R]	1	text	10.3390/nano11082004	(R0(R1Q1)(R2Q2))
+[(Q[(QR)R])R]	1	text	10.3390/ma14175062	R(Q(R(QR)))
+[(CR[QR])R]	1	text	10.1007/s00775-021-01881-9	R(CR(R(CPE)))
+[(C[RW])R]	1	text	10.3390/bios11090327	R(C[R(W)])
+[(QR)(QR)R]	1	text	10.3390/nano11092277	Ro(R1Q1)(R2Q2)
+[(QR)(QR)R]	1	text	10.3390/nano11092231	R0 (Q1R1) (Q2R2)
+[(CR)(QR)R]	1	text	10.1098/rsos.211066	R(CR)(QR)
+[(CR)R]	1	text	10.1098/rsos.211066	R(CR)
+[(Q[(QR)R])R]	1	text	10.3390/ma14195652	Rs(Q1(Rp(Q2Rt)))
+[(QR)(QR)(QR)R]	1	text	10.3390/ma14206136	R(QR)(QR)(QR)
+[(QR)(QR)R]	1	text	10.3390/ma14206136	R(QR)(QR)
+[(QR)(QR)R]	1	text	10.1002/advs.202102777	R(QR) (QR)
+[(QR)R]	1	text	10.3390/ma14216625	Rs(QcRc)
+[(QR)R]	1	text	10.1021/acsami.1c08034	(RΩ)(RctQdl)
+[(Q[(QR)R])R]	1	text	10.3390/polym13213805	R(Q(R(QR)))
+[(CR[CR])R]	1	text	10.3390/molecules26216663	(Rs(CoRo(CdlRdl)))
+[(QR)(QR)R]	1	text	10.3390/molecules26216663	Rs(QoRo)(QdlRdl)
+[(Q[(CR)R])R]	1	text	10.3390/molecules26216663	RSi(Qh(Rh(CdlRdl)))
+[(QR)(QR)R]	1	text	10.1002/advs.202103314	R(QR)(QR)
+[(QR)(QR)(QR)QR]	1	text	10.1038/s41467-021-26895-4	(R(RQ)(RQ)(RQ)Q)
+[(CR)(CR)R]	1	text	10.1038/s41467-021-27274-9	(R|C) + R + (R|C)
+[(CR)(CR)R]	1	text	10.3390/s21227763	R(RC)(RC)
+[(CR)R]	1	text	10.3390/mi12111343	R(R1-C1)
+[(CQR)(CR)]	1	text	10.3390/nano11112817	(Rg Cg) (Rgb Qgb Cgb)
+[(CR)(QR)]	1	text	10.3390/nano11112817	(RgCg) (RgbQgb)
+[(QR)R]	1	text	10.3390/ma14227093	Rfilm(QdlRct)
+[(QR)R]	1	text	10.1016/j.sjbs.2021.10.012	R(QR)
+[(Q[(QR)R])R]	1	text	10.1016/j.sjbs.2021.10.012	R(Q(R(QR)))
+[(Q[CLR][RW])R]	1	text	10.1038/s41598-021-02029-0	Rs(Qdl(RCTW)(CRL))
+[(Q[RW])R]	1	text	10.1038/s41598-021-02029-0	Rs(Qdl(RCTW))
+[(QR[LR])R]	1	text	10.1039/d0ra08986a	R(QR(LR))
+[(QR)(QR)RW]	1	text	10.1039/d0ra08747e	R1 (CPE1R2)(CPE2R3)W
+[(QR)RW]	1	text	10.1039/d0ra08747e	R1(CPE1R2)W
+[(QW)R]	1	text	10.1039/d0ra10814f	(Rct1–W‖CPE1)
+[(Q[(CR)R])R]	1	text	10.1039/d0ra09408k	Rs(CPE(Rc(CdlRct)))
+[(Q[(Q[(CR)R])R])R]	1	text	10.1039/d0ra09408k	Rs(CPE1(Rc1(CPE2(Rc2(CdlRct)))))
+[(Q[(QR)R])R]	1	text	10.1039/d0ra08448d	R(Q(R(QR)))
+[(Q[(Q[RW])R])R]	1	text	10.3390/ma14247911	R(Q(R(Q(RW))))
+[(QR)(QR)R]	1	text	10.3390/nano11123421	Rs + (CPEct1//Rct1) + (CPEct2//Rct2)
+[(CR)(QR)R]	1	text	10.3390/ma15020568	R (CR) (QR)
+[(CR)R]	1	text	10.3390/ma15020568	R (CR)
+[(QR)(QR)R]	1	text	10.3390/ma15020568	R (QR) (QR)
+[(C[RW])R]	1	text	10.3390/ma15020523	Rel(Cdl(RctWLi+))
+[(QR)(QR)R]	1	text	10.3390/molecules27020493	(Rs + CPE1/Rct1+ CPE2/Rct2)
+[(QR)R]	1	text	10.3390/molecules27020493	Rs + CPE1/Rct1
+[(QR)R]	1	text	10.3390/mi13010056	(R(QR))
+[(Q[(QR)R])R]	1	text	10.3390/mi13010056	R(Q(R(QR)))
+(R[CW])	1	text	10.3390/ma15031165	RLF∥(CLF + W)
+[(Q[RW])R]	1	text	10.1007/s00216-022-03956-1	[Rs(CPE[RctZW])]
+[(C[CRW])R]	1	text	10.3390/nano12040676	RΩ(Cedl[RctWC])
+[(C[RW])CR]	1	text	10.3390/nano12040676	RΩ(Cedl[RctW])C
+[(QR)R]	1	text	10.3390/ma15041621	R(QR)
+[(CR)R]	1	text	10.1002/advs.202104605	R1‐(R2‐C1)
+[(QR)R]	1	text	10.3390/ijms23052897	Re(QdlRct)
+[(Q[(QR)R])R]	1	text	10.3390/ijms23052897	R(Qc[Rpo(QdlRct)])
+[(Q[(Q[RW])R])R]	1	text	10.3390/ijms23052897	R(Qc[Rpo(Qdl[RctW])])
+[(C[RW])R]	1	text	10.1007/s00604-022-05250-4	R1(C2[R3W1])
+[(CQ)R]	1	text	10.3390/bios12030160	R [CQ]
+[(QR)(QR)(QR)]	1	text	10.3390/ma15062267	(RQ)(RQ)(RQ)
+[(QR)QR]	1	text	10.3390/polym14061170	QcRc(QdlRct)
+[(QR)R]	1	text	10.3390/polym14061170	[Rs(QcRc)]
+[(Q[(QR)R])R]	1	text	10.1016/j.bioactmat.2022.01.050	Rs(Q1(Rf(QdlRct)))
+[(QR)(QR)R]	1	text	10.1021/jacsau.1c00561	(RΩ)(RctQdl)(RfilmQfilm)
+[(QR)R]	1	text	10.1021/jacsau.1c00561	(RΩ)(RctQdl)
+[(Q[(QR)R])R]	1	text	10.1039/d1ra08249c	R(Q(R(QR)))
+[(QR)R]	1	text	10.1039/d1ra08440b	Rsol(RactCPE1)
+[(Q[(QR)R])R]	1	text	10.1039/d1ra07171h	[Rs(Qp[Rp(RctQdl)])]
+[(QQ[LR])R]	1	text	10.1039/d1ra09189a	R(Q(LR)Q)
+[(Q[LR])R]	1	text	10.1039/d1ra09189a	R(Q(LR))
+[(QR)(QR)RW]	1	text	10.1038/s41467-022-29596-8	Rb(Rgb-CPEgb)(Rint-CPEint)W
+[(Q[(QR)R])R]	1	text	10.3390/polym14071356	R(Q(R(QR)))
+[(Q[(Q[RW])R])R]	1	text	10.3390/polym14071356	R(Q(R(Q(RW))))
+[(Q[(QR)R])R]	1	text	10.1021/acsomega.2c00066	R(Q(R(QR)))
+[(Q[(QR[LR])R])R]	1	text	10.1021/acsomega.2c00066	R(Q(R(QR(LR))))
+[(C[(R[QR])W])R]	1	text	10.3390/ijerph19084775	Rs(C(W(Roe(RctQ))))
+[(QR)R]	1	text	10.3390/e24040539	Rs(QfilmRfilm)
+[(QR)RW]	1	text	10.3390/s22083064	R(QR)W
+[(QR)(QR)R]	1	text	10.3390/molecules27082549	Rs(R1CPE1)(R2CPE2)
+[(Q[RW])R]	1	text	10.1039/d1ra02419a	R1((R2W1)CPE1)
+[(CQR)(QR)]	1	text	10.1039/d2ra00530a	(R1–C1–CPE1)(R2–CPE2)
+[(QR)(QR)(QR)]	1	text	10.1039/d2ra00530a	(R1–CPE1)(R2–CPE2)(R3–CPE3)
+[(CR)R]	1	text	10.1039/d1ra04988g	(R(RC))
+[(C[RW])R]	1	text	10.1039/d1ra04988g	(R(C(RW)))
+[(Q[(Q[(QR)R])R])R]	1	text	10.1039/d1ra05747b	R(Q(R(Q(R(QR)))))
+[(CR)R]	1	text	10.1039/d1ra06688a	(Rs(CdlRct))
+[(QR)QQQR]	1	text	10.1039/c9ra10253a	(R1Q1)(R2Q2)(R3/Q3)Q4
+[(CR)(QR)LR]	1	text	10.1039/c9ra08032e	LR(QR) (CR)
+[(Q[(LR)R])R]	1	text	10.1039/c9ra09079g	Rs(Qdl(Rct(RLL)))
+[(QR)R]	1	text	10.1039/d0ra00154f	Rs(RpQ)
+[(QR)R]	1	text	10.1039/d0ra01215g	(R(RQ))
+[(QR[QR])R]	1	text	10.1039/d0ra01215g	(R(R(RQ)Q))
+[(QR)R]	1	text	10.1039/d0ra02919j	(R(QR))
+[(Q[(QR)R])R]	1	text	10.1039/d0ra02919j	R(Q(R(QR)))
+[(Q[RW])R]	1	text	10.1039/d0ra04377j	R(Q[RW])
+[(CR)(QR)(QR)R]	1	text	10.1039/d0ra04273k	(R1)(R2C2)(R3CPE3)(R4CPE4)
+[(QR)R]	1	text	10.1039/d0ra04273k	R1(R2CPE2)
+[(QR)R]	1	text	10.1039/d0ra05500j	(Rsoln (Qdl(Rct)))
+[(QR)(QR)R]	1	text	10.1039/d0ra07641d	R (QR) (QR)
+[(QR)(QR)R]	1	text	10.1039/d0ra08363a	R1 + Q2/R2 + Q3/R3
+[(Q[(Q[RW])R])R]	1	text	10.1039/c9ra01341e	(R(Q(R(Q(RW)))))
+[(QR)(QR)(QR)LR]	1	text	10.1039/c9ra04044g	LR0(RHFCPEHF)(RLFCPELF)(RLLFCPELLF)
+[(QR)(QR)LR]	1	text	10.1039/c9ra04044g	LR0(RHFCPEHF)(RLFCPELF)
+[(QR)R]	1	text	10.1039/c9ra05713g	Rs(RctCPE)
+[(QR)(Q[RW])R]	1	text	10.1039/c7ra13378b	[R(RQ)([RW]Q)]
+[(Q[RW])CR]	1	text	10.1039/c7ra13378b	[R([RW]Q)C]
+[(Q[RW])R]	1	text	10.1039/c7ra13378b	R([RW]Q)
+[(QR)(QR)R]	1	text	10.1039/c7ra07864a	(R(QR)(QR))
+[(Q[(QR)R])R]	1	text	10.1039/c7ra07864a	(R(Q(R(QR))))
+[(CR)(Q[RW])R]	1	text	10.1039/c7ra12256j	R(Q(RW))(CR)
+[(Q[RW])R]	1	text	10.1039/c7ra12256j	R(Q(RW))
+[(Q[(QR)R])R]	1	text	10.1039/c7ra11435d	R(Q(R(QR)))
+[(Q[(Q[RW])R])R]	1	text	10.1039/c7ra11435d	R(Q(R(Q(RW))))
+[(QR)(QR)Q]	1	text	10.1039/c8ra01329b	(RbCPEb) (RgbCPEgb) (CPEel)
+[(QR)R]	1	text	10.1039/c8ra02031k	R(QR)
+[(QR)(QR)Wo]	1	text	10.1039/c8ra02456a	(RSEI∥CPESEI) − (RCT∥CPEsCT) − Wo
+[(QR)(QR)]	1	text	10.1021/acs.jpclett.1c04246	(Qbulk/Rbulk) + (Qdl/Rct)
+[(CR)(C[RW])R]	1	text	10.1039/c8ra07170e	R(C(R))(C(RW))
+[(QR)(QR)LR]	1	text	10.1039/c8ra06522e	LR0(R1Q)(R2Q)
+[(CQR)(CR)]	1	text	10.1039/c8ra02306a	[(CR)(CQR)]
+[(QR)R]	1	text	10.1039/d2ra01131j	[Rs(RctQdl)]
+[(Q[(QR)R])R]	1	text	10.1039/d2ra01131j	[Rs(Qp[Rp(RctQct)])]
+[(QR)R]	1	text	10.1021/acsaem.1c03433	R(RQ)
+[(Q[RW])R]	1	text	10.1021/acsaem.1c03433	R([RW]Q)
+[(QR)(QR)R]	1	text	10.3390/polym14091847	R(QR)(QR)
+[(QR)R]	1	text	10.3390/polym14091847	R(QR)
+[(Q[(QR)(QR)R])R]	1	text	10.3390/polym14091847	R(Q(R(QR)(QR)))
+[(Q[(QR)R])R]	1	text	10.3390/polym14091847	R(Q(R(QR)))
+[(R[QR])Q]	1	text	10.3390/polym14091847	Q(R(QR))
+[(QR)R]	1	text	10.1007/s10856-022-06667-2	Rs (RpQ)
+[(Q[RW])R]	1	text	10.1039/d2ra01828d	R(Q(RW))
+[(Q[(QR)R])R]	1	text	10.1039/d2ra02410a	R(Q(R(QR)))
+[(Q[RW])R]	1	text	10.1039/d2ra00791f	Rs(Qdl(RctW))
+[(CR)(CR)R]	1	text	10.1039/d0ra03916k	R1+ C2/R2 + C3/R3
+[(Q[(CR)(LR)R])R]	1	text	10.3390/microorganisms10050839	R(Q(R(LR)(CR)))
+[(Q[(CR)R])R]	1	text	10.3390/microorganisms10050839	R(Q(R(CR)))
+[(CR)(C[(CR)R])]	1	text	10.1039/d2ra01634f	(RC)(C(R(RC)))
+[(CR)R]	1	text	10.1039/d2ra01634f	R(RC)
+[(C[RW])R]	1	text	10.3390/ijms23116028	[Rs(C[RctW])]
+[(CR)R]	1	text	10.1016/j.bios.2022.114459	Rs [RctC]
+[(QR)R]	1	text	10.3390/molecules27123826	R(QR)
+[(QR)(QR)R]	1	text	10.3390/ma15124363	Ro(RgQg)(RgbQgb)
+[(QR)(QR)]	1	text	10.3390/ma15124079	(R|CPE)(R|CPE)
+[(QR)(QR)R]	1	text	10.3389/fmicb.2022.934966	Rs (RfQf) (RctQdl)
+[(QR)R]	1	text	10.3389/fmicb.2022.934966	Rs (RctQdl)
+[(CR)(CR)]	1	text	10.3390/ma15134433	(RintCint) (RctCdl)
+[(CR)R]	1	text	10.1038/s41598-022-15955-4	R (CR)
+[(Q[RW])R]	1	text	10.3390/bios12070519	(R(Q(RW)))
+[(QR)R]	1	text	10.3390/s22145356	RHF(CPELFRLF)
+[(QR)R]	1	text	10.1016/j.snb.2022.132427	R(QR)
+[(Q[RW])R]	1	text	10.1016/j.snb.2022.132427	R(Q(RW))
+[(CR)R]	1	text	10.3389/fmicb.2022.973501	R(RC)
+[(Q[RW])R]	1	text	10.1021/acs.langmuir.2c01001	RS[CPE(RCTW)]
+[(Q[RW])R]	1	text	10.1186/s13068-022-02180-4	R(Q(RW))
+[(QR)R]	1	text	10.1016/j.mtbio.2022.100385	Rs (Rct//CPE)
+[(CR)(CR)R]	1	text	10.1021/acsomega.2c02996	(R1 + R2/C2 + R3/C3)
+[(CR)R]	1	text	10.1016/j.isci.2022.104835	(R(RC))
+[(CR)(CR)R]	1	text	10.1007/s10924-022-02555-6	R(C//R)(C//R)
+[(QR)(QR)R]	1	text	10.1007/s10924-022-02555-6	R(CPE//R)(CPE//R)
+[(CR)RW]	1	text	10.3390/bios12080614	[R(RC)W]
+[(Q[RW])CR]	1	text	10.1039/d0na00103a	[Rb(Q[RctW])Cdl]
+[(QR)R]	1	text	10.1039/d1na00733e	Rel(RQ)
+[(QR)R]	1	text	10.1039/d0na00375a	R(RQ)
+[(QR)(QR)R]	1	text	10.1038/s41467-022-32937-2	R(QR)(QR)
+[(QR)(QR)LR]	1	text	10.3390/ma15175858	LRohm(Q1R1)(Q2R2)
+[(QR)(QR)R]	1	text	10.1073/pnas.2206946119	(R(QR)(QR))
+[(CR)R]	1	text	10.3390/nano12172920	R(RC)
+[(QR)RW]	1	text	10.3390/nano12172946	(Rb (Rgb//CPEgb) Wel)
+[(QR)CR]	1	text	10.3390/s22176530	RC-RT//CPE
+[(QR)(QR)R]	1	text	10.1021/acsomega.2c04012	Re(RbCPEb)(RgbCPEgb)
+[(Q[RW])Q]	1	text	10.3390/bios12090727	Q(Q(RW))
+[(QR)R]	1	text	10.3390/polym14183915	Rs(CPE2R2)
+[(R[(RW)Q])Q]	1	text	10.3390/polym14183915	CPE1(R1(CPE2(R2W)))
+(C[RW])	1	text	10.1021/acssensors.2c01292	C|(Rct-W)
+[(Q[RW])R]	1	text	10.1002/elan.202200349	[R(Q[RW])]
+[(QQR[RW])R]	1	text	10.1016/j.heliyon.2022.e10971	Rs (Q1 (Rct1W) Q2Rct2)
+[(QR)(QR)LR]	1	text	10.1073/pnas.2208750119	LRo(R1Q1)(R2Q2)
+[(C[RW])R]	1	text	10.3390/polym14194133	R(C(RW))
+[(QR)(QR)R]	1	text	10.3390/molecules27196756	(RgrainCPEgrain)(RgbCPEgb)Rel
+[(QR[RW])R]	1	text	10.1039/d2ra05411f	R(Q(RW)R)
+[(Q[(QR)L])R]	1	text	10.1039/d2ra05411f	R(Q(L(QR)))
+[(Q[(QR)R])R]	1	text	10.1039/d2ra05411f	R(Q(R(RQ)))
+[(QR)(QR)R]	1	text	10.1039/d2ra05665h	R0(R1Q1)(R2Q2)
+[(QR)(QR)(QR)R]	1	text	10.3390/ma15207104	R(QR)(QR)(QR)
+[(Q[(QR)R])R]	1	text	10.3390/ma15207104	R(Q(R(QR)))
+[(QR)R]	1	text	10.3390/nano12203607	(Rs(RctCPE))
+[(Q[RW])R]	1	text	10.1016/j.snb.2021.130853	(Rs((Rct-Zw)-CPE))
+[(Q[(Q[(CR)R])R])R]	1	text	10.1021/acsomega.2c04933	Rs(Q1(R1(Q2(R2(CR3)))))
+[(CR)R]	1	text	10.3390/polym14214509	Rs(RfC)
+[(QR)RWo]	1	text	10.3390/nano12213760	Rs (CPE1//Rct) Wo
+[(QR)R]	1	text	10.3390/ma15217615	[Rs (RctCPEdl)]
+[(QR[QR])R]	1	text	10.3390/ma15217864	Rs (CPE-R(CPE-R))
+[(QR)R]	1	text	10.1039/d2ra06571a	(R(CPE-R))
+[(CR)R]	1	text	10.1186/s13068-022-02224-9	Ca/Ra + R
+[(Q[(Q[RW])R])R]	1	text	10.1039/d2ra06073f	(Rs(Qc(Rc(Qdl(RctW)))))
+[(CR)R]	1	text	10.1371/journal.pone.0277768	Rs-Rp||Cp
+[(QR)R]	1	text	10.1371/journal.pone.0277768	R1-R2||CPE2
+[(QR)(QR)R]	1	text	10.3390/bioengineering9110686	R(QR)(QR)
+[(Q[(QR)R])R]	1	text	10.3390/ma15228269	Rs(Qf(Rf(QdlRdl)))
+[(Q[RW])R]	1	text	10.3390/molecules27227761	(Rs((Rct-Zw)-CPE))
+[(QR)R]	1	text	10.3390/ijms232214132	R(QR)
+[(QR)(QR)R]	1	text	10.3390/membranes12111084	R0–(R1Q1)–(R2Q2)
+[(QR)Q]	1	text	10.3390/nano12223933	(RctQdl) Qdiff
+[(QR)R]	1	text	10.3390/nano12223933	Rel (RQ)
+[(CR)(CR)R]	1	text	10.1039/d2ra05894d	(R1 + R2/C2 + R3/C3)
+[(QR)R]	1	text	10.1021/acsomega.2c05435	R(QR)
+[(QR)(Q[(QR)R])R]	1	text	10.3390/polym14235108	Rs(CPE1R1)(CPE2(R2(CPE3R3)))
+[(QR)R]	1	text	10.3390/polym14235108	Rs(CPE3R3)
+[(QR)R]	1	text	10.1039/d2ra06343c	Rs(RctQct)
+[(QR)(QR)Q]	1	text	10.1021/acsomega.2c06544	[(RbQb)(RgbQgb)Qel]
+[(QR)QR]	1	text	10.1021/acsomega.2c06544	[Rb(RgbQgb)Qel]
+[(CR)RW]	1	text	10.1021/acsomega.2c04850	[R(RC)W]
+[(QR)(QR)R]	1	text	10.1021/acsomega.2c04850	R(QR)(QR)
+[(QR)RW]	1	text	10.1021/acsomega.2c04850	R(RQ)W
+[(CR)(CR)RW]	1	text	10.3390/biomimetics7040237	R(CR)(CR)W
+[(C[(Q[RW])R])R]	1	text	10.3390/gels8120791	R(C(R(Q(RW))))
+[(Q[(QR)(Q[RW])R])R]	1	text	10.3390/gels8120791	R(Q(R(QR)(Q(RW))))
+[(QR[QR])R]	1	text	10.3390/ma15248812	R(QR(QR))
+[(QR)LR]	1	text	10.3390/ma15248737	L-Rohm-(RQ)
+[(RW)Q]	1	text	10.3390/nano12244387	CPEe (ReW)
+[(QR)R]	1	text	10.3390/polym14245429	Rs(RetQ)
+[(Q[RW])R]	1	text	10.3390/polym14245429	Rs(Q[RetW])
+[(QQW)R]	1	text	10.1007/s11696-022-02628-9	RS + Q1/(Q2/W) + Rct
+[(Q[RW])R]	1	text	10.1007/s11696-022-02628-9	RS + Q1/(W + Rct)
+[(QR)(QR)LR]	1	text	10.1021/acsaem.2c02995	LsRb(RgbCPEgb)(RctCPEct)
+(Q[CRW])	1	text	10.1002/chem.202202193	Q|(R CTW)
+[(QR)(QR)R]	1	text	10.3390/ma16010267	R1 + R2/Q2 + R3/Q3
+[(QR)R]	1	text	10.3390/ma16010267	(R1 + R2/Q2)
+[(Q[(Q[RW])R])R]	1	text	10.3390/molecules28010019	Rs (Qf (Rf (Qdl (Rct Zw))))
+[(Q[RW])R]	1	text	10.3390/molecules28010019	Rs (Qdl (Rct Zw))
+[(QR)(QR)R]	1	text	10.3390/ma16010299	R(QR)(QR)
+[(QR)R]	1	text	10.3390/ma16010309	R(QR)
+[(Q[RW])R]	1	text	10.3390/ma16010309	R(Q(RW))
+[(QR)QR]	1	text	10.1126/sciadv.add9627	(CPE) Rs(Rp‖CPE)
+[(QR)(QR)R]	1	text	10.1021/acsomega.2c03738	R(QR)(QR)
+[(Q[RW])R]	1	text	10.3390/bios13010071	[Rs + Q2/ (Rct + ZW)]
+[(Q[RW])R]	1	text	10.3390/bios13010043	[R(Q[RW])]
+[(CR)R]	1	text	10.3390/ma16020798	R(RC)
+[(QR)(QR)LR]	1	text	10.3390/nano13020299	RsL-(R1CPE1)(R2CPE2)
+[(QR)R]	1	text	10.3390/ma16020876	Rs (QdlRct)
+[(Q[RW])R]	1	text	10.3390/s23020561	RS[(RCTW)Q]
+[(CR)R]	1	text	10.1039/d2ra07081b	R(R||C)
+[(CR)(QR)]	1	text	10.1039/d2ra06640h	(R1 − C1)(R2 − CPE)
+[(QR)R]	1	text	10.3390/s23031094	Rs(RetQ)
+[(Q[RW])R]	1	text	10.3390/s23031094	Rs(Q[RetW])
+(C[LR])	1	text	10.3390/s23031148	(Cs1||CT)||(LT+RT)
+[(C[RW])R]	1	text	10.3390/nano13030603	(R (C(RW)))
+[(QR)(QR)R]	1	text	10.1021/acsmaterialsau.1c00071	R(QR)(QR)
+[(QR)R]	1	text	10.3390/s23042348	Rs(RetQ)
+[(Q[RW])R]	1	text	10.3390/s23042348	Rs(Q[RetW])
+[(QR)R]	1	text	10.3390/ma16041411	Rb + Qint/Rint
+[(CR)R]	1	text	10.1039/d3ra00213f	R (CR)
+[(C[(CR)R])R]	1	text	10.1039/d3ra00213f	R (C (R (CR)))
+[(C[RW])R]	1	text	10.1039/d3ra00168g	(R(C(RW)))
+R(C[RW])	1	list	10.1021/nl080366q	Biosensors, Supercapacitors, Materials
+R(C[RW])	1	list	10.1016/j.bios.2018.08.064	Biosensors, Supercapacitors, Materials
+R(C[RW])	1	list	10.1016/j.aca.2010.12.018	Biosensors, Supercapacitors, Materials
+R(C[RW])	2	list	10.1109/ACCESS.2022.3174067	Biosensors, Supercapacitors, Materials
+R(C[RW])	1	review	10.1021/acsmeasuresciau.2c00070	tutorial
+R(C[RW])	1	review	10.3390/s25196260	review of Randles variants in biosensing
+R(C[RW])	1	review	Gamry application note, Basics of EIS	
+R(C[RW])	1	review	Metrohm Autolab AN-EIS-004	
+R(RC)	1	list	10.1007/s10439-010-0127-y	Animals, Biosensors, Supercapacitors
+R(RC)	1	list	10.1016/j.bios.2020.112709	Animals, Biosensors, Supercapacitors
+R(RC)	1	list	10.3390/molecules24081452	Animals, Biosensors, Supercapacitors
+R(RC)	1	review	10.1021/acsmeasuresciau.2c00070	tutorial
+R(RC)	1	review	Gamry application note, Basics of EIS	
+R(RC)	1	review	Metrohm Autolab AN-EIS-004	
+RC	1	list	10.1016/j.snb.2014.01.098	Biosensors, Supercapacitors
+RC	1	list	10.1016/j.surfin.2020.100524	Biosensors, Supercapacitors
+RC	1	review	10.1021/acsmeasuresciau.2c00070	tutorial
+RC	1	review	Gamry application note, Basics of EIS	
+RC	1	review	Metrohm Autolab AN-EIS-004	
+R(RQ)	1	list	10.1007/s11694-017-9545-y	Plants, Biosensors
+R(RQ)	1	list	10.1016/j.bios.2014.09.037	Plants, Biosensors
+R(RQ)	1	review	10.1021/acsmeasuresciau.2c00070	tutorial
+R(RQ)	1	review	10.1038/s41529-024-00537-8	corrosion and coatings
+R(RQ)	1	review	Metrohm Autolab AN-EIS-004	
+R(Q[RW])	1	list	10.1016/j.snb.2016.07.121	Biosensors, Fuel cells, Supercapacitors
+R(Q[RW])	1	list	10.1016/j.ijhydene.2017.07.094	Biosensors, Fuel cells, Supercapacitors
+R(Q[RW])	1	list	10.1016/j.electacta.2018.03.091	Biosensors, Fuel cells, Supercapacitors
+R(Q[RW])	1	review	10.1038/s41529-024-00537-8	corrosion and coatings
+R(Q[RW])	1	review	Metrohm Autolab AN-EIS-004	
+R(RC)(RC)	1	list	10.1109/TPEL.2020.2977274	Batteries, Fuel cells
+R(RC)(RC)	1	list	10.1016/j.jpowsour.2018.08.082	Batteries, Fuel cells
+R(RC)(RC)	1	review	10.1021/acsmeasuresciau.2c00070	tutorial
+R(RC)(RC)	1	review	Metrohm Autolab AN-EIS-004	
+R(QR)(QR)	1	list	10.1093/jexbot/51.353.2095	Plants, Fuel cells, Supercapacitors, Materials
+R(QR)(QR)	1	list	10.1016/j.jpowsour.2014.10.138	Plants, Fuel cells, Supercapacitors, Materials
+R(QR)(QR)	1	list	10.1016/j.electacta.2019.134706	Plants, Fuel cells, Supercapacitors, Materials
+R(QR)(QR)	1	list	10.1109/ACCESS.2022.3174067	Plants, Fuel cells, Supercapacitors, Materials
+R(QR)(QR)	1	review	Metrohm Autolab AN-EIS-004	
+LR(RQ)	1	list	10.1016/j.electacta.2020.135787	Batteries, Supercapacitors
+LR(RQ)	1	list	10.1007/s10965-020-02183-5	Batteries, Supercapacitors
+LR(RQ)	1	list	10.3390/en14041139	Batteries, Supercapacitors
+LR(RQ)	1	review	10.1149/1945-7111/acd8fb	battery benchmark classes
+R(Q[RW])(QR)	1	list	10.1016/j.elecom.2009.12.017	Biosensors, Fuel cells, Supercapacitors
+R(Q[RW])(QR)	1	list	10.3390/fractalfract5010021	Biosensors, Fuel cells, Supercapacitors
+R(Q[RW])(QR)	1	list	10.1016/j.ijhydene.2013.01.132	Biosensors, Fuel cells, Supercapacitors
+R(Q[RW])(QR)	2	list	10.1109/ACCESS.2022.3174067	Biosensors, Fuel cells, Supercapacitors
+QR(CR)	1	list	10.1016/j.elecom.2020.106742	Animals, Biosensors
+QR(CR)	1	list	10.1016/j.bios.2015.10.027	Animals, Biosensors
+QR(CR)	1	list	10.1016/j.snb.2015.11.059	Animals, Biosensors
+QR(CR)	1	list	10.1109/ACCESS.2022.3174067	Animals, Biosensors
+R(Q[RQ])	1	list	10.1016/j.bios.2016.01.057	Biosensors, Batteries, Supercapacitors
+R(Q[RQ])	1	list	10.3390/en12234507	Biosensors, Batteries, Supercapacitors
+R(Q[RQ])	1	list	10.1007/s40243-015-0052-y	Biosensors, Batteries, Supercapacitors
+R(Q[RQ])	1	list	10.1109/ACCESS.2022.3174067	Biosensors, Batteries, Supercapacitors
+LR(RQ)(RQ)	1	list	10.1016/j.electacta.2020.135787	Batteries, Fuel cells
+LR(RQ)(RQ)	1	list	10.1016/j.apenergy.2020.115718	Batteries, Fuel cells
+LR(RQ)(RQ)	1	review	10.1149/1945-7111/acd8fb	battery benchmark classes
+LR(RQ)(RQ)(RQ)	1	list	10.1016/j.electacta.2020.135787	Batteries, Fuel cells
+LR(RQ)(RQ)(RQ)	1	list	10.1016/j.electacta.2008.04.047	Batteries, Fuel cells
+LR(RQ)(RQ)(RQ)	1	review	10.1149/1945-7111/acd8fb	battery benchmark classes
+R(C[R(CR)])	1	review	Gamry application note, Basics of EIS	
+R(C[R(CR)])	1	review	Metrohm Autolab AN-EIS-004	
+R(C[RW])(CR)	1	list	10.1016/j.bios.2012.10.054	Biosensors, Batteries
+R(C[RW])(CR)	1	list	10.1109/ITEC-India48457.2019.ITECINDIA2019-232	Biosensors, Batteries
+R(C[RW])(CR)	1	review	10.3390/s25196260	review of Randles variants in biosensing
+(RC)	1	list	10.1111/j.1365-2621.2011.02636.x	Plants
+(RC)	1	review	10.1021/acsmeasuresciau.2c00070	tutorial
+RQ	1	list	10.1134/S1811238218020194	Supercapacitors
+RQ	1	review	10.1021/acsmeasuresciau.2c00070	tutorial
+R(QR)W	1	list	10.1109/IFEEC47410.2019.9015091	Supercapacitors
+R(QR)W	1	list	10.3390/en14133807	Supercapacitors
+R(QR)W	1	list	10.3390/nano11051062	Supercapacitors
+R(Q[R(Q[RW])])	1	list	10.1016/j.electacta.2018.02.116	Supercapacitors
+R(Q[R(Q[RW])])	1	review	10.1038/s41529-024-00537-8	corrosion and coatings
+R(RC)(RC)(RC)	1	list	10.1109/TIE.2015.2393292	Fuel cells
+R(RC)(RC)(RC)	1	review	10.1021/acsmeasuresciau.2c00070	tutorial
+R(C[RQ])	1	list	10.1016/j.jelechem.2019.01.022	Supercapacitors
+R(C[RQ])	1	review	10.3390/s25196260	review of Randles variants in biosensing
+RW	1	review	Gamry application note, Basics of EIS	
+RWs	1	review	10.1149/1945-7111/acd8fb	battery benchmark classes
+RCL	1	review	Metrohm Autolab AN-EIS-004	
+(RC)GG	1	review	10.1149/1945-7111/acd8fb	battery benchmark classes
+R(C[RWs])	1	review	10.1021/acsmeasuresciau.2c00070	tutorial
+R(C[RWo])	1	review	10.1021/acsmeasuresciau.2c00070	tutorial
+R(C[RG])	1	review	10.1021/acsmeasuresciau.2c00070	tutorial
+R(C[R(C[R(CR)])])	1	review	10.1021/acsmeasuresciau.2c00070	tutorial
+R(C[R(WR)])	1	review	10.3390/s25196260	review of Randles variants in biosensing
+R(C[RC])	1	review	10.3390/s25196260	review of Randles variants in biosensing
+([CR]C)	1	list	10.1016/j.talanta.2012.02.056	Biosensors, Materials
+([CR]C)	1	list	10.1016/S0008-8846(02)00720-2	Biosensors, Materials
+([RC]R)	1	list	10.1016/j.lwt.2016.03.019	Plants
+([RC]R)	1	list	10.1016/j.protcy.2016.03.024	Plants
+(RQ)(RQ)	1	review	10.1149/1945-7111/acd8fb	battery benchmark classes
+R(CR)(CW)	1	list	10.1016/0378-7753(90)85020-D	Batteries, Supercapacitors
+R(CR)(CW)	1	list	10.1016/j.est.2021.102328	Batteries, Supercapacitors
+(RQ)(RQ)(RQ)	1	review	10.1149/1945-7111/acd8fb	battery benchmark classes
+R(CR)(Q[RW])	1	list	10.3906/kim-1910-72	Batteries, Supercapacitors
+R(CR)(Q[RW])	1	list	10.1016/j.electacta.2018.03.091	Batteries, Supercapacitors
+(R[C(R[CR])])	1	list	10.1093/jxb/42.11.1465	Plants
+(R[C(R[CR])])	1	list	10.1016/S0925-5214(99)00056-3	Plants
+(RC)(RC)(RQ)(RQ)	1	review	10.1149/1945-7111/acd8fb	battery benchmark classes
+(RQ)(RQ)(RQ)(RQ)	1	review	10.1149/1945-7111/acd8fb	battery benchmark classes
+RQW	1	list	10.1109/IFEEC47410.2019.9015091	Supercapacitors
+R(QQ)	1	list	10.1016/j.bios.2012.03.001	Biosensors
+Q(RC)Q	1	list	10.1007/s10439-016-1559-9	Animals
+R(RCL)	1	list	10.1149/1.2221040	Batteries
+R(RQ)Q	1	list	10.1002/elan.202060239	Supercapacitors
+RC(RQ)	1	list	10.1007/s11694-010-9101-5	Biosensors
+W(RC)R	1	list	10.1016/j.postharvbio.2019.110978	Plants
+LR(QR)W	1	list	10.1016/j.jpowsour.2018.07.108	Supercapacitors
+(CR[RL])	1	list	10.1016/S0378-7753(99)00331-6	Fuel cells
+LR(CR)QC	1	list	10.1016/j.jpowsour.2021.229454	Batteries
+R([WQ]R)	1	list	10.1016/j.snb.2012.06.004	Biosensors
+LR(C[QR])	1	list	10.1016/j.electacta.2020.137412	Supercapacitors
+LR(Q[RW])	1	list	10.1109/TPEL.2017.2780184	Batteries
+R(C[RQW])	1	list	10.1016/S0013-4686(02)00091-9	Supercapacitors
+R(C[RW])C	1	list	10.1016/j.jpcs.2018.04.044	Supercapacitors
+R(CR[RL])	1	list	10.1149/1.1467940	Batteries
+R(Q[RW])C	1	list	10.1016/j.est.2021.102738	Supercapacitors
+R(Q[RW])Q	1	list	10.1016/j.matpr.2020.07.248	Supercapacitors
+R(RQ)(RC)	1	list	10.1109/TR.2018.2869212	Supercapacitors
+R(WR[CW])	1	list	10.1016/0378-7753(93)80086-5	Batteries
+([R(RC)]C)	1	list	10.1016/0013-4686(95)00026-B	Batteries
+(C[(WR)W])	1	list	10.3390/coatings9040254	Materials
+(R[(CR)R])	1	list	10.1093/jxb/20.2.177	Plants
+R(QR)(LR)Q	1	list	10.1016/S0379-6779(01)00667-1	Materials
+R(RC)(RC)L	1	list	10.1016/j.jpowsour.2010.02.054	Fuel cells
+R(RC)(RC)W	1	list	10.1016/j.egyr.2020.03.029	Batteries
+R(RQ)(RQ)W	1	list	10.3390/en14133807	Supercapacitors
+RL(QR[RL])	1	list	10.1016/j.energy.2020.118185	Fuel cells
+(R[CR(CR)])	1	list	10.1016/S0302-4598(98)00079-8	Animals
+QRL(RQ)(RQ)	1	list	10.1016/j.jpowsour.2010.12.102	Batteries
+R(C[(QR)R])	1	list	10.1016/j.bios.2012.03.001	Biosensors
+R(Q[R(QR)])	1	list	10.1016/j.corsci.2008.02.010	Materials
+R(RC)(RC)WC	1	list	10.1016/j.est.2016.09.001	Batteries
+LR(C[R(QR)])	1	list	10.1016/j.electacta.2011.03.056	Fuel cells
+R(C[QW])(CR)	1	list	10.1016/j.electacta.2017.12.167	Supercapacitors
+R(C[RC])(CR)	1	list	10.1115/1.2931462	Fuel cells
+R(C[RW][RC])	1	list	10.1016/j.electacta.2019.04.102	Fuel cells
+R(R[CW])(RQ)	1	list	10.1007/s10854-019-02686-y	Supercapacitors
+LR(QR)(Q[RW])	1	list	10.1002/er.5350	Batteries
+R(LR)(CR)(CR)	1	list	10.1016/j.est.2017.08.004	Batteries
+R(QR)([RL]QR)	1	list	10.1007/s40243-015-0052-y	Fuel cells
+R(QR)(QR)(WL)	1	list	10.3390/fractalfract5010021	Fuel cells
+R(RQ)([RW]Q)Q	1	list	10.3390/en14133807	Supercapacitors
+R(RQ)(RQ)(RQ)	1	list	10.1016/j.electacta.2021.137746	Supercapacitors
+LR(QR)(QR)(CR)	1	list	10.3390/en14133807	Supercapacitors
+R(C[R(C[RQ])])	1	list	10.1016/j.apenergy.2019.113396	Fuel cells
+R(C[R(C[RW])])	1	list	10.1016/j.electacta.2020.136036	Fuel cells
+R(RC)(RC)(RC)L	1	list	10.1016/j.jpowsour.2014.01.049	Fuel cells
+R(RQ)(RQ)(RQ)Q	1	list	10.1016/j.electacta.2020.136944	Batteries
+(Q[WR])(CR)(RQ)	1	list	10.3390/ma11010048	Supercapacitors
+LR(QR)(QR)(QR)W	1	list	10.1007/s40243-015-0052-y	Batteries
+R(C[R(CR)][LR])	1	list	10.1016/j.electacta.2013.12.124	Materials
+R(CR)(CR)(Q[RW])	1	list	10.1109/TPEL.2018.2810889	Supercapacitors
+R(CR)(QR)(CR)(CR)	1	list	10.1016/j.polymer.2020.122954	Supercapacitors
+R(RL)(RQ)(RQ)(RC)	1	list	10.1016/j.ijhydene.2011.04.076	Fuel cells
+R(RQ)([RW]Q)(RQ)Q	1	list	10.1016/j.ssi.2021.115680	Batteries
+R(Q[R(Q[R(Q[RQ])])])	1	list	10.1016/j.est.2021.103494	Supercapacitors
+R(QR)(Q[R(CR)])(CR[RL])	1	list	10.1016/j.electacta.2016.01.128	Fuel cells
+([CR][([CR]R)([CR]R)])RL	1	list	10.1109/APEC.2004.1295834	Fuel cells
+RWo	1	library	textbook circuits of earlier versions	finite-space (reflective) diffusion: blocking porous electrodes, supercapacitors
+R(Q[RWo])	1	library	textbook circuits of earlier versions	Randles with reflective finite Warburg: porous battery electrodes, intercalation
+R(Q[RWs])	1	library	textbook circuits of earlier versions	Randles with transmissive finite Warburg: thin films, membranes, Nernst diffusion layer
+LR(Q[RWo])	1	library	textbook circuits of earlier versions	lead inductance + reflective Randles
+LR(Q[RWs])	1	library	textbook circuits of earlier versions	lead inductance + transmissive Randles
+R(Q[RW])(Q[RW])	1	library	textbook circuits of earlier versions	two Randles-Warburg electrodes (anode + cathode)
+R(Q[RWo])(QR)	1	library	textbook circuits of earlier versions	reflective Randles + second relaxation
+R(Q[RWs])(QR)	1	library	textbook circuits of earlier versions	transmissive Randles + second relaxation
+RG	1	library	textbook circuits of earlier versions	series resistance + Gerischer
+R(Q[RG])	1	library	textbook circuits of earlier versions	Gerischer with CPE double layer (SOFC electrodes, dye-sensitised solar cells)
+R(QR)G	1	library	textbook circuits of earlier versions	ZARC + Gerischer (mixed ionic-electronic conductors)
+R(QR)(LR)	1	library	textbook circuits of earlier versions	inductive loop with CPE double layer (pitting, adsorbed intermediates)
+R(CR)(LR)	1	library	textbook circuits of earlier versions	inductive loop with ideal double layer
+R(Q[RL])	1	library	textbook circuits of earlier versions	CPE in parallel with R + L branch (active dissolution)
+R(QR)(Q[RL])	1	library	textbook circuits of earlier versions	charge-transfer loop + inductive corrosion loop
+R(Q[R(CR)])	1	library	textbook circuits of earlier versions	coated metal with CPE coating and ideal double layer
+R(Q[R(Q[RQ])])	1	library	textbook circuits of earlier versions	three-level nested CPE (multilayer coatings, anodic oxides)
+R(Q[R(Q[RWo])])	1	library	textbook circuits of earlier versions	coating over porous substrate with reflective finite diffusion
+R(Q[R(Q[RWs])])	1	library	textbook circuits of earlier versions	coating with transmissive transport through pores
+LR(Q[RQ])	1	library	textbook circuits of earlier versions	lead inductance + nested two-layer model
+R(Q[RC])	1	library	textbook circuits of earlier versions	CPE in parallel with an R-C branch (blocking adsorption)
+R(Q[R(CW)])	1	library	textbook circuits of earlier versions	CPE in parallel with R in series with (C parallel W)
+R(QR)(QR)(QR)(QR)	1	library	textbook circuits of earlier versions	four ZARCs (multi-interface cells)
+R(RC)(RC)(RC)(RC)	1	library	textbook circuits of earlier versions	four-element Voigt ladder (distributed time constants)
+(RQ)	1	library	textbook circuits of earlier versions	one depressed arc, bulk or grain boundary (K24, Fig. 6a)
+(RC)(RC)	1	library	textbook circuits of earlier versions	bulk + grain boundary, ideal (brick-layer model)
+(RQ)Q	1	library	textbook circuits of earlier versions	one depressed arc + blocking electrode
+(RQ)(RQ)Q	1	library	textbook circuits of earlier versions	bulk + grain boundary + blocking electrode
+(RQC)	1	library	textbook circuits of earlier versions	bulk with dielectric relaxation: R, CPE and high-frequency C in parallel
+(RQC)(RQ)	1	library	textbook circuits of earlier versions	bulk (R, CPE, C) + grain boundary
+(RC)Q	1	library	textbook circuits of earlier versions	ideal bulk arc + blocking electrode
+(RC)C	1	library	textbook circuits of earlier versions	ideal bulk arc + ideally blocking electrode
+(RC)(RQ)	1	library	textbook circuits of earlier versions	ideal bulk + depressed grain-boundary arc
+(RC)(RC)Q	1	library	textbook circuits of earlier versions	ideal bulk + grain boundary + blocking electrode
+(RC)(RC)C	1	library	textbook circuits of earlier versions	ideal bulk + grain boundary + ideally blocking electrode
+(RQC)Q	1	library	textbook circuits of earlier versions	bulk (R, CPE, C) + blocking electrode
+(RQC)(RQC)	1	library	textbook circuits of earlier versions	bulk + grain boundary, both R, CPE, C
+(RQC)(RQ)Q	1	library	textbook circuits of earlier versions	bulk (R, CPE, C) + grain boundary + blocking electrode
+(RQ)W	1	library	textbook circuits of earlier versions	one depressed arc + diffusion at the electrode
+(RQ)(RQ)W	1	library	textbook circuits of earlier versions	bulk + grain boundary + diffusion at the electrode
+(C[CQ])	1	library	AIA-EIS	
+(C[RW])	1	library	AIA-EIS	
+(Q[RQ])	1	library	AIA-EIS	
+(R[WsR])	1	library	AIA-EIS	
+(C[R(LR)])	1	library	AIA-EIS	
+(CR[CR])	1	library	AIA-EIS	
+LR(CR)	1	library	AIA-EIS	
+R(CR)Ws	1	library	AIA-EIS	
+R(CR)Wo	1	library	AIA-EIS	
+LR(CR)Q	1	library	AIA-EIS	
+LRQ(QR)	1	library	AIA-EIS	
+R(CR[CR])	1	library	AIA-EIS	
+R(CR[QR])	1	library	AIA-EIS	
+R(QR[LR])	1	library	AIA-EIS	
+R(QR[WsR])	1	library	AIA-EIS	
+R(QR[QR])	1	library	AIA-EIS	
+R(RC)(RW)	1	library	AIA-EIS	
+(CR[CR][CR])	1	library	AIA-EIS	
+(CR[LR][LR])	1	library	AIA-EIS	
+LR(C[R(CR)])	1	library	AIA-EIS	
+LR(CR[QR])	1	library	AIA-EIS	
+LR(CR)(QR)	1	library	AIA-EIS	
+LR(Q[R(CR)])	1	library	AIA-EIS	
+LR(Q[R(QR)])	1	library	AIA-EIS	
+LR(QR[CR])	1	library	AIA-EIS	
+R(C[R(C[RWs])])	1	library	AIA-EIS	
+R(C[R(C[RWo])])	1	library	AIA-EIS	
+R(C[R(Q[RW])])	1	library	AIA-EIS	
+R(CR)(CR)Ws	1	library	AIA-EIS	
+R(CR)(CR)Wo	1	library	AIA-EIS	
+R(CRQ[RW])	1	library	AIA-EIS	
+R(QR)(R[WsR])	1	library	AIA-EIS	
+R(C[R(Q[R(CR)])])	1	library	AIA-EIS	
+R(C[R(Q[R(QR)])])	1	library	AIA-EIS	
+R(C[R(QR)])(CR)	1	library	AIA-EIS	
+R(CR[CR][CR])	1	library	AIA-EIS	
+R(CR[QR][QR])	1	library	AIA-EIS	
+R(CR[QR])(CR)	1	library	AIA-EIS	
+R(CR[RW])(QR)	1	library	AIA-EIS	
+R(CR)(QR)(CR)	1	library	AIA-EIS	
+R(Q[R(Q[R(CR)])])	1	library	AIA-EIS	
+R(QR[CR][CR])	1	library	AIA-EIS	
+R(QR[CR][LR])	1	library	AIA-EIS	
+R(QR[CR][WsR])	1	library	AIA-EIS	
+R(QR[LR][LR])	1	library	AIA-EIS	
+R(QR[QR][CR])	1	library	AIA-EIS	
+R(QR[QR][WsR])	1	library	AIA-EIS	
+R(QR)(QR)(CR)	1	library	AIA-EIS	
+(CR[CR][CR][CR])	1	library	AIA-EIS	
+(CR[LR][LR][LR])	1	library	AIA-EIS	
+(QR[WsR][LR][LR])	1	library	AIA-EIS	
+LR(C[R(Q[R(CR)])])	1	library	AIA-EIS	
+LR(C[R(QR)])(CR)	1	library	AIA-EIS	
+LR(CR[QR][RW])	1	library	AIA-EIS	
+LR(CR[QR])(CR)	1	library	AIA-EIS	
+LR(Q[R(LR)(CR)])	1	library	AIA-EIS	
+LR(QR[LR][CR])	1	library	AIA-EIS	
+R(C[R(Q[R(C[RW])])])	1	library	AIA-EIS	
+R(C[R(Q[RW])])(CR)	1	library	AIA-EIS	
+R(Q[R(QR)(Q[RW])])	1	library	AIA-EIS	
+LR(C[R(Q[R(C[RW])])])	1	library	AIA-EIS	
+R(C[R(Q[R(LR)(CR)])])	1	library	AIA-EIS	
+R(CR[LR][LR][WsR])	1	library	AIA-EIS	
+R(CR[QR][LR][CR])	1	library	AIA-EIS	
+R(Q[R(C[R(LR)(CR)])])	1	library	AIA-EIS	
+R(Q[R(Q[R(Q[R(CR)])])])	1	library	AIA-EIS	
+R(QR[CR][LR][WsR])	1	library	AIA-EIS	
+R(QR[CR][RW])(CR)	1	library	AIA-EIS	
+R(QR[LR][LR][WsR])	1	library	AIA-EIS	
+R(QR[QR][LR][WsR])	1	library	AIA-EIS	
+R(QR[QR][QR][CR])	1	library	AIA-EIS	
+(CR[CR][CR][CR][CR])	1	library	AIA-EIS	
+(CR[LR][LR][LR][LR])	1	library	AIA-EIS	
+(QR[WsR][CR][LR][QR])	1	library	AIA-EIS	
+(QR[WsR][LR][LR][QR])	1	library	AIA-EIS	
+LR(C[R(Q[R(LR)(CR)])])	1	library	AIA-EIS	
+LR(CR[QR][LR][CR])	1	library	AIA-EIS	
+LR(Q[R(C[R(LR)(CR)])])	1	library	AIA-EIS	
+LR(Q[R(Q[R(LR)(CR)])])	1	library	AIA-EIS	
+LR(QR[CR][LR][CR])	1	library	AIA-EIS	
+R(Q[R(C[R(C[RW])])])(CR)	1	library	AIA-EIS	
+R(CR[LR][LR][WsR][QR])	1	library	AIA-EIS	
+R(QR[WsR][LR][LR][QR])	1	library	AIA-EIS
+[(Q[RW])R]	1	review	10.1016/j.electacta.2022.140350	batteries and supercapacitors, labelled spectra
+[(QR)(QR)RW]	1	review	10.1016/j.electacta.2022.140350	batteries and supercapacitors, labelled spectra
+[(QR)(Q[RW])R]	1	review	10.1016/j.electacta.2022.140350	batteries and supercapacitors, labelled spectra
+[(QR)RW]	1	review	10.1016/j.electacta.2022.140350	batteries and supercapacitors, labelled spectra
+[(Q[RW])QR]	1	review	10.1016/j.electacta.2022.140350	batteries and supercapacitors, labelled spectra
+[(Q[(QR)R])R]	1	review	10.1016/j.electacta.2022.140350	one laboratory (Lai), labelled spectra
+[(QR)(QR)R]	1	review	10.1016/j.electacta.2022.140350	one laboratory (Lai), labelled spectra
+[(QR)(QR)(QR)(Q[RW])]	1	review	10.1007/s10791-026-10458-6	atmospheric corrosion X80 steel, labelled spectra
+[(QR)(Q[RW])]	1	review	10.1007/s10791-026-10458-6	atmospheric corrosion X80 steel, labelled spectra
+(QR)	1	review	10.1007/s10791-026-10458-6	atmospheric corrosion X80 steel, standard circuit
+[(QR)(QR)(QR)]	1	review	10.1007/s10791-026-10458-6	atmospheric corrosion X80 steel, standard circuit
+[(QR)R]	9	review	10.1021/acsmeasuresciau.2c00033	bioimpedance cells and tissue, papers counted by this review
+(R[CR])	4	review	10.1021/acsmeasuresciau.2c00033	bioimpedance cells and tissue, papers counted by this review
+(CR)	1	review	10.1021/acsmeasuresciau.2c00033	bioimpedance cells and tissue, papers counted by this review
+(R[QR])	3	review	10.1007/s00425-026-04934-y	bioimpedance plants, papers counted by this review
+[(QR)R]	2	review	10.1007/s00425-026-04934-y	bioimpedance plants, papers counted by this review
+(R[QR][QR])	3	review	10.1007/s00425-026-04934-y	bioimpedance plants, papers counted by this review
+[(Q[RW])R]	2	review	10.3390/s19194303	corrosion cultural-heritage metals, papers counted by this review
+[(Q[(QR)R])R]	4	review	10.3390/s19194303	corrosion cultural-heritage metals, papers counted by this review
+[(Q[(Q[(QR)R])R])R]	5	review	10.3390/s19194303	corrosion cultural-heritage metals, papers counted by this review
+[(CR[RW])R]	1	review	10.3390/s19194303	corrosion cultural-heritage metals, papers counted by this review
+[(CR)R]	3	review	10.3390/s19194303	corrosion cultural-heritage metals, papers counted by this review
+[(QR)R]	1	review	arXiv:2407.20297	corrosion, standard circuit
+[(Q[RW])R]	1	review	arXiv:2407.20297	corrosion, standard circuit
+[(Q[(Q[RW])R])R]	1	review	arXiv:2407.20297	corrosion coatings, standard circuit
+[(CR)(CR)R]	1	review	10.3389/fenrg.2022.855985	PEM fuel cells, standard circuit
+[(QR)(QR)R]	1	review	10.3389/fenrg.2022.855985	PEM fuel cells, standard circuit
+[(CR)(CR)(CR)R]	1	review	10.3389/fenrg.2022.855985	PEM fuel cells, standard circuit
+[(QR)R]	1	review	10.3390/met13071204	corrosion alloys, standard circuit
+[(Q[QR])R]	1	review	10.3390/met13071204	corrosion alloys, standard circuit
+[(QR)(QR)R]	1	review	10.3390/met13071204	corrosion alloys, standard circuit
+[(QR[QR])R]	1	review	10.3390/met13071204	corrosion alloys, standard circuit
+[(Q[(QR)R])R]	1	review	10.3390/met13071204	corrosion alloys, standard circuit
+[(Q[RW])R]	1	review	10.1038/s41524-026-02225-4	corrosion / general, standard circuit
+[(QR)RW]	1	review	10.1038/s41524-026-02225-4	corrosion / general, standard circuit
+[(CR)R]	1	review	arXiv:2604.27266	general, standard circuit
+[(C[QR])R]	1	review	arXiv:2604.27266	general, standard circuit
+[(C[(CR)R])R]	1	review	arXiv:2604.27266	general, standard circuit
+[(CR)(CR)QR]	1	review	arXiv:2604.27266	general, standard circuit
+[(CR)(CR)(CR)R]	1	review	arXiv:2604.27266	general, standard circuit
+[(QR)R]	1	review	10.3389/fpls.2023.1187573	bioimpedance plants, standard circuit
+(R[CR])	1	review	10.3389/fpls.2023.1187573	bioimpedance plants, standard circuit
+(R[CR][CR])	1	review	10.3389/fpls.2023.1187573	bioimpedance plants, standard circuit
+[(CR)R]	1	review	10.3390/ma18010145	batteries, standard circuit
+[(CR)(CR)R]	1	review	10.3390/ma18010145	batteries, standard circuit
+[(CR)CR]	1	review	10.3390/ma18010145	batteries, standard circuit
+[(CR)R]	1	library	EC-Lab ZFit manual and application note 14	general
+[(QR)R]	1	library	EC-Lab ZFit manual and application note 14	general
+[(Q[RW])R]	1	library	EC-Lab ZFit manual and application note 14	general
+(R[(CR)C])	1	library	EC-Lab ZFit manual and application note 14	general
+(C[(CR)R])	1	library	EC-Lab ZFit manual and application note 14	general
+[(QR)(QR)LR]	1	library	github pyimpspec src/pyimpspec/mock_data.py	general
+[(QR)(QR)(QR)R]	1	library	github pyimpspec src/pyimpspec/mock_data.py	general
+[(QR)(QR)R]	1	library	github pyimpspec src/pyimpspec/mock_data.py	general
+[(QR)(QR[LR])R]	1	library	github pyimpspec src/pyimpspec/mock_data.py	general
+[(CR)(CR)(LR)R]	1	library	github pyimpspec src/pyimpspec/mock_data.py	general
+[(LR)(QR)(QR)R]	1	library	github pyimpspec src/pyimpspec/mock_data.py	general
+(C[(Q[RWs])R])	1	library	github pyimpspec src/pyimpspec/mock_data.py	general
+[(QR)(QR)(QR)(QR)(QR)(QR)]	1	library	github pyimpspec src/pyimpspec/mock_data.py	general
+[(QR)LR]	1	library	fasteis (model names)	general
+[(CR)(CR)R]	1	library	fasteis (model names)	general
+[(CR)(CR)(CR)R]	1	library	eistoolbox examples	general
+[(CR)(C[RW])R]	1	library	github.com/DreamBoatOve/aia_eis circuits/circuit_pack.py	general
+(QR[CR][LR][QR][RWo])	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(QR[LR][LR][QR][RWo])R]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(CR[LR][LR][QR][RWo])R]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[QR]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+(R[RWo])	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+(CR[LR])	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(CR)RW]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(C[RW])R]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(C[RWs])R]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(C[RWo])R]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(C[QR])LR]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(C[(CR)R])R]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(CR[LR])R]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(Q[(QR)R])R]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(QR[RWo])R]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(C[(C[RW])R])R]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(CR)(CR)RW]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(Q[(Q[RW])R])R]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(CR)(Q[RW])R]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(QR)(Q[RW])R]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(QR)(R[RWo])R]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(C[(C[(CR)R])R])R]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(QR[CR][RWo])R]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(QR[QR][RWo])R]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+(QR[LR][LR][RWo])	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(CR[LR][LR][RWo])R]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(QR[CR][LR][RWo])R]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(QR[LR][LR][RWo])R]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(QR[LR][QR][RWo])R]	1	library	github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu	general
+[(QR)(QR)(QR)]	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+[(CR[LR])(QR)]	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+(C[(CR)(CR)R])	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+[(CR)(CR)(CR)]	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+[(CR)(Q[RW])]	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+[(QR)(Q[RW])]	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+(Q[(Q[RW])R])	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+[(CQR)(CR)]	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+(Q[(QR[LR])R])	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+(R[(QR)Q])	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+[(CR)(C[RW])]	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+(Q[(QR)R])	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+[(QR)(QR)]	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+[(C[(CR)R])L]	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+(C[(QR)R])	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+(Q[(CR)R])	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+[(QR)RW]	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+(Q[RW])	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+(Q[CR])	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+(C[CR])	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+(R[CR])	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+(C[LR])	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+(CR)	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+(R[RW])	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+[CL]	1	library	github EIS-KISS/KissDatasetGenerator modellists/extractorPap	mixed (extracted from papers)
+[CR]	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	capacitors, inert electrodes
+[(QR)QR]	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	pseudocapacitors, intercalation
+[(QR)CR]	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	pseudocapacitors
+[(QR)RWs]	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	batteries, membranes
+[(QR)RWo]	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	batteries at low frequency
+[(CR)(QR)R]	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	films
+[(QR)(QR)RW]	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	Li-ion / Na-ion cells
+[(QR)(QR)RWo]	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	Li-ion cells
+[(QR)(QR)QR]	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	Li-ion cells
+[(QR)(QR)CR]	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	Li-ion cells
+[(QR)(Q[GR])R]	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	SOFC electrodes
+[(QR)(QR)(QR)QR]	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	ceramics, solid electrolytes
+[(QR)(QR)(Q[RW])R]	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	batteries, fuel cells
+[(Q[(Q[(QR)R])R])R]	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	multilayer coatings, porous films
+[(Q[QR])R]	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	passive films
+[(QR)(Q[(QR)R])R]	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	electrocatalysts on supports
+[(QR[CR])R]	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	adsorption, electrocatalysis
+[(CR[(CR)R])R]	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	photoelectrochemistry (hematite, BiVO4)
+[(QR[(QR)R])R]	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	photoelectrochemistry
+[(Q[(LR)R])R]	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	corrosion with adsorption
+[RW]	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	diffusion-controlled electrodes
+[RWs]	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	membranes, thin layers
+(C[(QR)(QR)R])	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	high-impedance cells
+[(CR)(QR)Q]	1	library	github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE	solid electrolytes
+[(QR)(QR)]	1	review	10.3390/ma19204394	electroceramics
+[(QR)(QR)]	1	review	10.1021/acsomega.5c10392	electroceramics
+[(QR)(QR)]	1	review	10.1038/s41467-025-59226-y	electroceramics
+[(QR)(QR)]	1	review	10.1016/j.heliyon.2024.e34155	electroceramics
+[(QR)(QR)]	1	review	10.1039/d3ra08703d	electroceramics
+[(QR)(QR)]	1	review	10.3390/ma15020413	electroceramics
+[(QR)(QR)]	1	review	10.3390/ma15124337	electroceramics
+[(QR)(QR)]	1	review	10.21203/rs.3.rs-228887/v1	electroceramics
+[(QR)(QR)]	1	review	10.1371/journal.pone.0309469	polymer_dielectric
+(QR)	1	review	10.1039/d6ra02655a	electroceramics
+(QR)	1	review	10.1039/d5ra04138d	electroceramics
+(QR)	1	review	10.3390/ma15238500	electroceramics
+(QR)	1	review	10.1039/d6ra00849f	electroceramics
+(CQR)	1	review	10.3390/nano16010046	electroceramics
+(CQR)	1	review	10.1039/d6ra04856k	electroceramics
+(CQR)	1	review	10.1039/d5ra08000b	electroceramics
+(CQR)	1	review	10.1002/advs.76792	electroceramics
+(CQR)	1	review	10.1016/j.heliyon.2023.e21037	electroceramics
+(CQR)	1	review	10.1039/d6ra01082b	electroceramics
+[(CQR)Q]	1	review	10.1039/d6ra00134c	electroceramics
+[(CQR)(CR)]	1	review	10.1039/d4ra08888c	electroceramics
+[(CQR)(CR)]	1	review	10.1039/d3ra06962a	electroceramics
+[(CQR)(CR)Q]	1	review	10.1039/d6ra02485h	electroceramics
+[(CR)(QR)(QR)]	1	review	10.1039/d6ra01113f	electroceramics
+[(CQR)(CQR)W]	1	review	10.1002/advs.77283	electroceramics
+[(CQR)(CQR)]	1	review	10.1063/5.0052102	electroceramics
+[(CR)(CR)]	1	review	10.3390/mi15070860	electroceramics
+[(CR)(CR)]	1	review	10.3390/ma17235824	electroceramics
+[(CR)(CR)]	1	review	10.3390/molecules26113294	electroceramics
+[(CR)(CR)]	1	review	10.1039/d4ra04602a	electroceramics
+[(CR)(CR)]	1	review	10.3390/ma15124243	electroceramics
+[(CR)(CR)]	1	review	10.1039/d1ra02896k	electroceramics
+[(CR)(CR)]	1	review	10.1039/d3ra00743j	electroceramics
+[(CR)(CR)]	1	review	10.1039/d3ra06162k	electroceramics
+[(CR)(CR)]	1	review	10.3390/nano16020096	electroceramics
+[(CR)(CR)]	1	review	10.1088/1757-899x/49/1/012031	electroceramics
+[(CR)(CR)]	1	review	10.1016/j.actamat.2021.117136	electroceramics
+[(CR)(CR)]	1	review	https://etheses.whiterose.ac.uk/17289/	electroceramics
+[(CR)(CR)]	1	review	https://etheses.whiterose.ac.uk/id/eprint/18025/	electroceramics
+[(CR)W]	1	review	10.1016/j.actamat.2021.117136	electroceramics
+[(CR)(CR)(CR)]	1	review	10.1038/srep21478	electroceramics
+[(QR)(QR)(QR)]	1	review	10.1039/c9ra06589j	electroceramics
+[(QR)(QR)(QR)R]	1	review	10.1039/d5ra02722e	electroceramics
+[(CR)R]	1	review	10.9790/4861-0354758	electroceramics
+[(QR)(Q[RW])]	1	review	10.1038/s41598-017-03266-y	electroceramics
+[(QR)(QR)]	1	review	10.1038/s41598-017-03266-y	electroceramics
+[(R[(CR)C])C]	1	review	10.1002/adma.19900020304	electroceramics
+(CR)	1	review	10.1002/adma.19900020304	electroceramics
+[(CR)(CR)]	1	review	10.1002/adma.19900020304	electroceramics, standard circuit
+[(CR)(CR)]	1	review	10.1002/open.201900133	electroceramics, standard circuit
+[(CR)(CR)]	1	review	10.1140/epjb/e2011-20439-8	electroceramics, standard circuit
+[(CR)Q]	1	review	10.1140/epjb/e2011-20439-8	electroceramics, standard circuit
+[CR]	1	review	10.1016/j.pmatsci.2025.101473	electroceramics, standard circuit
+[(CR)R]	1	review	10.1016/j.pmatsci.2025.101473	electroceramics, standard circuit
+[(QR)R]	1	review	10.1016/j.pmatsci.2025.101473	electroceramics, standard circuit
+[(CR)(CR)R]	1	review	10.1016/j.pmatsci.2025.101473	electroceramics, standard circuit
+[RW]	1	review	10.1016/j.pmatsci.2025.101473	electroceramics, standard circuit
+[(C[RW])R]	1	review	10.1016/j.pmatsci.2025.101473	electroceramics, standard circuit
+[(QR)(QR)]	1	review	10.1016/j.pmatsci.2025.101473	electroceramics, standard circuit
+[(CR)(CR)(CR)(CR)]	1	review	10.1016/j.pmatsci.2025.101473	electroceramics
+(CR)	1	review	10.37256/aecm.6120255567	electroceramics, standard circuit
+[(CR)R]	1	review	10.37256/aecm.6120255567	electroceramics, standard circuit
+[(CR)(CR)R]	1	review	10.37256/aecm.6120255567	electroceramics, standard circuit
+[(CR)(CR)(CR)R]	1	review	10.37256/aecm.6120255567	electroceramics, standard circuit
+[(CR)(CR)(CR)]	1	review	10.1063/5.0048697	electroceramics, standard circuit
+[(CR)(QR)]	1	review	10.21203/rs.3.rs-10127443/v1	varistor
+(CR)	1	review	10.1590/1980-5373-mr-2016-0210	varistor
+(CR[CQ])	1	review	10.1590/1980-5373-mr-2016-0210	varistor
+[(QR)(QR)]	1	review	10.1039/d6ra06472h	halide_perovskite
+[(QR)(QR)]	1	review	10.1039/d4ra01151a	halide_perovskite
+[(CR)(CR)]	1	review	10.1021/acsomega.2c04681	halide_perovskite
+[(CR)(CR)]	1	review	10.1039/d4ra02031f	halide_perovskite
+[(CR)(CR)Q]	1	review	10.1039/d3ra02731g	halide_perovskite
+[(CR)(CR)]	1	review	10.1039/d3ra06860a	halide_perovskite
+[(CR)(CR)Q]	1	review	10.1039/d1ra02457d	halide_perovskite
+(CR[(CW)R])	1	review	10.1016/j.pmatsci.2025.101473	MIEC, standard circuit
+(C[RWs])	1	review	10.17344/acsi.2016.2302	MIEC, standard circuit
+[(CR)CR]	1	review	10.1002/celc.202100108	solid_electrolyte, standard circuit
+[(QR)QR]	1	review	10.1002/celc.202100108	solid_electrolyte, standard circuit
+(CR)	1	review	10.3390/nano10081606	solid_electrolyte, standard circuit
+(CQR)	1	review	10.3390/nano10081606	solid_electrolyte, standard circuit
+[(CQR)(CQR)]	1	review	10.3390/nano10081606	solid_electrolyte, standard circuit
+[(QR)(QR)]	1	review	10.3389/fmats.2022.993583	solid_electrolyte, standard circuit
+[(QR)(QR)R]	1	review	10.3389/fmats.2022.993583	solid_electrolyte
+[(QR)(QR)R]	1	review	10.1149/2.0181901jss	solid_electrolyte
+[(QR)(QR)R]	1	review	10.1016/j.heliyon.2024.e30691	solid_electrolyte
+[(QR)(QR)R]	1	review	10.1039/c9ra07091e	solid_electrolyte
+[(QR)(QR)R]	1	review	10.5772/28967	solid_electrolyte
+[(QR)(QR)Q]	1	review	10.5772/28967	solid_electrolyte
+[(QR)(QR)(QR)]	1	review	10.4191/kcers.2017.54.5.06	solid_electrolyte
+[(QR)(QR)(QR)]	1	review	10.1007/s43452-024-00935-4	solid_electrolyte
+[(QR)(QR)(QR)]	1	review	http://urn.kb.se/resolve?urn=urn:nbn:se:kth:diva-4312	solid_electrolyte
+[(QR)(QR)(QR)]	1	review	10.1038/s41467-025-63027-8	solid_electrolyte
+[(QR)(QR)(QR)Q]	1	review	10.3389/fchem.2020.562549	solid_electrolyte
+[(QR)(QR)(QR)R]	1	review	10.1007/s42452-020-03280-2	solid_electrolyte
+[(QR)R]	1	review	10.1149/2.0641707jes	solid_electrolyte
+[(QR)R]	1	review	10.3390/ma16020729	solid_electrolyte
+[(QR)(QR)]	1	review	10.1016/j.ssi.2008.01.057	solid_electrolyte
+[(QR)(QR)]	1	review	10.3989/cyv.2006.v45.i3.294	solid_electrolyte
+[(QR)(QR)]	1	review	10.1021/acs.chemmater.0c04828	solid_electrolyte
+[(QR)(QR)]	1	review	10.3390/molecules28248029	solid_electrolyte
+[(QR)(QR)]	1	review	10.1021/jacs.1c07874	solid_electrolyte
+[(QR)(QR)]	1	review	10.1021/acs.chemmater.9b03230	solid_electrolyte
+[(QR)(QR)L]	1	review	10.1021/acs.chemmater.0c04828	solid_electrolyte
+[(QR)(QR)Q]	1	review	10.1039/d2ma00845a	solid_electrolyte
+[(QR)(QR)Q]	1	review	10.1186/s11671-020-03378-x	solid_electrolyte
+[(QR)(QR)Q]	1	review	10.3390/ma14226809	solid_electrolyte
+[(QR)(QR)Q]	1	review	10.3390/nano12183178	solid_electrolyte
+[(QR)(QR)Q]	1	review	10.1007/s10853-020-05342-7	solid_electrolyte
+[(QR)(QR)Q]	1	review	10.1038/s41427-024-00563-7	solid_electrolyte
+[(QR)(QR)Q]	1	review	10.1149/2.0621706jes	solid_electrolyte
+[(QR)(QR)Q]	1	review	10.1021/acs.chemmater.7b00805	solid_electrolyte
+[(QR)(QR)Q]	1	review	10.1039/d5sc08802j	solid_electrolyte
+[(QR)(QR)Q]	1	review	10.1021/jacs.1c13477	solid_electrolyte
+[(QR)(QR)Q]	1	review	10.1002/smll.202508796	solid_electrolyte
+[(QR)(QR)Q]	1	review	10.1002/chem.202202984	solid_electrolyte
+[(QR)(QR)Q]	1	review	10.1039/c7ee02723k	solid_electrolyte
+[(QR)Q]	1	review	10.1039/d2ma00845a	solid_electrolyte
+[(QR)Q]	1	review	10.1149/2.0621706jes	solid_electrolyte
+[(QR)Q]	1	review	10.3390/ma15031104	solid_electrolyte
+[(QR)Q]	1	review	10.1002/adfm.202509479	solid_electrolyte
+[(QR)Q]	1	review	10.1002/smll.74170	solid_electrolyte
+[(QR)Q]	1	review	10.1021/acs.chemmater.6c00177	solid_electrolyte
+[(QR)Q]	1	review	10.1002/advs.202301707	solid_electrolyte
+[(QR)Q]	1	review	10.1038/s41467-025-61738-6	solid_electrolyte
+[(QR)Q]	1	review	10.1007/s10853-023-08642-w	solid_electrolyte
+[QR]	1	review	10.1002/smll.74170	solid_electrolyte
+[QR]	1	review	10.1038/s41467-025-61738-6	solid_electrolyte
+[QR]	1	review	10.3390/nano15070512	solid_electrolyte
+[QR]	1	review	10.1021/acs.inorgchem.6c04206	solid_electrolyte
+[(QR)(QR)LQ]	1	review	10.1016/j.jpowsour.2024.235773	solid_electrolyte
+[(QR)QR]	1	review	10.3390/molecules26092625	solid_electrolyte
+[(QR)QR]	1	review	10.1016/j.jpowsour.2026.240631	solid_electrolyte
+[(QR)QR]	1	review	10.1039/c7ee02723k	solid_electrolyte
+[(QR)(QR)(QR)(QR)]	1	review	10.1039/c7ee02723k	solid_electrolyte
+(QR)	1	review	10.1039/d6cp02776h	solid_electrolyte
+(QR)	1	review	10.1021/acs.chemmater.1c00157	solid_electrolyte
+(QR)	1	review	10.1021/acs.jpcc.5c02744	solid_electrolyte
+[(QR)(QR)W]	1	review	10.1038/s41467-026-75055-z	solid_electrolyte
+[(QR)RW]	1	review	10.1016/j.jallcom.2018.03.027	solid_electrolyte
+[(QR)RW]	1	review	10.48550/arxiv.1811.10802	solid_electrolyte
+[(QR)RW]	1	review	10.1039/d3sc04355j	solid_state_battery
+[(QR)QR]	1	review	10.1021/acs.jpcc.3c05039	solid_state_battery
+[(QR)(QR)QR]	1	review	10.1021/acs.jpcc.3c05039	solid_state_battery
+[(QR)(QR)QR]	1	review	10.1080/14686996.2026.2726180	solid_state_battery
+[(QR)(QR)(QR)RWs]	1	review	10.1038/s41467-022-34855-9	solid_state_battery
+[(QR)(QR)(QR)(QR)Q]	1	review	10.1002/celc.202100108	solid_state_battery, standard circuit
+[(QR)(QR)(QR)(QR)W]	1	review	10.1002/celc.202100108	solid_state_battery, standard circuit
+[(QR)(QR)(QR)]	1	review	10.1002/celc.202100108	solid_state_battery
+[(QR)(QR)(QR)(QR)]	1	review	10.1002/celc.202100108	solid_state_battery
+[(QR)(QR)RW]	1	review	10.1002/celc.202100108	solid_state_battery
+[(QR)Q]	1	review	10.3390/ma17020306	glass
+[(QR)(QR)Q]	1	review	10.3390/ma17020306	glass
+[(QR)(QR)(QR)Q]	1	review	10.3390/ma17020306	glass
+(QR)	1	review	10.3390/ijms25053005	glass
+[(QR)Q]	1	review	10.3390/ijms25053005	glass
+[(QR)Q]	1	review	10.1039/d5ra09944g	polymer_electrolyte
+[(QR)Q]	1	review	10.3390/ma15010170	polymer_electrolyte
+[(QR)Q]	1	review	10.3390/membranes12020139	polymer_electrolyte
+[(QR)Q]	1	review	10.3390/polym13030383	polymer_electrolyte
+[(QR)Q]	1	review	10.3390/polym11101694	polymer_electrolyte
+[(QR)Q]	1	review	10.3390/molecules27031011	polymer_electrolyte
+[(QR)Q]	1	review	10.3390/molecules25194503	polymer_electrolyte
+[(QR)Q]	1	review	10.1021/acs.jpclett.1c00366	polymer_electrolyte
+(QR)	1	review	10.3390/ma15010170	polymer_electrolyte
+[QR]	1	review	10.3390/polym13030383	polymer_electrolyte
+[QR]	1	review	10.1021/acs.jpclett.1c00366	polymer_electrolyte
+[(QR)QR]	1	review	10.1039/d5ra02897c	polymer_electrolyte
+[(QR)RW]	1	review	10.1002/advs.202519181	polymer_electrolyte
+[(C[(QR)R])R]	1	review	10.3390/ijms25158450	polymer_electrolyte
+[(QR)(QR)R]	1	review	10.3390/ijms272310733	polymer_electrolyte
+[(QR)(QR)(QR)LR]	1	review	10.1016/j.electacta.2016.05.014	SOFC_SOEC_PCFC
+[(QR)(QR)(QR)(QR)LR]	1	review	10.1016/j.electacta.2016.05.014	SOFC_SOEC_PCFC
+[(QR)(QR)(QR)LR]	1	review	10.3390/molecules28227490	SOFC_SOEC_PCFC
+[(QR)(QR)(QR)LR]	1	review	10.1021/nl071007i	SOFC_SOEC_PCFC
+[(QR)(QR)(QR)(QR)LR]	1	review	10.1149/1945-7111/ac5e45	SOFC_SOEC_PCFC
+[(QR)(QR)(QR)(QR)LR]	1	review	10.1016/j.apenergy.2025.126321	SOFC_SOEC_PCFC
+[(QR)(QR)(QR)(QR)(QR)LR]	1	review	https://backend.orbit.dtu.dk/ws/files/103646063/Thesis_Youkun_Tao.pdf	SOFC_SOEC_PCFC
+[GLR]	1	review	10.1149/2.0031607jes	SOFC_SOEC_PCFC
+[GLR]	1	review	10.1016/j.electacta.2019.06.068	SOFC_SOEC_PCFC
+[GLR]	1	review	10.1016/j.jeurceramsoc.2018.01.034	SOFC_SOEC_PCFC
+[(QR)GLR]	1	review	10.1016/j.electacta.2019.06.068	SOFC_SOEC_PCFC
+[GLRWs]	1	review	10.1016/j.electacta.2019.06.068	SOFC_SOEC_PCFC
+[(QR)GLRWs]	1	review	10.1016/j.electacta.2019.06.068	SOFC_SOEC_PCFC
+[GLRWs]	1	review	10.1016/j.jeurceramsoc.2018.01.034	SOFC_SOEC_PCFC
+[(QR)(QR)(QR)(QR)GLR]	1	review	10.1111/ijac.12748	SOFC_SOEC_PCFC
+[(QR)(QR)(QR)(QR)GLR]	1	review	10.1002/fuce.201900081	SOFC_SOEC_PCFC
+[(QR)(QR)(QR)GLRWs]	1	review	10.3390/pr9050848	SOFC_SOEC_PCFC
+[(QR)(QR)GRWs]	1	review	10.1088/1757-899x/18/13/132001	SOFC_SOEC_PCFC
+[(QR)(QR)(QR)GRWs]	1	review	10.1038/srep35981	SOFC_SOEC_PCFC
+[(QR)(QR)(QR)(QR)GRWs]	1	review	https://backend.orbit.dtu.dk/ws/files/123679699/Electrode_Kinetics.pdf	SOFC_SOEC_PCFC
+[(QR)(QR)RWs]	1	review	https://backend.orbit.dtu.dk/ws/files/123679699/Electrode_Kinetics.pdf	SOFC_SOEC_PCFC
+[(QR)(QR)(QR)(QR)GLR]	1	review	10.3389/fenrg.2021.668964	SOFC_SOEC_PCFC
+[(QR)(QR)(QR)(QR)GR]	1	review	10.1149/1945-7111/ab6f5c	SOFC_SOEC_PCFC
+[(QR)(QR)(QR)(QR)GR]	1	review	10.1007/s11837-022-05540-5	SOFC_SOEC_PCFC
+[(QR)(QR)(QR)GLR]	1	review	10.1016/j.jpowsour.2022.232189	SOFC_SOEC_PCFC
+[(QR)(QR)(QR)GRWs]	1	review	10.1088/2515-7655/adf00c	SOFC_SOEC_PCFC
+[(CR)GLRWs]	1	review	10.3390/en15144978	SOFC_SOEC_PCFC
+[(QR)(QR)(QR)(QR)GRWs]	1	review	10.5445/ksp/1000029318	SOFC_SOEC_PCFC
+[(QR)(QR)(QR)(QR)R]	1	review	10.1149/1945-7111/ade505	SOFC_SOEC_PCFC
+[(QR)(QR)R]	1	review	10.1149/2.0051913jes	SOFC_SOEC_PCFC
+[(QR)(QR)R]	1	review	10.1038/srep22369	SOFC_SOEC_PCFC
+[(QR)(QR)R]	1	review	10.1021/acsaem.2c00888	SOFC_SOEC_PCFC
+[(QR)(QR)R]	1	review	10.1016/j.ssi.2014.11.006	SOFC_SOEC_PCFC
+[(QR)(QR)LR]	1	review	10.1186/s40580-025-00494-1	SOFC_SOEC_PCFC
+[(QR)(QR)(QR)R]	1	review	10.1007/s40145-022-0573-7	SOFC_SOEC_PCFC
+[(QR)(QR)(QR)R]	1	review	10.3390/ma15072489	SOFC_SOEC_PCFC
+[(QR)(QR)(QR)R]	1	review	10.3390/ma13112532	SOFC_SOEC_PCFC
+[(QR)(QR)(QR)(QR)R]	1	review	10.3390/ma13112532	SOFC_SOEC_PCFC
+[(QR)R]	1	review	10.1021/acsami.2c20731	SOFC_SOEC_PCFC
+[(QR)R]	1	review	10.1039/c7cp07845e	SOFC_SOEC_PCFC
+[(QR)R]	1	review	10.1021/acs.chemmater.8b00597	SOFC_SOEC_PCFC
+[(QR)R]	1	review	10.1149/2.0951610jes	SOFC_SOEC_PCFC
+[(CR)R]	1	review	10.1021/acsami.2c05417	SOFC_SOEC_PCFC
+[(Q[(QR)R])R]	1	review	10.1149/2.0061503jes	SOFC_SOEC_PCFC
+[(QR)(Q[RWo])]	1	review	10.1039/d6ta00585c	SOFC_SOEC_PCFC
+[(CR)(QR)(QR)GLR]	1	review	10.1016/j.electacta.2020.137142	SOFC_SOEC_PCFC
+[(CR)(QR)GLR]	1	review	10.1016/j.electacta.2020.137142	SOFC_SOEC_PCFC
+[(CR)(CR)(CR)(QR)(QR)LR]	1	review	10.3990/1.9789036553407	SOFC_SOEC_PCFC
+[(CR)(CR)(QR)(QR)GLR]	1	review	10.3990/1.9789036553407	SOFC_SOEC_PCFC
+[(CR)(CR)(QR)(QR)(QR)LR]	1	review	10.3990/1.9789036553407	SOFC_SOEC_PCFC
+(QR)	1	review	10.3390/nano16030213	gas_sensor
+(QR)	1	review	10.2147/nsa.s577983	gas_sensor
+(QR)	1	review	10.3390/s21134387	gas_sensor
+(QR)	1	review	10.3390/s22249800	gas_sensor
+(QR)	1	review	10.3762/bjnano.8.12	gas_sensor
+(QR)	1	review	10.3390/s23198261	gas_sensor
+(QR)	1	review	10.24425/mms.2020.134588	gas_sensor
+[(QR)(QR)]	1	review	10.24425/mms.2020.134588	gas_sensor
+[(QR)R]	1	review	10.5162/eurosensors2025/mp41	gas_sensor
+[(QR)(QR)R]	1	review	10.1149/1.2804766	gas_sensor
+(C[(QR)(QR)Q])	1	review	10.3390/chemosensors2010069	gas_sensor
+[(QR)R]	1	review	10.1149/1945-7111/ab77a0	gas_sensor
+[(CR)(CR)R]	1	review	10.1149/1945-7111/ab77a0	gas_sensor
+[(CR)(CR)R]	1	review	10.1007/s11581-010-0515-1	gas_sensor
+[(QR)(QR)R]	1	review	10.1149/1945-7111/ab77a0	gas_sensor
+[(QR)(QR)R]	1	review	10.1007/s11581-010-0515-1	gas_sensor
+[(CR)R]	1	review	10.1149/1945-7111/ab77a0	gas_sensor
+(CR)	1	review	10.1149/1945-7111/ab77a0	gas_sensor
+[(QR)(QR)]	1	review	10.1149/1945-7111/ab77a0	gas_sensor
+[(QR)(QR)(QR)(QR)]	1	review	10.1149/1945-7111/ab77a0	gas_sensor
+[(QR)GR]	1	review	10.1007/s11581-010-0515-1	gas_sensor
+[(QR)R]	1	review	10.1007/s11581-010-0515-1	gas_sensor
+[(CR)(CR)(QR)(RW)R]	1	review	10.1007/s11581-010-0515-1	gas_sensor
+[(CR)(QR)R]	1	review	10.1007/s11581-010-0515-1	gas_sensor
+[(QR)(QR)]	1	review	https://repository.nottingham.ac.uk/handle/123456789/32865	MOF
+[(QR)Q]	1	review	10.1021/acs.inorgchem.2c01241	MOF
+[(QR)(QR)(QR)L]	1	review	10.1038/s42004-019-0111-x	proton_conductor
+[(CR)(CR)]	1	review	10.1002/advs.202102619	coordination_polymer
+[(CR)(CR)R]	1	review	10.1021/acs.chemmater.3c01049	MOF
+[(CR)W]	1	review	10.1002/smll.76019	MOF
+[(QR)(WoWs)]	1	review	10.1039/d3dt00839h	proton_conductor
+[(WoWs)R]	1	review	10.6035/14107.2020.428227	thermoelectric, standard circuit
+[(C[RW])R]	1	review	10.5796/electrochemistry.18-00050	concrete, standard circuit
+[(CR)(C[RW])R]	1	review	10.5796/electrochemistry.18-00050	concrete, standard circuit
+[(QR)(QR)R]	1	review	10.5796/electrochemistry.18-00050	concrete, standard circuit
+[(C[RW])R]	1	review	10.1007/s10973-019-08423-1	concrete, standard circuit
+[(C[RW])(C[RW])(C[RW])(Q[RW])R]	1	review	10.1007/s10973-019-08423-1	concrete
+[(Q[RW])(Q[RW])R]	1	review	10.20964/2020.09.63	concrete
+[(QR)(QR)R]	1	review	10.1590/s1983-41952015000400007	concrete
+[(QR)(QR)R]	1	review	10.4191/kcers.2012.49.3.260	concrete
+[(QR)(Q[RW])R]	1	review	10.3151/jact.15.738	concrete
+[(Q[RW])R]	1	review	10.20964/2018.11.19	concrete
+[(Q[CR])R]	1	review	10.20964/2022.11.56	concrete
+[LR]	1	review	10.1007/s41779-025-01231-x	concrete
+[(CR)(CR)R]	1	review	10.3390/ma16020768	concrete
+[(CR)(CR[(CR)(CR)(CR)])]	1	review	10.3390/ma16020768	concrete
+[(C[RW])(C[RW])R]	1	review	10.3390/ma16020768	concrete
+(CR[CR])	1	review	10.3390/ma16020768	concrete
+(C[(CR)CR])	1	review	10.3390/ma16020768	concrete
+(CR[QR][RW])	1	review	10.3390/ma16020768	concrete
+[(QR)(QR)(Q[RWs])R]	1	review	10.3390/ma16020768	concrete
+[(QR)(QR)]	1	review	10.3390/ma16020768	concrete
+[LR]	1	review	10.3390/ma16020768	concrete
+(CR)	1	review	10.3390/ma16020768	concrete
+[(QR)(QR)]	1	review	10.1007/s41779-025-01231-x	concrete
+[(QR)R]	5	review	https://repository.tudelft.nl/file/File_a44dee5d-23c6-4bf3-b56e-cf6043b88951	water electrolyser, papers counted by this review
+[(QR)(QR)(QR)R]	3	review	https://repository.tudelft.nl/file/File_a44dee5d-23c6-4bf3-b56e-cf6043b88951	water electrolyser, papers counted by this review
+[(QR)(QR)(QR)LR]	3	review	https://repository.tudelft.nl/file/File_a44dee5d-23c6-4bf3-b56e-cf6043b88951	water electrolyser, papers counted by this review
+[(QR)(QR)LR]	2	review	https://repository.tudelft.nl/file/File_a44dee5d-23c6-4bf3-b56e-cf6043b88951	water electrolyser, papers counted by this review
+[(CR)(CR)R]	1	review	https://repository.tudelft.nl/file/File_a44dee5d-23c6-4bf3-b56e-cf6043b88951	water electrolyser, papers counted by this review
+[(C[(CR)R])R]	1	review	10.1021/acs.chemrev.1c00214	perovskite solar cell, standard circuit
+(C[(CR)R])	1	review	10.1021/acs.chemrev.1c00214	perovskite solar cell, standard circuit
+(CR[CR])	1	review	10.1021/acs.chemrev.1c00214	perovskite solar cell, standard circuit
+[(QR[QR])R]	1	review	10.1021/acs.chemrev.1c00214	perovskite solar cell, standard circuit
+[(C[(CR)(CR)R])R]	1	review	10.1021/acs.chemrev.1c00214	perovskite solar cell, standard circuit
+[(QR)(Q[(LQR)(QR)R])R]	1	review	10.1021/acs.chemrev.1c00214	perovskite solar cell, standard circuit
+[(C[(CLR)(CR)R])R]	1	review	10.1021/acs.chemrev.1c00214	perovskite solar cell, standard circuit
+[(CR[CR][LR])R]	1	review	10.1021/acs.chemrev.1c00214	perovskite solar cell, standard circuit
+(CR[LR])	1	review	10.1021/acs.chemrev.1c00214	perovskite solar cell, standard circuit
+[(C[([CR][LR])R][CR])R]	1	review	10.1021/acs.chemrev.1c00214	perovskite solar cell, standard circuit
+[(QR)(QR)R]	1	review	https://arxiv.org/abs/2405.10855	perovskite solar cell, standard circuit
+[(C[RW])R]	1	review	https://arxiv.org/abs/2405.10855	perovskite solar cell, standard circuit
+[(CR[(C[RW])R])R]	1	review	https://arxiv.org/abs/2405.10855	perovskite solar cell, standard circuit
+[(CR)R]	1	review	https://arxiv.org/abs/2405.10855	perovskite solar cell, standard circuit
+[(C[(CR)R])R]	1	review	https://arxiv.org/abs/2405.10855	perovskite solar cell, standard circuit
+[(CR[CR][LR])R]	1	review	https://arxiv.org/abs/2405.10855	perovskite solar cell, standard circuit
+[(C[(CR[LR])R])R]	1	review	https://arxiv.org/abs/2405.10855	perovskite solar cell, standard circuit
+[(CR)(CR)R]	1	review	https://arxiv.org/abs/2405.10855	perovskite solar cell, standard circuit
+[(CR)R]	1	review	10.33961/jecst.2019.00528	Li-ion, standard circuit
+[(C[RW])R]	1	review	10.33961/jecst.2019.00528	Li-ion, standard circuit
+[(QR)(Q[RW])R]	1	review	10.33961/jecst.2019.00528	Li-ion, standard circuit
+[(QR)(Q[RW])R]	1	review	10.1186/s41601-023-00314-w	Li-ion, standard circuit
+[(QR)(QR)RW]	1	review	10.1186/s41601-023-00314-w	Li-ion, standard circuit
+[(CR)(C[RW])R]	1	review	10.1186/s41601-023-00314-w	Li-ion, standard circuit
+[(CR)(CR)RW]	1	review	10.1186/s41601-023-00314-w	Li-ion, standard circuit
+[(CR)(C[RW])R]	1	review	10.1021/acsmeasuresciau.2c00070	Li-ion, standard circuit
+[([(CR)R][(QR)C])R]	1	review	10.3389/fmicb.2022.973501	microbial fuel cell, standard circuit
+[(Q[(R[QR])R])R]	1	review	10.3389/fmicb.2022.973501	microbial fuel cell, standard circuit
+[(QR)(QR)R]	1	review	10.3389/fmicb.2022.973501	microbial fuel cell, standard circuit
+[(QR)(QR)(QR)R]	1	review	10.3389/fmicb.2022.973501	microbial fuel cell, standard circuit
+[(QR)(QR)R]	1	review	10.3390/nano10091635	perovskite solar cell, standard circuit
+[(Q[(QR)R])R]	1	review	10.3390/nano10091635	perovskite solar cell, standard circuit
+[(QR[QR])R]	1	review	10.3390/nano10091635	perovskite solar cell, standard circuit
+[(QR)(QR)(QR)R]	1	review	10.3390/nano10091635	perovskite solar cell, standard circuit
+[(QR)(Q[RWs])R]	1	review	10.1186/s11671-018-2760-6	dye-sensitised solar cell, standard circuit
+[(QR)(QR)R]	1	review	10.1186/s11671-018-2760-6	dye-sensitised solar cell, standard circuit
+[(Q[RW])R]	1	review	10.3390/ma16237482	redox flow battery, standard circuit
+[(C[RW])R]	1	review	10.3390/ma16237482	redox flow battery, standard circuit
+[(C[RW])R]	1	review	10.1039/d1ra03785d	electrocatalysis/materials, standard circuit
+(C[(CR)R])	1	review	10.1021/acs.jpclett.2c01776	perovskite solar cell, standard circuit
+[QR]	1	review	10.1021/acsenergylett.5c04204	electrocatalysis/materials, standard circuit
+[(CR)(CR)R]	1	review	10.1039/d4ra04812a	supercapacitor, standard circuit
+[(CR)R]	1	review	10.3390/nano15120948	photoelectrode, standard circuit
+[(C[(CR)R])R]	1	review	10.3390/molecules30051152	photoelectrode, standard circuit
+[(Q[RW])R]	1	review	10.1007/s41061-022-00409-2	photoelectrode, standard circuit
+[(Q[RWs])R]	1	review	10.1016/j.heliyon.2024.e29084	PEMFC, standard circuit
+[(C[RW])R]	1	review	10.1126/sciadv.1500372	microbial fuel cell
+[(QR)(QR)RW]	1	review	10.1186/s13068-022-02224-9	microbial fuel cell
+[(QR)(Q[RW])R]	1	review	10.1021/acsaem.8b01360	microbial fuel cell
+[(QR)(QR)R]	1	review	10.1038/s41598-025-91889-x	microbial fuel cell
+[(QR)R]	1	review	10.1038/s41598-025-91889-x	microbial fuel cell
+[(Q[(QR)R])R]	1	review	10.3390/molecules27072245	microbial fuel cell
+[(QR)(R[QW])R]	1	review	10.1039/c8ra07340f	microbial fuel cell
+[(C[(Q[(QR)R])R])R]	1	review	10.1038/s41598-018-32806-3	zinc-air battery
+[(C[(C[(CR)R])R])R]	1	review	10.1038/s41598-018-32806-3	zinc-air battery
+[(Q[RW])R]	1	review	10.1038/s41598-018-29630-0	zinc-air battery
+[(Q[RWs])LR]	1	review	10.1002/adma.202006716	redox flow battery
+[(QR)(QR)R]	1	review	10.1039/d0ra05224h	redox flow battery
+[(Q[RW])R]	1	review	10.1039/d0ra05224h	redox flow battery
+[(Q[RWs])R]	1	review	10.1039/d0ra05224h	redox flow battery
+[(QR)(QR)R]	1	review	10.1002/celc.202000242	redox flow battery
+[(Q[(QR)R])RW]	1	review	10.1021/acsomega.9b01103	redox flow battery
+[(Q[(CR)R])RW]	1	review	10.1021/acsomega.9b01103	redox flow battery
+[(C[(QR)R])RW]	1	review	10.1021/acsomega.9b01103	redox flow battery
+[(QR)(QR)R]	1	review	10.1021/acsomega.9b01103	redox flow battery
+[(CR)RW]	1	review	10.1039/d5ra02901e	redox flow battery
+[(QR)R]	1	review	10.1002/cctc.202201106	redox flow battery
+[(Q[RW])R]	1	review	10.1002/cctc.202201106	redox flow battery
+[(QR)(Q[RW])LR]	1	review	10.1073/pnas.2406182121	redox flow battery
+[(QR)Q]	1	review	10.1021/acsaem.3c02223	redox flow battery
+[(Q[RW])R]	1	review	10.1039/d5ra09027j	redox flow battery
+[(QR)(QR)LRW]	1	review	10.3390/ma18194614	redox flow battery
+[(QR)(QR)(QR)LR]	1	review	10.3390/ma18194614	redox flow battery
+[(Q[RWo])R]	1	review	10.3390/molecules28041823	Li-S
+[(QR)(Q[RWo])R]	1	review	10.3390/molecules28041823	Li-S
+[(QR)(QR)R]	1	review	10.1038/s41467-024-51858-w	PEMFC
+[(QR)R]	1	review	10.3390/molecules26133932	PEMFC
+[(CR)R]	1	review	10.1039/d0ra09658j	PEMFC
+[(QR)(QR)R]	1	review	10.1016/j.fmre.2024.01.007	PEMFC
+[(QR)(QR)R]	1	review	10.3390/membranes15030072	PEMFC
+[(CR)R]	1	review	10.3390/membranes12080728	PEMFC
+[(Q[RW])R]	1	review	10.3390/nano9060836	ORR electrocatalysis
+[(Q[RW])R]	1	review	10.3390/polym12122993	microbial fuel cell
+[(QR)(QR[LR])LR]	1	review	10.3390/mi10100658	direct methanol fuel cell
+[(QR)(QR)(QR[LR])R]	1	review	10.3390/nano12172941	direct methanol fuel cell
+[(QR)(QR)R]	1	review	10.3390/membranes13020210	direct methanol fuel cell
+[(QR)(QR[LR])R]	1	review	10.3390/membranes13020210	direct methanol fuel cell
+[(QR)(QR)(QR[LR])LR]	1	review	10.3390/nano16070430	direct methanol fuel cell
+[(Q[RWs])R]	1	review	10.1038/s41467-023-40912-8	water electrolyser
+[(QR)R]	1	review	10.1038/s41467-023-40563-9	water electrolyser
+[(QR)(QR)R]	1	review	10.1038/s41467-023-40563-9	water electrolyser
+[(QR)(QR)LR]	1	review	10.1038/s41598-020-80683-6	water electrolyser
+[(Q[RW])R]	1	review	10.1038/s41467-024-45787-x	CO2 reduction
+[(QR)R]	1	review	10.1038/s41467-024-45787-x	CO2 reduction
+[(LR)(QR)(QR)(QR)R]	1	review	10.3390/membranes13020192	water electrolyser
+[(QR)(QR)R]	1	review	10.3390/ma11081368	water electrolyser
+[(QR)(QR)R]	1	review	10.3390/membranes9100129	water electrolyser
+[(QR)R]	1	review	10.3390/membranes11050330	water electrolyser
+[(QR)R]	1	review	10.3390/membranes11110861	water electrolyser
+[(C[(CR)R])R]	1	review	10.3390/membranes14080173	water electrolyser
+[(QR)(QR)(QR)R]	1	review	10.1038/s41467-026-71066-y	water electrolyser
+[(QR)R]	1	review	10.3390/membranes13030348	water electrolyser
+[(QR)(QR)R]	1	review	10.3390/membranes13030348	water electrolyser
+[(CR)(QR)LR]	1	review	10.3390/ma17061331	water electrolyser
+[(QR)(QR)R]	1	review	10.1021/acsami.3c01572	water electrolyser
+[(Q[QR])R]	1	review	10.3390/molecules29194755	HER electrocatalysis
+[(QR)(QR)R]	1	review	10.3390/molecules29194755	HER electrocatalysis
+[(Q[(QR)R])R]	1	review	10.1039/d0ra04320f	HER electrocatalysis
+[(QR)R]	1	review	10.1021/jp506288w	HER electrocatalysis
+[(QR)R]	1	review	10.1038/s41467-018-03858-w	HER electrocatalysis
+[(QR)R]	1	review	10.1002/advs.201500120	HER electrocatalysis
+[(Q[CR])R]	1	review	10.1002/anie.202102803	HER electrocatalysis
+[(Q[(CR)R])R]	1	review	10.1038/s41467-023-41097-w	HER electrocatalysis
+[(QR)(QR)R]	1	review	10.1002/advs.201903674	HER electrocatalysis
+[(QR)R]	1	review	10.1016/j.ultsonch.2022.105979	HER electrocatalysis
+[(QR)(QR)R]	1	review	10.1016/j.ultsonch.2022.105979	HER electrocatalysis
+[(CR)R]	1	review	10.1021/acsomega.8b02895	HER electrocatalysis
+[(QR)R]	1	review	10.1021/acsomega.8b02895	HER electrocatalysis
+[(C[(CR)R])R]	1	review	10.1021/acsomega.8b02895	HER electrocatalysis
+[(C[(QR)R])R]	1	review	10.1021/acsomega.8b02895	HER electrocatalysis
+[(Q[(QR)R])R]	1	review	10.1021/acsomega.8b02895	HER electrocatalysis
+[(QR)(QR)R]	1	review	10.1021/acsomega.8b02895	HER electrocatalysis
+[(QR)R]	1	review	10.1021/acsaem.4c00710	photoelectrode
+[(CR)R]	1	review	10.1038/s41467-018-08144-3	OER electrocatalysis
+[(QR)(QR)R]	1	review	10.1038/s41467-022-33846-0	OER electrocatalysis
+[(QR)(QR)R]	1	review	10.1038/s41467-023-37597-4	OER electrocatalysis
+[(Q[(QR)R])R]	1	review	10.1002/anie.202100631	OER electrocatalysis
+[(QR)R]	1	review	10.1038/s41467-023-37665-9	OER electrocatalysis
+[(QR)R]	1	review	10.1038/s41467-019-09191-0	OER electrocatalysis
+[(QR)R]	1	review	10.1039/c8ra02349b	OER electrocatalysis
+[(Q[RW])R]	1	review	10.1021/acs.inorgchem.2c00542	OER electrocatalysis
+[(Q[(QR)R])R]	1	review	10.1038/s41467-023-35912-7	CO2 reduction
+[(QR)R]	1	review	10.1038/s41467-024-53529-2	CO2 reduction
+[(QR)R]	1	review	10.1021/jacsau.1c00512	CO2 reduction
+[(CR)(CR)RWs]	1	review	10.3390/nano11113052	CO2 reduction
+[(Q[(QR)R])RW]	1	review	10.1039/d5ra08966b	CO2 reduction
+[(Q[(QR)R])R]	1	review	10.1007/s40820-022-00795-8	photoelectrode
+[(QR)R]	1	review	10.1021/acs.chemmater.6b00122	photoelectrode
+[(QR)(QR)R]	1	review	10.1038/srep02681	photoelectrode
+[(C[(CR)R])R]	1	review	10.1038/s41467-019-12581-z	photoelectrode
+[(CR)R]	1	review	10.1038/s41467-020-18417-5	photoelectrode
+[(Q[(QR)R])R]	1	review	10.1038/srep23183	photoelectrode
+[(CR)R]	1	review	10.1002/smll.202306757	photoelectrode
+[(CR)(CR)R]	1	review	10.1002/adma.202403164	photoelectrode
+[(C[(CR)R])(QR)R]	1	review	10.1039/c8sc03297a	photoelectrode
+[(QR)R]	1	review	10.1039/d0ra01961e	photoelectrode
+[(CR)R]	1	review	10.3390/ma16093414	photoelectrode
+[(CR)R]	1	review	10.3762/bjnano.8.264	photoelectrode
+[(QR)R]	1	review	10.3390/nano13050799	photoelectrode
+[(QR)(QR)R]	1	review	10.1021/acsami.2c19868	photoelectrode
+[(QR)R]	1	review	10.1002/advs.201700204	perovskite solar cell
+[(QR)R]	1	review	10.1002/advs.202000421	perovskite solar cell
+[(QR)R]	1	review	10.1021/acsomega.5c10453	perovskite solar cell
+[(CR)RW]	1	review	10.1002/advs.201900528	perovskite solar cell
+[(CR)(CR)RW]	1	review	10.1002/advs.201900528	perovskite solar cell
+[(QR[QR])R]	1	review	10.1038/s41598-019-56338-6	perovskite solar cell
+[(CR[(C[RW])R])R]	1	review	10.1039/d1na00495f	perovskite solar cell
+[(C[(CR)R])R]	1	review	10.1002/advs.202201487	perovskite solar cell
+[(CR[(C[RWs])R])R]	1	review	10.1021/acsaem.9b00070	perovskite solar cell
+[(CR[(C[RWs])R])R]	1	review	10.3390/ma17123002	perovskite solar cell
+[(QR)(QR)(QR)R]	1	review	10.3390/molecules25245794	perovskite solar cell
+[(CR)(CR)R]	1	review	10.3390/ma14112698	perovskite solar cell
+[(QR)(QR)R]	1	review	10.1021/acsomega.3c00637	perovskite solar cell
+[(C[RW])R]	1	review	10.1038/srep46519	quantum-dot solar cell
+[(Q[RWs])R]	1	review	10.1038/s41598-017-18067-6	dye-sensitised solar cell
+[(QR)(QR)RWs]	1	review	10.1039/d1ra03273a	dye-sensitised solar cell
+[(QR)(Q[RWs])R]	1	review	10.1038/srep05505	dye-sensitised solar cell
+[(QR)(Q[RW])R]	1	review	10.1038/srep12765	dye-sensitised solar cell
+[(QR)(Q[RW])R]	1	review	10.1007/s11671-010-9592-3	quantum-dot solar cell
+[(QR)(QR)]	1	review	10.1038/srep05451	dye-sensitised solar cell
+[(QR)(QR)R]	1	review	10.1038/srep05451	dye-sensitised solar cell
+[(Q[RWs])R]	1	review	10.3390/ma11071171	dye-sensitised solar cell
+[(Q[RWs])R]	1	review	10.1039/c8ra00004b	dye-sensitised solar cell
+[(QR)(QR)RWs]	1	review	10.3390/ma13071547	dye-sensitised solar cell
+[(QR)(QR)R]	1	review	10.1038/srep05375	dye-sensitised solar cell
+[(QR)R]	1	review	10.1038/s41598-017-18631-0	dye-sensitised solar cell
+[(QR)(QR)R]	1	review	10.1021/acsomega.9b01875	dye-sensitised solar cell
+[(CR)(CR)R]	1	review	10.1021/acsomega.8b02628	dye-sensitised solar cell
+[(QR)LR]	1	review	10.1039/d2ta08603d	organic solar cell
+[(QR)(QR)R]	1	review	10.3390/molecules26226890	organic solar cell
+[(CR)(CR)R]	1	review	10.3390/ma10070820	organic solar cell
+[(QR)R]	1	review	10.1002/advs.202202150	organic solar cell
+[(CR)(CR)R]	1	review	10.1021/jacsau.2c00307	organic solar cell
+[(CR)R]	1	review	10.1002/advs.202405716	organic solar cell
+[(CR)R]	1	review	10.1039/d0na00169d	organic solar cell
+[(C[(QR)R])R]	1	review	10.1039/d2tc05424h	organic solar cell
+[(QR)(QR)R]	1	review	10.1021/acsomega.7b00097	organic solar cell
+[(QR)R]	1	review	10.1038/srep35300	thin-film solar cell / junction
+[(CR)R]	1	review	10.1186/s11671-016-1450-5	thin-film solar cell / junction
+[(CR)R]	1	review	10.1021/acsomega.5c11408	organic solar cell
+[(QR)(QR)R]	1	review	10.3390/nano11113005	thin-film solar cell / junction
+[(QR)R]	1	review	10.3390/polym13010002	organic solar cell
+[(CR)R]	1	review	10.1002/advs.202102213	light-emitting diode
+[(CR)(CR)R]	1	review	10.1002/advs.202102213	light-emitting diode
+[(QR)(QR)R]	1	review	10.1021/acs.nanolett.4c00883	light-emitting diode
+[(CR)(CR)R]	1	review	10.3762/bjnano.7.5	light-emitting diode
+[(CR)(CR)R]	1	review	10.1038/s41598-022-05935-z	light-emitting diode
+[(CR)R]	1	review	10.1002/smll.202411539	light-emitting diode
+[(CR)(Q[RW])R]	1	review	10.1038/srep08722	Li-ion
+[(QR)(QR)RW]	1	review	10.1038/s41467-023-37034-6	Li-ion
+[(QR)(QR)RW]	1	review	10.1021/acscentsci.6b00389	Li metal
+[(QR)(QR)RW]	1	review	10.1038/s41467-023-36401-7	Li metal
+[(QR)(Q[RW])R]	1	review	10.1002/advs.201800829	Li-ion
+[(QR)(QR)RWo]	1	review	10.1021/acsomega.9b00884	Li-S
+[(QR)(QR)QR]	1	review	10.1002/advs.201800026	Li-S
+[(QR)(QR)QR]	1	review	10.1002/exp.20210131	Li-S
+[(QR)(Q[QR])R]	1	review	10.1039/c9ra10527a	Li-S
+[(QR)(QR)(QR)R]	1	review	10.1039/c9ra10527a	Li-S
+[(Q[RWo])R]	1	review	10.1186/s11671-018-2724-x	Li-S
+[(Q[RW])R]	1	review	10.1039/d3ra08507d	Li-S
+[(QR)(Q[RW])R]	1	review	10.1039/d3ra08507d	Li-S
+[(CR)(CR)RWs]	1	review	10.1002/smsc.202100042	Li-S
+[(Q[RW])R]	1	review	10.1038/s41467-022-33329-2	Na-ion
+[(Q[RWo])R]	1	review	10.1002/advs.202002199	Na-ion
+[(QR)(QR)RW]	1	review	10.1002/advs.201800519	Na-ion
+[(QR)(Q[RW])R]	1	review	10.1038/s41467-025-57663-3	Na-ion
+[(CR)(CR)R]	1	review	10.1016/j.heliyon.2024.e31339	lead-acid
+[(QR)(Q[RWo])R]	1	review	10.1038/srep04452	supercapacitor
+[(Q[RW])QR]	1	review	10.1038/s41467-018-06914-7	supercapacitor
+[(Q[RW])CR]	1	review	10.1038/srep04518	supercapacitor
+[(Q[CR])R]	1	review	10.1038/srep03577	supercapacitor
+[(Q[CR])R]	1	review	10.1038/srep23289	supercapacitor
+[(CR)(CR)RWo]	1	review	10.1039/c9ra04289j	supercapacitor
+[(C[RW])CR]	1	review	10.1021/am403622v	supercapacitor
+[(CR)QR]	1	review	10.1038/s41467-020-17708-1	supercapacitor
+[(Q[RW])R]	1	review	10.1038/s41598-017-11346-2	supercapacitor
+(QR)	1	review	10.3390/bios8020031	skin electrode, standard circuit
+[(CR)(CR)R]	1	review	10.3390/bios8020031	skin electrode, standard circuit
+[(CR)(CR)R]	1	review	10.3390/s20133651	skin electrode, standard circuit
+[(CR)R]	1	review	10.3390/s20133651	skin electrode, standard circuit
+[(CR)(CR)(CR)R]	1	review	10.3390/s20133651	skin electrode, standard circuit
+[(CR)CR]	1	review	10.3390/s20133651	skin electrode, standard circuit
+[(CR)(CR)R]	1	review	10.3390/s110605819	skin electrode, standard circuit
+[(CR)R]	1	review	10.3390/s110605819	skin electrode, standard circuit
+[(CR)(CR)R]	1	review	10.3390/s21030814	skin electrode, standard circuit
+[(CR)(CR)(CR)R]	1	review	10.3390/s21030814	skin electrode, standard circuit
+(R[QR])	1	review	10.1021/acsomega.2c00282	skin electrode, standard circuit
+(QR)	1	review	10.1021/acsomega.2c00282	skin electrode, standard circuit
+[(QR)R]	1	review	10.1021/acsomega.2c00282	skin electrode, standard circuit
+[(CR)(CR)R]	1	review	10.3390/bios13070728	skin electrode, standard circuit
+[(CR)(CR)(CR)R]	1	review	10.3390/bios13070728	skin electrode, standard circuit
+[(CR)R]	1	review	10.3390/s16101635	skin electrode, standard circuit
+[(CR)(CR)(CR)R]	1	review	10.1063/5.0047237	skin electrode, standard circuit
+[(CR)R]	1	review	10.3390/nano11082152	skin electrode, standard circuit
+[(CR)(CR)(CR)R]	1	review	10.3390/s21186042	skin electrode, standard circuit
+[(CR)(CR)R]	1	review	10.3389/fbioe.2022.851134	skin electrode, standard circuit
+[(CR)R]	1	review	10.3389/fbioe.2022.851134	skin electrode, standard circuit
+[(CR)(CR)R]	1	review	10.3390/bios13010101	skin electrode, standard circuit
+[(CR)(CR)(CR)R]	1	review	10.3390/bios13010101	skin electrode, standard circuit
+[(CR)CR]	1	review	10.3390/bios13010101	skin electrode, standard circuit
+[(CR)R]	1	review	10.3390/bios13010101	skin electrode, standard circuit
+[(CR)(CR)R]	1	review	10.3390/s22114035	skin electrode, standard circuit
+[(CR)(CR)(CR)R]	1	review	10.3390/s22114035	skin electrode, standard circuit
+[(CR)CR]	1	review	10.3390/s22114035	skin electrode, standard circuit
+[(QR)(QR)R]	1	review	10.1021/acsomega.2c00282	skin electrode
+[(CR)R]	1	review	10.3390/bioengineering3030020	skin electrode
+[(QR)R]	1	review	10.3390/s150717241	skin electrode
+[(QR)R]	1	review	10.3390/s19102376	skin electrode
+[(CR)R]	1	review	10.3390/s25154568	skin electrode
+[(CR)(QR)R]	1	review	10.3390/s25154568	skin electrode
+[(CR)(CR)(QR)]	1	review	10.3390/s25154568	skin electrode
+[(QR)(QR)R]	1	review	10.1002/advs.202400111	skin electrode
+[(QR)R]	1	review	10.3390/s21051578	skin electrode
+(R[CR])	1	review	10.3390/s26102973	skin electrode
+[(C[(CR)R])R]	1	review	10.3390/s26102973	skin electrode
+[(QR)R]	1	review	10.3389/fneng.2014.00013	neural electrode
+[(CR)(QR)R]	1	review	10.3389/fneng.2014.00013	neural electrode
+[(Q[RW])R]	1	review	10.1038/s41598-018-25198-x	neural electrode
+[(Q[RW])R]	1	review	10.1038/srep40332	neural electrode
+[(Q[RW])R]	1	review	10.1038/s41598-018-33083-w	neural electrode
+[(QR)R]	1	review	10.3390/bios5040618	neural electrode
+[(QR)R]	1	review	10.3390/mi9110587	neural electrode
+[(CR)R]	1	review	10.1038/s41598-018-22545-w	neural electrode
+[(C[(RW)R])R]	1	review	10.1038/s41598-018-22545-w	neural electrode
+[(QR)(Q[RW])R]	1	review	10.1038/s41598-019-39835-6	neural electrode
+[(QR)(QR)]	1	review	10.1063/5.0012514	neural electrode
+[(Q[RW])QR]	1	review	10.1002/adhm.202301753	neural electrode
+[(QR)R]	1	review	10.1016/j.actbio.2023.01.026	neural electrode
+[(C[(Q[RW])R])R]	1	review	10.1038/s41378-018-0030-5	neural electrode
+[(C[(Q[RW])R])(QR)R]	1	review	10.1038/s41378-018-0030-5	neural electrode
+[(Q[RWs])R]	1	review	10.1038/s41598-019-39138-w	neural electrode
+[(Q[RW])R]	1	review	10.3390/mi10010062	neural electrode, standard circuit
+[CRWo]	1	review	10.1002/advs.202104701	conducting polymer, standard circuit
+[(QR)RWo]	1	review	10.1002/advs.202104701	conducting polymer, standard circuit
+[(CR)R]	1	review	10.1038/s41467-018-06084-6	conducting polymer
+[(CR)CRW]	1	review	10.3390/polym13121948	conducting polymer
+[(CR)(CR)R]	1	review	10.3390/mi14030496	cell
+[(CR)CR]	1	review	10.3390/bios11090314	cell
+[(CR)QR]	1	review	10.1126/sciadv.abo4761	cell
+[(CR)R]	1	review	10.1038/s41378-022-00447-2	cell
+[(CR)QR]	1	review	10.1002/adhm.202300732	cell
+[(CR)CR]	1	review	10.1186/2045-8118-10-5	cell, standard circuit
+[(CR)(CR)]	1	review	10.3389/fbioe.2019.00474	cell, standard circuit
+(C[RW])	1	review	10.3389/fbioe.2019.00474	cell, standard circuit
+(Q[RW])	1	review	10.3389/fbioe.2019.00474	cell, standard circuit
+[(CR)R]	1	review	10.3389/fbioe.2019.00474	cell, standard circuit
+[(R[(CR)(CR)])R]	1	review	10.3389/fbioe.2019.00474	cell, standard circuit
+[(CR)(CR)R]	1	review	10.3390/mi12060685	cell, standard circuit
+[(CR)(CR)]	1	review	10.3390/mi11060590	cell, standard circuit
+[(C[RW])R]	1	review	10.3390/s17102375	biosensor, standard circuit
+[(C[RW])R]	1	review	10.3390/s20226443	biosensor, standard circuit
+[(CR)R]	1	review	10.3390/s20226443	biosensor, standard circuit
+[(CR)LR]	1	review	10.3390/s21196578	biosensor, standard circuit
+[(CR)(CR)]	1	review	10.3390/s21196578	biosensor, standard circuit
+[(CR)(C[RW])R]	1	review	10.3390/s21196578	biosensor, standard circuit
+[(CR[LR])R]	1	review	10.3390/s21196578	biosensor, standard circuit
+[CR]	1	review	10.3390/molecules27051497	biosensor, standard circuit
+[(CR)R]	1	review	10.3390/molecules27051497	biosensor, standard circuit
+[(C[RW])R]	1	review	10.3390/molecules27051497	biosensor, standard circuit
+[(QR)R]	1	review	10.3390/molecules27051497	biosensor, standard circuit
+[QR]	1	review	10.3390/molecules27051497	biosensor, standard circuit
+[(C[RW])R]	1	review	10.3390/bios13010125	biosensor, standard circuit
+[(QR)R]	1	review	10.3390/bios13010125	biosensor, standard circuit
+[(C[RW])R]	1	review	10.3390/s120303449	biosensor, standard circuit
+[(C[RW])R]	1	review	10.1042/ebc20150008	biosensor, standard circuit
+[(C[RW])R]	1	review	10.1016/j.bios.2020.112214	biosensor, standard circuit
+[(QR)(QR)RW]	1	review	10.3390/molecules27051497	biosensor
+[(Q[RW])R]	1	review	10.1038/s41598-017-15806-7	biosensor
+[(QR)R]	1	review	10.1038/s41598-017-15806-7	biosensor
+[(Q[RW])R]	1	review	10.3390/bios2040417	biosensor
+[(Q[RW])R]	1	review	10.3390/bios11010003	biosensor
+[(Q[RW])R]	1	review	10.3390/ijms18112484	biosensor
+(C[CR])	1	review	10.1038/s41378-022-00460-5	biosensor
+[(C[(CR)R])R]	1	review	10.3390/bios8040098	biosensor
+[CR]	1	review	10.1016/j.bioflm.2019.100015	biofilm and MFC, standard circuit
+[(CR)(QR)R]	1	review	10.3390/membranes10080168	ion-exchange membrane
+[(CR)(CR)R]	1	review	10.3390/membranes10060134	ion-exchange membrane
+[(QR)R]	1	review	10.3390/membranes11020135	ion-exchange membrane
+[(QR)(QR)R]	1	review	10.3390/membranes11100771	ion-exchange membrane
+[(CR)(CR)R]	1	review	10.1021/acselectrochem.5c00052	ion-exchange membrane
+[GRWs]	1	review	10.3390/membranes10110346	ion-exchange membrane
+[(CR)(C[QR])]	1	review	10.7554/elife.13152	lipid membrane
+[(QR)R]	1	review	10.1039/d0na00292e	lipid membrane
+[(Q[QR])R]	1	review	10.1039/d0na00292e	lipid membrane
+[(CR)CR]	1	review	10.1021/acsbiomaterials.3c00021	lipid membrane
+[(CR)R]	1	review	10.3390/membranes11110847	lipid membrane
+[(CR)R]	1	review	10.1007/s00232-014-9644-1	lipid membrane
+[(Q[QR])R]	1	review	10.3390/molecules26185483	lipid membrane
+[(Q[QR])R]	1	review	10.3390/membranes11010011	lipid membrane
+[(CR)R]	1	review	10.1038/s41598-022-07700-8	lipid membrane
+[(CR)(CR)(QR)R]	1	review	10.3390/bios7030026	lipid membrane
+[(CR)R]	1	review	10.1007/s12013-011-9171-y	lipid membrane
+[(CR)CR]	1	review	10.3390/bios14010045	lipid membrane
+[(C[QR])R]	1	review	10.3390/membranes6030036	lipid membrane
+(R[QR])	7	review	10.3389/fpls.2023.1187573	plant and food, papers counted by this review
+[(CR)R]	1	review	10.3389/fpls.2023.1187573	plant and food, standard circuit
+(R[(R[CR])C])	1	review	10.3389/fpls.2023.1187573	plant and food, standard circuit
+[(QR)(QR)R]	1	review	10.3389/fpls.2023.1187573	plant and food, standard circuit
+(R[(CR)R])	1	review	10.3389/fpls.2023.1187573	plant and food, standard circuit
+(R[(CR)R])	1	review	10.1007/s13197-019-03590-3	plant and food, standard circuit
+(R[CR])	1	review	10.1007/s13197-019-03590-3	plant and food, standard circuit
+(R[QR])	1	review	10.1007/s13197-019-03590-3	plant and food, standard circuit
+(R[(R[CR])C])	1	review	10.1007/s13197-019-03590-3	plant and food, standard circuit
+[(QR)R]	1	review	10.3390/s26134206	plant and food, standard circuit
+[(QR)(QR)R]	1	review	10.3390/s26134206	plant and food, standard circuit
+[(CR)RW]	1	review	10.3389/fpls.2023.1187573	plant and food
+(R[(QR)R])	1	review	10.3390/s26134206	plant and food
+(R[QR])	1	review	10.3390/s26134206	plant and food
+[(R[QR])Q]	1	review	10.1186/s12938-018-0562-9	plant and food
+[(CR)(R[CR][CR][CR])]	1	review	10.1093/jxb/erq276	plant and food
+[(CR)(R[CR])]	1	review	10.1093/jxb/erq276	plant and food
+[(CR)(R[CR][CR])]	1	review	10.1093/jxb/erq276	plant and food
+(R[(R[CR])C])	1	review	10.3390/s22249671	plant and food
+(R[CR])	1	review	10.1007/s11154-022-09780-3	tissue, standard circuit
+[(CR)R]	1	review	10.1021/acsmeasuresciau.2c00033	tissue, standard circuit
+[(CR)(CR)R]	1	review	10.1021/acsmeasuresciau.2c00033	tissue, standard circuit
+(R[CR][CR])	1	review	10.1021/acsmeasuresciau.2c00033	tissue, standard circuit
+[(QR)R]	1	review	10.2174/1874120701105010008	tissue, standard circuit
+[(QR)R]	1	review	10.1016/j.jare.2020.05.016	tissue
+(R[CR])	1	review	10.1016/j.heliyon.2024.e28723	tissue
+(R[(R[CR])C])	1	review	10.1016/j.heliyon.2024.e28723	tissue
+[(QR)R]	1	review	10.1016/j.heliyon.2024.e28723	tissue
+[(QR)R]	1	review	10.2478/joeb-2018-0004	tissue
+[(R[QR])Q]	1	review	10.1038/s41598-025-01166-0	tissue
+[(QR)R]	1	review	10.3390/polym14122306	organic coating, standard circuit
+[(Q[(QR)R])R]	1	review	10.3390/polym14122306	organic coating, standard circuit
+[(Q[(Q[(QR)R])R])R]	1	review	10.3390/polym14122306	organic coating, standard circuit
+[(QR)R]	1	review	10.1016/j.heliyon.2019.e01143	inhibitor, standard circuit
+[(Q[(QR)R])R]	1	review	10.1016/j.heliyon.2022.e09041	implant and passive film
+[(QR)R]	1	review	10.1038/s41598-018-37254-7	inhibitor
+[(QR)R]	1	review	10.1038/s41598-017-02446-0	inhibitor
+[(QR)R]	1	review	10.1039/d3ra07397a	inhibitor
+[(QR)R]	1	review	10.1038/s41598-019-40149-w	inhibitor
+[(QR)R]	1	review	10.1039/d0ra07595g	inhibitor
+[(QR)R]	1	review	10.1038/s41598-022-08146-8	inhibitor
+[(QR)R]	1	review	10.1039/d1ra03603c	inhibitor
+[(QR)R]	1	review	10.1038/srep19890	inhibitor
+[(QR)R]	1	review	10.1039/c9ra00029a	inhibitor
+[(QR)R]	1	review	10.1038/s41598-022-20306-4	inhibitor
+[(QR)R]	1	review	10.1039/d0ra02011g	inhibitor
+[(QR[LR])R]	1	review	10.1039/d0ra02011g	inhibitor
+[(QR[LR])R]	1	review	10.3390/ma13204672	inhibitor
+[(Q[(LR)R])R]	1	review	10.1039/d2ra00185c	inhibitor
+[(Q[(LR)R])R]	1	review	10.1021/acsomega.9b04274	inhibitor
+[(C[(CR)R])R]	1	review	10.3390/molecules25184200	inhibitor
+[(QR)R]	1	review	10.1021/acsomega.0c06121	inhibitor
+[(QR[LR])R]	1	review	10.1093/rb/rbae027	Mg and inductive
+[(Q[(QR)R])R]	1	review	10.1093/rb/rbae027	Mg and inductive
+[(Q[(QR)R][LR])R]	1	review	10.3390/jfb8030038	Mg and inductive
+[(QR)(QR)R]	1	review	10.1016/j.bioactmat.2016.12.002	Mg and inductive
+[(C[(Q[(CR)(LR)R])R])R]	1	review	10.1016/j.bioactmat.2016.12.002	Mg and inductive
+[(QR)(QR[LR])R]	1	review	10.1016/j.bioactmat.2017.03.004	Mg and inductive
+[(Q[(QR)R])R]	1	review	10.1016/j.bioactmat.2020.03.005	Mg and inductive
+[(C[(Q[(QR)R])R])R]	1	review	10.1016/j.bioactmat.2020.03.005	Mg and inductive
+[(QR)(QR)R]	1	review	10.1016/j.bioactmat.2020.07.019	Mg and inductive
+[(Q[(QR)R])R]	1	review	10.1016/j.bioactmat.2020.07.019	Mg and inductive
+[(Q[(QR[LR])R])R]	1	review	10.1016/j.bioactmat.2020.07.019	Mg and inductive
+[(QR)R]	1	review	10.1038/s41598-021-87783-x	Mg and inductive
+[(Q[(QR)R])R]	1	review	10.1038/s41598-021-87783-x	Mg and inductive
+[(QR[LR])R]	1	review	10.1016/j.bioactmat.2021.05.049	Mg and inductive
+[(QR)(QR[LR])R]	1	review	10.1016/j.bioactmat.2021.05.049	Mg and inductive
+[(Q[(QR)R])R]	1	review	10.1038/srep41796	Mg and inductive
+[(QR)(Q[(Q[RW])R])R]	1	review	10.1038/srep41796	Mg and inductive
+[(Q[(CR)R][LR])R]	1	review	10.1016/j.bioactmat.2019.12.001	Mg and inductive
+[(CQ[(QR)R][LR])R]	1	review	10.1016/j.bioactmat.2019.12.001	Mg and inductive
+[(Q[(Q[(CR)R])R])R]	1	review	10.1016/j.bioactmat.2019.12.001	Mg and inductive
+[(QR[LR])R]	1	review	10.1016/j.bioactmat.2020.02.008	Mg and inductive
+[(Q[(CR)R])R]	1	review	10.1016/j.bioactmat.2020.02.008	Mg and inductive
+[(Q[(QR)R])(Q[RW])R]	1	review	10.1016/j.bioactmat.2020.02.008	Mg and inductive
+[(C[(QR)R])R]	1	review	10.1016/j.bioactmat.2020.11.026	Mg and inductive
+[(C[(Q[(QR)R])R])R]	1	review	10.1016/j.bioactmat.2020.11.026	Mg and inductive
+[(QR)(QR)R]	1	review	10.1016/j.bioactmat.2020.10.015	Mg and inductive
+[(Q[(QR)R])R]	1	review	10.1016/j.bioactmat.2020.10.015	Mg and inductive
+[(Q[(QR)R])R]	1	review	10.3390/ma10020094	Mg and inductive
+[(QR)(QR)R]	1	review	10.3390/ma10020094	Mg and inductive
+[(Q[(QR)R])R]	1	review	10.3390/ma11071062	Mg and inductive
+[(Q[(QR)R][LR])R]	1	review	10.3390/ma11071062	Mg and inductive
+[(QR)R]	1	review	10.3390/ma13071648	implant and passive film
+[(QR)(QR)R]	1	review	10.3390/ma13071648	implant and passive film
+[(Q[(QR)R])R]	1	review	10.1016/j.bioactmat.2021.05.048	implant and passive film
+[(QR)(QR)R]	1	review	10.3390/ma14164586	implant and passive film
+[(Q[(QR)R])R]	1	review	10.3390/ma14247495	implant and passive film
+[(QR)R]	1	review	10.3390/ma15020476	implant and passive film
+[(Q[(QR)R])R]	1	review	10.3390/ma15020476	implant and passive film
+[(Q[(QR)R])R]	1	review	10.1038/srep44458	implant and passive film
+[(Q[(QR)R])R]	1	review	10.3390/ma9100818	implant and passive film
+[(Q[(QR)R])R]	1	review	10.1038/s41598-020-67332-8	implant and passive film
+[(Q[(Q[(QR)R])R])R]	1	review	10.1038/s41598-020-67332-8	implant and passive film
+[(CR)(CR)R]	1	review	10.1021/acsami.1c09034	implant and passive film
+[(Q[(QR)R])R]	1	review	10.3390/ma15227895	implant and passive film
+[(QR)R]	1	review	10.3390/ma16041410	implant and passive film
+[(QR)(QR)R]	1	review	10.3390/ma16041410	implant and passive film
+[(Q[(QR)R])R]	1	review	10.1371/journal.pone.0061633	implant and passive film
+[(QR)R]	1	review	10.3390/ma12213466	implant and passive film
+[(Q[(QR)R])R]	1	review	10.3390/polym14153034	implant and passive film
+[(Q[(Q[RWs])R])R]	1	review	10.3390/polym14153034	implant and passive film
+[(C[(CR)R])R]	1	review	10.1038/s41598-020-60288-9	implant and passive film
+[(CR)R]	1	review	10.1038/s41598-020-60288-9	implant and passive film
+[(C[RW])R]	1	review	10.1038/s41598-020-60070-x	implant and passive film
+[(Q[(QR)R])R]	1	review	10.3390/ma15134635	implant and passive film
+[(Q[(QR)(QR)R])R]	1	review	10.3390/ma15134635	implant and passive film
+[(QR)(QR)R]	1	review	10.3390/ma15134635	implant and passive film
+[(QR)(QR)R]	1	review	10.1038/s41598-021-01810-5	implant and passive film
+[(QR)R]	1	review	10.3390/ma14061531	implant and passive film
+[(Q[(QR)R])R]	1	review	10.3390/ma14061531	implant and passive film
+[(QR)R]	1	review	10.3390/ma15207374	implant and passive film
+[(Q[(QR)R])R]	1	review	10.3390/ma15207374	implant and passive film
+[(Q[(QR)R][LR])R]	1	review	10.1038/s41598-017-07691-x	implant and passive film
+[(Q[(QR)R])R]	1	review	10.1038/s41598-018-27096-8	organic, sol-gel and conversion coating
+[(Q[(Q[(QR)R])R])R]	1	review	10.1021/acsami.8b21197	organic, sol-gel and conversion coating
+[(Q[(QR)R])R]	1	review	10.3390/polym11091519	organic, sol-gel and conversion coating
+[(Q[(Q[RW])R])R]	1	review	10.3390/polym11091519	organic, sol-gel and conversion coating
+[(Q[(Q[(Q[RW])R])R])R]	1	review	10.3390/polym11091519	organic, sol-gel and conversion coating
+[(CR)R]	1	review	10.1038/s41598-025-92158-7	organic, sol-gel and conversion coating
+[(C[(CR)R])R]	1	review	10.1038/s41598-025-92158-7	organic, sol-gel and conversion coating
+[(CR)R]	1	review	10.3390/polym13030378	organic, sol-gel and conversion coating
+[(C[(CR)R])R]	1	review	10.3390/polym13030378	organic, sol-gel and conversion coating
+[(QR)R]	1	review	10.3390/polym13101609	organic, sol-gel and conversion coating
+[(Q[(QR)R])R]	1	review	10.3390/polym13101609	organic, sol-gel and conversion coating
+[(QR)R]	1	review	10.1039/d1ra08950a	organic, sol-gel and conversion coating
+[(Q[(QR)R])R]	1	review	10.1039/d1ra08950a	organic, sol-gel and conversion coating
+[(CR)R]	1	review	10.1039/c7ra09804a	organic, sol-gel and conversion coating
+[(C[(CR)R])R]	1	review	10.1039/c7ra09804a	organic, sol-gel and conversion coating
+[(QR)R]	1	review	10.1038/s41598-022-14854-y	organic, sol-gel and conversion coating
+[(Q[(QR)R])R]	1	review	10.1038/s41598-022-14854-y	organic, sol-gel and conversion coating
+[(Q[(QR)R])R]	1	review	10.1021/acsomega.2c02679	organic, sol-gel and conversion coating
+[(Q[(QR)R])R]	1	review	10.1039/d2ra06949k	organic, sol-gel and conversion coating
+[(Q[(QR)R])R]	1	review	10.1038/s41598-017-15845-0	organic, sol-gel and conversion coating
+[(Q[(Q[RW])R])R]	1	review	10.1038/s41598-017-15845-0	organic, sol-gel and conversion coating
+[(Q[(Q[(QR)R])R])R]	1	review	10.1038/s41598-017-15845-0	organic, sol-gel and conversion coating
+[(QR)R]	1	review	10.3390/polym11101578	organic, sol-gel and conversion coating
+[(Q[(QR)R])R]	1	review	10.3390/polym11101578	organic, sol-gel and conversion coating
+[(Q[(QR)RW])R]	1	review	10.3390/polym11101578	organic, sol-gel and conversion coating
+[(C[(C[(CR)R])R])R]	1	review	10.3390/ma10040426	organic, sol-gel and conversion coating
+[(Q[(QR)R])R]	1	review	10.3390/ma10060654	organic, sol-gel and conversion coating
+[(Q[(QR)R])R]	1	review	10.3390/ma12121960	organic, sol-gel and conversion coating
+[(Q[(QR)R])R]	1	review	10.1371/journal.pone.0162315	biofilm corrosion
+[(QR)(Q[RW])R]	1	review	10.1371/journal.pone.0162315	biofilm corrosion
+(CR[CR])	1	review	10.3390/ma10060598	rebar and concrete
+(C[CR])	1	review	10.3390/ma10060598	rebar and concrete
+[(Q[(QR)R])R]	1	review	10.3390/ma10040412	rebar and concrete
+[(QR)R]	1	review	10.1039/c7ra13045g	rebar and concrete
+[(Q[(QR)R])R]	1	review	10.1039/c7ra13045g	rebar and concrete
+[(QR)R]	1	review	10.1038/s41598-019-54669-y	rebar and concrete
+[(Q[(QR)R])R]	1	review	10.3390/ma15217429	rebar and concrete
+[(Q[(QR)R])R]	1	review	10.3390/ma12152481	rebar and concrete
+[(QR)(Q[(Q[RW])R])R]	1	review	10.3390/ma16103889	rebar and concrete
+[(QR)(QR)R]	1	review	10.3390/ma15228005	rebar and concrete
+[(C[(QR)R])R]	1	review	10.3390/molecules24030518	rebar and concrete
+[(Q[(QR)R])R]	1	review	10.3390/ma15155138	rebar and concrete
+[(QR)R]	1	review	10.3390/ma13153315	rebar and concrete
+[(Q[(QR)R])R]	1	review	10.3390/ma13153315	rebar and concrete
+[(Q[(QR)R])R]	1	review	10.3390/ma16020588	rebar and concrete
+[(Q[(QR)R])R]	1	review	10.3390/molecules27248776	rebar and concrete
+[(Q[RW])R]	1	review	10.1038/s41598-022-16654-w	rebar and concrete
+[(CR)(C[RWs])R]	1	review	10.3390/s21186287	rebar and concrete
+[(Q[RW])R]	1	review	10.3390/ma13051179	rebar and concrete
+[(QR)(QR)R]	1	review	10.1038/s41598-019-39751-9	rebar and concrete
+[(CR)(QR)(QR)R]	1	review	10.1038/s41598-019-39751-9	rebar and concrete
+[(QR)R]	1	review	10.3390/ma16010224	rebar and concrete
+[(Q[(QR)R])R]	1	review	10.3390/ma16010224	rebar and concrete
+[(CR)R]	1	review	10.3390/s19010034	rebar and concrete, standard circuit
+[(QR)(QR)(QR)LR]	1	review	10.1016/j.jpowsour.2014.01.110	solid oxide electrolyser, typical circuit
+[(QR)(QR)(RW)LR]	1	review	10.1016/j.jpowsour.2014.01.110	solid oxide electrolyser, typical circuit
+[(QR)(QR)LR]	1	review	10.1016/j.jpowsour.2014.01.110	solid oxide electrolyser, circuit of Liang 2010 cited by this review
+[(CR)C]	10	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+(Q[CW])	10	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+(Q[RW])	10	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(CR)Q]	10	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(C[(QR)R])R]	10	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(C[(CR)R])LR]	10	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(Q[RW])R]	52	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+(Q[(CR)R])	10	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(CQR)(CR)R]	10	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+(Q[CR])	14	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+(Q[QR])	14	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(CR)(CR)R]	49	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[QR]	14	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(Q[QW])R]	14	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(QR)(QR)W]	14	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(C[CR])R]	14	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(CQR)R]	14	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(C[(CR)(CR)R])R]	17	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[LR]	17	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(QR)(QR)(QR)]	17	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(R[CR])R]	17	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(R[RW])R]	17	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(Q[QR])R]	21	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(QR)RW]	21	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+(C[CR])	24	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(Q[(Q[RW])R])R]	24	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(R[(QR)Q])R]	24	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(Q[(QR[LR])R])R]	28	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(CR)(CR)(CR)R]	28	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(QR)(QR)RW]	28	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(CR[LR])(QR)R]	31	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(CR)(C[RW])R]	38	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(C[LR])R]	42	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(QR)(Q[RW])R]	42	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+(C[(CR)R])	45	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+(Q[(QR)R])	49	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(CR)(CR)]	49	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[CLR]	52	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(QR)(QR)]	52	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+(R[CR])	52	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[RW]	52	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(R[(CR)C])R]	56	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(QR)(QR)R]	178	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(C[(CR)R])R]	63	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(C[RW])R]	73	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(CR)(Q[RW])R]	80	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(Q[(QR)R])R]	98	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[CR]	203	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(CR)R]	269	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
+[(QR)R]	357	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9

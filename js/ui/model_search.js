@@ -294,6 +294,8 @@ Y.modelSearch = (function () {
   }
   function num(v) { v = String(v == null ? '' : v).trim().replace(',', '.'); return v === '' ? NaN : Number(v); }
   function pct(x) { return !(x > 0) ? '0' : x >= 99.95 ? '100' : x >= 10 ? x.toFixed(1) : x >= 0.01 ? x.toPrecision(2) : '<0.01'; }
+  // prior weight: about the number of papers that use the circuit, a small number for the unlisted ones
+  function weightText(w) { return w == null ? '—' : w >= 100 ? String(Math.round(w)) : w === 0 ? '0' : w >= 0.001 ? String(Number(w.toPrecision(2))) : w.toExponential(0).replace('-', '−'); }
   // catalog/priors.txt (editable literature prior); the built-in parameter priors and a uniform circuit prior without it
   async function loadPriors(signal) {
     try {
@@ -471,7 +473,7 @@ Y.modelSearch = (function () {
         var pProb = isFinite(cl.lw) && isFinite(logTotal) ? 100 * Math.exp(cl.lw - logTotal) : 0;
         cell(pct(pProb));
         cell(isFinite(cl.lw) && isFinite(best) ? (cl.lw - best).toFixed(1) : '−∞', mode === 'bayes' && cLnZ != null ? 'ln evidence ' + cLnZ.toFixed(1) + ', ln prior ' + (cw > 0 ? Math.log(cw).toFixed(2) : '−∞') : '');
-        cell(mode === 'bayes' ? String(cw) : '—', mode === 'bayes' ? ((Y.modelRank && metric.priors.circuits[pCanon]) ? 'Listed in catalog/priors.txt: ' + (metric.priors.circuits[pCanon].note || metric.priors.circuits[pCanon].code) : 'Not listed: default weight') : '');
+        cell(mode === 'bayes' ? weightText(cw) : '—', mode === 'bayes' ? ((Y.modelRank && metric.priors.circuits[pCanon]) ? 'Listed in catalog/priors.txt: ' + (metric.priors.circuits[pCanon].note || metric.priors.circuits[pCanon].code) : metric.priors.unlisted.length ? 'Not listed in catalog/priors.txt: weight from the number of elements and the structure' : 'Not listed: default weight') : '');
         cell(r.rms.toPrecision(4)); cell((r.hits || 0) + ' / ' + (r.starts || 0)); cell(r.result.msg); cell((r.notes || []).join('; '));
         var td = document.createElement('td'); td.className = 'c-res';
         var canvas = document.createElement('canvas'); canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'Zr and Zi relative residuals of ' + r.cdc); td.appendChild(canvas); tr.appendChild(td); plot(canvas, r.samples);
@@ -500,7 +502,8 @@ Y.modelSearch = (function () {
         var priors = await loadPriors(controller.signal), present = Object.create(null);
         if (mode === 'bayes') {
           metric.priors = priors;
-          priorText = 'priors: ' + metric.priors.source + ' (' + metric.priors.listed + ' circuits listed, default weight ' + metric.priors.defaultWeight + ')' +
+          priorText = 'priors: ' + metric.priors.source + ' (' + metric.priors.listed + ' circuits listed, ' +
+            (metric.priors.unlisted.length ? 'others weighted by their structure' : 'default weight ' + metric.priors.defaultWeight) + ')' +
             (metric.priors.warnings.length ? ', ' + metric.priors.warnings.length + ' warning(s): ' + metric.priors.warnings.slice(0, 3).join('; ') : '');
         }
         var catalogue = [];

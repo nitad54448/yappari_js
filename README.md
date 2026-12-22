@@ -967,12 +967,13 @@ js/history.js         restore points, undo
 js/workers.js         Web Worker pool built from a Blob (works from file://), main-thread fallback
 js/ui/*.js            theme (reads style.css), plots (canvas 2D and 3D), schematic, Model tab, DRT tab, panels, dialogs, menus, report, model search
 js/app.js             start-up, tabs, side panel, fit bar
-catalog/              topology catalogues (models_1..7_elements.txt) and literature priors (priors.txt)
+catalog/              topology catalogues (models_1..7_elements.txt), literature priors (priors.txt) and the papers behind them (prior_sources.tsv)
 files/                example data files
 config/definitions/   XML presets, index.json and schema documentation
-script/               generate_models.py (series/parallel topology catalogue generator)
+script/               generate_models.py (series/parallel topology catalogue generator), mine_circuits.py (counts the circuits written
+                      in open-access papers), build_priors.js (writes catalog/priors.txt from prior_sources.tsv)
 tests/                node tests/run_core_tests.js runs core, IO, DRT, Z-HIT and review-fix tests;
-                      run_xml_tests.js, run_plot_tests.js, run_modelrank_tests.js, run_model_search_tests.js,
+                      run_xml_tests.js, run_plot_tests.js, run_modelrank_tests.js, run_priors_tests.js, run_model_search_tests.js,
                       run_worker_search_tests.js cover XML presets, plot scaling and model search;
                       python tests/browser_test.py [out_dir] drives index.html in headless Chromium (Playwright)
                       and saves screenshots
@@ -985,6 +986,7 @@ node tests/run_core_tests.js
 node tests/run_xml_tests.js
 node tests/run_plot_tests.js
 node tests/run_modelrank_tests.js
+node tests/run_priors_tests.js
 node tests/run_model_search_tests.js
 node tests/run_worker_search_tests.js
 ```
@@ -1042,7 +1044,7 @@ The search uses `Math.max(1, Math.min(12, (navigator.hardwareConcurrency || 4) -
 
 Circuits with the same elements whose fitted curves differ on the dataset by less than 10% of the residuals (such as Voigt and ladder forms) are grouped into one equivalence class, retaining up to 100 classes in the live table. Two ranking modes are available:
 
-- **Bayesian (default)**: ranks classes by posterior probability `P(M | D) ∝ P(D | M) · P(M)`, combining Laplace-approximated model evidence (`ln P(D | M)`) with literature prior weights from `catalog/priors.txt`. Columns show posterior probability `P %`, `Δ ln P` relative to the best class, and `Prior` weight.
+- **Bayesian (default)**: ranks classes by posterior probability `P(M | D) ∝ P(D | M) · P(M)`, combining Laplace-approximated model evidence (`ln P(D | M)`) with literature prior weights from `catalog/priors.txt`: about the number of papers that use a circuit, and for circuits found in no paper a small weight that depends on their size and structure. Columns show posterior probability `P %`, `Δ ln P` relative to the best class, and `Prior` weight.
 - **BIC with element penalty**: ranks by `FOM` (**higher FOM is better**), with an **Element penalty λ slider** from 0 to 10 (step 0.25, default 1). Let `m=2*unmasked_points`, `k=number_of_fitted_parameters`, `e=number_of_elements`, and `SSEw=sum(weighted_residual²)` over real plus imaginary components. With sigma weights, FOM is `-SSEw - (k + λ*e)*ln(m)`; otherwise `-m*ln(max(SSEw/weighted_data_energy,1e-24)) - (k + λ*e)*ln(m)`.
 
 By default, converged fits are kept and parameters at a limit, without a standard error, or with SE above the chosen threshold (default 50%) are listed in the **Notes** column; optional checkboxes in the setup dialog can discard such fits instead.

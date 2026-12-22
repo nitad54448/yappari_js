@@ -270,7 +270,7 @@ td:first-child { white-space: nowrap; }
 <table>
   <tr><th>Option</th><th></th></tr>
   <tr><td>Maximum elements, allowed elements</td><td>which circuits of the catalogue are fitted. Circuits listed in <a href="#priors"><code>catalog/priors.txt</code></a> that the catalogue does not contain are fitted too, if all their elements are ticked: with the default catalogue, circuits with Wo, Ws, G or HN come only from that list.</td></tr>
-  <tr><td>Also fit the circuits listed … that have more elements than the maximum</td><td>off by default: adds the larger circuits of <code>catalog/priors.txt</code> (up to 11 elements in the shipped file)</td></tr>
+  <tr><td>Also fit the circuits listed … that have more elements than the maximum</td><td>off by default: adds the larger circuits of <code>catalog/priors.txt</code> (up to 13 elements in the shipped file)</td></tr>
   <tr><td>Ranking</td><td>Bayesian (default, <a href="#bayes">below</a>) or BIC with an extra penalty λ per element</td></tr>
   <tr><td>Random starts per circuit</td><td>8 to 64 (default 32). Start values are drawn so that every element is visible in the measured window: a random frequency inside the data range and a random |Z| around the measured ones (n of Q between 0.6 and 1). Each start is the best of 16 such draws: the one whose curve is nearest to the data in ln|Z| and phase. Every start gets a short fit of up to 30 iterations, and the six best different results are fitted to the end (the next six when none of these converges). More starts take longer and miss the best fit of a circuit less often.</td></tr>
   <tr><td>Seed</td><td>the same seed gives the same starts, whatever the number of workers</td></tr>
@@ -284,7 +284,7 @@ td:first-child { white-space: nowrap; }
   <tr><td>Equivalent</td><td>the other circuits of the class: same elements, and model curves that differ on these data by less than 10 % of the residuals (Voigt and ladder forms, which give the same spectra). Choose one in the list to apply it instead. A class is ranked as one model: the highest prior among its forms, and the mean evidence of the forms.</td></tr>
   <tr><td>P %</td><td>posterior probability of the class among all classes searched</td></tr>
   <tr><td>Δ ln P</td><td>log posterior against the best class (−2.3 = ten times less probable); the tooltip gives ln evidence and ln prior</td></tr>
-  <tr><td>Prior</td><td>weight of the circuit in the prior file (tooltip: the literature note)</td></tr>
+  <tr><td>Prior</td><td>weight of the circuit in the prior file, about the number of papers that use it (tooltip: the sources, or that the circuit is not listed and weighted by its structure)</td></tr>
   <tr><td>RMS %</td><td>rms residual relative to |Z|</td></tr>
   <tr><td>Same minimum</td><td>starts whose short fit led to the best fit, of those run: 1 / 32 means the best fit was found once, so a better one may exist</td></tr>
   <tr><td>Notes</td><td>parameters at a limit, without a standard error, or with one above the chosen % (poorly determined)</td></tr>
@@ -295,7 +295,7 @@ td:first-child { white-space: nowrap; }
 <h2 id="bayes">Bayesian ranking</h2>
 <p>Circuits are ranked by their posterior probability given the spectrum D:</p>
 <p class="eq">P(M | D) ∝ P(D | M) · P(M)</p>
-<p><b>P(M)</b>, the prior of the circuit, is its weight in <a href="#priors"><code>catalog/priors.txt</code></a>: circuits used in the literature get more weight than the many unlisted topologies.</p>
+<p><b>P(M)</b>, the prior of the circuit, is its weight in <a href="#priors"><code>catalog/priors.txt</code></a>: about the number of papers that use it. A circuit found in no paper gets a small weight, which depends on its size and structure. With the shipped file <code>R(RQ)</code> weighs about 500, a circuit seen in one paper 1, and five Q in parallel less than 0.0001.</p>
 <p><b>P(D | M)</b>, the evidence, integrates the fit over the prior of the parameters. It is computed with the Laplace approximation at the fitted optimum θ* (coordinates ln p for R, C, L, Q, Aw, B, τ; p for n, α, β):</p>
 <p class="eq">ln P(D | M) ≈ ln L(θ*) + ln π(θ*) + (k/2) ln 2π − ½ ln det(JᵀJ / s² + Σ<sub>π</sub><sup>−1</sup>)</p>
 <p>With measured σ, ln L = −χ²/2. Otherwise the common noise scale is integrated out: ln L = −N ln χ²<sub>w</sub> (N frequencies, 2N values), with s² = χ²<sub>w</sub>/2N. The parameter priors π are scaled to the data: a resistance between |Z|<sub>min</sub>/30 and 10 |Z|<sub>max</sub>, a capacitance whose impedance falls in that range inside the measured frequencies, and so on, as a log-normal spanning ± 2 standard deviations over that range; n of a CPE has a normal prior around 0.85.</p>
@@ -304,21 +304,26 @@ td:first-child { white-space: nowrap; }
 
 <h2 id="priors">The prior file: catalog/priors.txt</h2>
 <p>A text file next to the catalogue, read when a search starts; edit it with any text editor (fields separated by a TAB or two or more spaces; <code>#</code> starts a comment). Without it, every circuit gets the same prior.</p>
-<pre><code>default  0.5
-circuit  R(C[RW])  10   Randles (literature and reviews)
-circuit  R(RQ)     5
-circuit  LR(RQ)    0    weight 0 excludes a circuit
+<p>The weights are mainly counts of papers. A program read 24 160 open-access papers that mention an equivalent circuit or an impedance fit (Europe PMC, December 2026); about 1000 of them write their circuit as a code such as <code>Rs(Qdl[RctW])</code>. Added to these are the literature list of Van Haeverbeke et al. and circuits of reviews and other papers read one by one, many of them from the drawing. Half the number of circuits that the program of Klemm and Frömling recognised in the figures of about 20 000 papers is added too, but never more than the count of papers, because that program misreads some drawings in the same way each time. A circuit known only from such drawings, or only from a program or library, weighs 0.5. <code>catalog/prior_sources.tsv</code> names the source of every count. Corrosion and battery papers are over-represented, so change the weights if your field uses other circuits.</p>
+<pre><code>circuit   R(C[RW])  95    Randles
+circuit   LR(RQ)    0     weight 0 excludes a circuit
+unlisted  5         0.002 circuits of 5 elements that are not listed
+unlisted  max       0.5
+rule      L         0.35  ... times 0.35 for each inductor
 param    *         window  2
 param    Q_n       normal  0.85  0.15</code></pre>
 <table>
   <tr><th>Line</th><th>Meaning</th></tr>
-  <tr><td><code>default w</code></td><td>prior weight of every circuit not listed</td></tr>
-  <tr><td><code>circuit code w [comment]</code></td><td>relative weight of a circuit. Element numbers, order, grouping and directly repeated R, C, L, W do not matter: <code>R(RQ)</code>, <code>(QR)R</code> and <code>R1(Q1R2)</code> are the same entry. ln w is added to the log evidence: weight 10 against the default 0.5 is a factor 20.</td></tr>
+  <tr><td><code>unlisted n w</code></td><td>weight of a circuit with n elements that is not listed, before the rules; circuits larger than the last line take the last weight. <code>unlisted max w</code>: no circuit that is not listed weighs more</td></tr>
+  <tr><td><code>rule feature f</code></td><td>multiplies the weight of a circuit that is not listed by f, once for each time the feature occurs; 0 excludes such circuits. Features: R, C, L, Q, W (number of these elements; W counts W, Wo, Ws and G); <code>no_series_R</code> (no resistor in series with the whole circuit); <code>C_beside_C</code> (a C or Q directly in series or in parallel with another one); <code>L_parallel</code> (an L that is a parallel branch of its own, except <code>(LR)</code>); <code>parallel_without_C</code> (a parallel group in which no branch is a single C, Q or L)</td></tr>
+  <tr><td><code>default w</code></td><td>weight of every circuit not listed, when the file has no <code>unlisted</code> line</td></tr>
+  <tr><td><code>circuit code w [comment]</code></td><td>relative weight of a circuit. Element numbers, order, grouping and directly repeated R, C, L, W do not matter: <code>R(RQ)</code>, <code>(QR)R</code> and <code>R1(Q1R2)</code> are the same entry. ln w is added to the log evidence: weight 10 against weight 0.5 is a factor 20.</td></tr>
   <tr><td><code>param name window k</code></td><td>log-normal prior of a decade-spanning parameter, centred on the range the data can show, which spans ± k standard deviations (<code>*</code> = all of them)</td></tr>
   <tr><td><code>param name normal mean sd</code></td><td>normal prior of n, α or β</td></tr>
 </table>
+<p>The factors and the weights by size of the shipped file are fitted to the circuits found in papers: these have a series resistance, more resistors, and rarely two C or Q side by side or an inductor in parallel. All circuits of one size that no paper uses have together the weight of those seen exactly once (Good–Turing estimate). <code>node script/build_priors.js</code> writes the file again from the list of papers.</p>
 <p>Parameter names: R, C, L, Q, Q_n, W, Wo_A, Wo_B, Ws_A, Ws_B, G_R, G_tau, HN_R, HN_tau, HN_a, HN_b. Lines that cannot be read are reported in the status line of the search and skipped.</p>
-<p>The shipped draft weights each circuit as 1 + its occurrences in the literature list of Van Haeverbeke et al. (circuits from published studies in seven domains, with their DOIs in the comments) + 2 × the reviews and benchmarks that present it as a standard model (Lazanas &amp; Prodromidis; Gamry; Zhang et al.; Schaeffer, Gasper et al.). Circuits without a counted source have a fixed weight: 2 for standard models, 1 for plausible extensions and for the circuits of the open AIA-EIS library. Every listed circuit is fitted, also when the catalogue does not contain it (see the options above). Adapt it to your field: raise the circuits your community uses, set 0 for those that make no physical sense for your system.</p>
+<p>Every listed circuit is fitted, also when the catalogue does not contain it (see the options above). Adapt the file to your field: raise the circuits your community uses, set 0 for those that make no physical sense for your system. Running the script again overwrites such changes, so keep a copy.</p>
 
 <h2 id="saving">Saving and opening data</h2>
 <p>The program does not keep the datasets between sessions: save before closing the page. Saved files are downloaded by the browser.</p>
@@ -398,6 +403,8 @@ param    Q_n       normal  0.85  0.15</code></pre>
 <p class="muted">Model search priors and background:</p>
 <ul class="muted">
   <li>M. Van Haeverbeke, M. Stock, B. De Baets, Equivalent electrical circuits and their use across electrochemical impedance spectroscopy application domains, IEEE Access 10 (2022) 51363, <a href="https://doi.org/10.1109/ACCESS.2022.3174067">doi:10.1109/ACCESS.2022.3174067</a> (literature circuit list, as shipped with EquivalentCircuits.jl).</li>
+  <li>M. Klemm, T. Frömling, J. Comput. Chem. 45 (2024) 1380, <a href="https://doi.org/10.1002/jcc.27334">doi:10.1002/jcc.27334</a> (circuits recognised in the figures of about 20 000 papers).</li>
+  <li>A. Nechache, M. Cassir, A. Ringuedé, J. Power Sources 258 (2014) 164, <a href="https://doi.org/10.1016/j.jpowsour.2014.01.110">doi:10.1016/j.jpowsour.2014.01.110</a> (solid oxide electrolysis cells).</li>
   <li>A. Ch. Lazanas, M. I. Prodromidis, Electrochemical impedance spectroscopy — a tutorial, ACS Meas. Sci. Au 3 (2023) 162, <a href="https://doi.org/10.1021/acsmeasuresciau.2c00070">doi:10.1021/acsmeasuresciau.2c00070</a>.</li>
   <li>R. Zhang et al., Bayesian assessment of commonly used equivalent circuit models for corrosion analysis in electrochemical impedance spectroscopy, npj Mater. Degrad. 8 (2024) 120, <a href="https://doi.org/10.1038/s41529-024-00537-8">doi:10.1038/s41529-024-00537-8</a>.</li>
   <li>J. Schaeffer, P. Gasper et al., Machine learning benchmarks for the classification of equivalent circuit models from solid-state electrochemical impedance spectra, J. Electrochem. Soc. (2023), <a href="https://arxiv.org/abs/2302.03362">arXiv:2302.03362</a>.</li>
