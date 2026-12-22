@@ -95,6 +95,7 @@
         <div class="palette" id="palette" role="group" aria-label="Add an element"></div>
         <select id="templates" aria-label="Templates"></select>
         <label class="chk" title="Each part of the series chain in its own colour: dashed curves on the Nyquist, Zr, Zi and |Z| plots, coloured in this drawing (also in the plot Options menu)"><input type="checkbox" id="contrib-model"> Show contributions</label>
+        <label class="chk" title="The parameter values of the dataset shown (the focused one, or the first selected) under each element of the drawing"><input type="checkbox" id="values-model"> Show values</label>
         <span class="tool-gap"></span>
         <span class="tool-group" role="group" aria-label="Edit the circuit">
           <button type="button" id="node-del" title="Remove the element or group selected in the drawing (Delete)">Delete</button>
@@ -103,7 +104,7 @@
         </span>
       </div>
       <p class="model-hint" id="model-hint" role="status"></p>
-      <div class="schematic" id="schematic-box" tabindex="0" role="application" aria-roledescription="circuit drawing" aria-label="Circuit drawing" aria-describedby="schematic-keys"><svg id="schematic" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg></div>
+      <div class="schematic" id="schematic-box" tabindex="0" role="application" aria-roledescription="circuit drawing" aria-label="Circuit drawing" aria-describedby="schematic-keys schematic-src"><span class="schematic-src" id="schematic-src"></span><svg id="schematic" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg></div>
       <p class="vh" id="schematic-keys">Arrow right and left select the next or previous element or group, arrow up the group around it, arrow down its first part. Delete removes the selection, Escape deselects, Control Z undoes.</p>
       <details class="eqs"><summary>Element equations and parameter names</summary><div id="eq-table"></div></details>
     </div>

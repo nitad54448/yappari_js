@@ -3,6 +3,7 @@
  *  Without a selection, new elements are added at the end of the circuit.
  *  The code in the field is checked while it is typed: an error is shown at once, a valid code that differs from the
  *  circuit in use is announced as not applied yet (with its parameter count) and Apply becomes the primary button.
+ *  Show values (setting schematicValues) writes the parameters of the dataset shown under each element of the drawing.
  */
 Y.modelEditor = (function () {
   'use strict';
@@ -79,9 +80,52 @@ Y.modelEditor = (function () {
     var el = $('#schematic').querySelector('.sel');
     if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
+  // ---- parameter values under the elements (Show values): those of the dataset shown, compact, 4 significant digits
+  var PREFIX = { '-15': 'f', '-12': 'p', '-9': 'n', '-6': 'µ', '-3': 'm', '0': '', '3': 'k', '6': 'M', '9': 'G', '12': 'T' };
+  var SUPS = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '-': '⁻', '−': '⁻', 'n': 'ⁿ' };
+  function supText(t) { return t.split('').map(function (c) { return SUPS[c] || c; }).join(''); }
+  function num4(v) { return String(+v.toPrecision(4)); }
+  // a unit as written in elements.js, on one line: s^−½ is 1/√s, s^½ is √s, other powers in superscript
+  function unitText(u) {
+    return u.replace(/·s\^−½/g, '/√s').replace(/s\^½/g, '√s').replace(/\^\(([^)]*)\)/g, function (m, p) { return supText(p); })
+            .replace(/\^([−\-]?\d+)/g, function (m, p) { return supText(p); });
+  }
+  function valueText(v, unit) {
+    if (typeof v !== 'number' || !isFinite(v)) return '—';
+    var u = unit ? unitText(unit) : '', sp = u ? ' ' : '';
+    if (v === 0) return '0' + sp + u;
+    // an SI prefix when the unit starts with a plain Ω, F, H or s (not one raised to a power such as s^½)
+    if (unit && /^(Ω|F|H|s)(?!\^)/.test(unit)) {
+      var e = Math.max(-15, Math.min(12, 3 * Math.floor(Math.log10(Math.abs(v)) / 3))), m = +(v / Math.pow(10, e)).toPrecision(4);
+      if (Math.abs(m) >= 1000 && e < 12) { e += 3; m = +(m / 1000).toPrecision(4); }
+      return String(m) + ' ' + PREFIX[e] + u;
+    }
+    var a = Math.abs(v);
+    if (a >= 1e-3 && a < 1e4) return num4(v) + sp + u;
+    var x = Math.floor(Math.log10(a)), mm = +(v / Math.pow(10, x)).toPrecision(4);
+    if (Math.abs(mm) >= 10) { x += 1; mm = +(mm / 10).toPrecision(4); }
+    return String(mm) + '·10' + supText(String(x)) + sp + u;
+  }
+  // lines under element e: the first parameter as a value, the others as label = value; null if the dataset lacks them
+  function valuesOf(ds) {
+    return function (e) {
+      var E = Y.elements[e.k];
+      if (!E) return null;
+      var lines = [];
+      for (var i = 0; i < E.params.length; i++) {
+        var p = E.params[i], v = ds.p[e.k + e.n + p.suffix];
+        if (typeof v !== 'number') return null;
+        var t = valueText(v, Y.state.unitFor(p.unit, ds));
+        lines.push(i ? p.label + ' = ' + t : t);
+      }
+      return lines;
+    };
+  }
   function draw() {
     if (!nodeFromKey(selKey)) selKey = null;
-    Y.schematic.render($('#schematic'), S.model.tree, selKey, S.settings.contrib ? Y.theme.partVars() : null);
+    var ds = S.settings.schematicValues && S.model.prog ? Y.state.first() : null;
+    Y.schematic.render($('#schematic'), S.model.tree, selKey, S.settings.contrib ? Y.theme.partVars() : null, ds ? valuesOf(ds) : null);
+    $('#schematic-src').textContent = ds ? 'Values of ' + ds.name + (S.sel.size > 1 ? ', one of ' + S.sel.size + ' selected datasets' : '') + '.' : '';
     hint();
     syncButtons();
   }
@@ -224,7 +268,14 @@ Y.modelEditor = (function () {
       '<p class="note">Equations as in Yappari 5.1; see <a href="help.html#elements" target="_blank" rel="noopener">Elements</a> in the manual. For large B, Wo and Ws tend to W with an Aw larger by √2, because W is written with √ω and Wo, Ws with √(jω).</p>';
     Y.bus.on('model', sync);
     Y.bus.on('history', syncButtons);
-    Y.bus.on('settings', function (k) { if (k === 'contrib' || k === '*') draw(); });
+    Y.bus.on('settings', function (k) { if (k === 'contrib' || k === 'schematicValues' || k === '*') draw(); });
+    // the values follow the dataset shown and its parameters (a fit sends many updates: one redraw per frame)
+    var valTimer = 0;
+    function redrawValues() {
+      if (!S.settings.schematicValues || valTimer) return;
+      valTimer = requestAnimationFrame(function () { valTimer = 0; draw(); });
+    }
+    ['params', 'stats', 'selection', 'datasets', 'data'].forEach(function (ev) { Y.bus.on(ev, redrawValues); });
     Y.bus.on('busy', function (b) { $('#pane-model').classList.toggle('locked', !!b); syncButtons(); });
     sync();
   }

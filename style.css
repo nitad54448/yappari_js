@@ -65,7 +65,7 @@
   --report-zr: #2457a6; --report-zi: #d1495b;
   /* circuit drawing: line widths and text sizes */
   --schematic-wire: 1.6px; --schematic-line: 2.2px; --schematic-box: 2px;
-  --schematic-font-size: 12px; --schematic-symbol-size: 11px;
+  --schematic-font-size: 12px; --schematic-symbol-size: 11px; --schematic-value-size: 11px;
   color-scheme: light;
 }
 [data-theme="dark"] {
@@ -219,14 +219,18 @@ body.busy .plot-canvas { cursor: progress; }
 .schematic:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 /* the drawing sits in the middle of the box both ways; a drawing larger than the box scrolls (auto margins of a flex
    item never go below zero, so its top and left stay reachable) */
-.schematic { display: flex; }
+.schematic { display: flex; position: relative; }
 .schematic svg { display: block; margin: auto; flex: none; }
+/* whose parameter values the drawing shows (Show values) */
+.schematic-src { position: absolute; top: 6px; left: 10px; color: var(--ink-2); font-size: 12px; pointer-events: none; }
+.schematic-src:empty { display: none; }
 .schematic .w, .palette .w { stroke: var(--ink-2); stroke-width: var(--schematic-wire); }
 .schematic .sym, .palette .sym { fill: var(--blue); }
 .schematic .sym-line, .palette .sym-line { stroke: var(--blue); stroke-width: var(--schematic-line); fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .schematic .sym-box, .palette .sym-box { fill: var(--panel); stroke: var(--blue); stroke-width: var(--schematic-box); }
 .schematic .sym-txt, .palette .sym-txt { fill: var(--blue); font: 600 var(--schematic-symbol-size) var(--font-ui); text-anchor: middle; }
 .schematic .lbl { fill: var(--ink); font: var(--schematic-font-size) var(--font-ui); text-anchor: middle; }
+.schematic .val { fill: var(--ink-2); font: var(--schematic-value-size) var(--font-ui); text-anchor: middle; font-variant-numeric: tabular-nums; }
 .schematic .node { fill: var(--ink-2); }
 .schematic .term { fill: var(--panel); stroke: var(--ink-2); stroke-width: var(--schematic-wire); }
 .schematic .empty { fill: var(--ink-2); font: 13px var(--font-ui); text-anchor: middle; }

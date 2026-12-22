@@ -263,6 +263,10 @@ it is announced as *Not applied yet* with its number of parameters, *Apply* stan
 *Delete* removes the selection, *Undo* (Ctrl+Z) uses the same chronological history as Data → Undo: circuit edits, parameter changes and data operations are undone in order, including their fit statistics. *Clear* empties the circuit, Esc deselects.
 *Show contributions* (or `contrib`) colours each part of the series chain in the drawing, with the colours of the
 contributions on the plots (see [What is drawn](#what-is-drawn)).
+*Show values* (on by default) writes the parameter values of the dataset shown under each element: the focused
+dataset, or the first selected one, named at the top left of the drawing. The first parameter of an element is
+written as a value with an SI prefix (`1.23 kΩ`, `25 µF·sⁿ⁻¹`), the others as label = value (`n = 0.931`), with four
+significant digits. The values follow fits and edits as they happen.
 
 **Templates**: R‖C `(RC)`; Zarc R‖Q `(RQ)`; R and Q in series `RQ`; Randles `R(Q[RW])`, with short `R(Q[RWs])` or
 open `R(Q[RWo])` Warburg; two Zarcs `(RQ)(RQ)`; Rs + two or three Zarcs `R(RQ)(RQ)`, `R(RQ)(RQ)(RQ)`;

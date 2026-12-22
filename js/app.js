@@ -274,10 +274,11 @@
     if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { if (S.settings.theme !== 'dark' && S.settings.theme !== 'light') applyTheme(); });
     // contributions: the checkbox of the Model tab and the plot Options menu (built when it opens) show one setting;
     // data, Fit and each contribution are hidden from the legend
-    var cm = $('#contrib-model');
-    function syncToggles() { cm.checked = !!S.settings.contrib; }
+    var cm = $('#contrib-model'), vm = $('#values-model');
+    function syncToggles() { cm.checked = !!S.settings.contrib; vm.checked = !!S.settings.schematicValues; }
     cm.addEventListener('change', function () { Y.state.setSetting('contrib', cm.checked); });
-    Y.bus.on('settings', function (k) { if (k === '*' || k === 'theme') applyTheme(); if (k === '*' || k === 'contrib') syncToggles(); });
+    vm.addEventListener('change', function () { Y.state.setSetting('schematicValues', vm.checked); });
+    Y.bus.on('settings', function (k) { if (k === '*' || k === 'theme') applyTheme(); if (k === '*' || k === 'contrib' || k === 'schematicValues') syncToggles(); });
     applyTheme(); syncToggles();
 
     $('#about-version').textContent = Y.version;
