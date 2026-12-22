@@ -447,9 +447,9 @@ function makeEl(tag) {
       if (/models_1_elements\.txt/.test(url)) return { ok: true, text: async () => '' };
       return { ok: false };
     };
-    const origAddEntry = Y.modelRank.addEntry;
+    const origRanking = Y.modelRank.ranking;
     let addCalls = 0;
-    Y.modelRank.addEntry = function () { addCalls++; return origAddEntry.apply(this, arguments); };
+    Y.modelRank.ranking = function (max) { const table = origRanking(max), add = table.add; table.add = e => { addCalls++; return add(e); }; return table; };
     Y.pool = require('./pool_rounds.js')((jobs, onRes) => {
         const res = jobs.map(j => ({ id: j.id, ok: true, p: Float64Array.from([10, 1e-5]), se: Float64Array.from([0.1, 0.1]),
           atBound: new Uint8Array(2), chi2w: 1e-6, chi2red: 1e-7, r2: 1, dof: 18, n: 10, iter: 2, nev: 6, msg: 'converged',
@@ -491,7 +491,7 @@ function makeEl(tag) {
       return 'apply';
     };
     await Y.modelSearch.open();
-    Y.modelRank.addEntry = origAddEntry;
+    Y.modelRank.ranking = origRanking;
     assert.strictEqual(addCalls, 1, 'retain/stop must add entry only once even across Stop + Apply + close, got ' + addCalls);
     assert(statsEmits > 0, 'applying model search circuit must emit stats');
   }

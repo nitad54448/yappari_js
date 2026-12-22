@@ -14,6 +14,11 @@
  *              the measured window can show (frequencies and |Z| of the data), k standard deviations to either end; normal
  *              for n, α, β. A parameter the data do not determine costs little and gains nothing; a sharply determined one
  *              costs ln(prior width / posterior width): the Occam factor that replaces the k ln m of BIC.
+ *              Residuals that vary smoothly with frequency (a systematic misfit) are not independent, and counting each point
+ *              would let any circuit that follows the misfit a little better win by hundreds of ln units, whatever its prior.
+ *              So ln L and JᵀJ are multiplied by share = (1 − ρ) / (1 + ρ), the fraction of independent points of a series
+ *              with the correlation ρ of neighbours. ρ is that of the residuals of the best fit of the search, and share is
+ *              the same for all circuits. Random residuals: ρ ≈ 0, share ≈ 1. Y.modelRank.ranking keeps it up to date.
  *  Equivalent circuits: the same elements and model curves that differ on the data by less than EQUIV of the residuals
  *  (Voigt and ladder forms, which give the same spectra) form one class, ranked as one model: its prior is the highest
  *  prior among its written forms and its evidence the mean over them, so a model that the catalogue writes in many ways
@@ -152,15 +157,17 @@ Y.modelRank = (function () {
   }
 
   // ---------------------------------------------------------------- evidence
-  // o: { prog, p, jtj (nf×nf natural JᵀJ of the weighted residuals), free (optional indices in prog), chi2 (weighted), m (2N), sigma (measured σ), energy }
+  // o: { prog, p, jtj (nf×nf natural JᵀJ of the weighted residuals), free (optional indices in prog), chi2 (weighted), m (2N), sigma (measured σ), energy,
+  //      share (optional: fraction of independent points, default 1) }
   // -> { lnZ, lnL, lnPrior, logdet } or null without a usable curvature
   function evidence(o, priors, ranges) {
     var free = o.free, k = free ? free.length : o.prog.names.length, H = o.jtj;
     if (!k || !H || H.length !== k * k || !(o.chi2 >= 0)) return null;
     var s2 = o.sigma ? 1 : Math.max(o.chi2 / o.m, 1e-300 * (o.energy || 1));
     var lnL = o.sigma ? -o.chi2 / 2 : -(o.m / 2) * Math.log(Math.max(o.chi2 / (o.energy || 1), 1e-300));
-    var A = new Float64Array(k * k), lnPrior = 0, i, j;
-    for (i = 0; i < k * k; i++) A[i] = H[i] / s2;
+    var A = new Float64Array(k * k), lnPrior = 0, share = o.share > 0 ? o.share : 1, i, j;
+    lnL *= share;
+    for (i = 0; i < k * k; i++) A[i] = share * H[i] / s2;
     for (j = 0; j < k; j++) {
       var pj = free ? free[j] : j;
       if (!(pj >= 0 && pj < o.prog.names.length)) return null;
@@ -236,6 +243,57 @@ Y.modelRank = (function () {
   // log of the total weight: the classes in the table and those that left it (other, from sink)
   function logTotal(classes, other) { return classes.reduce(function (s, cl) { return logAddExp(s, cl.lw); }, other == null ? -Infinity : other); }
 
-  return { canon: canon, elementKey: elementKey, structure: structure, parsePriors: parsePriors, builtin: builtin, weightOf: weightOf, logPrior: logPrior,
+  // ---------------------------------------------------------------- correlated residuals
+  // correlation of neighbours in a series of residual pairs r = [re0, im0, re1, im1, ...] in the order of frequency
+  function correlation(r) {
+    var a = 0, b = 0;
+    for (var i = 0; i < r.length; i++) { b += r[i] * r[i]; if (i > 1) a += r[i] * r[i - 2]; }
+    return b > 0 ? a / b : 0;
+  }
+  function independentShare(rho) { var r = Math.min(0.98, Math.max(0, rho || 0)); return (1 - r) / (1 + r); }
+
+  // The table of a search: rows (classes, best first), other (log weight of what left the table), share. Entries with a
+  // function at(share) -> ln evidence are ranked with the share of the best fit so far. settle() ranks them again when a
+  // better fit has changed the share, and returns true when it did. For this the entries are kept, at most POOL of them:
+  // beyond that only those that would be among the KEEP best for one of the shares in GRID.
+  var POOL = 3000, KEEP = 500, GRID = [1, 0.3, 0.1, 0.03];
+  function ranking(max) {
+    var T = { rows: [], other: -Infinity, share: 1 }, pool = [], best = null, lost = GRID.map(function () { return -Infinity; });
+    function sink(lw) { T.other = logAddExp(T.other, lw); }
+    function weigh(e, share) { return e.weight > 0 ? e.at(share) + Math.log(e.weight) : -Infinity; }
+    function trim() {
+      var keep = pool.map(function () { return false; });
+      var values = GRID.map(function (s) { return pool.map(function (e) { return weigh(e, s); }); });
+      values.forEach(function (v) {
+        v.map(function (_, i) { return i; }).sort(function (i, j) { return v[j] - v[i]; }).slice(0, KEEP).forEach(function (i) { keep[i] = true; });
+      });
+      values.forEach(function (v, g) { v.forEach(function (x, i) { if (!keep[i]) lost[g] = logAddExp(lost[g], x); }); });
+      pool = pool.filter(function (_, i) { return keep[i]; });
+    }
+    function place(e) { e.lnZ = e.at(T.share); e.lw = e.weight > 0 ? e.lnZ + Math.log(e.weight) : -Infinity; }
+    T.add = function (e) {
+      if (e.at) {
+        pool.push(e); if (pool.length > POOL) trim();
+        if (!best || e.chi2 < best.chi2) best = e;
+        place(e);
+      }
+      return addEntry(T.rows, e, max, sink);
+    };
+    T.settle = function () {
+      var share = best ? independentShare(best.rho) : 1;
+      if (Math.abs(Math.log(share / T.share)) < 0.02) return false;
+      T.share = share; T.rows.length = 0;
+      var near = 0;
+      GRID.forEach(function (s, g) { if (Math.abs(Math.log(s / share)) < Math.abs(Math.log(GRID[near] / share))) near = g; });
+      T.other = lost[near];
+      pool.forEach(place);
+      pool.sort(function (a, b) { return b.lw - a.lw; });
+      pool.forEach(function (e, i) { if (i < KEEP) addEntry(T.rows, e, max, sink); else sink(e.lw); });
+      return true;
+    };
+    return T;
+  }
+
+  return { canon: canon, correlation: correlation, independentShare: independentShare, ranking: ranking, elementKey: elementKey, structure: structure, parsePriors: parsePriors, builtin: builtin, weightOf: weightOf, logPrior: logPrior,
            paramPrior: paramPrior, evidence: evidence, equivalent: equivalent, addEntry: addEntry, logTotal: logTotal, logAddExp: logAddExp, EQUIV: EQUIV };
 })();

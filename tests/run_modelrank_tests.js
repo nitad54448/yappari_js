@@ -147,4 +147,39 @@ test('evidence supports fixed parameters via free indices and class tracks highe
   assert.equal(rows[0].priorCanon, '[R(CR)(CR)]');
 });
 
+test('correlated residuals: share of independent points', () => {
+  const n = 200, white = Float64Array.from({ length: 2 * n }, gauss), smooth = Float64Array.from({ length: 2 * n }, (_, i) => Math.sin((i >> 1) / 15) + (i & 1));
+  assert(Math.abs(R.correlation(white)) < 0.2 && R.correlation(smooth) > 0.9, R.correlation(white) + ' ' + R.correlation(smooth));
+  assert.equal(R.independentShare(-0.3), 1); assert.equal(R.independentShare(0), 1); assert(Math.abs(R.independentShare(0.5) - 1 / 3) < 1e-12);
+  assert.equal(R.correlation(new Float64Array(6)), 0);
+  // the evidence is the same with share 1, and falls by (1 - share) ln L plus the wider posterior
+  const f = Y.dataops.logspace(1e5, 1e-1, 51), d = spectrum('R(RQ)', [20, 1000, 1e-6, 0.85], f, 0.01);
+  const metric = M.scoring(d, 'mod2', 0, { mode: 'bayes', priors: R.builtin() }), e = search('R(RQ)', d, metric);
+  assert.equal(e.at(1), e.lnZ); assert(Math.abs(e.rho) < 0.35, 'random noise: rho ' + e.rho);
+  const lnL = -51 * Math.log(e.chi2 / metric.energy);
+  assert(e.at(0.2) > e.lnZ - 0.8 * lnL && e.at(0.2) < e.lnZ - 0.8 * lnL + 0.5 * 4 * Math.log(5) + 1e-6, 'share 0.2');
+  // the order of the points in the file does not matter
+  const o = Array.from(f, (_, i) => (i * 7) % 51), pick = a => Float64Array.from(o, i => a[i]), d2 = { f: pick(d.f), zr: pick(d.zr), zi: pick(d.zi) };
+  const e2 = M.assess(M.candidate('R(RQ)', allowed, 3), e.result, d2, M.scoring(d2, 'mod2', 0, { mode: 'bayes', priors: R.builtin() }));
+  assert(Math.abs(e2.rho - e.rho) < 1e-9);
+});
+
+test('ranking: a smooth misfit lowers the value of a better fit; random residuals change nothing', () => {
+  // an unpublished circuit that fits better by 100 ln units against a published one
+  const entry = (cdc, lnL, weight, chi2, rho) => ({ cdc, key: cdc, parameters: 5, rms: 1, curve: null, weight, chi2, rho, at: s => s * lnL });
+  for (const [rho, first] of [[0, 'odd'], [0.9, 'known']]) {
+    const T = R.ranking(100); T.add(entry('known', 900, 30, 2, 0.95)); T.add(entry('odd', 1000, 1e-5, 1, rho));
+    assert.equal(T.rows[0].rep.cdc, 'odd'); assert.equal(T.settle(), rho > 0); assert.equal(T.settle(), false);
+    assert.equal(T.rows[0].rep.cdc, first, 'rho ' + rho); assert.equal(T.rows.length, 2);
+  }
+  // more entries than are kept: the same table and total as from all of them
+  const T = R.ranking(100), all = [];
+  for (let i = 0; i < 5000; i++) { const e = entry('c' + i, 900 + 100 * rnd(), Math.exp(12 * rnd() - 9), 2 + rnd(), 0.5); all.push(e); T.add(e); }
+  const last = entry('best', 1001, 1e-6, 1, 0.8); all.push(last); T.add(last); assert(T.settle());
+  const want = all.map(e => [e.cdc, e.at(T.share) + Math.log(e.weight)]).sort((a, b) => b[1] - a[1]);
+  assert.deepEqual(T.rows.map(r => r.rep.cdc), want.slice(0, 100).map(x => x[0]));
+  const total = want.reduce((s, x) => R.logAddExp(s, x[1]), -Infinity);
+  assert(Math.abs(R.logTotal(T.rows, T.other) - total) < 0.1, R.logTotal(T.rows, T.other) + ' ' + total);
+});
+
 console.log(checks + ' model ranking checks passed.');

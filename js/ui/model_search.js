@@ -9,12 +9,15 @@
  * lowest minimum more often than a few long ones, in the same time.
  * Order: the workers take their fits from one queue (Y.pool.fitQueue): full fits first, then the short fits of the
  * circuit in turn, and the next circuit of the catalogue is prepared only when a worker has nothing else to do.
+ * Exponent of Q: at least N_MIN in the search. A CPE with n near 0 is a resistor that may vary a little with frequency; a
+ * few of them follow any smooth curve, so circuits without resistors would win on clean data. A fit that ends at this
+ * limit is rejected (quality).
  * Converged fits are kept; parameters at a limit or with a large standard error are noted in the table (and can be
  * discarded by the user), since a poorly determined parameter does not make the circuit wrong. */
 Y.modelSearch = (function () {
   'use strict';
   var kinds = ['R', 'C', 'L', 'Q', 'W', 'Wo', 'Ws', 'G', 'HN'];
-  var START_CHOICES = [8, 16, 32, 64], DEFAULT_STARTS = 32, DRAWS = 16, SHORT = 30, FINISH = 6, CHUNK = 16, CHUNK_FULL = 3, GROUP = 1e-3, SAME_MIN = 1e-6;
+  var START_CHOICES = [8, 16, 32, 64], DEFAULT_STARTS = 32, DRAWS = 16, SHORT = 30, FINISH = 6, CHUNK = 16, CHUNK_FULL = 3, GROUP = 1e-3, SAME_MIN = 1e-6, N_MIN = 0.4;
   function why() {
     if (Y.state.S.busy) return Y.state.busyText();
     if (Y.app.fitMode() !== 'single') return 'Model search fits one dataset: choose Individual in the Fit options panel.';
@@ -94,6 +97,7 @@ Y.modelSearch = (function () {
     c.prog.params.forEach(function (pp) {
       var d = Y.paramDefault(pp.kind, pp.pi), a = d.min, b = d.max;
       if (!isFinite(a) || !isFinite(b) || !(a < b)) throw new Error('Invalid bounds for ' + pp.name);
+      if (pp.kind === 'Q' && pp.pi === 1 && b > N_MIN) a = Math.max(a, N_MIN);
       if (pp.pi === 0) el = { w: logUniform(rng, ranges.wmin, ranges.wmax), w2: logUniform(rng, ranges.wmin, ranges.wmax),
                               z: logUniform(rng, ranges.zmin, ranges.zmax), n: 0.6 + 0.4 * rng(), b: 0.5 + 0.5 * rng() };
       var v = guess(pp.kind, pp.pi, el);
@@ -135,7 +139,7 @@ Y.modelSearch = (function () {
   // ---------------------------------------------------------------- quality of a fit
   // Core fit.se stores relative standard errors in percent, not absolute errors.
   // reject: why the fit cannot be ranked (failed, not converged) or is discarded by the user's filters
-  // (filters.bounds: a parameter at a limit; filters.se: a standard error above filters.maxSE %). notes: what is weak.
+  // (Q with n at N_MIN; filters.bounds: a parameter at a limit; filters.se: a standard error above filters.maxSE %). notes: what is weak.
   function quality(c, result, filters) {
     filters = filters || {};
     var names = c.prog.names, n = names.length, maxSE = filters.maxSE > 0 ? filters.maxSE : 50, notes = [];
@@ -144,8 +148,10 @@ Y.modelSearch = (function () {
     if (!/^converged/.test(result.msg || '')) return { reject: 'not converged', notes: notes };
     if (!result.atBound || result.atBound.length !== n || !result.se || result.se.length !== n)
       return { reject: 'missing fit diagnostics', notes: notes };
-    var atLimit = [], poor = [], undetermined = [];
+    var atLimit = [], poor = [], undetermined = [], pp = c.prog.params;
     for (var j = 0; j < n; j++) {
+      if (result.atBound[j] && pp[j].kind === 'Q' && pp[j].pi === 1 && result.p[j] <= N_MIN * (1 + 1e-6))
+        return { reject: 'exponent of a CPE at ' + N_MIN, notes: notes };
       if (result.atBound[j]) { atLimit.push(names[j]); continue; }
       var se = result.se[j];
       if (!isFinite(se) || se < 0) undetermined.push(names[j]);
@@ -173,9 +179,10 @@ Y.modelSearch = (function () {
       wi[i] = sigma ? 1 / data.si[i] : Math.sqrt(weights[i]);
       var r = data.zr[i] * wr[i], v = data.zi[i] * wi[i]; energy += r * r + v * v;
     }
+    var byFreq = Array.from({ length: n }, function (_, k) { return k; }).sort(function (a, b) { return data.f[a] - data.f[b]; });
     if (!isFinite(energy)) throw new Error('Weighted data exceed numeric range; rescale the dataset.');
     opts = opts || {};
-    return { wr: wr, wi: wi, sigma: !!sigma, energy: energy > 0 ? energy : 1, penalty: penalty == null ? 1 : penalty,
+    return { wr: wr, wi: wi, byFreq: byFreq, sigma: !!sigma, energy: energy > 0 ? energy : 1, penalty: penalty == null ? 1 : penalty,
              mode: opts.mode === 'bayes' ? 'bayes' : 'bic', priors: opts.priors || Y.modelRank.builtin(), ranges: opts.ranges || dataRanges(data) };
   }
   // entry of one fit: score (BIC form, higher is better), lw (log weight used for ranking and probabilities: log posterior,
@@ -183,7 +190,7 @@ Y.modelSearch = (function () {
   function assess(c, result, data, metric) {
     if (!result.ok || !result.p || Array.from(result.p).some(function (p) { return !isFinite(p); })) return null;
     metric = metric || scoring(data, 'mod2', 1);
-    var n = data.f.length, z = Y.circuit.impedance(c.prog, data.f, result.p), sum = 0, weighted = 0, samples = [], curve = new Float64Array(2 * n);
+    var n = data.f.length, z = Y.circuit.impedance(c.prog, data.f, result.p), sum = 0, weighted = 0, samples = [], curve = new Float64Array(2 * n), res = new Float64Array(2 * n);
     var step = Math.max(1, Math.ceil(n / 128));
     for (var i = 0; i < n; i++) {
       var scale = Math.max(Math.hypot(data.zr[i], data.zi[i]), 1e-30);
@@ -192,7 +199,7 @@ Y.modelSearch = (function () {
       curve[2 * i] = z.re[i] / scale; curve[2 * i + 1] = z.im[i] / scale;
       sum += r * r + v * v;
       var rw = (z.re[i] - data.zr[i]) * metric.wr[i], iw = (z.im[i] - data.zi[i]) * metric.wi[i];
-      weighted += rw * rw + iw * iw;
+      weighted += rw * rw + iw * iw; res[2 * i] = rw; res[2 * i + 1] = iw;
       if (i % step === 0 || i === n - 1) samples.push([Math.log10(data.f[i]), 100 * r, 100 * v]);
     }
     samples.sort(function (a, b) { return a[0] - b[0]; });
@@ -205,10 +212,17 @@ Y.modelSearch = (function () {
     var e = { cdc: c.prog.cdc, elements: c.elements, parameters: c.prog.names.length, score: score, lw: score / 2,
       rms: 100 * Math.sqrt(mse), samples: samples, result: result, chi2: weighted, curve: curve, key: c.key || '', canon: c.canon || '' };
     if (metric.mode === 'bayes') {
-      var ev = Y.modelRank.evidence({ prog: c.prog, p: result.p, jtj: result.jtj, free: result.free, chi2: weighted, m: m, sigma: metric.sigma, energy: metric.energy },
-                                    metric.priors, metric.ranges);
+      // ln evidence when only the fraction share of the points is independent (Y.modelRank.ranking)
+      e.at = function (share) {
+        var ev = Y.modelRank.evidence({ prog: c.prog, p: result.p, jtj: result.jtj, free: result.free, chi2: weighted, m: m, sigma: metric.sigma, energy: metric.energy, share: share },
+                                      metric.priors, metric.ranges);
+        return ev ? ev.lnZ : (-share * loss - c.prog.names.length * Math.log(m)) / 2;   // no curvature: BIC approximation
+      };
+      var sorted = new Float64Array(2 * n);
+      metric.byFreq.forEach(function (from, to) { sorted[2 * to] = res[2 * from]; sorted[2 * to + 1] = res[2 * from + 1]; });
+      e.rho = Y.modelRank.correlation(sorted);
       e.weight = Y.modelRank.weightOf(metric.priors, e.canon);
-      e.lnZ = ev ? ev.lnZ : (score + metric.penalty * c.elements * Math.log(m)) / 2;   // no curvature: BIC approximation
+      e.lnZ = e.at(1);
       e.lw = e.weight > 0 ? e.lnZ + Math.log(e.weight) : -Infinity;
     } else e.lnZ = e.lw;
     return e;
@@ -356,8 +370,7 @@ Y.modelSearch = (function () {
     try { metric = scoring(data, st.weight, penalty, { mode: mode, ranges: ranges }); }
     catch (e) { Y.ui.toast(Y.ui.sentence(e.message), 'err'); return; }
     var settings = { method: st.method, weight: st.weight, maxIter: st.maxIter, tol: st.tol, hessian: mode === 'bayes' };
-    var rows = [], selected = null, stopped = false, closed = false, active = null, controller = new AbortController(), logOther = -Infinity;
-    function sink(lw) { logOther = Y.modelRank.logAddExp(logOther, lw); }
+    var ranked = Y.modelRank.ranking(100), rows = ranked.rows, selected = null, stopped = false, closed = false, active = null, controller = new AbortController();
     var activeModels = [], priorText = '';
     var scanned = 0, listed = 0, fitted = 0, invalid = 0, excluded = 0, attempts = 0, rejected = 0, total = null, workers = workerCount(), label = 'Loading catalogue', dirty = true;
     var sortKey = 'score', ascending = false;
@@ -368,9 +381,10 @@ Y.modelSearch = (function () {
                    ['status', 'Fit status', 'c-status'], ['notes', 'Notes', 'c-notes'], ['residuals', 'Residuals', 'c-res']];
     body.innerHTML = '<p class="search-status" role="status"></p><progress class="search-progress" aria-label="Model search progress"></progress>' +
       '<p class="search-note" role="alert"></p>' +
-      '<details class="search-how"><summary>How the ranking works, and the counts of this search</summary><p class="search-count"></p><p>' + (mode === 'bayes' ? 'Ranked by posterior probability: Laplace evidence of the fit (fit quality and an Occam factor for each parameter, against priors scaled to the measured window) × literature prior of the circuit (Prior: its weight in catalog/priors.txt). ' :
+      '<details class="search-how"><summary>How the ranking works, and the counts of this search</summary><p class="search-count"></p><p>' + (mode === 'bayes' ? 'Ranked by posterior probability: Laplace evidence of the fit (fit quality and an Occam factor for each parameter, against priors scaled to the measured window) × literature prior of the circuit (Prior: its weight in catalog/priors.txt). When the residuals of the best fit vary smoothly with frequency, the points count as fewer independent ones, so a slightly better fit does not outweigh the prior; if that share is low, try more elements. ' :
         'Ranked by BIC (fit weighting, ln m per parameter and λ ln m per element); P % from BIC weights. ') +
       'P % is relative to all circuits searched (equivalent ones counted once); Δ ln P against the best. Equivalent: circuits with the same elements whose model curves differ by less than ' + (100 * Y.modelRank.EQUIV) + '% of the residuals (they cannot be told apart on these data) are one row, ranked as one model (highest prior of its forms, mean evidence); choose one in the list to apply it. ' +
+      'Circuits that need a CPE with n of ' + N_MIN + ' or less are rejected: such a CPE stands for a resistor. ' +
       nStarts + ' starts per circuit (seed ' + seed + '), each with a short fit of up to ' + SHORT + ' iterations; the best ' + FINISH + ' different ones are fitted to the end with your fit settings. Notes: parameters at a limit or with a standard error above ' + filters.maxSE + '%' +
       (filters.bounds || filters.se ? '; circuits with ' + [filters.bounds ? 'a parameter at a limit' : '', filters.se ? 'such a standard error' : ''].filter(Boolean).join(' or ') + ' are discarded' : '') +
       '. Same minimum: starts whose short fit led to the best fit. Residuals: Zr solid, Zi dashed, normalized by |Z|. Click a row to select it; click a column title to sort.</p></details>' +
@@ -402,7 +416,17 @@ Y.modelSearch = (function () {
       item.retained = true;
       if (e === item.best) e.hits = item.hits;
       e.starts = item.started; e.lo = item.job0.lo; e.hi = item.job0.hi;
-      if (Y.modelRank.addEntry(rows, e, 100, sink)) dirty = true;
+      if (ranked.add(e)) dirty = true;
+    }
+    // ranks again when a better fit has changed the share of independent points; the chosen row stays chosen
+    function settle() {
+      var was = selected;
+      if (!ranked.settle()) return;
+      dirty = true;
+      if (!was) return;
+      var cdc = was.pick || was.rep.cdc;
+      selected = rows.find(function (cl) { return cl.members.some(function (m) { return m.cdc === cdc; }); }) || null;
+      if (selected && was.pick) selected.pick = was.pick;
     }
     // all fits of a circuit are done
     function finished(item) { fitted++; if (item.kept) retain(item); else rejected++; }
@@ -410,15 +434,17 @@ Y.modelSearch = (function () {
       var wasStopped = stopped;
       stopped = true; controller.abort(); if (active) active.cancel();
       activeModels.forEach(retain); activeModels = [];
-      if (!wasStopped) { label = 'Stopped, results kept'; if (!selected && rows.length) selected = rows[0]; dirty = true; render(); }
+      if (!wasStopped) { label = 'Stopped, results kept'; settle(); if (!selected && rows.length) selected = rows[0]; dirty = true; render(); }
     }
     function render() {
       if (closed) return;
+      if (!stopped && !holdSelect) settle();
       body.querySelector('.search-status').textContent = total === null ? label + (stopped ? '.' : ', counting eligible models…') :
         label + ' · ' + fitted + ' of ' + total + ' models done' + (stopped || fitted >= total ? '' : ', ' + (total - fitted) + ' remaining') + '.';
       body.querySelector('.search-count').textContent = scanned + ' models scanned · ' + (listed ? listed + ' added from catalog/priors.txt · ' : '') + fitted + ' circuits fitted · ' + attempts + ' fits completed · ' +
         invalid + ' invalid/skipped · ' + (excluded ? excluded + ' excluded (prior weight 0) · ' : '') +
-        rejected + ' rejected (no converged fit' + (filters.bounds || filters.se ? ', or discarded by your filters' : '') + ') · ' + workers + ' workers' + (priorText ? ' · ' + priorText : '') + '.';
+        rejected + ' rejected (no converged fit, or n of a CPE at ' + N_MIN + (filters.bounds || filters.se ? ', or discarded by your filters' : '') + ') · ' + workers + ' workers' + (priorText ? ' · ' + priorText : '') +
+        (mode === 'bayes' && rows.length ? ' · independent points: ' + pct(100 * ranked.share) + ' %' : '') + '.';
       var progress = body.querySelector('.search-progress');
       if (total !== null) { progress.max = Math.max(1, total); progress.value = total ? fitted : 1; }
       else if (stopped) { progress.max = 1; progress.value = 0; }           // a stopped search: no running bar
@@ -438,7 +464,7 @@ Y.modelSearch = (function () {
         th.setAttribute('aria-sort', key === sortKey ? (ascending ? 'ascending' : 'descending') : 'none');
         th.querySelector('button').textContent = col[1] + (key === sortKey ? (ascending ? ' ↑' : ' ↓') : '');
       });
-      var best = rows.length ? rows[0].lw : 0, logTotal = Y.modelRank.logTotal(rows, logOther);
+      var best = rows.length ? rows[0].lw : 0, logTotal = Y.modelRank.logTotal(rows, ranked.other);
       displayRows(rows, sortKey, ascending).forEach(function (cl) {
         var r = cl.rep, tr = document.createElement('tr'); tr._cl = cl; tr.tabIndex = 0; tr.className = cl === selected ? 'selected' : '';
         if (cl === selected) tr.setAttribute('aria-current', 'true');      // the row chosen for Apply (aria-selected is for grids)
@@ -461,6 +487,8 @@ Y.modelSearch = (function () {
             if (ev && ev.key === 'Escape' && holdSelect === sel) { holdSelect = null; selectMouse = false; render(); }
           };
           sel.onchange = function () {
+            // the table may have been ranked again while the list was open
+            cl = rows.find(function (x) { return x.members.some(function (m) { return m.cdc === sel.value; }); }) || cl;
             cl.pick = sel.value; selected = cl; dirty = true;
             if (selectMouse) { holdSelect = null; selectMouse = false; render(); }
             else syncSelection(table);
@@ -577,7 +605,7 @@ Y.modelSearch = (function () {
         await active.promise; active = null;
         if (!stopped) {
           stopped = true; label = !total ? 'No eligible models' : rows.length ? 'Search complete. The top circuit is selected' : 'Search complete. No circuit converged';
-          if (!selected && rows.length) selected = rows[0];
+          settle(); if (!selected && rows.length) selected = rows[0];
           focusAfter = !buttons || !dlgEl || !document.activeElement || !dlgEl.contains(document.activeElement) || document.activeElement === buttons[0];
           dirty = true; render();
         }

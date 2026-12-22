@@ -72,6 +72,12 @@ test('quality: failures rejected; limits and large SE noted, discarded only on r
  assert.equal(M.unreliable(c,{...good,atBound:[1],se:[NaN]},{bounds:true}),'parameter at a limit');
  assert.equal(M.unreliable(c,{...good,se:[50]},{se:true}),'');
 });
+test('exponent of a CPE: not below 0.4 in the search, a fit that ends there is rejected',()=>{
+ const q=M.candidate('R(RQ)',allowed,3),at=q.prog.names.indexOf('Q1_n'),rg=M.dataRanges(data),lo=()=>M.startValues(q,()=>.5,rg).lo[at];
+ const fit=(n,b)=>{const p=[1,1,1,1],atBound=[0,0,0,0];p[at]=n;atBound[at]=b;return M.quality(q,{ok:true,p,msg:'converged',se:[1,1,1,1],atBound});};
+ assert.equal(lo(),0.4);assert(/CPE/.test(fit(0.4,1).reject));assert.equal(fit(0.41,0).reject,'');assert.equal(fit(1.2,1).reject,'');assert.equal(fit(1.2,1).notes.length,1);
+ const old=Y.elementOverrides;Y.elementOverrides={Q:[{},{min:0.6}]};try{assert.equal(lo(),0.6);assert.equal(fit(0.6,1).reject,'');}finally{Y.elementOverrides=old;}
+});
 test('same minimum counts the starts of every group that ends at the best fit',()=>{
  const c=M.candidate('R',allowed,1),item=M.newItem(c,1),e=(chi2,lw)=>({chi2,lw}),good={reject:'',notes:[]};
  M.consider(item,e(2,1),good,7);M.consider(item,e(1,5),good,3);assert.equal(item.hits,3);
