@@ -102,9 +102,9 @@ Y.schematic = (function () {
       svg.innerHTML = '<text class="empty" x="280" y="45">The circuit is empty. Pick an element above or type a circuit code.</text>';
       return;
     }
-    // enlarge small circuits to the space available (up to 1.8x); large ones scroll at 1:1
+    // enlarge small circuits to the space available (up to 2.2x); large ones scroll at 1:1
     var box = svg.parentNode, s = 1;
-    if (box && box.clientWidth) s = Math.max(1, Math.min(1.8, (box.clientWidth - 64) / m.w, (box.clientHeight - 64) / m.h));
+    if (box && box.clientWidth) s = Math.max(1, Math.min(2.2, (box.clientWidth - 64) / m.w, (box.clientHeight - 64) / m.h));
     svg.setAttribute('viewBox', '0 0 ' + m.w + ' ' + m.h);
     svg.setAttribute('width', Math.round(m.w * s)); svg.setAttribute('height', Math.round(m.h * s));
     svg.innerHTML = m.body;

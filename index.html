@@ -68,9 +68,10 @@
         <label title="Used by all three plots: g(τ) is placed at f = 1/(2πτ), the spectra at τ = 1/(2πf)">Axis <select id="drt-x"><option value="f">f /Hz</option><option value="tau">τ /s</option></select></label>
         <button type="button" data-plot-action="auto" title="Distributions of the selected datasets; spectra, residuals and peaks of the first one. Drag to zoom, double-click to reset.">Autoscale</button>
         <span class="tool-gap"></span>
-        <button type="button" id="drt-all" title="Computes the DRT of every selected dataset with these settings and saves the distributions, the rebuilt spectra and the peaks to a text file">Save DRT…</button>
+        <button type="button" id="drt-all" title="Computes the DRT of every selected dataset with these settings and saves the distributions, the rebuilt spectra and the peaks to a text file">Save DRT</button>
         <button type="button" data-plot-action="png" title="Saves the open plot">Save PNG</button>
       </div>
+      <div class="drt-sum" id="drt-sum"></div>
       <div class="drt-views" id="drt-views">
         <div class="drt-view" data-sec="g"><div class="plot-host" id="drt-g"></div></div>
         <div class="drt-view" data-sec="z"><div class="plot-host" id="drt-z"></div></div>
@@ -95,9 +96,11 @@
         <select id="templates" aria-label="Templates"></select>
         <label class="chk" title="Each part of the series chain in its own colour: dashed curves on the Nyquist, Zr, Zi and |Z| plots, coloured in this drawing (also in the plot Options menu)"><input type="checkbox" id="contrib-model"> Show contributions</label>
         <span class="tool-gap"></span>
-        <button type="button" id="node-del">Delete</button>
-        <button type="button" id="node-undo">Undo last action</button>
-        <button type="button" id="node-clear">Clear</button>
+        <span class="tool-group" role="group" aria-label="Edit the circuit">
+          <button type="button" id="node-del" title="Remove the element or group selected in the drawing (Delete)">Delete</button>
+          <button type="button" id="node-undo" title="Undo the last change: circuit, parameters or data, as Data, Undo (Ctrl+Z in the drawing)">Undo</button>
+          <button type="button" id="node-clear" title="Empty the circuit (Undo brings it back)">Clear</button>
+        </span>
       </div>
       <p class="model-hint" id="model-hint" role="status"></p>
       <div class="schematic" id="schematic-box" tabindex="0" role="application" aria-roledescription="circuit drawing" aria-label="Circuit drawing" aria-describedby="schematic-keys"><svg id="schematic" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg></div>

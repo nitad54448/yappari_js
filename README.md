@@ -249,7 +249,9 @@ R(RQ)(Q[RW])   =   R1 + (R2 ‖ Q1) + (Q2 ‖ (R3 + W1))
 Any depth of nesting is allowed. Numbers name the elements (`R1`, `Q2`); missing numbers are added, so the code
 shown is always numbered: `R1(R2Q1)(Q2[R3W1])`. Spaces, commas and dashes are ignored. Editing the circuit keeps
 the values of the parameters whose element still exists, and an element that comes back (Undo) gets its old values
-back. The text next to *Apply* gives the number of parameters of the applied circuit, or *No circuit*.
+back. The text next to *Apply* gives the number of parameters of the applied circuit, or *No circuit*. The code is
+checked as it is typed: an error is shown at once (with the circuit still in use), and a valid code that differs from
+it is announced as *Not applied yet* with its number of parameters, *Apply* standing out until Enter or a click applies it.
 
 ### Drawing editor (Model tab)
 
@@ -258,7 +260,7 @@ back. The text next to *Apply* gives the number of parameters of the applied cir
 2. Choose where the next element goes: **In series**, **In parallel** or **Replace**.
 3. Click an element of the palette, or pick a **template**.
 
-*Delete* removes the selection, *Undo last action* (Ctrl+Z) uses the same chronological history as Data → Undo: circuit edits, parameter changes and data operations are undone in order, including their fit statistics. *Clear* empties the circuit, Esc deselects.
+*Delete* removes the selection, *Undo* (Ctrl+Z) uses the same chronological history as Data → Undo: circuit edits, parameter changes and data operations are undone in order, including their fit statistics. *Clear* empties the circuit, Esc deselects.
 *Show contributions* (or `contrib`) colours each part of the series chain in the drawing, with the colours of the
 contributions on the plots (see [What is drawn](#what-is-drawn)).
 
@@ -605,10 +607,15 @@ $$Z(\omega) = R_\infty + R_\text{pol}\int_{-\infty}^{\infty} \frac{g(\tau)}{1 + 
 * **Data**: Zr and Zi, Zi only or Zr only.
 * **λ** (or iterations for Gold): slider, value and **Search λ…** (see below). Larger λ = smoother g, larger misfit. The slider spans λ = 10⁻⁶ … 1
   (Gold: 100 … 100 000 iterations); a value typed outside it (λ from 10⁻¹² to 10³, Gold from 1 iteration) widens it.
-* **Show**: g (distribution), Spectrum (measured and rebuilt Zr, −Zi), Residuals (|ΔZ|), Peaks (table).
+* **Show**: g (distribution, normalised to an area of 1 over ln τ), Spectrum (measured and rebuilt Zr, −Zi),
+  Residuals (Zr − Zr drt and Zi − Zi drt, signed, absolute or % of |Z| as the *Residuals* setting says), Peaks (table).
 * **Axis**: frequency (g placed at $f = 1/(2\pi\tau)$) or time constant (spectra placed at $\tau = 1/(2\pi f)$), for all
   views, so the peaks of g line up with the features of the spectra.
-* **Autoscale**, and on the right **Save DRT…** and **Save PNG** (the view shown).
+* **Autoscale**, and on the right **Save DRT** and **Save PNG** (the view shown).
+
+Under the toolbar, in every view, a line gives the misfit, $R_\infty$, $R_\text{pol}$ and the number of peaks of the
+first selected dataset. With several selected it says that the spectrum, residuals and peaks are those of the first
+one, while g shows them all (up to 12); inductive points are reported there too.
 
 ### Choosing λ: Search λ
 
@@ -621,8 +628,8 @@ cost accuracy. Click the plot to choose another value.
 
 For each peak of g: $f = 1/(2\pi\tau)$, $\tau = \exp(\text{g-weighted mean of } \ln\tau)$,
 $R = R_\text{pol} \times \text{area of the peak}$, $C = \tau / R$, and the fraction of $R_\text{pol}$. Useful as start
-values: each peak is roughly one R‖C (or R‖Q) element. The line below the table gives $R_\infty$, $R_\text{pol}$,
-$\int g\,d\ln\tau$, the misfit, and the grid size.
+values: each peak is roughly one R‖C (or R‖Q) element. The line under the toolbar gives $R_\infty$, $R_\text{pol}$
+and the misfit; the line below the table says how $R_\infty$ was found and gives the grid size.
 
 ### Save DRT
 
@@ -792,7 +799,7 @@ or double-click renames; drag to reorder. `select>>text` selects by name (regula
 | **Report of selected datasets** | HTML: statistics, parameters and six plots per dataset (Nyquist, Zr, Zi with residuals, \|Z\|, phase). Up to 30 datasets it opens in a new tab; otherwise it is downloaded. |
 | **Save project** (Ctrl+S) | JSON: data, masks, labels, circuit, limits, shared flags, settings, parameters and statistics of every dataset, and the Log (its lines, without the *Restore before* buttons: from the opening of the page, or from the project opened last, which brings its own Log). *Open project* restores everything. |
 | **Save PNG** | The current plot. |
-| **Save DRT…** | See [Save DRT](#save-drt). |
+| **Save DRT** | See [Save DRT](#save-drt). |
 | **Settings file** | *Settings → Save settings… / Load settings… / Reset settings*. |
 
 The text files (parameters, data, DRT) write numbers with 9 significant digits.

@@ -190,6 +190,7 @@ body.busy .plot-canvas { cursor: progress; }
 .cdc-msg { color: var(--ink-2); font-size: 12px; }
 .cdc-msg.err { color: var(--err); }
 .cdc-msg.ok { color: var(--ok); }
+.cdc-msg.pending { color: var(--ink); }
 .model-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 3px; overflow: hidden; }
 .seg button { border: 0; border-right: 1px solid var(--rule); border-radius: 0; padding: 5px 11px; }
@@ -202,6 +203,8 @@ body.busy .plot-canvas { cursor: progress; }
 }
 .palette button:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-tint); }
 .tool-gap { flex: 1; }
+/* buttons that belong together wrap as one block (Delete, Undo, Clear), never one by one */
+.tool-group { display: inline-flex; gap: 10px; flex: none; }
 .model-hint { margin: 0; color: var(--ink-2); font-size: 12px; }
 .model-pane.locked .model-head, .model-pane.locked .model-tools { opacity: 0.5; pointer-events: none; }
 .schematic {
@@ -214,7 +217,10 @@ body.busy .plot-canvas { cursor: progress; }
   background-position: -1px -1px;
 }
 .schematic:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
-.schematic svg { display: block; margin: auto; }
+/* the drawing sits in the middle of the box both ways; a drawing larger than the box scrolls (auto margins of a flex
+   item never go below zero, so its top and left stay reachable) */
+.schematic { display: flex; }
+.schematic svg { display: block; margin: auto; flex: none; }
 .schematic .w, .palette .w { stroke: var(--ink-2); stroke-width: var(--schematic-wire); }
 .schematic .sym, .palette .sym { fill: var(--blue); }
 .schematic .sym-line, .palette .sym-line { stroke: var(--blue); stroke-width: var(--schematic-line); fill: none; stroke-linecap: round; stroke-linejoin: round; }
@@ -233,6 +239,7 @@ body.busy .plot-canvas { cursor: progress; }
 .eqs { color: var(--ink-2); }
 .eqs summary { cursor: pointer; padding: 4px 0; }
 .eq .f { font-family: var(--font-code); font-size: 12px; white-space: nowrap; color: var(--ink); }
+.eq sup { font-size: 0.75em; line-height: 0; }
 .eq .pname { font-family: var(--font-code); color: var(--ink); }
 .note { color: var(--ink-2); font-size: 12px; }
 
@@ -547,6 +554,10 @@ body.resizing .plot-canvas { pointer-events: none; }
 .fit-go { display: flex; gap: 8px; margin-top: 4px; }
 
 .drt-pane .drt-view .drt-peaks { max-height: none; min-height: 0; flex: 1 1 auto; overflow: auto; padding: 0 4px; }
+/* DRT summary under the toolbar: misfit, R∞, Rpol, peaks of the first selected dataset, and the inductive warning */
+.drt-sum { padding: 0 2px; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.drt-sum p { margin: 2px 0; }
+.drt-sum .warn { color: var(--warn); }
 /* peaks table: numbers right-aligned under their headings, so their digits line up */
 .drt-peaks table.grid th:not(:first-child), .drt-peaks table.grid td:not(:first-child) { text-align: right; }
 .side .fitbar.on { align-items: stretch; }

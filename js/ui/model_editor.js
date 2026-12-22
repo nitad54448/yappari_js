@@ -1,6 +1,8 @@
 /*  Model tab: circuit code field, element palette, templates, schematic with selection, undo.
  *  Insert modes: in series with the selection, in parallel with it, or replacing it.
  *  Without a selection, new elements are added at the end of the circuit.
+ *  The code in the field is checked while it is typed: an error is shown at once, a valid code that differs from the
+ *  circuit in use is announced as not applied yet (with its parameter count) and Apply becomes the primary button.
  */
 Y.modelEditor = (function () {
   'use strict';
@@ -13,6 +15,10 @@ Y.modelEditor = (function () {
     ['Three RC in series (Voigt)', '(RC)(RC)(RC)']
   ];
   function $(s) { return document.querySelector(s); }
+  function esc(s) { return Y.ui.esc(s); }
+  // powers are written with a caret in the element table (and so in saved files): on screen they are superscripts,
+  // (jω)^n, F·s^(n−1), Ω·s^−½
+  function sup(t) { return esc(t).replace(/\^\(([^)]*)\)/g, '<sup>$1</sup>').replace(/\^([^\s·,/()^]+)/g, '<sup>$1</sup>'); }
   function keyToPath(k) { return k === '' ? [] : k.split('.').map(Number); }
   function nodeFromKey(k) {
     if (k == null || !S.model.tree) return null;
@@ -21,6 +27,29 @@ Y.modelEditor = (function () {
     return nd;
   }
   function msg(text, kind) { var m = $('#cdc-msg'); m.textContent = text || ''; m.className = 'cdc-msg ' + (kind || ''); }
+  function sentence(t) { t = String(t || '').trim(); return /[.!?]$/.test(t) ? t : t + '.'; }
+  // the code typed, against the circuit in use: an error, a change waiting for Apply, or nothing to say. The parameter
+  // count next to the field is that of the circuit in use, so it is hidden while the field holds something else.
+  var typeTimer = 0;
+  function checkTyped() {
+    clearTimeout(typeTimer); typeTimer = 0;
+    var inp = $('#cdc'), src = inp.value.trim(), bad = false, pending = false, text = '';
+    if (src && src !== S.model.cdc) {
+      try {
+        var tree = Y.circuit.parse(src);
+        if (Y.circuit.toCDC(tree) !== S.model.cdc) {
+          var n = Y.circuit.compile(tree).names.length;
+          pending = true; text = 'Not applied yet: ' + n + (n === 1 ? ' parameter' : ' parameters') + '. Press Enter or Apply.';
+        }
+      } catch (e) { bad = true; text = sentence(e.message) + (S.model.cdc ? ' The circuit in use is still ' + S.model.cdc + '.' : ''); }
+    } else if (!src && S.model.cdc) { pending = true; text = 'Empty: Apply clears the circuit.'; }
+    inp.classList.toggle('invalid', bad);
+    if (bad) inp.setAttribute('aria-invalid', 'true'); else inp.removeAttribute('aria-invalid');
+    $('#cdc-apply').classList.toggle('primary', pending);
+    $('#cdc-led').hidden = bad || pending;
+    if (text) msg(text, bad ? 'err' : 'pending');
+    else if (/\b(err|pending)\b/.test($('#cdc-msg').className)) msg('', '');     // other messages (Circuit set.) stay
+  }
   function describe(nd) {
     return nd.t === 'e' ? nd.k + nd.n : (nd.t === 's' ? 'the series group ' : 'the parallel group ') + Y.circuit.toCDC(nd, true);
   }
@@ -70,6 +99,7 @@ Y.modelEditor = (function () {
     var state = $('#cdc-led'), n = S.model.prog ? S.model.prog.names.length : 0;
     state.className = 'cdc-state' + (S.model.prog ? '' : ' none');
     state.textContent = S.model.prog ? n + (n === 1 ? ' parameter' : ' parameters') : 'No circuit';
+    checkTyped();
     draw();
   }
   function guard() {
@@ -90,12 +120,12 @@ Y.modelEditor = (function () {
     if (!src) { if (S.model.tree) commit(null, null); msg('', ''); return; }
     try {
       var tree = Y.circuit.parse(src);
-      if (Y.circuit.toCDC(tree) === S.model.cdc) { msg('No change.', ''); inp.value = S.model.cdc; return; }
+      if (Y.circuit.toCDC(tree) === S.model.cdc) { inp.value = S.model.cdc; checkTyped(); msg('No change.', ''); return; }
       commit(tree, null);
       inp.value = S.model.cdc;
       msg('Circuit set.', 'ok');
     } catch (e) {
-      msg(e.message, 'err');
+      checkTyped(); msg(sentence(e.message), 'err');
       if (e.pos >= 0) { inp.focus(); inp.setSelectionRange(e.pos, Math.min(src.length, e.pos + 1)); }
     }
   }
@@ -156,6 +186,7 @@ Y.modelEditor = (function () {
       });
     });
     $('#cdc').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); applyCode(); } });
+    $('#cdc').addEventListener('input', function () { clearTimeout(typeTimer); typeTimer = setTimeout(checkTyped, 300); });
     $('#cdc-apply').addEventListener('click', applyCode);
     $('#node-del').addEventListener('click', del);
     $('#node-undo').addEventListener('click', undo);
@@ -186,11 +217,11 @@ Y.modelEditor = (function () {
     $('#eq-table').innerHTML = '<table class="grid eq"><thead><tr><th>Code</th><th>Element</th><th>Impedance</th><th>Parameters, for element number 1</th></tr></thead><tbody>' +
       Y.elementKinds.map(function (k) {
         var E = Y.elements[k];
-        return '<tr><td><b>' + k + '</b></td><td>' + E.title + '</td><td class="f">' + E.formula + '</td><td>' +
-          E.params.map(function (p) { return '<span class="pname">' + k + '1' + p.suffix + '</span> ' + p.label + (p.unit ? ' /' + p.unit : ''); }).join(', ') +
+        return '<tr><td><b>' + k + '</b></td><td>' + esc(E.title) + '</td><td class="f">' + sup(E.formula) + '</td><td>' +
+          E.params.map(function (p) { return '<span class="pname">' + k + '1' + p.suffix + '</span> ' + esc(p.label) + (p.unit ? ' /' + sup(p.unit) : ''); }).join(', ') +
           '</td></tr>';
       }).join('') + '</tbody></table>' +
-      '<p class="note">Equations as in Yappari 5.1 (help/theory.md). For large B, Wo and Ws tend to W with an Aw larger by √2, because W is written with √ω and Wo, Ws with √(jω).</p>';
+      '<p class="note">Equations as in Yappari 5.1; see <a href="help.html#elements" target="_blank" rel="noopener">Elements</a> in the manual. For large B, Wo and Ws tend to W with an Aw larger by √2, because W is written with √ω and Wo, Ws with √(jω).</p>';
     Y.bus.on('model', sync);
     Y.bus.on('history', syncButtons);
     Y.bus.on('settings', function (k) { if (k === 'contrib' || k === '*') draw(); });

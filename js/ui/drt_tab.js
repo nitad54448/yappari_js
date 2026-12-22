@@ -1,6 +1,9 @@
 /*  DRT tab: distribution of relaxation times of the first selected dataset (as in Yappari 5.1), recomputed when
- *  the dataset, the method, the data used or the regularisation changes. Search and Explore scan the
- *  regularisation; "DRT of selected" computes every selected dataset (Save data can then write them).
+ *  the dataset, the method, the data used or the regularisation changes. Search λ scans the regularisation; Save DRT
+ *  computes every selected dataset and writes them to a text file.
+ *  A summary line under the toolbar, in every view, gives the misfit, R∞, Rpol and number of peaks of the first
+ *  selected dataset and says which views show it alone. Residuals are signed, Z − Z drt, absolute or relative to
+ *  |Z| as the Residuals setting says, on a linear axis.
  */
 Y.drtTab = (function () {
   'use strict';
@@ -56,14 +59,15 @@ Y.drtTab = (function () {
   }
   function tipZ(s, i) {
     var f = s.fq ? s.fq[i] : s.x[i];
-    return esc(s.name || '') + '<br>f = ' + Y.plots.fmtF(f, 4) + ', τ = 1/(2πf) = ' + fmt(1 / (2 * Math.PI * f)) + ' s<br>' + fmt(s.y[i]) + ' ' + (current ? Y.state.zUnit(current.ds) : 'Ω');
+    return esc(s.name || '') + '<br>f = ' + Y.plots.fmtF(f, 4) + ', τ = 1/(2πf) = ' + fmt(1 / (2 * Math.PI * f)) + ' s<br>' + fmt(s.y[i]) + ' ' + (s.unit || (current ? Y.state.zUnit(current.ds) : 'Ω'));
   }
   // the three plots share one axis: frequency (g placed at f = 1/(2πτ)) or time constant (spectra at τ = 1/(2πf))
   function xLabel() { return S.settings.drtX === 'tau' ? 'τ /s' : 'f /Hz'; }
 
   function init() {
-    P.res = new Y.Plot2D($('#drt-res'), { xlog: true, ylog: true, xlabel: 'f /Hz', ylabel: '|ΔZ| /Ω', legendMax: 3, tooltip: tipZ });
-    P.g = new Y.Plot2D($('#drt-g'), { xlog: true, xlabel: 'f /Hz', ylabel: 'g', legend: false, legendMax: 12, tooltip: tipG, empty: 'Select a dataset' });
+    P.res = new Y.Plot2D($('#drt-res'), { xlog: true, xlabel: 'f /Hz', ylabel: residLabel('Ω'), legendMax: 3, tooltip: tipZ });
+    // g is normalised to an area of 1 over ln τ (Y.drt); Rpol, in the summary line, gives its scale
+    P.g = new Y.Plot2D($('#drt-g'), { xlog: true, xlabel: 'f /Hz', ylabel: 'g, area 1', legend: false, legendMax: 12, tooltip: tipG, empty: 'Select a dataset' });
     P.z = new Y.Plot2D($('#drt-z'), { xlog: true, xlabel: 'f /Hz', ylabel: 'Zr, −Zi /Ω', legendMax: 4, tooltip: tipZ });
     var trio = [P.res, P.g, P.z];
     trio.forEach(function (a) { a.o.onSeriesKey = function () { Y.plots.seriesDialog('drt'); }; });   // L: show or hide series
@@ -95,11 +99,27 @@ Y.drtTab = (function () {
     $('#drt-search').addEventListener('click', searchDialog);
     $('#drt-all').addEventListener('click', saveSelected);
     ['selection', 'data', 'datasets'].forEach(function (ev) { Y.bus.on(ev, function () { if (visible()) schedule(); }); });
-    Y.bus.on('settings', function (k) { if (k === '*' || k === 'analysisMasked') { syncControls(); if (visible()) schedule(); } });
+    Y.bus.on('settings', function (k) {
+      if (k === '*' || k === 'analysisMasked') { syncControls(); if (visible()) schedule(); }
+      else if (k === 'resid' && current) render(true);
+    });
     Y.bus.on('theme', function () { if (current) render(false); });
     [P.res, P.g, P.z].forEach(function (p) { p.setOptions({ xlabel: xLabel() }); });
     syncControls();
   }
+
+  // the residual axis: absolute in the unit of Z, or % of |Z| (Settings, Residuals)
+  function rel() { return S.settings.resid === 'rel'; }
+  function residLabel(u) { return 'Z − Z drt /' + (rel() ? '%|Z|' : u); }
+  function residual(exp, drt, zr, zi) {
+    return Float64Array.from(exp, function (v, k) { var d = v - drt[k]; return rel() ? 100 * d / Math.hypot(zr[k], zi[k]) : d; });
+  }
+  // the line under the toolbar, seen in every view
+  function summary(text, warn) {
+    var el = $('#drt-sum');
+    el.innerHTML = text ? '<p>' + esc(text) + '</p>' + (warn ? '<p class="warn" role="alert">' + esc(warn) + '</p>' : '') : '';
+  }
+  function emptyText() { return S.datasets.length ? 'Select one or more datasets' : 'No data yet. Use File, drop files on this window, or type demo in the command line below.'; }
 
   function visible() { var p = $('#pane-drt'); return !!p && p.classList.contains('on'); }
   function show() { syncControls(); schedule(true); }
@@ -135,10 +155,10 @@ Y.drtTab = (function () {
     })();
   }
   function clear(msg) {
-    [P.res, P.g, P.z].forEach(function (p) { p.setSeries([]); });
+    [P.res, P.g, P.z].forEach(function (p) { p.o.empty = emptyText(); p.setSeries([]); });
     $('#drt-peaks').innerHTML = '<p class="hint">' + esc(msg) + '</p>';
+    summary(S.datasets.length ? msg : '');
   }
-  function absDiff(a, b) { return Float64Array.from(a, function (v, k) { return Math.abs(v - b[k]); }); }
   function neg(a) { return Float64Array.from(a, function (v) { return -v; }); }
 
   function render(auto) {
@@ -146,7 +166,7 @@ Y.drtTab = (function () {
     var r = current.r, xf = S.settings.drtX !== 'tau', multi = current.all.length > 1, name = current.ds.name, C = Y.theme.get().drt;
     var xs = xf ? r.f : Float64Array.from(r.f, function (f) { return 1 / (2 * Math.PI * f); });
     var u = Y.state.zUnit(current.ds);
-    P.res.o.ylabel = '|ΔZ| /' + u; P.z.o.ylabel = 'Zr, −Zi /' + u;
+    P.res.o.ylabel = residLabel(u); P.z.o.ylabel = 'Zr, −Zi /' + u;
     // Also update after project/settings loads, not just dropdown changes.
     [P.res, P.g, P.z].forEach(function (p) {
       if (p.o.xlabel !== xLabel()) auto = true;  // a saved zoom uses the old units too
@@ -163,20 +183,23 @@ Y.drtTab = (function () {
       { group: 'zr', x: xs, fq: r.f, y: r.zr, color: C.zr, mode: 'lines' },
       { name: '−Zi, ' + name, group: 'zi', x: xs, fq: r.f, y: neg(r.ziExp), color: C.zi, mode: 'markers', hover: true, legend: true },
       { group: 'zi', x: xs, fq: r.f, y: neg(r.zi), color: C.zi, mode: 'lines' }], !auto);
+    var ru = rel() ? '%' : u;
     P.res.setSeries([
-      { name: '|Zr − Zr drt|', group: 'r', x: xs, fq: r.f, y: absDiff(r.zrExp, r.zr), color: C.zr, mode: 'markers', hover: true, legend: true, size: 3 },
-      { name: '|Zi − Zi drt|', group: 'i', x: xs, fq: r.f, y: absDiff(r.ziExp, r.zi), color: C.zi, mode: 'markers', hover: true, legend: true, size: 3 }], !auto);
+      { name: 'Zr − Zr drt', group: 'r', x: xs, fq: r.f, y: residual(r.zrExp, r.zr, r.zrExp, r.ziExp), color: C.zr, mode: 'markers', hover: true, legend: true, size: 3, unit: ru },
+      { name: 'Zi − Zi drt', group: 'i', x: xs, fq: r.f, y: residual(r.ziExp, r.zi, r.zrExp, r.ziExp), color: C.zi, mode: 'markers', hover: true, legend: true, size: 3, unit: ru }], !auto);
     var rows = r.peaks.map(function (p, k) {
       return '<tr><td>' + (k + 1) + '</td><td>' + fmt(p.f) + '</td><td>' + fmt(p.tau) + '</td><td>' + fmt(p.R) + '</td><td>' + fmt(p.C) + '</td><td>' + (100 * p.share).toFixed(1) + ' %</td></tr>';
     }).join('');
-    var others = multi ? ' The distributions of ' + (current.all.length - 1) + ' other selected datasets are drawn in their colours' +
-      (current.left > 0 ? ' (' + current.left + ' more not drawn)' : '') + '.' : (gold() && S.sel.size > 1 ? ' Gold is slow: only the first selected dataset is drawn.' : '');
+    var n = S.sel.size, np = r.peaks.length;
+    var others = multi ? ' The spectrum, residuals and peaks are those of ' + name + ', the first of ' + n + ' selected datasets; g shows ' +
+      (current.left > 0 ? current.all.length + ' of them (the most drawn at once).' : 'all ' + current.all.length + '.') :
+      (gold() && S.sel.size > 1 ? ' Gold is slow: only ' + name + ', the first selected dataset, is computed.' : '');
+    summary(name + ': misfit ' + (100 * r.err).toFixed(2) + ' % rms, R∞ = ' + fmt(r.rinf) + ' ' + u + ', Rpol = ' + fmt(r.rpol) + ' ' + u + ', ' +
+      (np ? np + (np === 1 ? ' peak.' : ' peaks.') : 'no peak.') + others, r.inductive ? name + ': ' + inductiveNote(r) : '');
     $('#drt-peaks').innerHTML = '<table class="grid compact"><thead><tr><th>Peaks of ' + esc(name) + '</th><th>1/(2πτ) /Hz</th><th>τ /s</th><th>R /' + u + '</th><th>C = τ/R /' + Y.state.unitFor('F', current.ds) + '</th><th>of Rpol</th></tr></thead><tbody>' +
-      (rows || '<tr><td colspan="6">No peak</td></tr>') + '</tbody></table><p class="hint">' + esc(name) + ': R∞ = ' + fmt(r.rinf) + ' ' + u +
-      (r.source === 'im' ? ' (mean of what remains of Zr)' : ' (fitted with g)') + ', Rpol = ' + fmt(r.rpol) + ' ' + u + ' (area of g), misfit ' +
-      (100 * r.err).toFixed(2) + ' % rms, ' + r.f.length + ' points, ' + r.tau.length + ' τ values, ' +
-      Math.round(current.ms) + ' ms. R and C of each peak are estimates, useful as start values.' + others + '</p>' +
-      (r.inductive ? '<p class="hint" role="alert" style="color:var(--warn)">' + esc(name + ': ' + inductiveNote(r)) + '</p>' : '');
+      (rows || '<tr><td colspan="6">No peak</td></tr>') + '</tbody></table><p class="hint">R∞ ' +
+      (r.source === 'im' ? 'is the mean of what remains of Zr' : 'is fitted with g') + ', Rpol is the area of g. ' + r.f.length + ' points, ' + r.tau.length + ' τ values, ' +
+      Math.round(current.ms) + ' ms. R and C of each peak are estimates, useful as start values.</p>';
   }
 
   function describe(o) {
