@@ -141,7 +141,7 @@ test('the Options menu shows what applies to the plot shown, with ticks for what
   const labels = () => [...openOptions().filter(it => !it.sep).map(it => it.label)];
   Y.state.setModel(Y.circuit.parse('R(RC)')); Y.state.selectIds(S.datasets.map(d => d.id)); flush();
   Y.state.setSetting('contrib', false); show('nyq');
-  assert.deepStrictEqual(labels(), ['Autoscale', 'Square', 'Contributions', 'Show labels', 'Click labels a point', 'Label frequency…', 'Show or hide series…']);
+  assert.deepStrictEqual(labels(), ['Autoscale', 'Square', 'Plot labels', 'Contributions', 'Show labels', 'Click labels a point', 'Label frequency…', 'Show or hide series…']);
   option('Contributions').act(); flush();
   assert.equal(S.settings.contrib, true); assert.equal(option('Contributions').checked, true);
   assert.equal(option('Stacked contributions').checked, false);
@@ -162,6 +162,25 @@ test('the Options menu shows what applies to the plot shown, with ticks for what
   assert(parts.every(s => Array.from(s.y).every(v => v > 0)));
   assert.equal(P.ph.series.filter(s => String(s.group).startsWith('part')).length, 0);
   Y.state.setSetting('contrib', false); show('nyq'); assert(!option('Stacked contributions'));
+});
+test('Plot labels takes the legend off the Nyquist plot only, on by default, saved, and hides no curve', () => {
+  Y.state.setSetting('contrib', false); show('nyq');
+  const drawn = p => [...p.legendHits.map(h => h.group)], all = drawn(P.nyq), view = { ...P.nyq.view }, series = P.nyq.series.length;
+  assert.equal(S.settings.nyqLegend, true); assert.equal(option('Plot labels').checked, true);
+  assert(all.includes('fit') && all.length > 1);
+  P.nyq.hidden.add('fit');
+  option('Plot labels').act(); flush();
+  assert.equal(S.settings.nyqLegend, false); assert.equal(option('Plot labels').checked, false);
+  assert.deepStrictEqual(drawn(P.nyq), []); assert.equal(P.nyq.series.length, series); assert.deepStrictEqual({ ...P.nyq.view }, view);
+  assert.deepStrictEqual([...P.nyq.legendGroups()].filter(g => g.off).map(g => g.group), ['fit']);   // Show or hide series… still has it
+  assert.equal(JSON.parse(storage.get('yappari.settings')).nyqLegend, false);
+  assert.equal(Y.state.cleanSettings({ nyqLegend: false }).nyqLegend, false);
+  assert.equal(Y.state.cleanSettings({ nyqLegend: 'false' }).nyqLegend, true); assert.equal(Y.state.cleanSettings({}).nyqLegend, true);
+  Y.state.setSetting('nyqSquare', true); Y.bus.emit('data'); flush(); assert.deepStrictEqual(drawn(P.nyq), []);   // stays off on redraws
+  Y.state.setSetting('nyqSquare', false); flush();
+  for (const [tab, key] of [['zr', 'zr'], ['zi', 'zi'], ['bode', 'mod']]) { show(tab); assert(drawn(P[key]).length > 0, tab); assert(!option('Plot labels'), tab); }
+  show('nyq'); option('Plot labels').act(); flush();
+  assert.deepStrictEqual(drawn(P.nyq), all);
 });
 test('the parameter row under the mouse draws the model at 0.9 and 1.1 times that parameter and fills between, without rescaling', () => {
   Y.state.setModel(Y.circuit.parse('R(RQ)'));

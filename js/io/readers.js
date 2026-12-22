@@ -168,28 +168,31 @@ Y.readers = (function () {
   function isPhase(s) { return /^-?(phase|phz|z_?ph|theta|θ|φ|phi|arg)/.test(s) && !/\(y\)|admit/.test(s); }
 
   // Read units from the original heading: case folding would confuse M (mega) with m (milli).
-  // Missing/unrecognised units deliberately mean Hz or ohms. K/k and spelling variants are accepted.
-  function headerScale(heading, frequency) {
+  // K/k and spelling variants are accepted. null: the heading names no unit that is recognised.
+  function headerUnit(heading, frequency) {
     var s = String(heading || '').trim().replace(/^"|"$/g, '').replace(/[µμ]/g, 'u').replace(/[ΩΩω]/g, 'ohm');
     // an impedance unit may carry an area or a length (kOhm cm2, kΩ·cm², kOhm*cm^2, Ω·cm): the prefix still counts
     var unit = frequency ? '(?:hertz|hz)' : '(?:ohms?(?:\\s*[·.*\\u22c5]?\\s*c?m(?:\\^?2|²)?)?)';
     var rx = new RegExp('(?:^|[/\\[(\\s_])((?:tera|giga|mega|kilo|milli|micro|nano|pico|[TGMKkmunp])?)\\s*' + unit + '\\s*[\\])]?$','i');
     var m = rx.exec(s);
-    if (!m) return 1;
+    if (!m) return null;
     var p = m[1], words = { tera: 1e12, giga: 1e9, mega: 1e6, kilo: 1e3, milli: 1e-3, micro: 1e-6, nano: 1e-9, pico: 1e-12 };
     if (p.length > 1) return words[p.toLowerCase()] || 1;
     return ({ T: 1e12, t: 1e12, G: 1e9, g: 1e9, M: 1e6, K: 1e3, k: 1e3,
               m: 1e-3, u: 1e-6, U: 1e-6, n: 1e-9, N: 1e-9, p: 1e-12, P: 1e-12 })[p] || 1;
   }
+  // Missing/unrecognised units deliberately mean Hz or ohms.
+  function headerScale(heading, frequency) { return headerUnit(heading, frequency) || 1; }
 
   function isPercent(s) { return /%|percent|(^|[^a-z])pct([^a-z]|$)/i.test(s); }
 
-  // the first standard deviation column of each part among those found (h.sig); without any, that of |Z| for both parts
+  // the first standard deviation column of a part ('r', 'i', or 'a' for |Z|) among those found (h.sig)
+  function sigmaCol(h, part) { return h.sig.filter(function (c) { return c.part === part; })[0]; }
+  // The standard deviation columns to read: the first of each part; without any, that of |Z| for both parts
   // (as mfliCsv). Sets the columns (h.sr, h.si; -1: none) and their scales to ohms (h.ssr, h.ssi).
   function pickSigma(h) {
-    function pick(p) { return h.sig.filter(function (c) { return c.part === p; })[0]; }
-    var r = pick('r'), i = pick('i');
-    if (!r && !i) r = i = pick('a');
+    var r = sigmaCol(h, 'r'), i = sigmaCol(h, 'i');
+    if (!r && !i) r = i = sigmaCol(h, 'a');
     function scale(c) { return c ? c.scale * (c.half ? 0.5 : 1) : 1; }
     h.sr = r ? r.k : -1; h.ssr = scale(r); h.si = i ? i.k : -1; h.ssi = scale(i);
   }
@@ -242,18 +245,20 @@ Y.readers = (function () {
       if (mr >= 0 && mi >= 0) { h.cr = mr; h.ci = mi; h.neg = cols[mi].charAt(0) === '-'; }
     }
     if (h.cf < 0 || h.cr < 0 || h.ci < 0) return null;
-    h.sig.forEach(function (c) { c.scale = headerScale(rawCols[c.k], false); });
+    h.sig.forEach(function (c) { c.unit = headerUnit(rawCols[c.k], false); c.scale = c.unit || 1; });
     pickSigma(h);
     h.sf = headerScale(rawCols[h.cf], true) / (isAngular(cols[h.cf]) ? 2 * Math.PI : 1);
-    h.sz = headerScale(rawCols[h.cr], false);
-    h.szi = h.polar ? 1 : headerScale(rawCols[h.ci], false);
+    h.ur = headerUnit(rawCols[h.cr], false); h.ui = headerUnit(rawCols[h.ci], false);     // null: no unit in the heading
+    h.sz = h.ur || 1;
+    h.szi = h.polar ? 1 : h.ui || 1;
     h.maxCol = Math.max(h.cf, h.cr, h.ci, h.cc);
     return h;
   }
 
   // A line of units just under the headings ("Hz  kOhm  kOhm", "[Hz] [Ohm] [deg]"): one field per heading, none of
-  // them a number. A unit replaces that of its heading; an empty field leaves the heading's own unit. false when it is
-  // not such a line.
+  // them a number. A unit replaces that of its heading; a field without one (empty, or a dash) leaves the heading's own
+  // unit, except that a unit given for only one of Zr and Zi, or of their two σ columns, holds for both (see pair).
+  // false when it is not such a line.
   function unitsLine(line, h) {
     var t = line.trim();
     if (!t || /^[-+.]?\d/.test(t) || /^#/.test(t)) return false;
@@ -266,15 +271,36 @@ Y.readers = (function () {
     }
     if (u.length !== h.n || !u.every(function (x) { return x.trim().length <= 16 && !/^[-+.]?\d/.test(x.trim()); })) return false;
     var any = false;
-    // the scale of the unit in field k; own, the scale from the heading, when the field is empty
-    function unit(k, freq, own) { var x = u[k].trim(); if (!x) return own; var sc = headerScale(x, freq); if (sc !== 1 || /^[\[(]?\s*(hz|hertz|ohms?|Ω|Ω|rad\/s)/i.test(x)) any = true; return sc; }
-    var sf = unit(h.cf, true, h.sf) / (/rad\/s|rad\*?s\^?-1/i.test(u[h.cf]) ? 2 * Math.PI : 1), sz = unit(h.cr, false, h.sz), szi = h.polar ? 1 : unit(h.ci, false, h.szi);
+    // field k names a unit: it is not empty, nor a placeholder such as -
+    function named(k) { return /[a-zΩ\u2126]/i.test(u[k]); }
+    // the scale of the unit in field k; own, the scale from the heading, when the field gives none
+    function unit(k, freq, own) { if (!named(k)) return own; var x = u[k].trim(), sc = headerScale(x, freq); if (sc !== 1 || /^[\[(]?\s*(hz|hertz|ohms?|Ω|\u2126|rad\/s)/i.test(x)) any = true; return sc; }
+    // The scales of the columns ka and kb, the two parts of one quantity, whose headings have the units a and b (null:
+    // none). When the line gives a unit for only one of them, both take it: one part in kΩ and the other in Ω would
+    // distort the spectrum with no message. Only headings that name two different units keep the parts apart.
+    function pair(ka, a, kb, b) {
+      var s = [unit(ka, false, a || 1), unit(kb, false, b || 1)], two = a !== null && b !== null && a !== b;
+      if (!two && named(ka) !== named(kb)) s[0] = s[1] = named(ka) ? s[0] : s[1];
+      return s;
+    }
+    var sf = unit(h.cf, true, h.sf) / (/rad\/s|rad\*?s\^?-1/i.test(u[h.cf]) ? 2 * Math.PI : 1);
+    var z = h.polar ? [unit(h.cr, false, h.sz), 1] : pair(h.cr, h.ur, h.ci, h.ui);
     if (h.polar && /rad/i.test(u[h.ci])) { h.phRad = true; any = true; }
     if (h.polar && /deg|°/i.test(u[h.ci])) { h.phRad = false; any = true; }
+    // units of the σ columns: % (not in ohms) or a unit of impedance; other, the σ of the other part next to a column
+    function pct(c) { return !!c && isPercent(u[c.k]); }
+    function other(c) {
+      function of(part) { return h.sig.filter(function (q) { return q.part === part; }); }
+      return c.part === 'a' ? null : of(c.part === 'r' ? 'i' : 'r')[of(c.part).indexOf(c)];
+    }
+    h.sig.forEach(function (c) { if (pct(c)) any = true; else unit(c.k, false, 1); });
     if (!any) return false;
-    h.sf = sf; h.sz = sz; h.szi = szi;
-    h.sig = h.sig.filter(function (c) { return !isPercent(u[c.k]); });      // σ in %, not in ohms: left out, as in parseHeader
+    h.sf = sf; h.sz = z[0]; h.szi = z[1];
+    // σ in % is left out, as in parseHeader, and so is the σ of the other part when nothing gives it a unit of its own
+    h.sig = h.sig.filter(function (c) { return !pct(c) && !(pct(other(c)) && !named(c.k) && c.unit === null); });
     h.sig.forEach(function (c) { c.scale = unit(c.k, false, c.scale); });
+    var r = sigmaCol(h, 'r'), i = sigmaCol(h, 'i'), s = r && i ? pair(r.k, r.unit, i.k, i.unit) : null;
+    if (s) { r.scale = s[0]; i.scale = s[1]; }
     pickSigma(h);
     return true;
   }

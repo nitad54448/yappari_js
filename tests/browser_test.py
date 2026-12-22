@@ -324,6 +324,12 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     print('no parameter ticked: Fit disabled %s |' % pg.evaluate("Y.ui.isOff(document.getElementById('btn-fit'))"), pg.get_attribute('#btn-fit', 'title'))
     pg.evaluate("Object.keys(window._f).forEach(n => Y.state.setFit(n, window._f[n]))"); pg.wait_for_timeout(100)
     print('  ticked again: Fit disabled', pg.evaluate("Y.ui.isOff(document.getElementById('btn-fit'))"))
+    # Plot labels: the legend off and on again, on the Nyquist plot only
+    shown = lambda: pg.evaluate("[Y.plots._plots.nyq.legendHits.length, Y.plots._plots.nyq.visibleSeries().length]")
+    before = shown(); plot_option('Plot labels'); pg.wait_for_timeout(200); off = shown(); shot(pg, 'nyq_no_labels')
+    plot_option('Plot labels'); pg.wait_for_timeout(200)
+    print('Plot labels, [legend entries, curves] on, off, on:', before, off, shown())
+    assert before[0] > 0 and off == [0, before[1]] and shown() == before, 'Plot labels'
     # square Nyquist plot: square canvas and frame, centred in the pane; the saved PNG and the report image are square too
     plot_option('Square'); pg.wait_for_timeout(300)
     sq = pg.evaluate("""() => { const p = Y.plots._plots.nyq, b = p.box, h = document.getElementById('nyq-host');

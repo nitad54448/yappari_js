@@ -149,7 +149,7 @@ Notepad, recognised from the start of the file).
   comma inside quotes groups thousands (`"1,000.5"`). Dropped files whose headings name a frequency but cannot be
   used (other quantities, or more headings than data columns) are read by position (f, Zr, Zi) with a warning. Files written by *Save data* are read back this way, names, normalization and masked
   points included.
-  Frequency and impedance units in headings are converted to Hz and Ω, including `kHz`, `KHz`, `KHZ`, `Kohm`, `kΩ` and spelled-out prefixes. `M` means mega and `m` milli. A line of units just under the headings (`Hz  kOhm  kOhm`) is read the same way; where it gives no unit, the one in the heading is used. An angular frequency (`omega`, `ω`, `angular frequency`, `rad/s`) is divided by 2π. Missing or unrecognized units default to Hz and Ω. Sigma columns use their own heading units; standard deviations given in %, and columns called only `deviation`, are not read; polar magnitudes are converted before resolving Zr and Zi.
+  Frequency and impedance units in headings are converted to Hz and Ω, including `kHz`, `KHz`, `KHZ`, `Kohm`, `kΩ` and spelled-out prefixes. `M` means mega and `m` milli. A line of units just under the headings (`Hz  kOhm  kOhm`) is read the same way; where it gives no unit, the one in the heading is used. A unit it gives for only one of Zr and Zi, or of their two sigma columns, holds for both, unless their headings name two different units. An angular frequency (`omega`, `ω`, `angular frequency`, `rad/s`) is divided by 2π. Missing or unrecognized units default to Hz and Ω. Sigma columns use their own heading units; standard deviations given in %, and columns called only `deviation`, are not read; polar magnitudes are converted before resolving Zr and Zi.
 * **MFLI CSV preset** (`MFLI_csv.xml`, through Custom format, xml) (Zurich Instruments LabOne sweeper export, `;` or `,`): one line per field and sweep,
   `chunk;timestamp;size;fieldname;values…`. Each chunk is a dataset (`name_0`, `name_1` …); f comes from the
   `frequency` line (or `grid`), Z from `realz` and `imagz` (or `absz` and `phasez`, the phase in radians); points
@@ -517,6 +517,7 @@ on, and the commands of the plot shown; items that do not apply are left out:
 |---|---|---|
 | Autoscale | all 2D | on/off, see below |
 | Square | Nyquist | on/off, square frame and saved image |
+| Plot labels | Nyquist | on/off, on by default: shows the legend with the names of the curves (datasets, fit, contributions); off hides only the names, also in the saved image |
 | Contributions | Nyquist, Zr, Zi, \|Z\|, θ | on/off, the same setting as *Show contributions* in the Model tab (see [What is drawn](#what-is-drawn)) |
 | Stacked contributions | Nyquist, while contributions are shown | on/off |
 | Show labels | Nyquist | on/off, on by default: hides the frequency labels without removing them |
@@ -536,7 +537,10 @@ resets to **Scale to data**; Autoscale keeps its saved setting. The 3D view has 
 
 ### What is drawn
 
-Click a legend entry to hide or show it; double-click the plot to show everything again:
+Click a legend entry to hide or show it; double-click the plot to show everything again. To
+see the points under the legend of the Nyquist plot, turn off *Plot labels* (plot *Options* menu, on by default, saved
+with the settings): the legend goes, the curves stay, and *Show or hide series…* still hides and shows them. The entries
+are:
 
 * **Data**: the measured points of each dataset (its legend entry hides only these points).
 * **Fit**: the model curves with the current parameters, one legend entry *Fit* for all datasets.
@@ -832,7 +836,7 @@ or double-click renames; drag to reorder. `select>>text` selects by name (regula
 | **Decimal mark** | The parameters, data and DRT text files write numbers with the *Local* mark (the one the browser's language uses), a point or a comma: *Settings → Data files*, and also in the *Save data* dialog. With the comma separator they are always points. |
 | **Save data of selected…** | Measured and/or model Zr, Zi (and σ when present), one block per dataset, chosen separator; masked points included, marked in a `masked` column. **Contributions** (off by default) adds `partK_Zr`, `partK_Zi` (at the row's frequency) for each part in series of the circuit (named on a `#contributions` line); values below 10⁻⁹ of the part's largest \|Z\| are written as 0. These columns are ignored when reading. Read back with *Auto*, the `Yappari_JS.xml` preset or *Table with column headers*; a file with the model values only reads back as data. |
 | **Report of selected datasets** | HTML: statistics, parameters and six plots per dataset (Nyquist, Zr, Zi with residuals, \|Z\|, phase). Up to 30 datasets it opens in a new tab; otherwise it is downloaded. |
-| **Save project** (Ctrl+S) | JSON: data, masks, labels, circuit, limits, shared flags, every setting (including *Show contributions*, *Show values*, *Show labels* and the DRT choices), the start values and limits of new elements, parameters and statistics of every dataset, and the Log (its lines, without the *Restore before* buttons: from the opening of the page, or from the project opened last, which brings its own Log). *Open project* restores everything. |
+| **Save project** (Ctrl+S) | JSON: data, masks, labels, circuit, limits, shared flags, every setting (including *Show contributions*, *Show values*, *Plot labels*, *Show labels* and the DRT choices), the start values and limits of new elements, parameters and statistics of every dataset, and the Log (its lines, without the *Restore before* buttons: from the opening of the page, or from the project opened last, which brings its own Log). *Open project* restores everything. |
 | **Save PNG** | The current plot. |
 | **Save DRT** | See [Save DRT](#save-drt). |
 | **Settings file** | *Settings → Save settings… / Load settings… / Reset settings*. |

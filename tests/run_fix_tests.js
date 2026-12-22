@@ -79,7 +79,7 @@ module.exports = function (Y, ok, close) {
     Object.keys(d0).forEach(k => { if (typeof d0[k] === 'boolean') changed[k] = !d0[k]; });
     Object.assign(changed, { drtMethod: 'gold', drtSource: 'im', drtLambda: -1.5, drtX: 'tau', resid: 'rel', theme: 'dark', maxIter: 777 });
     Object.keys(changed).forEach(k => { S.settings[k] = changed[k]; });
-    ok(['contrib', 'showLabels', 'schematicValues'].every(k => k in changed), 'the new switches are among the settings checked');
+    ok(['contrib', 'nyqLegend', 'showLabels', 'schematicValues'].every(k => k in changed), 'the new switches are among the settings checked');
     Y.elementOverrides = { Q: [{ def: 2e-6, min: 1e-9, max: 1e-3, fit: true }, { def: 0.9 }] };
     S.datasets[0].notes = [100];
     const doc = JSON.parse(Y.writers.projectJSON(S));
@@ -461,8 +461,8 @@ module.exports = function (Y, ok, close) {
       d = one('freq\tZr\tZi\t\t\n' + u + '\n1\t10\t-5\n0.1\t20\t-6\n');
       ok(d[0].f[0] === 1000 && d[0].zr[0] === 10000 && d[0].zi[1] === -6000, 'units kept under headings padded with tabs (' + JSON.stringify(u) + ')');
     });
-    d = one('freq\t\tZr\tZi\nkHz\t\t\tkOhm\n1\t10\t-5\n0.1\t20\t-6\n');
-    ok(d[0].f[0] === 1000 && d[0].zr[0] === 10 && d[0].zi[0] === -5000, 'a missing unit does not shift the others under padded headings');
+    d = one('freq\t\tZr (kOhm)\tZi (MOhm)\nkHz\t\t\tOhm\n1\t10\t-5\n0.1\t20\t-6\n');   // two units in the headings, so neither is passed on
+    ok(d[0].f[0] === 1000 && d[0].zr[0] === 10000 && d[0].zi[0] === -5, 'a missing unit does not shift the others under padded headings');
     // 1.59: a unit for every heading is read in order whatever the padding; an empty field keeps the heading's unit
     [['freq\t\tZr\t\tZi', 'kHz\tkOhm\tkOhm\t\t'], ['\tfreq\tZr\tZi', 'kHz\tkOhm\tkOhm\t'], ['freq\t\tZr\t\tZi', 'kHz\t\tkOhm\t\tkOhm'],
      ['freq (kHz)\tZr (kOhm)\tZi (kOhm)\t\t', '\tkOhm\t\t\t']].forEach(c => {
@@ -474,9 +474,33 @@ module.exports = function (Y, ok, close) {
       ok(d[0].f[0] === 1000 && d[0].zr[0] === 10000 && d[0].zi[0] === -5000, 'an empty field in the line of units keeps the unit of the heading (' + JSON.stringify(c[0]) + ')');
     });
     d = one('omega,Zr,Zi,Zr std (kOhm),Zi std (kOhm),u_Z_re_ohm_k2\n,kOhm,kOhm,,Ohm,\n6283.185307179586,10,-5,1,2,3\n628.3185307179586,20,-8,1,2,3\n');
-    ok(Math.abs(d[0].f[0] - 1000) < 1e-9 && d[0].zr[0] === 10000 && d[0].sr[0] === 1000 && d[0].si[0] === 2, 'empty units keep ω and the unit of a σ heading');
+    ok(Math.abs(d[0].f[0] - 1000) < 1e-9 && d[0].zr[0] === 10000 && d[0].sr[0] === 1 && d[0].si[0] === 2, 'an empty unit keeps ω; the unit of one σ column holds for the other');
     d = one('freq,Zr,Zi,u_Z_re_ohm_k2,u_Z_im_ohm_k2\nHz,Ohm,Ohm,,kOhm\n1000,10,-5,1,2\n100,20,-8,1,2\n');
-    ok(d[0].sr[0] === 0.5 && d[0].si[0] === 1000, 'expanded uncertainties stay halved under a line of units');
+    ok(d[0].sr[0] === 500 && d[0].si[0] === 1000, 'expanded uncertainties stay halved under a line of units');
+    // 1.60: a unit given for only one of Zr and Zi, or of their σ, holds for both; [headings, units, Zr, Zi] for the row 1000,10,-5
+    [['Zr (kOhm),Zi (kOhm)', 'Hz,Ohm,', 10, -5], ['Zr (kOhm),Zi (kOhm)', 'Hz,,Ohm', 10, -5], ['Zr,Zi', 'Hz,kOhm,', 10000, -5000], ['Zr,Zi', 'Hz,,kOhm', 10000, -5000],
+     ['Zr (kOhm),Zi (kOhm)', 'Hz,MOhm,-', 1e7, -5e6], ['Zr (kOhm),Zi (kOhm)', 'Hz,-,-', 10000, -5000], ['Zr (kOhm),Zi', 'Hz,kOhm,', 10000, -5000], ['Zr,Zi (kOhm)', 'Hz,Ohm,', 10, -5],
+     ['Zr (Ohm),Zi (kOhm)', 'Hz,Ohm,', 10, -5000], ['Zr (Ohm),Zi (kOhm)', 'Hz,,', 10, -5000], ['Zr (kOhm),Zi (kOhm)', 'Hz,Ohm,kOhm', 10, -5000]].forEach(c => {
+      d = one('freq,' + c[0] + '\n' + c[1] + '\n1000,10,-5\n100,20,-6\n');
+      ok(d[0].f[0] === 1000 && d[0].zr[0] === c[2] && d[0].zi[0] === c[3], 'units of Zr and Zi: ' + c[0] + ' | ' + c[1] + ' (' + d[0].zr[0] + ', ' + d[0].zi[0] + ')');
+      d = one('freq,Zr,Zi,' + c[0].replace(/(Z[ri])/g, '$1 std') + '\nHz,Ohm,Ohm' + c[1].slice(2) + '\n1000,10,-5,10,5\n100,20,-6,10,5\n');
+      ok(d[0].zr[0] === 10 && d[0].zi[0] === -5 && d[0].sr[0] === c[2] && d[0].si[0] === -c[3], 'units of σ: ' + c[0] + ' | ' + c[1] + ' (' + d[0].sr[0] + ', ' + d[0].si[0] + ')');
+    });
+    d = one('freq\tZr (kOhm)\tZi (kOhm)\t\t\nHz\t\tOhm\t\t\n1000\t10\t-5\n100\t20\t-6\n');
+    ok(d[0].zr[0] === 10 && d[0].zi[0] === -5, 'one unit for Zr and Zi under headings padded with tabs');
+    [['Zr (kOhm),Zi (kOhm)', ',\u2126,'], ['Zr,Zi (kOhm)', ',,\u2126']].forEach(c => {
+      d = one('freq,' + c[0] + '\n' + c[1] + '\n1000,10,-5\n100,20,-6\n');
+      ok(d[0].zr[0] === 10 && d[0].zi[0] === -5, 'the ohm sign U+2126 alone makes a line of units (' + c[1] + ')');
+    });
+    // units for the σ columns only; % for one σ column holds for the other unless that has a unit of its own; [headings, units, σr, σi]
+    [['Zr std,Zi std', ',,,mOhm,', 0.001, 0.002], ['Zr std,Zi std', '-,-,-,mOhm,mOhm', 0.001, 0.002], ['Zr std,Zi std', ',,,%,%'], ['Zr std,Zi std', 'Hz,Ohm,Ohm,%,'],
+     ['Zr std,Zi std', 'Hz,Ohm,Ohm,,%'], ['Zr std,Zi std (Ohm)', 'Hz,Ohm,Ohm,%,', NaN, 2], ['Zr std,Zi std,Zr std,Zi std', 'Hz,Ohm,Ohm,%,%,,', 3, 4]].forEach(c => {
+      d = one('freq/Hz,Zr/Ohm,Zi/Ohm,' + c[0] + '\n' + c[1] + '\n1000,10,-5,1,2,3,4\n100,20,-8,1,2,3,4\n'.replace(/,3,4/g, c[0].split(',').length > 2 ? '$&' : ''));
+      const s = d[0].sr ? [d[0].sr[0], d[0].si[0]] : [];
+      ok(d[0].zr[0] === 10 && d[0].zi[0] === -5 && s.length === c.length - 2 && s.every((v, k) => Object.is(v, c[k + 2])), 'σ units: ' + c[0] + ' | ' + c[1] + ' (' + s + ')');
+    });
+    d = one('freq,|Z| (kOhm),phase (deg)\nHz,Ohm,\n1000,10,-90\n100,20,-90\n');
+    ok(Math.abs(d[0].zi[0] + 10) < 1e-9, 'the unit of |Z| is not passed on to the phase');
     const twice = 'freq\tZr\tZi\n' + '100\t1\t-1\n10\t2\t-2\n1\t3\t-3\n'.repeat(2);
     d = one('# Dataset: sample A\n' + twice);
     ok(d.length === 2 && d[0].f.length === 3 && d[1].name === 'sample A_2', 'two sweeps under a "# Dataset:" line stay two datasets');

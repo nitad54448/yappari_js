@@ -292,7 +292,7 @@ Y.plots = (function () {
 
   function init() {
     var lm = S.settings.legendMax;
-    P.nyq = new Y.Plot2D($('#nyq-host'), { xlabel: 'Zr /Ω', ylabel: '−Zi /Ω', equal: S.settings.nyqEqual, square: !!S.settings.nyqSquare, tooltip: tooltip, legendMax: lm, empty: 'Select one or more datasets.',
+    P.nyq = new Y.Plot2D($('#nyq-host'), { xlabel: 'Zr /Ω', ylabel: '−Zi /Ω', equal: S.settings.nyqEqual, square: !!S.settings.nyqSquare, tooltip: tooltip, legend: S.settings.nyqLegend, legendMax: lm, empty: 'Select one or more datasets.',
                                            onPointClick: toggleNote, pointClickActive: function () { return clickLabels; } });
     P.zr = new Y.Plot2D($('#zr-host'), { xlog: true, ylabel: 'Zr /Ω', tooltip: tooltip, legendMax: lm, empty: 'Select one or more datasets.' });
     P.zrRes = new Y.Plot2D($('#zr-res'), { xlog: true, xlabel: 'f /Hz', ylabel: residLabel('Zr'), legend: false, tooltip: tooltip });
@@ -331,7 +331,7 @@ Y.plots = (function () {
     syncScale();
     Y.bus.on('settings', function (key) {
       syncScale();
-      P.nyq.setOptions({ equal: S.settings.nyqEqual, square: !!S.settings.nyqSquare, legendMax: S.settings.legendMax });
+      P.nyq.setOptions({ equal: S.settings.nyqEqual, square: !!S.settings.nyqSquare, legend: S.settings.nyqLegend, legendMax: S.settings.legendMax });
       [P.zr, P.zi, P.mod].forEach(function (p) { p.setOptions({ legendMax: S.settings.legendMax }); });
       P.zrRes.o.ylabel = residLabel('Zr'); P.ziRes.o.ylabel = residLabel('Zi'); P.ph.o.ylabel = phaseLabel();
       refresh(key === 'maxPlots' || key === 'nyqEqual' || key === 'nyqSquare' || key === 'phase' || key === 'resid' || key === '*' || key === 'view3d' || key === 'legendMax');
@@ -346,9 +346,10 @@ Y.plots = (function () {
   }
 
   // The Options menu of the plot toolbar, built each time it opens for the plot shown: on/off items with a tick, then
-  // the commands of that plot. What does not apply is left out: Square and the frequency labels belong to the Nyquist
-  // plot, Contributions to Nyquist, Zr, Zi and |Z|, θ, Stacked contributions to the Nyquist plot while contributions are shown,
+  // the commands of that plot. What does not apply is left out: Square, Plot labels and the frequency labels belong to
+  // the Nyquist plot, Contributions to Nyquist, Zr, Zi and |Z|, θ, Stacked contributions to the Nyquist plot while contributions are shown,
   // Clear labels to a selection with labels. Show or hide series… is the keyboard form of a click on the legend.
+  // Plot labels (setting nyqLegend, on by default) shows or hides the legend, the names of the curves; it hides no curve.
   // Show labels hides the frequency labels without removing them (saved with the settings, on by default; adding a
   // label turns it on again). Click labels a point is not saved: it starts off with each session.
   var clickLabels = false;
@@ -359,6 +360,7 @@ Y.plots = (function () {
     }
     items.push(toggle('Autoscale', 'plotAuto', 'Update axis limits automatically. Zooming or panning turns this off; double-clicking the plot turns it on.'));
     if (nyq) items.push(toggle('Square', 'nyqSquare', 'Square frame and saved image. With the same scale on both axes (Settings), both axes span the same range.'));
+    if (nyq) items.push(toggle('Plot labels', 'nyqLegend', 'Show the legend of the Nyquist plot, with the name of each curve: datasets, fit and contributions. Off hides only the names, also in the saved image; the curves stay.'));
     if (nyq || current === 'zr' || current === 'zi' || current === 'bode') {
       items.push({ sep: true });
       items.push(toggle('Contributions', 'contrib', 'Each part of the series chain in its own colour, on the Nyquist, Zr, Zi and |Z| plots and in the circuit drawing (the same setting as Show contributions in the Model tab). On the |Z| plot each part shows its own |Zk|, which do not add up to |Z|.'));
