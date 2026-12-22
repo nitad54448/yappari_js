@@ -52,6 +52,43 @@ for (const k of Y.elementKinds) {
   });
 }
 
+// ---------- evaluator: curves kept between calls, fast and safe parallel groups ----------
+{
+  const w = Float64Array.from({ length: 30 }, (_, i) => Math.pow(10, 6 - i * 0.3)), n = w.length;
+  let seed = 3; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const same = (a, b) => a.every((v, i) => Object.is(v, b[i]));
+  const curve = (ev, p) => { const re = new Float64Array(n), im = new Float64Array(n); ev(p, re, im); return [re, im]; };
+  let kept = true, calls = 0;
+  for (const cdc of ['R(RQ)(RQ)', 'L(C[R(RQ)W])', '(RC)(GWo)', 'R(Q[RHN])Ws', '(LC)', '(R[C(LR)])']) {
+    const prog = Y.circuit.compile(Y.circuit.parse(cdc)), ev = Y.circuit.makeEvaluator(prog, w);
+    const draw = pp => pp.scale === 'log' ? Math.pow(10, 6 * rnd() - 4) : 0.4 + 0.6 * rnd();
+    const p = Float64Array.from(prog.params, draw);
+    for (let t = 0; t < 60; t++) {
+      const j = Math.floor(rnd() * p.length), before = p[j];
+      p[j] = t % 10 === 9 ? [0, -0, NaN, Infinity, 1e-300, 1e300][(t - 9) / 10] : t % 3 ? before * (1 + 1e-6) : draw(prog.params[j]);
+      if (!(same(curve(ev, p)[0], curve(Y.circuit.makeEvaluator(prog, w), p)[0]) && same(curve(ev, p)[1], curve(Y.circuit.makeEvaluator(prog, w), p)[1]))) kept = false;
+      if (t % 10 === 9) p[j] = before;
+    }
+  }
+  ok(kept, 'an evaluator used many times gives exactly the curve of a fresh one');
+  // only what depends on a changed parameter is computed again
+  const z0 = Y.elements.R.z; Y.elements.R.z = function () { calls++; return z0.apply(this, arguments); };
+  const ev = Y.circuit.makeEvaluator(Y.circuit.compile(Y.circuit.parse('R(RC)')), w);
+  curve(ev, [10, 100, 1e-6]); curve(ev, [10, 100, 2e-6]); curve(ev, [10, 101, 2e-6]); Y.elements.R.z = z0;
+  ok(calls === 3, 'unchanged elements are not computed again: ' + calls);
+  // the fast parallel rule and the scaled one (used for all pairs but the first) agree with 1/(1/R1 + 1/R2)
+  for (const [a, b] of [[3, 7], [3e-150, 7e-150], [3e150, 7e150], [1e-120, 1e120]]) {
+    const z = Y.circuit.impedance(Y.circuit.compile(Y.circuit.parse('(RR)')), [1], [a, b]);
+    close(z.re[0], a / (1 + a / b), 1e-14, 'parallel of ' + a + ' and ' + b);
+  }
+  // w^n with and without ln w
+  const q1 = [new Float64Array(n), new Float64Array(n)], q2 = [new Float64Array(n), new Float64Array(n)];
+  Y.elements.Q.z(w, [2e-6, 0.83], 0, q1[0], q1[1]); Y.elements.Q.z(w, [2e-6, 0.83], 0, q2[0], q2[1], w.map(Math.log));
+  ok(q1[0].every((v, i) => Math.abs(q2[0][i] / v - 1) < 1e-13 && Math.abs(q2[1][i] / q1[1][i] - 1) < 1e-13), 'Q with ln w');
+  const dc = Y.circuit.impedance(Y.circuit.compile(Y.circuit.parse('R(RQ)')), [0, 1], [10, 100, 1e-6, 0.9]);
+  ok(Math.abs(dc.re[0] - 110) < 1e-9 && dc.im[0] === 0, 'a frequency of 0 still gives R1 + R2: ' + dc.re[0] + ' ' + dc.im[0]);
+}
+
 // ---------- parser ----------
 const t1 = Y.circuit.parse('R(RQ)(Q[RW])');
 ok(Y.circuit.toCDC(t1) === 'R1(R2Q1)(Q2[R3W1])', 'canonical numbering: ' + Y.circuit.toCDC(t1));

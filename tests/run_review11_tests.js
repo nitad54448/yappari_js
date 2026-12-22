@@ -450,8 +450,7 @@ function makeEl(tag) {
     const origAddEntry = Y.modelRank.addEntry;
     let addCalls = 0;
     Y.modelRank.addEntry = function () { addCalls++; return origAddEntry.apply(this, arguments); };
-    Y.pool = {
-      fitMany(jobs, onRes) {
+    Y.pool = require('./pool_rounds.js')((jobs, onRes) => {
         const res = jobs.map(j => ({ id: j.id, ok: true, p: Float64Array.from([10, 1e-5]), se: Float64Array.from([0.1, 0.1]),
           atBound: new Uint8Array(2), chi2w: 1e-6, chi2red: 1e-7, r2: 1, dof: 18, n: 10, iter: 2, nev: 6, msg: 'converged',
           jtj: Float64Array.from([1e4, 0, 0, 1e4]), free: Uint16Array.from([0, 1]) }));
@@ -459,8 +458,7 @@ function makeEl(tag) {
           promise: new Promise(resolve => setTimeout(() => { res.forEach((r, i) => onRes(r, i)); resolve(res); }, 5)),
           cancel() {}
         };
-      }
-    };
+    });
     let statsEmits = 0, modalCount = 0;
     Y.bus.on('stats', () => { statsEmits++; });
     modalFn = async opts => {

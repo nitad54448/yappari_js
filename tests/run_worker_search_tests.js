@@ -65,6 +65,38 @@ async function crashes(){
  [global.Worker,Y.pool,Y.globalFit,console.warn]=keep;Y.fit.run=run;
  console.log('PASS a job that stops its workers fails; workers that cannot start give way to the main thread');
 }
+// fitQueue: jobs made while the fits run
+async function queue(){
+ const src=fs.readFileSync(path.join(__dirname,'../js/workers.js'),'utf8'),keep=[global.Worker,Y.pool,console.warn],run=Y.fit.run;console.warn=()=>{};
+ const limit=p=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(Error('the queue never ended')),5000).unref())]);
+ let busy=0,most=0,crash=()=>false,broken=false;
+ // a worker that needs job.ms for each fit and stops when crash(job) says so
+ global.Worker=class{
+  constructor(){if(broken)throw Error('no workers');setTimeout(()=>{if(!this.dead&&this.onmessage)this.onmessage({data:{ready:true}});},0);}
+  postMessage(m){busy++;most=Math.max(most,busy);const step=i=>setTimeout(()=>{if(this.dead)return;if(crash(m.jobs[i])){busy--;this.dead=true;this.onerror({});return;}
+   const last=i===m.jobs.length-1;if(last)busy--;this.onmessage({data:{k:m.first+i,result:{ok:true,id:m.jobs[i].id},last}});if(!last)step(i+1);},m.jobs[i].ms||1);step(0);}
+  terminate(){this.dead=true;}
+ };
+ const fresh=()=>{busy=most=0;vm.runInThisContext(src);};
+ // each of 6 first jobs brings two more when it is done; the slow one holds up nobody
+ const search=(chunk)=>{const todo=Array.from({length:6},(_,i)=>({job:{id:'a'+i,ms:i?2:400}})),seen=[];
+  const q=Y.pool.fitQueue(()=>todo.splice(0,chunk),(r,task)=>{assert(!r.ok||r.id===task.job.id);seen.push((r.ok?'':'!')+task.job.id);if(/^a/.test(task.job.id))for(const s of 'xy')todo.push({job:{id:s+task.job.id}});},{workerCount:3});return {q,seen,todo};};
+ for(const chunk of [1,4]){fresh();const {q,seen}=search(chunk);await limit(q.promise);assert.equal(seen.length,18);assert.equal(new Set(seen).size,18);assert(!q.stopped());if(chunk===1){assert.equal(most,3);assert(seen.indexOf('a0')>=15,'the others go on while one fit is slow: '+seen);}}
+ // idle workers are called back when the only running fit brings new tasks
+ fresh();{const todo=[{job:{id:'one'}}];let n=0;await limit(Y.pool.fitQueue(()=>todo.splice(0,1),(r,t)=>{n++;if(t.job.id==='one')for(let i=0;i<9;i++)todo.push({job:{id:i,ms:5}});},{workerCount:3}).promise);assert.equal(n,10);assert.equal(most,3);}
+ // nothing to do at all
+ fresh();await limit(Y.pool.fitQueue(()=>null,null,{workerCount:2}).promise);assert.deepEqual(await limit(Y.pool.fitMany([]).promise),[]);
+ // a job that stops its worker is reported as failed, once, and the others are fitted
+ fresh();crash=j=>j.id==='a2';{const {q,seen}=search(4);await limit(q.promise);assert.equal(seen.length,18);assert.equal(seen.filter(x=>x==='!a2').length,1);}crash=()=>false;
+ // Stop: ends at once, no result after it, the pool stays usable
+ fresh();{const {q,seen}=search(2);await new Promise(r=>setTimeout(r,8));q.cancel();const had=seen.length;await limit(q.promise);await new Promise(r=>setTimeout(r,80));assert.equal(seen.length,had);assert(q.stopped());assert.equal((await limit(Y.pool.fitMany([{id:1},{id:2}]).promise)).length,2);}
+ // an error while the next jobs are made reaches the caller, from the start and later on
+ for(const after of [0,3]){fresh();let n=0;const q=Y.pool.fitQueue(()=>{if(n++>=after)throw Error('bad bounds');return [{job:{id:n}}];},null,{workerCount:2});await assert.rejects(limit(q.promise),/bad bounds/);assert(q.stopped());}
+ // no workers: on the main thread, in the same way
+ broken=true;Y.fit.run=j=>({ok:true,id:j.id});fresh();{const {q,seen}=search(4);await limit(q.promise);assert.equal(seen.length,18);assert(!Y.pool.usingWorkers());}
+ [global.Worker,Y.pool,console.warn]=keep;Y.fit.run=run;
+ console.log('PASS queue: new jobs from results, no waiting, failures, Stop, errors, main thread');
+}
 (async()=>{
  const jobs=Array.from({length:12},(_,id)=>({id})),seen=[];
  await Y.pool.fitMany(jobs,(r,i)=>seen.push([r.id,i]),null,{workerCount:8}).promise;
@@ -74,5 +106,6 @@ async function crashes(){
  const p=Y.pool.fitMany(jobs,()=>{throw Error('cancelled fit delivered')},null,{workerCount:8});p.cancel();await p.promise;
  assert(p.stopped());
  await crashes();
+ await queue();
  console.log('PASS worker budgets, parallel dispatch, indexed results, resize and cancellation');
 })().catch(e=>{console.error(e);process.exitCode=1});

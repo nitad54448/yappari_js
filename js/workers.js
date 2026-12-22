@@ -2,7 +2,8 @@
  *  separate worker file has to be fetched: this works from file:// as well as from a web server.
  *  If workers cannot be created, jobs run on the main thread in small time slices.
  *
- *  Y.pool.fitMany(jobs, onResult, onProgress) -> { promise, cancel, stopped }
+ *  Y.pool.fitMany(jobs, onResult, onProgress) -> { promise, cancel, stopped }     a list of jobs known beforehand
+ *  Y.pool.fitQueue(next, onResult, options) -> { promise, cancel, stopped }       jobs made while the fits run
  *  Y.pool.globalFit(job) -> { promise, cancel }
  *  Stop (cancel) takes effect at once: the workers still fitting are terminated and replaced by fresh ones.
  *  A worker only stops by itself on an error outside the fit code, in practice when it runs out of memory: it is
@@ -95,88 +96,127 @@ Y.pool = (function () {
     try { spawn(wk); } catch (e) { workers.splice(at, 1); }
   }
 
-  // run the jobs listed in idx on the main thread, in ~25 ms slices
-  function mainThread(jobs, idx, results, onResult, onProgress, state, done) {
-    var i = 0;
-    (function slice() {
-      if (state.cancelled) { done(); return; }
-      var t0 = performance.now();
-      while (i < idx.length && !state.cancelled && performance.now() - t0 < 25) {
-        var k = idx[i++], r = Y.fit.run(jobs[k]);
-        if (state.cancelled) break;
-        results[k] = r; onResult(r, k); state.done++;
+  // Fits tasks, objects { job: ... } that next() hands out, until it has no more (see fitQueue). onResult(result, task) is
+  // called as each fit ends; onProgress(number of fits done) after it, on the main thread once per time slice.
+  function runTasks(next, onResult, onProgress, options) {
+    var state = { cancelled: false, done: 0 }, settle = null, fail = null;
+    var inflight = [], retry = [], ended = false, count = 0;           // inflight: the chunks at the workers
+    var promise = new Promise(function (resolve, reject) { settle = resolve; fail = reject; });
+    function end() { ended = true; settle(); }
+    // the next tasks: one to try again first, then those of next(); null when there is nothing to do now
+    function take() {
+      if (retry.length) return [retry.shift()];
+      var list = null;
+      try { list = next(); } catch (e) { fail(e); cancel(); return null; }     // the first of the two settles the promise
+      if (!list || !list.length) return null;
+      return list.map(function (task) { return { k: count++, task: task, tries: 0, done: false }; });
+    }
+    function put(t, r) { t.done = true; onResult(r, t.task); state.done++; }
+    // on the main thread, in ~25 ms slices
+    function mainThread() {
+      var list = [];
+      (function slice() {
+        if (ended || state.cancelled) return;
+        var t0 = performance.now(), some = false;
+        while (!state.cancelled && performance.now() - t0 < 25) {
+          if (!list.length) list = take() || [];
+          if (!list.length) break;
+          var t = list.shift(), r = Y.fit.run(t.task.job);
+          if (state.cancelled) break;
+          put(t, r); some = true;
+        }
+        if (state.cancelled) return;
+        if (some) onProgress(state.done);
+        if (list.length || some) setTimeout(slice, 0); else end();
+      })();
+    }
+    function feed(wk) {
+      if (ended || state.cancelled) return;
+      var chunk = take();
+      if (!chunk) {
+        if (state.cancelled) return;                       // next() failed
+        if (wk.busy) { wk.busy = false; wk.token = null; idleHandlers(wk); }
+        if (!inflight.length) end();
+        return;
       }
-      if (!state.cancelled) onProgress(state.done, jobs.length);
-      if (i < idx.length && !state.cancelled) setTimeout(slice, 0); else done();
-    })();
+      var token = {};
+      inflight.push(chunk); wk.busy = true; wk.token = token;
+      function back() { inflight.splice(inflight.indexOf(chunk), 1); }
+      wk.w.onmessage = function (e) {
+        healthy = true;
+        var d = e.data;
+        if (d.ready || wk.token !== token || ended || state.cancelled) return;
+        put(chunk[d.k - chunk[0].k], d.result);
+        if (state.cancelled) return;
+        onProgress(state.done);
+        if (d.last) { back(); feed(wk); }
+        feedIdle();                                        // a result can bring new tasks
+      };
+      wk.w.onerror = function (ev) {
+        if (ev && ev.preventDefault) ev.preventDefault();
+        if (wk.token !== token || ended || state.cancelled) return;
+        console.warn('a fit worker stopped:', ev && ev.message);
+        back();
+        // the jobs of the chunk run in order: the first one without a result was running and gets a strike; the
+        // ones after it never started and are tried again without one. No strike either when no worker has ever started:
+        // the workers are at fault, and stoppedEarly ends the tries
+        var running = null;
+        chunk.forEach(function (t) {
+          if (t.done) return;
+          if (running) { retry.push(t); return; }
+          running = t;
+          if (!healthy || !t.tries++) retry.push(t);
+          else { put(t, { id: t.task.job.id, ok: false, msg: CRASH_MSG }); onProgress(state.done); }
+        });
+        if (state.cancelled) return;
+        if (!stoppedEarly()) restart(wk);
+        if (workers.length) { feedIdle(); return; }
+        // no worker could be made: the rest on the main thread, first what the other workers had
+        inflight.forEach(function (c) { c.forEach(function (t) { if (!t.done) retry.push(t); }); });
+        inflight = [];
+        retry.sort(function (t1, t2) { return t1.k - t2.k; });
+        broken = true;
+        mainThread();
+      };
+      wk.w.postMessage({ type: 'fit', first: chunk[0].k, jobs: chunk.map(function (t) { return t.task.job; }) });
+    }
+    function feedIdle() { workers.slice().forEach(function (w) { if (!w.busy) feed(w); }); }
+    // Stop: no new fit starts, the workers still fitting are terminated (and replaced), and the promise resolves at
+    // once; the fits that were abandoned give no result. On the main thread (no workers) the fit that is running ends first.
+    function cancel() {
+      if (state.cancelled || ended) return;
+      state.cancelled = true;
+      workers.slice().forEach(function (wk) { if (wk.busy) restart(wk); });
+      settle();
+    }
+    init(options && options.workerCount);
+    if (broken || !workers.length) mainThread(); else feedIdle();
+    return { promise: promise, cancel: cancel, stopped: function () { return state.cancelled; } };
   }
 
+  // Fits the jobs of a list. onResult(result, index); onProgress(done, total); the promise gives the results in order
+  // (after a Stop, those so far).
   function fitMany(jobs, onResult, onProgress, options) {
     onResult = onResult || function () {};
     onProgress = onProgress || function () {};
-    var state = { cancelled: false, done: 0 }, results = new Array(jobs.length), settle = null;
-    var promise = new Promise(function (resolve) {
-      settle = resolve;
-      init(options && options.workerCount);
-      var all = jobs.map(function (_, k) { return k; });
-      if (broken || !workers.length) { mainThread(jobs, all, results, onResult, onProgress, state, function () { resolve(results); }); return; }
-      var next = 0, inflight = 0, fallback = false, retry = [], tries = new Uint8Array(jobs.length);
-      var chunk = Math.max(1, Math.min(16, Math.ceil(jobs.length / (workers.length * 6))));
-      function put(k, r) { results[k] = r; onResult(r, k); state.done++; onProgress(state.done, jobs.length); }
-      // the next jobs for a worker: one to try again first, then the next chunk; token: handlers of earlier work ignored
-      function feed(wk) {
-        if (fallback || state.cancelled) return;
-        var start, end;
-        if (retry.length) { start = retry.shift(); end = start + 1; }
-        else if (next < jobs.length) { start = next; end = Math.min(jobs.length, next + chunk); next = end; }
-        else { wk.busy = false; idleHandlers(wk); if (!inflight) resolve(results); return; }
-        var token = {};
-        inflight++; wk.busy = true; wk.token = token;
-        wk.w.onmessage = function (e) {
-          healthy = true;
-          var d = e.data;
-          if (d.ready || wk.token !== token || fallback || state.cancelled) return;
-          put(d.k, d.result);
-          if (d.last) { inflight--; feed(wk); }
-        };
-        wk.w.onerror = function (ev) {
-          if (ev && ev.preventDefault) ev.preventDefault();
-          if (wk.token !== token || fallback || state.cancelled) return;
-          console.warn('a fit worker stopped:', ev && ev.message);
-          inflight--;
-          // the jobs of the chunk run in order: the first one without a result was running and gets a strike; the
-          // ones after it never started and are tried again without one. No strike either when no worker has ever started:
-          // the workers are at fault, and stoppedEarly ends the tries
-          var running = -1;
-          for (var k = start; k < end; k++) if (!results[k]) {
-            if (running < 0) {
-              running = k;
-              if (!healthy || !tries[k]++) retry.push(k); else put(k, { id: jobs[k].id, ok: false, msg: CRASH_MSG });
-            }
-            else retry.push(k);
-          }
-          if (!stoppedEarly()) restart(wk);
-          if (workers.length) workers.slice().forEach(function (w2) { if (!w2.busy) feed(w2); });
-          else {                                         // no worker could be made: the rest on the main thread
-            fallback = true; broken = true;
-            mainThread(jobs, all.filter(function (k) { return !results[k]; }), results, onResult, onProgress, state, function () { resolve(results); });
-          }
-        };
-        wk.w.postMessage({ type: 'fit', first: start, jobs: jobs.slice(start, end) });
-      }
-      workers.slice().forEach(feed);
-    });
-    // Stop: no new fit starts, the workers still fitting are terminated (and replaced), and the promise resolves at
-    // once with the results so far; the datasets whose fits were abandoned keep their values. On the main thread
-    // (no workers) the fit that is running ends first.
-    function cancel() {
-      if (state.cancelled) return;
-      state.cancelled = true;
-      workers.slice().forEach(function (wk) { if (wk.busy) restart(wk); });
-      settle(results);
+    var results = new Array(jobs.length), at = 0, chunk = 0;
+    function next() {
+      if (!chunk) chunk = Math.max(1, Math.min(16, Math.ceil(jobs.length / (Math.max(1, workers.length) * 6))));
+      var list = [];
+      for (; at < jobs.length && list.length < chunk; at++) list.push({ job: jobs[at], index: at });
+      return list;
     }
-    return { promise: promise, cancel: cancel, stopped: function () { return state.cancelled; } };
+    var run = runTasks(next, function (r, task) { results[task.index] = r; onResult(r, task.index); },
+                       function (done) { onProgress(done, jobs.length); }, options);
+    return { promise: run.promise.then(function () { return results; }), cancel: run.cancel, stopped: run.stopped };
   }
+
+  // Fits jobs that are made as the workers need them, so that no worker waits for the others and only the jobs in work
+  // are in memory. next() returns the tasks for one worker, a list of objects { job: a job of Y.fit.run, ... } fitted in
+  // this order, or null when there is none now; it is asked again after every result. onResult(result, task) can so
+  // make new tasks from a result. The promise resolves when next() has nothing and no fit is running, or at a Stop; it is
+  // rejected when next() throws.
+  function fitQueue(next, onResult, options) { return runTasks(next, onResult || function () {}, function () {}, options); }
 
   // A global fit is one long job: Stop terminates its worker (a fresh one replaces it) and the promise
   // resolves with { ok: false, cancelled: true }. If its worker stops by itself, the fit is tried once more in a fresh
@@ -218,5 +258,5 @@ Y.pool = (function () {
     return { promise: promise, cancel: cancel, global: true };
   }
 
-  return { fitMany: fitMany, globalFit: globalFit, size: size, usingWorkers: function () { init(); return !broken && workers.length > 0; } };
+  return { fitMany: fitMany, fitQueue: fitQueue, globalFit: globalFit, size: size, usingWorkers: function () { init(); return !broken && workers.length > 0; } };
 })();

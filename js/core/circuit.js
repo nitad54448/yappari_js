@@ -141,55 +141,97 @@ Y.defineCore('circuit', function (Y) {
              names: params.map(function (pp) { return pp.name; }) };
   }
 
-  // returns ev(p, outRe, outIm) computing Z at all angular frequencies w
+  // returns ev(p, outRe, outIm) computing Z at all angular frequencies w.
+  // The curve of every node is kept between calls, and only the elements whose parameters changed and the groups that
+  // contain them are computed again: a difference Jacobian changes one parameter at a time. The result does not depend
+  // on the calls before.
   function makeEvaluator(prog, w) {
-    var n = w.length, SR = [], SI = [], E = Y.elements, ops = prog.ops;
-    for (var s = 0; s < prog.nslots; s++) { SR.push(new Float64Array(n)); SI.push(new Float64Array(n)); }
-    var rootR = SR[prog.root], rootI = SI[prog.root];
-    return function (p, outRe, outIm) {
-      for (var q = 0; q < ops.length; q++) {
-        var op = ops[q], oR = SR[op.out], oI = SI[op.out], k, j;
-        if (op.t === 0) {
-          E[op.kind].z(w, p, op.o, oR, oI);
-        } else if (op.t === 1) {                         // series: sum
-          var a0 = op.ins;
-          for (k = 0; k < n; k++) {
-            var sr = 0, si = 0;
-            for (j = 0; j < a0.length; j++) { sr += SR[a0[j]][k]; si += SI[a0[j]][k]; }
-            oR[k] = sr; oI[k] = si;
-          }
-        } else {                                         // parallel: 1 / sum(1/Z)
-          var a1 = op.ins;
-          for (k = 0; k < n; k++) {
-            // Scale every admittance by the smallest finite branch component.
-            // This avoids squaring raw impedances or overflowing 1/Z for tiny Z.
-            var scale = Infinity, shortc = false, invalid = false;
-            for (j = 0; j < a1.length; j++) {
-              var zr = SR[a1[j]][k], zi = SI[a1[j]][k];
-              if (zr === 0 && zi === 0) { shortc = true; break; }
-              if (Number.isNaN(zr) || Number.isNaN(zi)) { invalid = true; continue; }
-              scale = Math.min(scale, Math.max(Math.abs(zr), Math.abs(zi)));
-            }
-            if (shortc) { oR[k] = 0; oI[k] = 0; continue; }
-            if (invalid) { oR[k] = NaN; oI[k] = NaN; continue; }
-            if (scale === Infinity) { oR[k] = Infinity; oI[k] = 0; continue; }
-            var yr = 0, yi = 0;
-            for (j = 0; j < a1.length; j++) {
-              var br = SR[a1[j]][k], bi = SI[a1[j]][k], bs = Math.max(Math.abs(br), Math.abs(bi));
-              if (bs === Infinity) continue;             // genuinely open branch
-              var nr = br / bs, ni = bi / bs, d = nr * nr + ni * ni, ratio = scale / bs;
-              yr += ratio * nr / d; yi -= ratio * ni / d;
-            }
-            var ys = Math.max(Math.abs(yr), Math.abs(yi));
-            if (ys === 0) { oR[k] = Infinity; oI[k] = 0; }
-            else {
-              var ar = yr / ys, ai = yi / ys, den = ar * ar + ai * ai;
-              oR[k] = (scale / ys) * (ar / den); oI[k] = -(scale / ys) * (ai / den);
-            }
-          }
+    var n = w.length, SR = [], SI = [], E = Y.elements, ops = prog.ops, s, k;
+    for (s = 0; s < prog.nslots; s++) { SR.push(new Float64Array(n)); SI.push(new Float64Array(n)); }
+    var rootR = SR[prog.root], rootI = SI[prog.root], yR = new Float64Array(n), yI = new Float64Array(n);
+    var changed = new Uint8Array(prog.nslots);
+    // parameters of each element at its last evaluation (NaN: never evaluated)
+    var last = ops.map(function (op) { return op.t === 0 ? new Float64Array(E[op.kind].params.length).fill(NaN) : null; });
+    // ln ω for the elements that need ω^n; null when a frequency has no finite logarithm
+    var lnw = new Float64Array(n);
+    for (k = 0; k < n && lnw; k++) { lnw[k] = Math.log(w[k]); if (!(Math.abs(lnw[k]) < Infinity)) lnw = null; }
+
+    // 1 / sum(1/Z) of the branches ins, for |Z|² and |Y|² of ordinary size. Returns false when a value is not (zero,
+    // not finite, or its square near the ends of the number range): parallelSafe then computes the group.
+    function parallel(ins, oR, oI) {
+      var ok = true, k, j, r, i, d;
+      yR.fill(0); yI.fill(0);
+      for (j = 0; j < ins.length; j++) {
+        var R = SR[ins[j]], I = SI[ins[j]];
+        for (k = 0; k < n; k++) {
+          r = R[k]; i = I[k]; d = r * r + i * i;
+          if (!(d > 1e-200 && d < 1e200)) ok = false;
+          d = 1 / d; yR[k] += r * d; yI[k] -= i * d;
         }
       }
-      for (var k2 = 0; k2 < n; k2++) { outRe[k2] = rootR[k2]; outIm[k2] = rootI[k2]; }
+      for (k = 0; k < n; k++) {
+        r = yR[k]; i = yI[k]; d = r * r + i * i;
+        if (!(d > 1e-200 && d < 1e200)) ok = false;
+        d = 1 / d; oR[k] = r * d; oI[k] = -i * d;
+      }
+      return ok;
+    }
+    function parallelSafe(ins, oR, oI) {
+      for (var k = 0; k < n; k++) {
+        // Scale every admittance by the smallest finite branch component.
+        // This avoids squaring raw impedances or overflowing 1/Z for tiny Z.
+        var scale = Infinity, shortc = false, invalid = false, j;
+        for (j = 0; j < ins.length; j++) {
+          var zr = SR[ins[j]][k], zi = SI[ins[j]][k];
+          if (zr === 0 && zi === 0) { shortc = true; break; }
+          if (Number.isNaN(zr) || Number.isNaN(zi)) { invalid = true; continue; }
+          scale = Math.min(scale, Math.max(Math.abs(zr), Math.abs(zi)));
+        }
+        if (shortc) { oR[k] = 0; oI[k] = 0; continue; }
+        if (invalid) { oR[k] = NaN; oI[k] = NaN; continue; }
+        if (scale === Infinity) { oR[k] = Infinity; oI[k] = 0; continue; }
+        var yr = 0, yi = 0;
+        for (j = 0; j < ins.length; j++) {
+          var br = SR[ins[j]][k], bi = SI[ins[j]][k], bs = Math.max(Math.abs(br), Math.abs(bi));
+          if (bs === Infinity) continue;                 // genuinely open branch
+          var nr = br / bs, ni = bi / bs, d = nr * nr + ni * ni, ratio = scale / bs;
+          yr += ratio * nr / d; yi -= ratio * ni / d;
+        }
+        var ys = Math.max(Math.abs(yr), Math.abs(yi));
+        if (ys === 0) { oR[k] = Infinity; oI[k] = 0; }
+        else {
+          var ar = yr / ys, ai = yi / ys, den = ar * ar + ai * ai;
+          oR[k] = (scale / ys) * (ar / den); oI[k] = -(scale / ys) * (ai / den);
+        }
+      }
+    }
+
+    return function (p, outRe, outIm) {
+      for (var q = 0; q < ops.length; q++) {
+        var op = ops[q], oR = SR[op.out], oI = SI[op.out], ch = 0, k, j;
+        if (op.t === 0) {
+          var was = last[q];
+          for (j = 0; j < was.length; j++) {             // a 0 always counts as changed: 0 and -0 are equal but give ±∞
+            var v = p[op.o + j];
+            if (was[j] !== v || v === 0) { was[j] = v; ch = 1; }
+          }
+          changed[op.out] = ch;
+          if (ch) E[op.kind].z(w, p, op.o, oR, oI, lnw);
+          continue;
+        }
+        var ins = op.ins;
+        for (j = 0; j < ins.length; j++) ch |= changed[ins[j]];
+        changed[op.out] = ch;
+        if (!ch) continue;
+        if (op.t === 1) {                                // series: sum
+          for (k = 0; k < n; k++) {
+            var sr = 0, si = 0;
+            for (j = 0; j < ins.length; j++) { sr += SR[ins[j]][k]; si += SI[ins[j]][k]; }
+            oR[k] = sr; oI[k] = si;
+          }
+        } else if (!parallel(ins, oR, oI)) parallelSafe(ins, oR, oI);
+      }
+      outRe.set(rootR); outIm.set(rootI);
     };
   }
 

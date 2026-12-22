@@ -1,5 +1,5 @@
 'use strict';
-const fs=require('fs'),vm=require('vm'),path=require('path'),assert=require('assert');
+const fs=require('fs'),vm=require('vm'),path=require('path'),assert=require('assert'),rounds=require('./pool_rounds.js');
 for(const f of ['core/namespace','core/elements','core/circuit','core/linalg','core/fit','core/modelrank','ui/model_search'])vm.runInThisContext(fs.readFileSync(path.join(__dirname,'../js',f+'.js'),'utf8'));
 const M=Y.modelSearch, allowed=Object.fromEntries(Object.keys(Y.elements).map(k=>[k,true]));
 let checks=0;function test(name,fn){fn();checks++;console.log('PASS '+name);}
@@ -148,7 +148,7 @@ async function lifecycle(action){
   setBusy:v=>{busy=v;Y.state.S.busy=v},setModel:(t,o)=>{applied++;modelOpts=o},applyResult:(d,r,m)=>{ds.p.R1=r.p[0];meta=m}};
  Y.history={take:()=>history++};Y.bus={emit:()=>{}};
  function result(){return {ok:true,p:Float64Array.from([100]),chi2w:1,msg:'converged',se:[action==='reject'?60:1],atBound:[0]};}
- Y.pool={fitMany:(batch,callback,_,options)=>{
+ Y.pool=rounds((batch,callback,_,options)=>{
   calls++;assert.equal(options.workerCount,12);const phase=calls;
   // two circuits with 16 short fits each; all came to the same chi2, so one full fit each
   assert.equal(batch.length,phase===1?32:2);if(phase===1)assert(batch.every(j=>j.maxIter===30&&j.starts));
@@ -161,7 +161,7 @@ async function lifecycle(action){
    if(phase===2||action==='noSeed')setTimeout(progress,450);
   },0);
   return {promise,cancel:()=>{cancelled++;resolve([])}};
- }};
+ });
  await M.open();assert(!busy);
  const cancelledAction=['cancel','apply','stopApply'].includes(action);
  assert(cancelledAction?cancelled>=1:cancelled===0);
@@ -184,8 +184,8 @@ async function nextGroups(){
    const wait=setInterval(()=>{if(/^Search (complete|stopped)/.test(k['.search-status'].textContent)){clearInterval(wait);finished(null);}},20);return finish;}};
   Y.state={S:{busy:false,datasets:[ds],settings:{method:'TRDL',weight:'mod2',maxIter:50,tol:1e-8}},selected:()=>[ds],fitData:()=>data,setBusy:v=>{Y.state.S.busy=v}};
   // short fits: chi2 1, 2, 3 ... in groups of two starts; the full fit of group g converges when g >= good
-  Y.pool={fitMany:(batch,cb)=>{sizes.push(batch.length);const phase=sizes.length;return {promise:new Promise(r=>setTimeout(()=>{batch.forEach((j,i)=>{const g=phase===1?i>>1:Math.round(j.p[0]-100);
-   cb({ok:true,p:Float64Array.from([100+g]),chi2w:1+g,se:[1],atBound:[0],msg:phase>1&&g>=good?'converged':'iteration limit reached'},i);});r([]);},0)),cancel(){}};}};
+  Y.pool=rounds((batch,cb)=>{sizes.push(batch.length);const phase=sizes.length;return {promise:new Promise(r=>setTimeout(()=>{batch.forEach((j,i)=>{const g=phase===1?i>>1:Math.round(j.p[0]-100);
+   cb({ok:true,p:Float64Array.from([100+g]),chi2w:1+g,se:[1],atBound:[0],msg:phase>1&&g>=good?'converged':'iteration limit reached'},i);});r([]);},0)),cancel(){}};});
   await M.open();
   assert.deepEqual(sizes,good===0?[16,6]:[16,6,2],'fits per phase');
   const rows=body.controls['tbody'].children,count=body.controls['.search-count'].textContent;
@@ -225,7 +225,7 @@ async function equivSelectHold(){
   const j=new Float64Array(25);for(let k=0;k<5;k++)j[k*6]=1e6;
   return {ok:true,chi2w:1,p:Float64Array.from(/\[/.test(cdc)?pL:pV),msg:'converged',se:[1,1,1,1,1],atBound:[0,0,0,0,0],jtj:j,free:Uint16Array.from([0,1,2,3,4])};
  }
- Y.pool={fitMany:(batch,callback)=>{
+ Y.pool=rounds((batch,callback)=>{
   calls++;const my=calls;let resolve;const promise=new Promise(r=>resolve=r);
   setTimeout(()=>{
    if(my===2){ // Full fits: hold back the 3-element circuit until after the mouse hold begins
@@ -235,7 +235,7 @@ async function equivSelectHold(){
    }else{batch.forEach((j,i)=>callback(mockFit(j.cdc),i));resolve([]);}
   },0);
   return {promise,cancel:()=>{resolve([])}};
- }};
+ });
  const pOpen=M.open();
  try{
   for(let w=0;w<80&&!findSel();w++)await new Promise(r=>setTimeout(r,30));
@@ -298,7 +298,7 @@ async function listedSearch(mode){
  Y.app={fitMode:()=>'single'};
  Y.state={S:{busy:false,datasets:[ds],settings:{method:'TRDL',weight:'mod2',maxIter:300,tol:1e-10}},selected:()=>[ds],fitData:()=>d,setBusy:v=>{Y.state.S.busy=v},setModel:t=>{applied=Y.circuit.compile(t).cdc},applyResult:()=>{}};
  Y.history={take:()=>{}};Y.bus={emit:()=>{}};
- Y.pool={fitMany:(batch,cb)=>({promise:new Promise(r=>setTimeout(()=>{batch.forEach((j,i)=>{fitted.add(j.cdc);cb(Y.fit.run(j),i);});r([]);},0)),cancel(){}})};
+ Y.pool=rounds((batch,cb)=>({promise:new Promise(r=>setTimeout(()=>{batch.forEach((j,i)=>{fitted.add(j.cdc);cb(Y.fit.run(j),i);});r([]);},0)),cancel(){}}));
  await M.open();
  const big=mode==='bic';
  assert.equal(applied,'R1Wo1',mode+': the listed circuit wins on its own spectrum');

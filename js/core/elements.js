@@ -1,8 +1,11 @@
 /*  Element library.
- *  Each element: kind, title, formula (text), params[], z(w, p, o, re, im)
+ *  Each element: kind, title, formula (text), params[], z(w, p, o, re, im, lnw)
  *    w      Float64Array of angular frequencies (rad/s)
  *    p      full parameter vector of the circuit, o = offset of this element's first parameter
  *    re,im  output arrays (same length as w)
+ *    lnw    optional: ln w, all finite; ω^n is then computed as exp(n ln ω), which is faster than Math.pow
+ *  z may depend on nothing but w and the parameters of the element: the evaluator (Y.circuit.makeEvaluator) calls it
+ *  again only when one of them has changed.
  *  Parameter fields: suffix (appended to the element name, e.g. Q1 + '_n'), label, unit,
  *    def (default value), min/max (default limits), scale ('log' = fitted as ln p, 'lin'), fit (fitted by default).
  *  Equations follow help/theory.md of Yappari 5.1 (W, Wo, Ws, Zarc/CPE).
@@ -56,10 +59,10 @@ Y.defineCore('elements', function (Y) {
     kind: 'Q', title: 'Constant phase element (CPE)', formula: 'Z = 1/(Q·(jω)^n)',
     params: [P('', 'Q', 'F·s^(n−1)', 1e-9, 1e-14, 1e5, 'log', true),
              P('_n', 'n', '', 1, 0, 1.2, 'lin', true)],
-    z: function (w, p, o, re, im) {
+    z: function (w, p, o, re, im, lnw) {
       var Q = p[o], n = p[o + 1], c = Math.cos(n * HALF_PI), s = Math.sin(n * HALF_PI);
       for (var k = 0; k < w.length; k++) {
-        var m = 1 / (Q * Math.pow(w[k], n));
+        var m = 1 / (Q * (lnw ? Math.exp(n * lnw[k]) : Math.pow(w[k], n)));
         re[k] = m * c; im[k] = -m * s;
       }
     }

@@ -2,17 +2,19 @@
  * best, cancellable worker fits.
  * Draws: each element gets values that make it visible in the measured window (a random frequency inside the data
  * range and a random |Z| around the measured ones), drawn from a generator seeded per circuit, so a search with the same
- * seed gives the same starts whatever the batch order or the number of workers.
+ * seed gives the same starts whatever the order of the fits or the number of workers.
  * Starts: a start is the draw nearest to the data out of DRAWS (Y.fit does this screening, in the workers). Every start
  * gets a short fit (SHORT iterations). Short fits that came to the same χ² (within GROUP) form a group; the best fit of
  * each of the FINISH best groups is then continued to the end with the user's settings. Many short fits find the
  * lowest minimum more often than a few long ones, in the same time.
+ * Order: the workers take their fits from one queue (Y.pool.fitQueue): full fits first, then the short fits of the
+ * circuit in turn, and the next circuit of the catalogue is prepared only when a worker has nothing else to do.
  * Converged fits are kept; parameters at a limit or with a large standard error are noted in the table (and can be
  * discarded by the user), since a poorly determined parameter does not make the circuit wrong. */
 Y.modelSearch = (function () {
   'use strict';
   var kinds = ['R', 'C', 'L', 'Q', 'W', 'Wo', 'Ws', 'G', 'HN'];
-  var START_CHOICES = [8, 16, 32, 64], DEFAULT_STARTS = 32, DRAWS = 16, SHORT = 30, FINISH = 6, GROUP = 1e-3, SAME_MIN = 1e-6;
+  var START_CHOICES = [8, 16, 32, 64], DEFAULT_STARTS = 32, DRAWS = 16, SHORT = 30, FINISH = 6, CHUNK = 16, CHUNK_FULL = 3, GROUP = 1e-3, SAME_MIN = 1e-6;
   function why() {
     if (Y.state.S.busy) return Y.state.busyText();
     if (Y.app.fitMode() !== 'single') return 'Model search fits one dataset: choose Individual in the Fit options panel.';
@@ -533,50 +535,43 @@ Y.modelSearch = (function () {
         listed = extra.length;
         catalogue = extra.concat(catalogue);
         total = catalogue.length; render();
-        // Bounded batches: as many circuits as workers, so that the few full fits of each still fill the worker budget.
-        var batchSize = Math.max(1, workers);
-        for (var offset = 0; offset < total && !stopped; offset += batchSize) {
-          var models = catalogue.slice(offset, offset + batchSize).map(function (item) { return newItem(candidate(item.cdc, allowed, item.count), seed); });
-          activeModels = models;
-          label = 'Fitting models ' + (offset + 1) + '–' + Math.min(total, offset + batchSize);
-          var owners = [], batch = [];
-          models.forEach(function (item) {
-            var js = jobs(item.c, data, settings, item.rng, nStarts, ranges);
-            item.job0 = js[0]; item.started = nStarts;
-            js.forEach(function (j) { batch.push(shortJob(j)); owners.push(item); });
-          });
-          active = Y.pool.fitMany(batch, function (result, index) {
-            if (closed || stopped) return;
-            attempts++; owners[index].shorts.push(result);
-          }, null, { workerCount: workers });
-          await active.promise; active = null;
-          if (stopped) break;
-          models.forEach(function (item) { item.groups = groups(item.shorts); item.shorts = []; });
-          label = 'Finishing models ' + (offset + 1) + '–' + Math.min(total, offset + batchSize);
-          // the best groups of each circuit; when none of their fits converges, the next best ones
-          var pending = models;
-          while (pending.length && !stopped) {
-            var owned = [], from = [];
-            pending.forEach(function (item) {
-              item.left = 0;
-              item.groups.splice(0, FINISH).forEach(function (g) { item.left++; owned.push(item); from.push(g); });
-              if (!item.left) finished(item);
-            });
-            if (!owned.length) break;
-            active = Y.pool.fitMany(from.map(function (g, i) { return finishJob(owned[i].job0, g.result); }), function (result, index) {
-              if (closed || stopped) return;
-              var item = owned[index]; attempts++; item.left--;
-              if (result.ok && /^converged/.test(result.msg || '')) item.converged = true;
-              consider(item, assess(item.c, result, data, metric), quality(item.c, result, filters), from[index].count);
-              if (!item.left && (item.converged || !item.groups.length)) finished(item);
-            }, null, { workerCount: workers });
-            await active.promise; active = null;
-            pending = pending.filter(function (item) { return !item.converged && item.groups.length; });
-          }
-          if (stopped) break;
-          activeModels = [];
-          await new Promise(function (r) { setTimeout(r, 0); });
+        // One queue for all the fits, so that no worker waits for the slowest fit of the others.
+        var at = 0, shortTasks = [], fullTasks = [];
+        label = 'Fitting models';
+        // the next circuit of the catalogue: its short fits
+        function openNext() {
+          var entry = catalogue[at++], item = newItem(candidate(entry.cdc, allowed, entry.count), seed);
+          var js = jobs(item.c, data, settings, item.rng, nStarts, ranges);
+          item.job0 = js[0]; item.started = item.left = nStarts;
+          activeModels.push(item);
+          js.forEach(function (j, i) { shortTasks.push({ job: shortJob(j), item: item, start: i }); });
         }
+        // the full fits of the best groups of a circuit; when none of them converges, of the next best ones
+        function finishBest(item) {
+          var best = item.converged ? [] : item.groups.splice(0, FINISH);
+          item.left = best.length;
+          best.forEach(function (g) { fullTasks.push({ job: finishJob(item.job0, g.result), item: item, count: g.count }); });
+          if (!best.length) { activeModels.splice(activeModels.indexOf(item), 1); finished(item); }
+        }
+        // small chunks when the catalogue is used up: the last fits are shared between the workers
+        active = Y.pool.fitQueue(function () {
+          if (stopped) return null;
+          if (fullTasks.length) return fullTasks.splice(0, at < total ? CHUNK_FULL : 1);
+          if (!shortTasks.length && at < total) openNext();
+          return shortTasks.splice(0, at < total ? CHUNK : Math.max(1, Math.min(CHUNK, Math.ceil(shortTasks.length / workers))));
+        }, function (result, task) {
+          if (closed || stopped) return;
+          var item = task.item; attempts++; item.left--;
+          if (task.count) {
+            if (result.ok && /^converged/.test(result.msg || '')) item.converged = true;
+            consider(item, assess(item.c, result, data, metric), quality(item.c, result, filters), task.count);
+          } else {
+            item.shorts[task.start] = result;
+            if (!item.left) { item.groups = groups(item.shorts); item.shorts = []; }
+          }
+          if (!item.left) finishBest(item);
+        }, { workerCount: workers });
+        await active.promise; active = null;
         if (!stopped) {
           stopped = true; label = !total ? 'No eligible models' : rows.length ? 'Search complete. The top circuit is selected' : 'Search complete. No circuit converged';
           if (!selected && rows.length) selected = rows[0];
