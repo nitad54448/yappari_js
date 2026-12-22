@@ -1,6 +1,6 @@
 /*  Plot2D - canvas plot for impedance data.
  *  new Y.Plot2D(hostElement | null, opts)   (null host = offscreen, give opts.width / opts.height)
- *  opts: xlog, ylog, equal (same scale on both axes), square (square canvas and frame, centred in the host),
+ *  opts: xlog, ylog, equal (same scale, tick step and power of ten on both axes), square (square canvas and frame, centred in the host),
  *        xlabel, ylabel, legend, tooltip(series, i) -> html,
  *        onView(view) called after the user changes the view, onManualView() when zoom/pan disables autoscaling,
  *        onInteract(), theme ('light': the light theme whatever
@@ -55,12 +55,18 @@ Y.Plot2D = (function () {
   // a spread of the values below ~1e-12 of their size (on a log axis: of a decade) is round-off, shown as one value
   function roundOff(a, b, log) { return b - a <= 1e-12 * Math.max(Math.abs(a), Math.abs(b), log ? 1 : 0); }
 
-  // linear ticks with a shared power of ten for very large / small numbers
-  function linTicks(v0, v1, target) {
-    var step = niceStep(v1 - v0, target), t = [], s = Math.ceil(v0 / step) * step, n = tickCount(s, v1, step);
+  // the shared power of ten of linear tick labels: only for very large or very small numbers
+  function linExp(v0, v1) {
+    var big = Math.max(Math.abs(v0), Math.abs(v1)), e = big > 0 ? Math.floor(Math.log10(big)) : 0;
+    return e >= 4 || e <= -3 ? e : 0;
+  }
+  // linear ticks with a shared power of ten for very large / small numbers; step and exp may be imposed (an
+  // equal-scale plot gives both axes the same ones, so its grid cells are square and its labels comparable)
+  function linTicks(v0, v1, target, step, exp) {
+    step = step || niceStep(v1 - v0, target);
+    var t = [], s = Math.ceil(v0 / step) * step, n = tickCount(s, v1, step);
     for (var i = 0; i < n; i++) { var v = s + i * step; t.push(Math.abs(v) < step * 1e-9 ? 0 : v); }
-    var big = Math.max(Math.abs(v0), Math.abs(v1)), e = big > 0 ? Math.floor(Math.log10(big)) : 0, exp = 0;
-    if (e >= 4 || e <= -3) exp = e;
+    if (exp == null) exp = linExp(v0, v1);
     var sc = Math.pow(10, exp), dec = Math.max(0, Math.min(8, -Math.floor(Math.log10(step / sc) + 1e-9)));
     return { ticks: t, labels: t.map(function (v) { return (v / sc).toFixed(dec); }), exp: exp, minor: [] };
   }
@@ -74,8 +80,25 @@ Y.Plot2D = (function () {
       var v = m0 + i + Math.log10(k);
       if (v > v0 && v < v1) minor.push(v);
     }
+    if (t.length < 3 && span <= 3.2) {                     // one or two decade labels: label 1, 2 and 5 × 10ⁿ as well
+      var r = ticks125(v0, v1, target, minor);
+      if (r) return r;
+    }
     if (t.length < 2 && span < 1.2) return linLabelsOnLog(v0, v1, target);
     return { ticks: t, labels: labels, exp: 0, minor: minor };
+  }
+  // ticks at 1, 2 and 5 × 10ⁿ of a log axis a few decades wide, in plain numbers with a shared power of ten; null
+  // when fewer than three fall in the view (a narrow range) or more than fit (a short axis)
+  function ticks125(v0, v1, target, minor) {
+    var t = [], vals = [], d0 = Math.floor(v0), n = tickCount(d0, Math.ceil(v1), 1);
+    for (var i = 0; i < n; i++) [1, 2, 5].forEach(function (k) {
+      var v = d0 + i + Math.log10(k);
+      if (v >= v0 - 1e-9 && v <= v1 + 1e-9) { t.push(v); vals.push(k * Math.pow(10, d0 + i)); }
+    });
+    if (t.length < 3 || t.length > Math.max(3, 1.6 * target)) return null;
+    var exp = linExp(vals[0], vals[vals.length - 1]), sc = Math.pow(10, exp);
+    return { ticks: t, minor: minor.filter(function (v) { return t.every(function (w) { return Math.abs(v - w) > 1e-9; }); }),
+             labels: vals.map(function (v) { return String(+(v / sc).toPrecision(1)); }), exp: exp };
   }
   // narrow log range: plain numbers placed on the log axis
   function linLabelsOnLog(v0, v1, target) {
@@ -287,8 +310,13 @@ Y.Plot2D = (function () {
     c.fillStyle = T.bg; c.fillRect(0, 0, this.W, this.H);
     c.font = T.fontSize + 'px ' + T.font; c.lineWidth = 1;
 
-    var xt = this.o.xlog ? logTicks(this.view.x0, this.view.x1, Math.max(2, (b.x1 - b.x0) / 70)) : linTicks(this.view.x0, this.view.x1, Math.max(2, (b.x1 - b.x0) / 80));
-    var yt = this.o.ylog ? logTicks(this.view.y0, this.view.y1, Math.max(2, (b.y1 - b.y0) / 40)) : linTicks(this.view.y0, this.view.y1, Math.max(2, (b.y1 - b.y0) / 45));
+    var vw = this.view, xn = Math.max(2, (b.x1 - b.x0) / 80), yn = Math.max(2, (b.y1 - b.y0) / 45), eqStep, eqExp;
+    if (this.o.equal && !this.o.xlog && !this.o.ylog) {     // one step and one power of ten: square grid cells
+      eqStep = Math.max(niceStep(vw.x1 - vw.x0, xn), niceStep(vw.y1 - vw.y0, yn));
+      eqExp = linExp(Math.max(Math.abs(vw.x0), Math.abs(vw.x1)), Math.max(Math.abs(vw.y0), Math.abs(vw.y1)));
+    }
+    var xt = this.o.xlog ? logTicks(vw.x0, vw.x1, Math.max(2, (b.x1 - b.x0) / 70)) : linTicks(vw.x0, vw.x1, xn, eqStep, eqExp);
+    var yt = this.o.ylog ? logTicks(vw.y0, vw.y1, Math.max(2, (b.y1 - b.y0) / 40)) : linTicks(vw.y0, vw.y1, yn, eqStep, eqExp);
     // grid
     c.strokeStyle = T.minor; c.beginPath();
     xt.minor.forEach(function (v) { var p = Math.round(self.px(v)) + 0.5; c.moveTo(p, b.y0); c.lineTo(p, b.y1); });

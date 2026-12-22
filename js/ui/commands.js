@@ -807,6 +807,7 @@ Y.cmd = (function () {
       ds.notes = ds.notes || [];
       if (!ds.notes.some(function (v) { return Math.abs(v / ds.f[k] - 1) < 1e-9; })) { ds.notes.push(ds.f[k]); n++; }
     });
+    if (n && !S.settings.showLabels) Y.state.setSetting('showLabels', true);   // new labels are meant to be seen
     Y.plots.refresh(false);
     Y.bus.emit('labels');
     ui.toast('Labelled the point nearest to ' + Y.plots.fmtF(fv, 4) + ' in ' + plural(n, 'dataset') + '.', 'ok');
@@ -994,6 +995,9 @@ Y.cmd = (function () {
       var r = why(b[1]);
       document.querySelectorAll(b[0]).forEach(function (el) { ui.able(el, r); });
     });
+    // Copy these values to: nothing to copy to with fewer than two datasets, so the block is left out, not greyed
+    var cb = document.querySelector('.clone-bar');
+    if (cb) cb.hidden = S.datasets.length < 2;
   }
   function scheduleSync() { if (!syncRaf) syncRaf = requestAnimationFrame(function () { syncRaf = 0; syncButtons(); }); }
 

@@ -16,7 +16,7 @@ Open the [program](https://nitad54448.github.io/yappari_js/index.html) in Chrome
 5. [Circuit elements and equations](#5-circuit-elements-and-equations)
 6. [Fitting](#6-fitting)
 7. [Global fit](#7-global-fit)
-8. [Plots](#8-plots)
+8. [Spectra](#8-spectra)
 9. [Distribution of relaxation times (DRT)](#9-distribution-of-relaxation-times-drt)
 10. [Z-HIT](#10-z-hit)
 11. [Kramers–Kronig test](#11-kramerskronig-test)
@@ -54,7 +54,7 @@ Open the [program](https://nitad54448.github.io/yappari_js/index.html) in Chrome
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────────────┐
-│ Plots  Model  DRT  Log  About                     File▾ Data▾ Analysis▾ │ ⚙ Settings  Dark │
+│ Spectra  Model  DRT  Log  About                   File▾ Data▾ Analysis▾ │ ⚙ Settings  Dark │
 ├───────────────────────────────────────────────────────────────┬──────────────────────────┤
 │ plot toolbar (views, Autoscale, Save PNG, Show …)             ┃ Datasets │Parameters│ Fit │
 │                                                               ┃                          │
@@ -70,7 +70,7 @@ Open the [program](https://nitad54448.github.io/yappari_js/index.html) in Chrome
 
 | Tab | Content |
 |---|---|
-| **Plots** | The plots of the selected datasets. The plot type is chosen in the toolbar: Nyquist, Zr, Zi, \|Z\| and θ (Bode), 3D. |
+| **Spectra** | The impedance spectra of the selected datasets. The plot type is chosen in the toolbar: Nyquist, Zr, Zi, \|Z\| and θ (Bode), 3D. |
 | **Model** | Circuit code, element palette, templates, circuit drawing, table of element equations. |
 | **DRT** | Distribution of relaxation times, rebuilt spectrum, residuals and peak table, one view at a time. |
 | **Log** | Every action and message, with *Restore before* buttons (see [History](#14-history-undo-and-the-log)). |
@@ -102,7 +102,7 @@ same rules. The command line and the keyboard shortcuts still run the commands, 
 | Tab | Content |
 |---|---|
 | **Datasets** | All datasets, newest on top. Colour square = plot colour; mark on the right = fit status (green circle converged; amber triangle iteration limit, stalled, singular system or all fitted parameters at their limits; red square failed). Selected datasets are tinted blue. |
-| **Parameters** | Values of the dataset shown (the first selected one, or the one browsed to with ← →): name, value, unit, standard error (%), fit tick box (a dash when the selected datasets disagree; the tooltip gives the count, a click fits the parameter in all; in Global mode a padlock before it shows shared or local). Below: χ²w, χ²red, R², weights, fit status. At the bottom: *Copy these values to All datasets / Selected datasets*. The arrows ← → right of the dataset name (cut with … when it is long; the whole name shows on hover) show the previous or next dataset: with several datasets selected they cycle through those, and the selection is kept; with one selected they select the previous or next dataset of the list. |
+| **Parameters** | Values of the dataset shown (the first selected one, or the one browsed to with ← →): name, value, unit, standard error (%), fit tick box (a dash when the selected datasets disagree; the tooltip gives the count, a click fits the parameter in all; in Global mode a padlock before it shows shared or local). Below: χ²w, χ²red, R², weights, fit status. At the bottom, with two datasets or more: *Copy these values to All datasets / Selected datasets*. The arrows ← → right of the dataset name (cut with … when it is long; the whole name shows on hover) show the previous or next dataset: with several datasets selected they cycle through those, and the selection is kept; with one selected they select the previous or next dataset of the list. |
 | **Fit options** | What will be fitted (number of selected datasets, circuit), mode **Individual** or **Global**, method, weights, max iterations, min χ² step (relative tolerance) and *Stop*. The **Fit** button is in the top bar, immediately left of Settings. All four fit settings stay synchronized with Settings. |
 
 Drag the **left edge of the side panel** to resize it (arrow keys when it has the focus; double-click resets).
@@ -467,9 +467,9 @@ are not affected.
 
 ---
 
-## 8. Plots
+## 8. Spectra
 
-### Views (Plots tab)
+### Views (Spectra tab)
 
 | View | x | y | Below |
 |---|---|---|---|
@@ -480,7 +480,8 @@ are not affected.
 | **3D** | Zr or f | dataset index | −Zi, Zr, Zi, model or differences (View selector) |
 
 Residuals are $Z - Z^\text{calc}$, absolute (unit of Z) or relative (% of |Z|), set in Settings. The Nyquist plot
-uses the same scale on both axes unless unticked in Settings. *Square* (plot *Options* menu or Settings) makes its frame
+uses the same scale on both axes unless unticked in Settings; both axes then also share their grid step and power of ten,
+so the grid cells are square. A log axis spanning only a few decades is labelled at 1, 2 and 5 × 10ⁿ. *Square* (plot *Options* menu or Settings) makes its frame
 and the saved image square, so that with the same scale both axes span the same range. Large selections are thinned out evenly for drawing
 (*Datasets drawn at most*, Settings); fits always use all datasets.
 
@@ -492,8 +493,9 @@ on, and the commands of the plot shown; items that do not apply are left out:
 |---|---|---|
 | Autoscale | all 2D | on/off, see below |
 | Square | Nyquist | on/off, square frame and saved image |
-| Contributions | Nyquist, Zr, Zi | on/off, the same setting as *Show contributions* in the Model tab (see [What is drawn](#what-is-drawn)) |
+| Contributions | Nyquist, Zr, Zi, \|Z\|, θ | on/off, the same setting as *Show contributions* in the Model tab (see [What is drawn](#what-is-drawn)) |
 | Stacked contributions | Nyquist, while contributions are shown | on/off |
+| Show labels | Nyquist | on/off, on by default: hides the frequency labels without removing them |
 | Click labels a point | Nyquist | on/off, see [Frequency labels](#frequency-labels); starts off in each session |
 | Label frequency… | Nyquist | |
 | Clear labels | Nyquist, when a selected dataset has labels | |
@@ -514,10 +516,12 @@ Click a legend entry to hide or show it; double-click the plot to show everythin
 
 * **Data**: the measured points of each dataset (its legend entry hides only these points).
 * **Fit**: the model curves with the current parameters, one legend entry *Fit* for all datasets.
-* **Contributions** (Nyquist, Zr, Zi; switched on with *Show contributions* in the Model tab, *Contributions* in the
+* **Contributions** (Nyquist, Zr, Zi, |Z|; switched on with *Show contributions* in the Model tab, *Contributions* in the
   plot *Options* menu, or `contrib`): the parts of the top-level series chain, dashed, each in its colour, for the
   first plotted dataset. They add up exactly: $Z = \sum_\text{parts} Z_\text{part}$. On the Zr and Zi plots each part
-  is drawn as is. On the Nyquist plot the model curve takes, at each frequency, the colour of the part with the
+  is drawn as is. On the |Z| plot each part is drawn as its own |Z_k|: these do not add up to |Z| (the parts add as
+  complex numbers), but show which part dominates at each frequency; they never set the axis limits. The phase plot has
+  none, since the phase of one part alone says nothing about the phase of the whole. On the Nyquist plot the model curve takes, at each frequency, the colour of the part with the
   largest |Zi|, and each part is drawn alone, shifted along Zr as if the relaxations were separate (series
   resistances as thick segments on the axis). Because the parts add as complex numbers at the same frequency, these
   shifted arcs do not add up to the model curve where the relaxations overlap. *Stacked contributions* (plot *Options*
@@ -538,7 +542,8 @@ reappear when the selection changes. Reports always include data and model curve
 
 *Label frequency…* (or `label>>1k`) labels the point nearest to that frequency, masked or not, in every selected
 dataset on the Nyquist plot; with *Click labels a point*, clicking a point adds or removes its label. *Clear labels*
-removes them.
+removes them. *Show labels* (on by default, saved with the settings) hides them without removing them; adding a label
+turns it on again.
 
 ### Mouse
 
@@ -598,12 +603,12 @@ $$Z(\omega) = R_\infty + R_\text{pol}\int_{-\infty}^{\infty} \frac{g(\tau)}{1 + 
   * **Gold**: multiplicative deconvolution of the non-negative system; the number of iterations regularises
     (50 000 by default, 100 to 100 000 with the slider; fewer = smoother).
 * **Data**: Zr and Zi, Zi only or Zr only.
-* **λ** (or iterations for Gold): slider and value. Larger λ = smoother g, larger misfit. The slider spans λ = 10⁻⁶ … 1
+* **λ** (or iterations for Gold): slider, value and **Search λ…** (see below). Larger λ = smoother g, larger misfit. The slider spans λ = 10⁻⁶ … 1
   (Gold: 100 … 100 000 iterations); a value typed outside it (λ from 10⁻¹² to 10³, Gold from 1 iteration) widens it.
 * **Show**: g (distribution), Spectrum (measured and rebuilt Zr, −Zi), Residuals (|ΔZ|), Peaks (table).
 * **Axis**: frequency (g placed at $f = 1/(2\pi\tau)$) or time constant (spectra placed at $\tau = 1/(2\pi f)$), for all
   views, so the peaks of g line up with the features of the spectra.
-* **Autoscale**, **Search λ…**, and on the right **Save DRT…** and **Save PNG** (the view shown).
+* **Autoscale**, and on the right **Save DRT…** and **Save PNG** (the view shown).
 
 ### Choosing λ: Search λ
 

@@ -121,6 +121,14 @@ input:disabled { background: var(--paper); color: var(--ink-3); }
 input.invalid { border-color: var(--err); background: color-mix(in srgb, var(--err) 8%, var(--panel)); }
 input[type=checkbox] { accent-color: var(--blue); width: 14px; height: 14px; margin: 0; }
 ::placeholder { color: var(--ink-3); opacity: 1; }
+/* one dropdown mark for every list: the small triangle of the menu buttons (File, Options), in the text colour,
+   instead of the browser's own arrow. Two 4px half squares drawn with currentColor; it sits where .menu-btn::after does. */
+select {
+  appearance: none; padding-right: 26px; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 14px center, right 10px center; background-size: 4px 4px; background-repeat: no-repeat;
+}
+select:disabled { cursor: default; color: var(--ink-3); }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 /* read by screen readers, not shown */
 .vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
@@ -156,6 +164,8 @@ small.field-err, .form-grid small.field-err, table.grid small.field-err { displa
 /* ---------- plots ---------- */
 .ptools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px 2px; }
 .ptools .note { margin-left: auto; color: var(--warn); font-size: 12px; }
+/* lists in the toolbars: the height and corners of the buttons beside them */
+.ptools select, .drt-tools select, .model-tools select { padding-top: 5px; padding-bottom: 5px; border-radius: 4px; }
 .v3d { display: flex; align-items: center; gap: 6px; color: var(--ink-2); }
 .plot-pane { padding: 2px 10px 10px; gap: 6px; }
 .plot-host { position: relative; flex: 1 1 0; min-height: 140px; overflow: hidden; }
@@ -400,10 +410,13 @@ label.chk { display: inline-flex; align-items: center; gap: 6px; color: var(--in
 .schematic .part .sym-txt, .schematic .part .lbl { fill: var(--pc); }
 
 /* ---------- DRT tab ---------- */
-.drt-tools { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 4px 2px 2px; }
+.drt-tools { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; padding: 4px 2px 2px; }
 .drt-tools label { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); }
-.drt-par input[type=range] { width: 170px; accent-color: var(--blue); }
-.drt-par .num { width: 84px; text-align: right; font-variant-numeric: tabular-nums; }
+/* the λ slider takes the room left on its row (its label up to 420px) and gives it up first in a narrow window;
+   width 0 keeps the range input's own intrinsic width out of the minimum size of the row */
+.drt-tools > .drt-par { flex: 1 1 180px; max-width: 420px; }
+.drt-par input[type=range] { flex: 1 1 0; width: 0; min-width: 70px; accent-color: var(--blue); }
+.drt-par .num { flex: none; width: 84px; text-align: right; font-variant-numeric: tabular-nums; }
 .plot-host.drt-res { flex: 0 0 18%; min-height: 90px; }
 .drt-peaks { flex: 0 0 auto; max-height: 30%; overflow: auto; }
 .drt-peaks .hint { margin: 4px 2px; }
@@ -519,26 +532,35 @@ body.resizing .plot-canvas { pointer-events: none; }
 .clone-bar { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px; border-top: 1px solid var(--rule); }
 .clone-bar .sub { flex: 1 0 100%; color: var(--ink-2); font-size: 12px; }
 .clone-bar button { flex: 1 1 0; }
+.clone-bar[hidden] { display: none; }
 
 .side .fitbar.on { display: flex; flex-direction: column; gap: 10px; padding: 12px 12px 10px; overflow: auto; border-top: 0; }
 .fit-target { margin: 0; padding: 8px 10px; background: var(--paper); border-left: 3px solid var(--blue); color: var(--ink-2); line-height: 1.6; }
 .fit-target b { color: var(--ink); }
 .fit-target code { color: var(--ink); font-size: 12.5px; }
-.fit-row { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 8px; }
-.fit-row.fit-number { grid-template-columns: 104px minmax(0, 1fr); }
+/* one label column for every row, so Mode, Method, Weights and the number fields start at the same x */
+.fit-row { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 8px; }
 .fit-lbl { color: var(--ink-2); }
 .fit-row .seg { justify-self: start; }
 .fit-row .seg button { padding: 5px 14px; }
-.fit-mode-hint { margin: -4px 0 0 72px; }
+.fit-mode-hint { margin: -4px 0 0 112px; }
 .fit-go { display: flex; gap: 8px; margin-top: 4px; }
 
 .drt-pane .drt-view .drt-peaks { max-height: none; min-height: 0; flex: 1 1 auto; overflow: auto; padding: 0 4px; }
+/* peaks table: numbers right-aligned under their headings, so their digits line up */
+.drt-peaks table.grid th:not(:first-child), .drt-peaks table.grid td:not(:first-child) { text-align: right; }
 .side .fitbar.on { align-items: stretch; }
 
-/* DRT toolbar, two rows: method, data and λ; then axis, autoscale, search, and the saves on the right */
+/* DRT toolbar, two rows: method, data, λ and its search; then view, axis, autoscale, and the saves on the right.
+   The first two labels of each row are two-column grids of the same widths, so Method / Show, Data / Axis and
+   their lists line up, and so do the λ slider and Autoscale after them. */
 .drt-pane { gap: 4px; }
 .drt-pane > .drt-tools:first-child { padding-top: 10px; }
 .drt-tools .tool-gap { flex: 1 1 auto; }
+.drt-tools > label:nth-of-type(-n+2) { display: inline-grid; grid-template-columns: minmax(var(--drt-lw), max-content) var(--drt-cw); gap: 6px; }
+.drt-tools > label:nth-of-type(1) { --drt-lw: 3.6em; --drt-cw: 10.5em; }
+.drt-tools > label:nth-of-type(2) { --drt-lw: 2.2em; --drt-cw: 7em; }
+.drt-tools > label:nth-of-type(-n+2) > select { width: 100%; }
 
 /* ---------- command menus in the header, left of Settings ---------- */
 .top .menus { margin-left: auto; align-self: center; display: flex; gap: 2px; padding: 0; border: 0; }
@@ -588,6 +610,9 @@ button:not(.primary):disabled:hover { border-color: var(--rule); }
 .dlg h2 { background: var(--chrome); padding-bottom: 12px; border-bottom: 1px solid var(--rule); }
 .ds .sw { background: var(--dataset-color); }
 .settings { grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); }
+/* Settings: every group splits label and control at the same fraction, so the controls of groups stacked in a
+   column start at the same x (an auto label column would differ from group to group) */
+.settings .form-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 
 /* Portable exports. Quoted CSS keeps these rules available through computed styles,
    including when index.html is opened directly from disk. theme.exportCSS embeds
@@ -639,7 +664,7 @@ dialog.search-dialog { width: min(1480px, 98vw); }
 .search-dialog .search-how p { margin: 4px 0 0; }
 .search-dialog .search-note { color: var(--warn); min-height: 1.2em; margin: 0 0 6px; font-size: 12px; }
 .search-results tr.selected td.c-eq { color: var(--selection-ink); }
-.search-results td.c-eq select { width: 230px; max-width: 230px; box-sizing: border-box; text-overflow: ellipsis; font-family: var(--font-code); font-size: 11.5px; padding: 2px 4px; }
+.search-results td.c-eq select { width: 230px; max-width: 230px; box-sizing: border-box; text-overflow: ellipsis; font-family: var(--font-code); font-size: 11.5px; padding: 2px 22px 2px 4px; }
 .search-results td.c-status { min-width: 150px; color: var(--ink-2); }
 .search-results td.c-notes { min-width: 160px; color: var(--warn); }
 .search-results td.c-res { padding: 2px 6px; }

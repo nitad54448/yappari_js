@@ -11,7 +11,7 @@
 <header class="top">
   <h1 class="vh">Yappari JS</h1>
   <nav class="tabs" role="tablist" aria-label="Views" aria-owns="tab-params">
-    <button role="tab" data-tab="eis" title="Measured and model spectra">Plots</button>
+    <button role="tab" data-tab="eis" title="Measured and model spectra">Spectra</button>
     <button role="tab" data-tab="model" title="Equivalent circuit">Model</button>
     <button role="tab" data-tab="drt" title="Distribution of relaxation times">DRT</button>
     <button role="tab" data-tab="log">Log</button>
@@ -61,12 +61,12 @@
         <label>Method <select id="drt-method"><option value="tikhonov">Tikhonov (NNLS)</option><option value="fisk">Fisk</option><option value="gold">Gold</option></select></label>
         <label>Data <select id="drt-source"><option value="both">Zr and Zi</option><option value="im">Zi only</option><option value="re">Zr only</option></select></label>
         <label class="drt-par"><span id="drt-par-name">λ</span><input type="range" id="drt-slider" aria-label="Regularisation λ, power of ten"><input id="drt-par" class="num" spellcheck="false" autocomplete="off" aria-label="Regularisation value"></label>
+        <button type="button" id="drt-search">Search λ…</button>
       </div>
       <div class="drt-tools">
         <label>Show <select id="drt-view"><option value="g">g, distribution</option><option value="z">Spectrum</option><option value="res">Residuals</option><option value="peaks">Peaks</option></select></label>
         <label title="Used by all three plots: g(τ) is placed at f = 1/(2πτ), the spectra at τ = 1/(2πf)">Axis <select id="drt-x"><option value="f">f /Hz</option><option value="tau">τ /s</option></select></label>
         <button type="button" data-plot-action="auto" title="Distributions of the selected datasets; spectra, residuals and peaks of the first one. Drag to zoom, double-click to reset.">Autoscale</button>
-        <button type="button" id="drt-search">Search λ…</button>
         <span class="tool-gap"></span>
         <button type="button" id="drt-all" title="Computes the DRT of every selected dataset with these settings and saves the distributions, the rebuilt spectra and the peaks to a text file">Save DRT…</button>
         <button type="button" data-plot-action="png" title="Saves the open plot">Save PNG</button>
@@ -93,7 +93,7 @@
         </div>
         <div class="palette" id="palette" role="group" aria-label="Add an element"></div>
         <select id="templates" aria-label="Templates"></select>
-        <label class="chk" title="Each part of the series chain in its own colour: dashed curves on the Nyquist, Zr and Zi plots, coloured in this drawing (also in the plot Options menu)"><input type="checkbox" id="contrib-model"> Show contributions</label>
+        <label class="chk" title="Each part of the series chain in its own colour: dashed curves on the Nyquist, Zr, Zi and |Z| plots, coloured in this drawing (also in the plot Options menu)"><input type="checkbox" id="contrib-model"> Show contributions</label>
         <span class="tool-gap"></span>
         <button type="button" id="node-del">Delete</button>
         <button type="button" id="node-undo">Undo last action</button>

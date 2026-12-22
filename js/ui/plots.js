@@ -93,7 +93,7 @@ Y.plots = (function () {
       if (cv) {
         var xy = curveXY(cv, kind), line = { name: 'Fit', group: 'fit', x: xy[0], y: xy[1], color: col, mode: 'lines', scaleRole: 'model', legend: true, width: opts.width };
         main.push(line);
-        if (n === 0 && S.settings.contrib && !opts.noContrib && (kind === 'nyq' || kind === 'zr' || kind === 'zi'))
+        if (n === 0 && S.settings.contrib && !opts.noContrib && (kind === 'nyq' || kind === 'zr' || kind === 'zi' || kind === 'mod'))
           Array.prototype.push.apply(main, contribSeries(ds, kind, cv, kind === 'nyq' ? line : null).map(function (part) { part.scaleRole = 'model'; return part; }));
         if (n === 0 && ghost && !opts.report) Array.prototype.push.apply(main, ghostSeries(ds, kind, cv, col));
       }
@@ -122,7 +122,10 @@ Y.plots = (function () {
   // frequency, and each part is drawn alone, shifted along Zr as if the relaxations were separate. With
   // contribStacked the Nyquist plot shows the running sums instead: series resistances first, then the other parts
   // from the highest characteristic frequency down, each curve Z_1 + ... + Z_j in the colour of the part it adds;
-  // the last one is the model curve itself.
+  // the last one is the model curve itself. On the |Z| plot each part is drawn as its own |Z_k|: these do not add up
+  // to |Z| (the parts add as complex numbers), but show which part dominates at each frequency; they never set the
+  // axis limits, since the |Z_k| of a small part at high frequency would stretch the log axis by decades. The phase
+  // plot has none: the phase of one part alone says nothing about the phase of the whole.
   function partsOf(ds, f) {
     var pc = Y.theme.get().parts;
     return Y.state.partsFor(ds, f).map(function (p) {
@@ -136,6 +139,13 @@ Y.plots = (function () {
     if (!parts.length) return out;
     if (kind === 'zr' || kind === 'zi') {
       parts.forEach(function (p) { out.push({ name: p.label, group: 'part' + p.i, x: cv.f, y: kind === 'zr' ? p.re : p.im, color: p.color, mode: 'lines', dash: [6, 4], width: 1.6, legend: true }); });
+      return out;
+    }
+    if (kind === 'mod') {
+      parts.forEach(function (p) {
+        out.push({ name: '|' + p.label + '|', group: 'part' + p.i, x: cv.f, y: Float64Array.from(p.re, function (v, k) { return Math.hypot(v, p.im[k]); }),
+                   color: p.color, mode: 'lines', dash: [6, 4], width: 1.6, legend: true, noAuto: true });
+      });
       return out;
     }
     var react = parts.filter(function (p) { return !p.resistive; });
@@ -227,6 +237,7 @@ Y.plots = (function () {
     ds.notes = ds.notes || [];
     var at = ds.notes.findIndex(function (v) { return Math.abs(v / fk - 1) < 1e-9; });
     if (at >= 0) ds.notes.splice(at, 1); else ds.notes.push(fk);
+    if (at < 0 && !S.settings.showLabels) Y.state.setSetting('showLabels', true);   // a new label is meant to be seen
     refresh(false);
     Y.bus.emit('labels');
     Y.ui.toast((at >= 0 ? 'Removed' : 'Added') + ' the label at ' + fmtF(fk) + ' in ' + ds.name + '.', 'info');
@@ -299,9 +310,10 @@ Y.plots = (function () {
 
   // The Options menu of the plot toolbar, built each time it opens for the plot shown: on/off items with a tick, then
   // the commands of that plot. What does not apply is left out: Square and the frequency labels belong to the Nyquist
-  // plot, Contributions to Nyquist, Zr and Zi, Stacked contributions to the Nyquist plot while contributions are shown,
+  // plot, Contributions to Nyquist, Zr, Zi and |Z|, θ, Stacked contributions to the Nyquist plot while contributions are shown,
   // Clear labels to a selection with labels. Show or hide series… is the keyboard form of a click on the legend.
-  // Click labels a point is not saved: it starts off with each session.
+  // Show labels hides the frequency labels without removing them (saved with the settings, on by default; adding a
+  // label turns it on again). Click labels a point is not saved: it starts off with each session.
   var clickLabels = false;
   function optionsMenu(btn) {
     var nyq = current === 'nyq', items = [];
@@ -310,13 +322,14 @@ Y.plots = (function () {
     }
     items.push(toggle('Autoscale', 'plotAuto', 'Update axis limits automatically. Zooming or panning turns this off; double-clicking the plot turns it on.'));
     if (nyq) items.push(toggle('Square', 'nyqSquare', 'Square frame and saved image. With the same scale on both axes (Settings), both axes span the same range.'));
-    if (nyq || current === 'zr' || current === 'zi') {
+    if (nyq || current === 'zr' || current === 'zi' || current === 'bode') {
       items.push({ sep: true });
-      items.push(toggle('Contributions', 'contrib', 'Each part of the series chain in its own colour, on the Nyquist, Zr and Zi plots and in the circuit drawing (the same setting as Show contributions in the Model tab).'));
+      items.push(toggle('Contributions', 'contrib', 'Each part of the series chain in its own colour, on the Nyquist, Zr, Zi and |Z| plots and in the circuit drawing (the same setting as Show contributions in the Model tab). On the |Z| plot each part shows its own |Zk|, which do not add up to |Z|.'));
       if (nyq && S.settings.contrib) items.push(toggle('Stacked contributions', 'contribStacked', 'Draw the running sums Z1, Z1 + Z2, ... of the parts, which end on the model curve, instead of each part alone. Nyquist plot only.'));
     }
     if (nyq) {
       items.push({ sep: true });
+      items.push(toggle('Show labels', 'showLabels', 'Show the frequency labels of the selected datasets. Off hides them without removing them; adding a label turns this on again.'));
       items.push({ label: 'Click labels a point', checked: clickLabels, tip: 'Clicking a point of the Nyquist plot adds or removes its frequency label.',
                    act: function () { clickLabels = !clickLabels; } });
       items.push({ label: 'Label frequency…', act: Y.cmd.labelDialog, off: Y.cmd.why('edit') });
@@ -367,7 +380,7 @@ Y.plots = (function () {
     switch (tab) {
       case 'nyq':
         resetHidden('nyq', [P.nyq]);
-        P.nyq.notes = notesFor(list);
+        P.nyq.notes = S.settings.showLabels ? notesFor(list) : [];
         setSeries(P.nyq, build('nyq', list).main);
         break;
       case 'zr':
