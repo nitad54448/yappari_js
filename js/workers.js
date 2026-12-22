@@ -35,21 +35,22 @@ Y.pool = (function () {
     return true;
   }
 
-  // a new worker for wk. Until it gets work, these handlers note that it has started, or that it stopped: it is then
-  // taken off the list (init makes others), and when none of them could start the pool is given up.
-  function spawn(wk) {
-    var w = wk.w = new Worker(url);
+  function spawn(wk) { wk.w = new Worker(url); idleHandlers(wk); return wk; }
+  // While a worker has no work (new, or done with its jobs), these handlers note that it has started, or that it
+  // stopped: it is then ended and taken off the list (init makes others), and when none could start the pool is given up.
+  function idleHandlers(wk) {
+    var w = wk.w;
     w.onmessage = function () { healthy = true; };
     w.onerror = function (ev) {
       if (ev && ev.preventDefault) ev.preventDefault();
       var at = workers.indexOf(wk);
       if (at < 0 || wk.w !== w) return;
+      try { w.terminate(); } catch (_) { /* */ }               // an error while loading does not end the worker
       workers.splice(at, 1);
       if (healthy) return;
       earlyStops++;
       if (!workers.length) giveUp();
     };
-    return wk;
   }
 
   function workerMain() {
@@ -128,7 +129,7 @@ Y.pool = (function () {
         var start, end;
         if (retry.length) { start = retry.shift(); end = start + 1; }
         else if (next < jobs.length) { start = next; end = Math.min(jobs.length, next + chunk); next = end; }
-        else { wk.busy = false; if (!inflight) resolve(results); return; }
+        else { wk.busy = false; idleHandlers(wk); if (!inflight) resolve(results); return; }
         var token = {};
         inflight++; wk.busy = true; wk.token = token;
         wk.w.onmessage = function (e) {
@@ -182,7 +183,7 @@ Y.pool = (function () {
   // worker, then reported as failed. On the main thread (no workers at all) it cannot be stopped.
   function globalFit(job) {
     var settle = null, wk = null, finished = false, tries = 0;
-    function finish(r) { if (finished) return; finished = true; if (wk) { wk.busy = false; wk.token = null; } settle(r); }
+    function finish(r) { if (finished) return; finished = true; if (wk) { wk.busy = false; wk.token = null; idleHandlers(wk); } settle(r); }
     function send() {
       var token = {};
       wk.busy = true; wk.token = token;

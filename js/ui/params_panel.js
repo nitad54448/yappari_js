@@ -176,8 +176,11 @@ Y.paramsPanel = (function () {
     var v = ds.p[n], big = e.shiftKey, fine = e.altKey || e.ctrlKey;
     if (pp.scale === 'log' && v > 0) v *= Math.pow(big ? 1.1 : fine ? 1.002 : 1.02, dir);
     else v += dir * (big ? 0.05 : fine ? 0.001 : 0.005);
-    editing = null;
+    // the field of n shows the new value, also while it has the focus; a value being typed in another field stays
+    var was = editing;
+    if (was === n) editing = null;
     changeValue(n, clampVal(n, +v.toPrecision(12)), true);
+    editing = was;
   }
 
   function bindList() {
@@ -195,7 +198,7 @@ Y.paramsPanel = (function () {
       var n = e.target.closest('.prow').getAttribute('data-name');
       if (e.key === 'Enter') { e.preventDefault(); commitInput(e.target, true); e.target.select(); }
       else if (e.key === 'Escape') { editing = null; renderValues(); e.target.blur(); }
-      else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); step(n, e.key === 'ArrowUp' ? 1 : -1, e); editing = n; }
+      else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); step(n, e.key === 'ArrowUp' ? 1 : -1, e); }
     });
     host.addEventListener('wheel', function (e) {
       var row = e.target.closest('.prow');
@@ -464,7 +467,7 @@ Y.paramsPanel = (function () {
   // than from the old value (the fit blurs the field, and a running fit would then throw the text away).
   function commitEditing() {
     var a = document.activeElement;
-    if (editing && a && a.classList && a.classList.contains('pv') && a.closest('#param-list')) commitInput(a);
+    if (a && a.classList && a.classList.contains('pv') && a.closest('#param-list')) commitInput(a);
   }
 
   return { init: init, fmtVal: fmtVal, commitEditing: commitEditing };

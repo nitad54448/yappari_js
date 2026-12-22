@@ -212,7 +212,9 @@ test('the residual plot keeps the x range of Zr and Zi after a resize and after 
     const w = { ...m.view }; r.autoscale(true);
     assert(Math.abs(r.view.x0 - w.x0) > 0.01 || Math.abs(r.view.x1 - w.x1) > 0.01, 'the residuals alone span another range, so this test means something');
     r.resize(); aligned(m, r, tab + ' after a resize of the residuals');
-    m.resize(); aligned(m, r, tab + ' after a resize of the main plot');
+    r.autoscale(true); m.resize(); aligned(m, r, tab + ' after a resize of the main plot');
+    r.canvas.events.dblclick({ preventDefault() {} }); flush(); aligned(m, r, tab + ' after a double-click on the residuals');
+    assert(Math.abs(m.view.x0 - w.x0) < 1e-9 && Math.abs(m.view.x1 - w.x1) < 1e-9, 'the main plot keeps its own range');
     let answer = null;
     Y.ui.prompt = (t, fields) => ({ then(fn) { answer = {}; fields.forEach(q => { answer[q.key] = true; }); fn(answer); } });
     Y.plots.seriesDialog(tab); assert(answer); aligned(m, r, tab + ' after Show or hide series');

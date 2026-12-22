@@ -135,6 +135,14 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     pg.hover(field); pg.keyboard.down('Shift'); pg.mouse.wheel(0, -100); pg.wait_for_timeout(100); pg.keyboard.up('Shift')
     assert pg.evaluate(r2)[0] > old[0], 'Shift+wheel'
     pg.evaluate('Y.history.undo()')
+    # a value typed after a wheel step is kept: by F9's commit, and while the wheel turns over another row
+    pg.focus(field); pg.hover(field); pg.mouse.wheel(0, -100); pg.wait_for_timeout(100)
+    pg.fill(field, '777'); pg.evaluate('Y.paramsPanel.commitEditing()'); assert pg.evaluate(r2) == [777] * 3, 'typed after a wheel step'
+    pg.fill(field, '555'); pg.hover('#param-list .prow[data-name="R1"] .pv'); pg.mouse.wheel(0, -100); pg.wait_for_timeout(100)
+    assert pg.input_value(field) == '555', 'wheel over another row'
+    pg.focus(field); pg.keyboard.press('Tab'); assert pg.evaluate(r2) == [555] * 3, 'Tab after that'
+    for _ in range(4): pg.evaluate('Y.history.undo()')
+    assert pg.evaluate(r2) == old, pg.evaluate(r2)
     # undo of an element start value leaves the other settings alone
     undone = pg.evaluate("""() => { const S = Y.state.S, el = document.querySelector('#ef_R_0_def'), was = el.value, w = S.settings.weight;
       el.value = '123'; el.dispatchEvent(new Event('change', { bubbles: true }));

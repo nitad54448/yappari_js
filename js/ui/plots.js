@@ -247,7 +247,9 @@ Y.plots = (function () {
     if (S.settings.plotAuto !== p.auto) Y.state.setSetting('plotAuto', p.auto);
   }
 
-  function linkX(a, b) {
+  // align (Zr, Zi): b is the residual plot under a, whose x range comes from a; autoscale of b (double-click, 0) is
+  // then an autoscale of both, not the range of the residuals alone
+  function linkX(a, b, align) {
     function link(from, to, v) {
       var keepY = !S.settings.plotAuto;
       viewChanged(from);
@@ -256,7 +258,9 @@ Y.plots = (function () {
       to.auto = S.settings.plotAuto;
     }
     a.o.onView = function (v) { link(a, b, v); };
-    b.o.onView = function (v) { link(b, a, v); };
+    b.o.onView = function (v) {
+      if (align && b.auto) { viewChanged(b); a.autoscale(true); align(); } else link(b, a, v);
+    };
   }
 
   // a series hidden from the legend of one of two linked plots is hidden on the other too (Zr or Zi and its
@@ -302,7 +306,7 @@ Y.plots = (function () {
       P[k].o.onView = function () { viewChanged(P[k]); };
       P[k].o.onManualView = function () { viewChanged(P[k]); };
     });
-    linkX(P.zr, P.zrRes); linkX(P.zi, P.ziRes); linkX(P.mod, P.ph);
+    linkX(P.zr, P.zrRes, function () { alignTab('zr'); }); linkX(P.zi, P.ziRes, function () { alignTab('zi'); }); linkX(P.mod, P.ph);
     linkHide(P.zr, P.zrRes, function () { alignTab('zr'); });
     linkHide(P.zi, P.ziRes, function () { alignTab('zi'); });
     // a resize in auto mode scales each plot to its own series again

@@ -184,26 +184,39 @@ Y.readers = (function () {
 
   function isPercent(s) { return /%|percent|(^|[^a-z])pct([^a-z]|$)/i.test(s); }
 
+  // the first standard deviation column of each part among those found (h.sig); without any, that of |Z| for both parts
+  // (as mfliCsv)
+  function pickSigma(h) {
+    function pick(p) { return h.sig.filter(function (c) { return c.part === p; })[0]; }
+    var r = pick('r'), i = pick('i');
+    if (!r && !i) r = i = pick('a');
+    h.sr = r ? r.k : -1; h.srHalf = !!r && r.half; h.si = i ? i.k : -1; h.siHalf = !!i && i.half;
+  }
+
   function parseHeader(line, compact) {
     if (!/[A-Za-z]/.test(line)) return null;
     var sep = line.indexOf('\t') >= 0 ? 'tab' : line.indexOf(';') >= 0 ? 'semicolon' : line.indexOf(',') >= 0 ? 'comma' : 'space';
     var rawCols = headings(line, sep);
-    if (compact) rawCols = rawCols.filter(function (c) { return colName(c) !== ''; });
+    var nRaw = rawCols.length, keep = null;                  // compact: the fields kept, for the line of units
+    if (compact) {
+      keep = rawCols.map(function (_, k) { return k; }).filter(function (k) { return colName(rawCols[k]) !== ''; });
+      rawCols = keep.map(function (k) { return rawCols[k]; });
+    }
     var cols = rawCols.map(colName);
-    var h = { sep: sep, n: cols.length, cf: -1, cr: -1, ci: -1, cc: -1, cm: -1, sr: -1, si: -1, sa: -1, neg: false, cmod: -1, cph: -1 }, calc = [];
+    var h = { sep: sep, n: cols.length, nRaw: nRaw, keep: keep, cf: -1, cr: -1, ci: -1, cc: -1, cm: -1, sr: -1, si: -1, sig: [], neg: false, cmod: -1, cph: -1 }, calc = [];
     cols.forEach(function (s, k) {
       if (s && /calc/.test(s)) calc.push(k);
       if (!s || /calc|fit|sim|pwr/.test(s)) return;
       // standard deviation columns: stddev, sigma, σ, std, "Std. Dev.", sd_re_ohm (SP2M), Zr_sd; u_z_re_ohm_k2 is an
       // expanded uncertainty with coverage factor 2, so σ is half of it; |Z| alone (abszstddev) serves both parts.
       // Not σ in ohms, so left out: a column in % and a "deviation" that is not said to be a standard deviation
-      if (/deviation/.test(s) && !/std|standard/.test(s)) return;
-      if (/std|standarddev|sigma|^σ|^sd[_.\-]|[_.\-]sd($|[_.\-(\[\/])|^u_.*_k2$/.test(s)) {
+      if (/deviation/.test(s) && !/std|standard|st\.?deviation/.test(s)) return;
+      if (/std|standarddev|st\.?dev|sigma|^σ|^sd[_.\-]|[_.\-]sd($|[_.\-(\[\/])|^u_.*_k2$/.test(s)) {
         if (isPercent(s)) return;
         var half = /^u_.*_k2$/.test(s);
-        if (h.sr < 0 && /real|zr|z'(?!')|(^|[_.\-])re($|[_.\-(\[\/])|z_?re/.test(s)) { h.sr = k; h.srHalf = half; }
-        else if (h.si < 0 && /imag|zi|z''|(^|[_.\-])im($|[_.\-(\[\/])|z_?im/.test(s)) { h.si = k; h.siHalf = half; }
-        else if (h.sa < 0 && /abs|mod|\|z\|/.test(s)) h.sa = k;
+        if (/real|zr|z'(?!')|(^|[_.\-])re($|[_.\-(\[\/])|z_?re/.test(s)) h.sig.push({ part: 'r', k: k, half: half });
+        else if (/imag|zi|z''|(^|[_.\-])im($|[_.\-(\[\/])|z_?im/.test(s)) h.sig.push({ part: 'i', k: k, half: half });
+        else if (/abs|mod|\|z\|/.test(s)) h.sig.push({ part: 'a', k: k, half: false });
         return;
       }
       if (h.cc < 0 && s === 'chunk') { h.cc = k; return; }
@@ -228,7 +241,7 @@ Y.readers = (function () {
       if (mr >= 0 && mi >= 0) { h.cr = mr; h.ci = mi; h.neg = cols[mi].charAt(0) === '-'; }
     }
     if (h.cf < 0 || h.cr < 0 || h.ci < 0) return null;
-    if (h.sa >= 0 && h.sr < 0 && h.si < 0) { h.sr = h.si = h.sa; }      // the σ of |Z| for both parts (as mfliCsv)
+    pickSigma(h);
     h.sf = headerScale(rawCols[h.cf], true) / (isAngular(cols[h.cf]) ? 2 * Math.PI : 1);
     h.sz = headerScale(rawCols[h.cr], false);
     h.szi = h.polar ? 1 : headerScale(rawCols[h.ci], false);
@@ -243,6 +256,8 @@ Y.readers = (function () {
     var t = line.trim();
     if (!t || /^[-+.]?\d/.test(t) || /^#/.test(t)) return false;
     var u = splitter(h.sep)(line);
+    // compact headings: the units at the same places, or as many units as headings when they are padded differently
+    if (h.keep) u = u.length === h.nRaw ? h.keep.map(function (k) { return u[k]; }) : u.filter(function (x) { return x.trim() !== ''; });
     if (u.length !== h.n || !u.every(function (x) { return x.trim().length <= 16 && !/^[-+.]?\d/.test(x.trim()); })) return false;
     var any = false;
     function unit(k, freq) { var x = u[k].trim(); if (!x) return 1; var sc = headerScale(x, freq); if (sc !== 1 || /^[\[(]?\s*(hz|hertz|ohms?|Ω|Ω|rad\/s)/i.test(x)) any = true; return sc; }
@@ -251,8 +266,8 @@ Y.readers = (function () {
     if (h.polar && /deg|°/i.test(u[h.ci])) { h.phRad = false; any = true; }
     if (!any) return false;
     h.sf = sf; h.sz = sz; h.szi = szi;
-    if (h.sr >= 0 && isPercent(u[h.sr])) h.sr = -1;            // σ in %, not in ohms: left out, as in parseHeader
-    if (h.si >= 0 && isPercent(u[h.si])) h.si = -1;
+    h.sig = h.sig.filter(function (c) { return !isPercent(u[c.k]); });      // σ in %, not in ohms: left out, as in parseHeader
+    pickSigma(h);
     if (h.sr >= 0) h.ssr = unit(h.sr, false) * (h.srHalf ? 0.5 : 1);
     if (h.si >= 0) h.ssi = unit(h.si, false) * (h.siHalf ? 0.5 : 1);
     return true;
@@ -322,10 +337,10 @@ Y.readers = (function () {
         } else if (opts.strict) labelColumn = groupColumn;
         if (labelColumn >= 0) h.maxCol = Math.max(h.maxCol, labelColumn);
       }
-      var j, sep = h.sep, first = true;
+      var j, sep = h.sep, first = true, under = '';           // under: the line just below the headings, perhaps units
       for (j = i + 1; j < L.length; j++) {
         var t0 = L[j].trim();
-        if (first && t0) { first = false; if (unitsLine(L[j], h)) continue; }
+        if (first && t0) { first = false; under = L[j]; if (unitsLine(L[j], h)) continue; }
         if (/^[-+.]?\d/.test(t0)) {
           // Some three-column files pad only their headings with extra tabs.
           // Compact the HEADER only when the data row has exactly three fields;
@@ -333,7 +348,7 @@ Y.readers = (function () {
           var compact = parseHeader(L[i], true);
           if (h.sep === 'tab' && compact && compact.n === 3 && h.n > compact.n) {
             var candidate = dataSep(L[j], compact);
-            if (splitter(candidate)(L[j]).length === compact.n) h = compact;
+            if (splitter(candidate)(L[j]).length === compact.n) { h = compact; unitsLine(under, h); }
           }
           sep = dataSep(L[j], h); break;
         }

@@ -453,6 +453,16 @@ module.exports = function (Y, ok, close) {
     });
     d = one('Freq/Hz,Zr/Ohm,Zi/Ohm,Standard deviation of Zr (kOhm),Standard deviation of Zi (kOhm)\n' + pct);
     ok(d[0].sr && d[0].sr[0] === 500, 'Standard deviation of Zr (kOhm) read as σ');
+    d = one('freq,Zr,Zi,Zr st. deviation,Zi st. deviation\n1000,10,-5,1,2\n100,20,-8,1,2\n');
+    ok(d[0].sr && d[0].sr[0] === 1 && d[0].si[0] === 2, 'St. deviation columns read as σ');
+    d = one('freq,Zr,Zi,Zr std,Zi std,Zr std,Zi std\nHz,Ohm,Ohm,%,%,Ohm,kOhm\n1000,10,-5,50,50,1,2\n100,20,-8,50,50,1,2\n');
+    ok(d[0].sr && d[0].sr[0] === 1 && d[0].si[0] === 2000, 'σ in ohms read after σ in % named in the line of units');
+    ['kHz\tkOhm\tkOhm\t\t', 'kHz\tkOhm\tkOhm'].forEach(u => {
+      d = one('freq\tZr\tZi\t\t\n' + u + '\n1\t10\t-5\n0.1\t20\t-6\n');
+      ok(d[0].f[0] === 1000 && d[0].zr[0] === 10000 && d[0].zi[1] === -6000, 'units kept under headings padded with tabs (' + JSON.stringify(u) + ')');
+    });
+    d = one('freq\t\tZr\tZi\nkHz\t\t\tkOhm\n1\t10\t-5\n0.1\t20\t-6\n');
+    ok(d[0].f[0] === 1000 && d[0].zr[0] === 10 && d[0].zi[0] === -5000, 'a missing unit does not shift the others under padded headings');
     const twice = 'freq\tZr\tZi\n' + '100\t1\t-1\n10\t2\t-2\n1\t3\t-3\n'.repeat(2);
     d = one('# Dataset: sample A\n' + twice);
     ok(d.length === 2 && d[0].f.length === 3 && d[1].name === 'sample A_2', 'two sweeps under a "# Dataset:" line stay two datasets');
