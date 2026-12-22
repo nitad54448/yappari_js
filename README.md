@@ -715,7 +715,8 @@ with `deg=1`, the local slope fit is linear rather than quadratic.
 
 **Gaps and output**
 
-Masked points are included (masks apply only to circuit fits). Duplicate frequencies are averaged.
+Masked points are included (masks apply only to circuit fits). Duplicate frequencies are averaged, and so are points
+closer than 2 % of the median log-frequency spacing (a cubic spline through two such points would swing far from the data).
 A spacing exceeding both four times the median log-frequency spacing and half a decade splits the
 spectrum into separate ranges. Each eligible range is reconstructed and normalized independently.
 Ranges with too few points or insufficient frequency span are explicitly listed as **NOT checked** in
@@ -802,7 +803,7 @@ All act on the selected datasets (Data menu, or the command line).
 | **Normalize** | None (as measured, Ω); correction factor k: $Z \times k$ (unit unchanged); electrode area A: $Z \times A$ (Ω·cm²); resistivity: $Z \times A / L$ (Ω·cm), L the thickness. A new choice replaces the previous one; *None* restores the measured values. Fitted parameters are converted at the same time (R and L multiplied, C and Q divided, n, α, β and τ unchanged), so the fit still matches. Units are shown everywhere; *Save data* writes a `#normalization` line that is read back. |
 | **Negate Zi** | $Z_i \to -Z_i$ (files written with the opposite sign convention). |
 | **Add random noise** | Uniform noise in ±x % of \|Z\| added to Zr and Zi, Zr only, Zi only, or to f (tests; x below 100 % for f, so that the frequencies stay positive). |
-| **Spline to a log frequency grid** | New datasets: natural cubic spline of Zr and Zi versus log f, on n log-spaced frequencies. Masked points are used. |
+| **Spline to a log frequency grid** | New datasets: natural cubic spline of Zr and Zi versus log f, on n log-spaced frequencies. Masked points are used. Points closer than 2 % of the median log-frequency spacing are averaged first. |
 | **Smooth (Savitzky–Golay)** | New datasets: least-squares polynomial of degree d on 2s + 1 neighbours (frequencies taken as log-spaced); windows are shifted at the ends instead of shrunk. Masked points are used. |
 | **Average selected datasets** | New dataset: point-by-point mean, masked points included; all datasets must share the same frequencies. |
 | **Simulate spectrum** | New dataset from the circuit and the current values (Settings → Simulation). |

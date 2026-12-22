@@ -35,18 +35,35 @@ Y.dataops = (function () {
   }
 
   // points sorted by ascending frequency, duplicate frequencies averaged; masked points included (masks are for fits)
-  function cleanSorted(ds) {
+  // near: also average points closer than this fraction of the median log-frequency spacing (at the geometric mean of
+  // their frequencies). For the methods that interpolate (spline, Z-HIT): two points at almost the same frequency with
+  // slightly different Z would make a cubic spline through them swing far away from the data.
+  var NEAR = 0.02;
+  function cleanSorted(ds, near) {
     var idx = [];
-    for (var k = 0; k < ds.f.length; k++) if (ds.f[k] > 0 && isFinite(ds.zr[k]) && isFinite(ds.zi[k])) idx.push(k);
+    for (var k = 0; k < ds.f.length; k++) if (ds.f[k] > 0 && isFinite(ds.f[k]) && isFinite(ds.zr[k]) && isFinite(ds.zi[k])) idx.push(k);
     idx.sort(function (a, b) { return ds.f[a] - ds.f[b]; });
-    var f = [], zr = [], zi = [], cnt = [];
+    var f = [], zr = [], zi = [], cnt = [], j;
     idx.forEach(function (k) {
       var last = f.length - 1;
       if (last >= 0 && Math.abs(ds.f[k] - f[last]) <= 1e-12 * f[last]) {
         zr[last] += ds.zr[k]; zi[last] += ds.zi[k]; cnt[last]++;
       } else { f.push(ds.f[k]); zr.push(ds.zr[k]); zi.push(ds.zi[k]); cnt.push(1); }
     });
-    for (var j = 0; j < f.length; j++) { zr[j] /= cnt[j]; zi[j] /= cnt[j]; }
+    if (near > 0 && f.length > 2) {
+      var sp = [];
+      for (j = 1; j < f.length; j++) sp.push(Math.log(f[j] / f[j - 1]));
+      sp.sort(function (a, b) { return a - b; });
+      var tol = near * sp[sp.length >> 1], F = [], R = [], I = [], C = [], L = [];
+      for (j = 0; j < f.length; j++) {
+        var q = F.length - 1, lf = Math.log(f[j]);
+        if (q >= 0 && lf - L[q] / C[q] < tol) { L[q] += cnt[j] * lf; R[q] += zr[j]; I[q] += zi[j]; C[q] += cnt[j]; }
+        else { L.push(cnt[j] * lf); R.push(zr[j]); I.push(zi[j]); C.push(cnt[j]); F.push(0); }
+      }
+      for (j = 0; j < F.length; j++) F[j] = Math.exp(L[j] / C[j]);
+      f = F; zr = R; zi = I; cnt = C;
+    }
+    for (j = 0; j < f.length; j++) { zr[j] /= cnt[j]; zi[j] /= cnt[j]; }
     return { f: Float64Array.from(f), zr: Float64Array.from(zr), zi: Float64Array.from(zi) };
   }
 
@@ -74,7 +91,7 @@ Y.dataops = (function () {
 
   // cubic spline of Zr and Zi versus log10(f), resampled on n log-spaced frequencies (masked points included)
   function spline(ds, n) {
-    var c = cleanSorted(ds), m = c.f.length;
+    var c = cleanSorted(ds, NEAR), m = c.f.length;
     if (m < 3) throw new Error('spline needs at least 3 distinct frequencies');
     var lx = c.f.map(Math.log10), y2r = splineY2(lx, c.zr), y2i = splineY2(lx, c.zi);
     var fq = logspace(c.f[0], c.f[m - 1], n), zr = new Float64Array(n), zi = new Float64Array(n);
@@ -188,6 +205,6 @@ Y.dataops = (function () {
     return removed;
   }
 
-  return { logspace: logspace, addNoise: addNoise, negateZi: negateZi, scaleZ: scaleZ, cleanSorted: cleanSorted,
+  return { NEAR: NEAR, logspace: logspace, addNoise: addNoise, negateZi: negateZi, scaleZ: scaleZ, cleanSorted: cleanSorted,
            spline: spline, smooth: smooth, splineY2: splineY2, splineAt: splineAt, average: average, coords: coords, inView: inView, removePoints: removePoints };
 })();

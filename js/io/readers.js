@@ -234,12 +234,17 @@ Y.readers = (function () {
   }
 
   // the separator that splits a data line into as many fields as the header has columns
-  // (some programs write a comma-separated title above tab-separated numbers)
+  // (some programs write a comma-separated title above tab-separated numbers). A split that leaves a tab or a
+  // semicolon inside a number column is not the right one: "1000\t10,5\t5,25" under "Freq, Z', -Z''" also gives three
+  // fields at its decimal commas. Only the number columns are looked at (a quoted text column may hold a semicolon).
   function dataSep(line, h) {
-    var c = [h.sep, 'tab', 'semicolon', 'comma', 'space'];
+    var c = [h.sep, 'tab', 'semicolon', 'comma', 'space'], used = [h.cf, h.cr, h.ci, h.sr, h.si];
     for (var k = 0; k < c.length; k++) {
       if (c[k] === 'space' && line.indexOf('\t') >= 0) continue; // preserve missing tab fields
-      if (splitter(c[k])(line).length === h.n) return c[k];
+      var parts = splitter(c[k])(line);
+      if (parts.length !== h.n) continue;
+      if (used.some(function (q) { return q >= 0 && /[\t;]/.test(String(parts[q]).trim()); })) continue;
+      return c[k];
     }
     return h.sep;
   }

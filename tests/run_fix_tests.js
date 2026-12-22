@@ -382,6 +382,47 @@ module.exports = function (Y, ok, close) {
     d = one("Freq Hz Z' Ohm Z'' Ohm\n1000 10 -5\n100 20 -8\n");
     ok(d.format === 'numeric columns f, Zr, Zi' && /not recognised/.test(d.warning || ''), 'headings that do not fit the data columns: read by position with a warning');
   }
+
+  // ---------- 1.55: medium findings of the review
+  {
+    // a "__proto__" key of a project dataset is an own key after JSON.parse; it must not pass unchecked values
+    reset('R(RC)');
+    const good = JSON.parse(Y.writers.projectJSON(S));
+    // (only fields the file leaves out can come from a prototype: the ones written are own keys and shadow it)
+    const bare = '{"f":[1000,100,10],"zr":[10,20,30],"zi":[-1,-2,-3],"__proto__":{"mask":[7,7,7,7,7],"p":{"R0":1e300},' +
+                 '"notes":"abc","sr":[1],"si":["q"],"norm":{"type":"bogus","k":5}}}';
+    const text = JSON.stringify(Object.assign({}, good, { datasets: [] })).replace('"datasets":[]', '"datasets":[' + bare + ']');
+    Y.state.loadProject(JSON.parse(text));
+    const ds = S.datasets[0];
+    ok(S.datasets.length === 1 && ds.mask.length === 3 && Array.isArray(ds.notes) && ds.sr === null && ds.norm === null && ds.p.R0 !== 1e300,
+       'a "__proto__" key in a project dataset brings in no unchecked values');
+
+    const R = Y.readers, one = (t, name) => R.autoRead(t, name || 'x.txt', []);
+    let d = one("Freq/Hz, Z'/kOhm, -Z''/kOhm\n1000\t10,5\t5,25\n100\t20,5\t8,25\n10\t30,5\t9,5\n");
+    ok(d.format === 'table with column headers' && d[0].zr[0] === 10500 && d[0].zi[0] === -5250,
+       'tab-separated numbers with decimal commas under comma-separated headings');
+    d = one("Freq/Hz, Z'/kOhm, -Z''/kOhm\n1000;10,5;5,25\n100;20,5;8,25\n10;30,5;9,5\n");
+    ok(d.format === 'table with column headers' && d[0].zr[0] === 10500 && d[0].zi[0] === -5250,
+       'semicolon-separated numbers with decimal commas under comma-separated headings');
+
+    // two points at almost the same frequency: Z-HIT and the spline average them instead of swinging through them
+    const rc = v => { const x = v / 10, q = 1 + x * x; return [1 + 10 / q, -10 * x / q]; };
+    const f = Array.from(Y.dataops.logspace(0.01, 1e5, 71)), clean = { f: Float64Array.from(f), zr: Float64Array.from(f, v => rc(v)[0]), zi: Float64Array.from(f, v => rc(v)[1]), mask: new Uint8Array(f.length) };
+    const r0 = Y.drt.zhit(clean);
+    [1e-5, 1e-8].forEach(rel => {
+      const f2 = f.concat([1000 * (1 + rel)]), n = f2.length;
+      const nd = { f: Float64Array.from(f2), zr: Float64Array.from(f2, v => rc(v)[0]), zi: Float64Array.from(f2, v => rc(v)[1]), mask: new Uint8Array(n) };
+      nd.zr[n - 1] *= 1.003; nd.zi[n - 1] *= 0.997;
+      const r = Y.drt.zhit(nd);
+      ok(r.rms < 2 * r0.rms + 1e-3, 'Z-HIT with a near-duplicate frequency (relative ' + rel + '): rms ' + (100 * r.rms).toFixed(3) + ' %');
+      const s = Y.dataops.spline(nd, 200);
+      let worst = 0;
+      s.f.forEach((v, k) => { const t = rc(v)[0]; worst = Math.max(worst, Math.abs(s.zr[k] - t) / t); });
+      ok(worst < 0.01, 'spline with a near-duplicate frequency (relative ' + rel + '): Zr within ' + (100 * worst).toFixed(2) + ' %');
+    });
+    const kept = Y.dataops.cleanSorted({ f: Float64Array.from([10, 100, 100 * (1 + 1e-9), 1000]), zr: Float64Array.from([1, 2, 4, 5]), zi: new Float64Array(4) });
+    ok(kept.f.length === 4, 'without the near option, only equal frequencies are merged (KK, DRT, smoothing)');
+  }
 };
 
 if (require.main === module) console.log('Nothing runs on its own here: this module is called from tests/run_core_tests.js.');

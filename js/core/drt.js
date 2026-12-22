@@ -388,7 +388,7 @@ Y.drt = (function () {
     }
     for (var j = 0; j < ds.f.length; j++) if (!valid(ds.f[j], ds.zr[j], ds.zi[j]))
       throw new Error('Z-HIT needs finite positive frequencies and finite nonzero |Z| (invalid point ' + (j + 1) + ')');
-    var c = Y.dataops.cleanSorted(ds), n = c.f.length, k;
+    var c = Y.dataops.cleanSorted(ds, Y.dataops.NEAR), n = c.f.length, k;
     for (k = 0; k < n; k++) if (!valid(c.f[k], c.zr[k], c.zi[k]))
       throw new Error('Z-HIT found invalid impedance after averaging duplicate frequencies');
     if (n < 10) throw new Error('Z-HIT needs at least 10 points');

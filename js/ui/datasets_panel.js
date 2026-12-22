@@ -65,7 +65,10 @@ Y.datasetsPanel = (function () {
     var nm = row.querySelector('.nm'), inp = document.createElement('input'), done = false;
     inp.className = 'rename'; inp.value = d.name; inp.setAttribute('aria-label', 'New name');
     nm.replaceWith(inp); inp.focus(); inp.select();
-    function end(save) {
+    // refocus: the list gets the focus back (Enter, Escape, or a blur that leaves the focus nowhere). A click on
+    // another control (command line, a parameter) keeps the focus there: keys typed next must not reach the list,
+    // where Space, the arrows and Delete act on the datasets.
+    function end(save, refocus) {
       if (done) return;
       done = true;
       var nm2 = Y.state.cleanName(inp.value);
@@ -75,10 +78,10 @@ Y.datasetsPanel = (function () {
         Y.state.rename(id, nm2);
         Y.ui.toast('Renamed ' + was + ' to ' + nm2 + '.', 'info');
       } else render();
-      list.focus();
+      if (refocus) list.focus();
     }
-    inp.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') end(true); else if (e.key === 'Escape') end(false); });
-    inp.addEventListener('blur', function () { end(true); });
+    inp.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') end(true, true); else if (e.key === 'Escape') end(false, true); });
+    inp.addEventListener('blur', function (e) { end(true, !e.relatedTarget || list.contains(e.relatedTarget)); });
     inp.addEventListener('click', function (e) { e.stopPropagation(); });
     inp.addEventListener('dblclick', function (e) { e.stopPropagation(); });
   }

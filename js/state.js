@@ -471,6 +471,13 @@ Y.state = (function () {
       throw new Error('project version ' + doc.version + ' is not supported (this program reads version ' + PROJECT_VERSION + ')');
     function bad(what) { throw new Error('invalid project: ' + what); }
     function isObj(v) { return v != null && typeof v === 'object' && !Array.isArray(v); }
+    // a plain copy of the own keys of o, without "__proto__" (assigning that key would change the prototype)
+    function ownCopy(o) {
+      if (o == null) return o;
+      var c = {};
+      Object.keys(o).forEach(function (k) { if (k !== '__proto__') c[k] = o[k]; });
+      return c;
+    }
     function nums(a, n, what, nullOK) {
       if (!Array.isArray(a) || (n != null && a.length !== n)) bad(what + (Array.isArray(a) ? ' has ' + a.length + ' values instead of ' + n : ' is missing'));
       for (var k = 0; k < a.length; k++) {
@@ -516,7 +523,11 @@ Y.state = (function () {
       Object.keys(r.p || {}).forEach(function (pn) { if (!(typeof r.p[pn] === 'number' && isFinite(r.p[pn]))) bad(what + ': parameter ' + pn); });
       if (r.norm != null && !(isObj(r.norm) && r.norm.k > 0 && isFinite(r.norm.k) && /^(factor|area|resist)$/.test(r.norm.type))) bad(what + ': normalization');
       if (r.stats != null && !isObj(r.stats)) bad(what + ': fit statistics');
-      return Object.assign({}, r, { stats: r.stats ? cleanStats(r.stats) : null });
+      // only the fields checked above, as own values: a "__proto__" key of the file (an own key after JSON.parse)
+      // copied with Object.assign would become the prototype, and makeDataset would read unchecked values through it
+      return { name: r.name, f: r.f, zr: r.zr, zi: r.zi, mask: r.mask, sr: r.sr, si: r.si, notes: r.notes,
+               p: ownCopy(r.p), fit: ownCopy(r.fit), norm: r.norm == null ? null : ownCopy(r.norm),
+               stats: r.stats ? cleanStats(r.stats) : null };
     });
     // the Log saved with the project ({ t, kind, msg }); it only informs, so unreadable lines are left out
     var KINDS = ['info', 'ok', 'warn', 'err', 'cmd'];

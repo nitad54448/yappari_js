@@ -11,7 +11,8 @@
  *  mode 'band': the region between the curve x, y and a second curve x2, y2, filled faintly (--plot-band-opacity).
  *  opts.scaleTo: 'data', 'model' or 'both' (default); falls back to available series if the chosen source has no usable points.
  *  The view is stored in axis units (log10 for log axes).
- *  Mouse: drag = zoom box (thin box = one axis), shift-drag or right-drag = pan, wheel = zoom,
+ *  Mouse: drag = zoom box (thin box = one axis; on an equal-scale plot both axes by the same factor), shift-drag or
+ *         right-drag = pan, wheel = zoom,
  *         double-click = autoscale, click on a legend entry = hide/show that group (data, Fit, a contribution).
  *  Keys, when the plot has the focus (Tab): arrows = pan (Shift: small steps), + and - = zoom, x / y = zoom in on one
  *         axis (X / Y zoom out; both axes on an equal-scale plot, where one axis cannot zoom alone), 0 or Home =
@@ -474,6 +475,13 @@ Y.Plot2D = (function () {
         var nv = (w >= 5 && h >= 5) ? { x0: X0, x1: X1, y0: Y0, y1: Y1 }
           : (w >= 5) ? { x0: X0, x1: X1, y0: v.y0, y1: v.y1 }
           : (h >= 5) ? { x0: v.x0, x1: v.x1, y0: Y0, y1: Y1 } : null;
+        // same scale on both axes: a box thin in one direction zooms the other axis by the same factor, around its
+        // centre (as the x and y keys); with that axis left as it was, _equalize would undo the zoom and only move the view
+        if (nv && self.o.equal && !self.o.xlog && !self.o.ylog && !(w >= 5 && h >= 5)) {
+          var kz = w >= 5 ? (X1 - X0) / (v.x1 - v.x0) : (Y1 - Y0) / (v.y1 - v.y0);
+          var mx = (v.x0 + v.x1) / 2, my = (v.y0 + v.y1) / 2, hx = (v.x1 - v.x0) * kz / 2, hy = (v.y1 - v.y0) * kz / 2;
+          nv = w >= 5 ? { x0: X0, x1: X1, y0: my - hy, y1: my + hy } : { x0: mx - hx, x1: mx + hx, y0: Y0, y1: Y1 };
+        }
         if (!validView(nv)) { self.draw(); return; }
         self.view = nv;
         self.auto = false;
