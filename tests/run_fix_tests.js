@@ -463,6 +463,20 @@ module.exports = function (Y, ok, close) {
     });
     d = one('freq\t\tZr\tZi\nkHz\t\t\tkOhm\n1\t10\t-5\n0.1\t20\t-6\n');
     ok(d[0].f[0] === 1000 && d[0].zr[0] === 10 && d[0].zi[0] === -5000, 'a missing unit does not shift the others under padded headings');
+    // 1.59: a unit for every heading is read in order whatever the padding; an empty field keeps the heading's unit
+    [['freq\t\tZr\t\tZi', 'kHz\tkOhm\tkOhm\t\t'], ['\tfreq\tZr\tZi', 'kHz\tkOhm\tkOhm\t'], ['freq\t\tZr\t\tZi', 'kHz\t\tkOhm\t\tkOhm'],
+     ['freq (kHz)\tZr (kOhm)\tZi (kOhm)\t\t', '\tkOhm\t\t\t']].forEach(c => {
+      d = one(c.join('\n') + '\n1\t10\t-5\n0.1\t20\t-6\n');
+      ok(d[0].f[0] === 1000 && d[0].zr[0] === 10000 && d[0].zi[0] === -5000, 'one scale for Zr and Zi under padded headings (' + JSON.stringify(c) + ')');
+    });
+    [['freq\tZr (kOhm)\tZi (kOhm)\t\t\nHz\t\t\t\t\n', '\t'], ['freq\tZr (kOhm)\tZi (kOhm)\nHz\t\t\n', '\t'], ['freq,Zr (kOhm),Zi (kOhm)\nHz,,\n', ',']].forEach(c => {
+      d = one(c[0] + '1000,10,-5\n100,20,-6\n'.replace(/,/g, c[1]));
+      ok(d[0].f[0] === 1000 && d[0].zr[0] === 10000 && d[0].zi[0] === -5000, 'an empty field in the line of units keeps the unit of the heading (' + JSON.stringify(c[0]) + ')');
+    });
+    d = one('omega,Zr,Zi,Zr std (kOhm),Zi std (kOhm),u_Z_re_ohm_k2\n,kOhm,kOhm,,Ohm,\n6283.185307179586,10,-5,1,2,3\n628.3185307179586,20,-8,1,2,3\n');
+    ok(Math.abs(d[0].f[0] - 1000) < 1e-9 && d[0].zr[0] === 10000 && d[0].sr[0] === 1000 && d[0].si[0] === 2, 'empty units keep ω and the unit of a σ heading');
+    d = one('freq,Zr,Zi,u_Z_re_ohm_k2,u_Z_im_ohm_k2\nHz,Ohm,Ohm,,kOhm\n1000,10,-5,1,2\n100,20,-8,1,2\n');
+    ok(d[0].sr[0] === 0.5 && d[0].si[0] === 1000, 'expanded uncertainties stay halved under a line of units');
     const twice = 'freq\tZr\tZi\n' + '100\t1\t-1\n10\t2\t-2\n1\t3\t-3\n'.repeat(2);
     d = one('# Dataset: sample A\n' + twice);
     ok(d.length === 2 && d[0].f.length === 3 && d[1].name === 'sample A_2', 'two sweeps under a "# Dataset:" line stay two datasets');

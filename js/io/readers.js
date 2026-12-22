@@ -185,12 +185,13 @@ Y.readers = (function () {
   function isPercent(s) { return /%|percent|(^|[^a-z])pct([^a-z]|$)/i.test(s); }
 
   // the first standard deviation column of each part among those found (h.sig); without any, that of |Z| for both parts
-  // (as mfliCsv)
+  // (as mfliCsv). Sets the columns (h.sr, h.si; -1: none) and their scales to ohms (h.ssr, h.ssi).
   function pickSigma(h) {
     function pick(p) { return h.sig.filter(function (c) { return c.part === p; })[0]; }
     var r = pick('r'), i = pick('i');
     if (!r && !i) r = i = pick('a');
-    h.sr = r ? r.k : -1; h.srHalf = !!r && r.half; h.si = i ? i.k : -1; h.siHalf = !!i && i.half;
+    function scale(c) { return c ? c.scale * (c.half ? 0.5 : 1) : 1; }
+    h.sr = r ? r.k : -1; h.ssr = scale(r); h.si = i ? i.k : -1; h.ssi = scale(i);
   }
 
   function parseHeader(line, compact) {
@@ -241,35 +242,40 @@ Y.readers = (function () {
       if (mr >= 0 && mi >= 0) { h.cr = mr; h.ci = mi; h.neg = cols[mi].charAt(0) === '-'; }
     }
     if (h.cf < 0 || h.cr < 0 || h.ci < 0) return null;
+    h.sig.forEach(function (c) { c.scale = headerScale(rawCols[c.k], false); });
     pickSigma(h);
     h.sf = headerScale(rawCols[h.cf], true) / (isAngular(cols[h.cf]) ? 2 * Math.PI : 1);
     h.sz = headerScale(rawCols[h.cr], false);
     h.szi = h.polar ? 1 : headerScale(rawCols[h.ci], false);
-    h.ssr = headerScale(rawCols[h.sr], false) * (h.srHalf ? 0.5 : 1); h.ssi = headerScale(rawCols[h.si], false) * (h.siHalf ? 0.5 : 1);
     h.maxCol = Math.max(h.cf, h.cr, h.ci, h.cc);
     return h;
   }
 
   // A line of units just under the headings ("Hz  kOhm  kOhm", "[Hz] [Ohm] [deg]"): one field per heading, none of
-  // them a number. Its units replace those of the headings (which then have none). false when it is not such a line.
+  // them a number. A unit replaces that of its heading; an empty field leaves the heading's own unit. false when it is
+  // not such a line.
   function unitsLine(line, h) {
     var t = line.trim();
     if (!t || /^[-+.]?\d/.test(t) || /^#/.test(t)) return false;
     var u = splitter(h.sep)(line);
-    // compact headings: the units at the same places, or as many units as headings when they are padded differently
-    if (h.keep) u = u.length === h.nRaw ? h.keep.map(function (k) { return u[k]; }) : u.filter(function (x) { return x.trim() !== ''; });
+    // compact headings: a unit for every heading is read in order, since the line may be padded differently from the
+    // headings even with as many fields; when some are missing, the units at the places of the headings
+    if (h.keep) {
+      var given = u.filter(function (x) { return x.trim() !== ''; });
+      u = given.length !== h.n && u.length === h.nRaw ? h.keep.map(function (k) { return u[k]; }) : given;
+    }
     if (u.length !== h.n || !u.every(function (x) { return x.trim().length <= 16 && !/^[-+.]?\d/.test(x.trim()); })) return false;
     var any = false;
-    function unit(k, freq) { var x = u[k].trim(); if (!x) return 1; var sc = headerScale(x, freq); if (sc !== 1 || /^[\[(]?\s*(hz|hertz|ohms?|Ω|Ω|rad\/s)/i.test(x)) any = true; return sc; }
-    var sf = unit(h.cf, true) / (/rad\/s|rad\*?s\^?-1/i.test(u[h.cf]) ? 2 * Math.PI : 1), sz = unit(h.cr, false), szi = h.polar ? 1 : unit(h.ci, false);
+    // the scale of the unit in field k; own, the scale from the heading, when the field is empty
+    function unit(k, freq, own) { var x = u[k].trim(); if (!x) return own; var sc = headerScale(x, freq); if (sc !== 1 || /^[\[(]?\s*(hz|hertz|ohms?|Ω|Ω|rad\/s)/i.test(x)) any = true; return sc; }
+    var sf = unit(h.cf, true, h.sf) / (/rad\/s|rad\*?s\^?-1/i.test(u[h.cf]) ? 2 * Math.PI : 1), sz = unit(h.cr, false, h.sz), szi = h.polar ? 1 : unit(h.ci, false, h.szi);
     if (h.polar && /rad/i.test(u[h.ci])) { h.phRad = true; any = true; }
     if (h.polar && /deg|°/i.test(u[h.ci])) { h.phRad = false; any = true; }
     if (!any) return false;
     h.sf = sf; h.sz = sz; h.szi = szi;
     h.sig = h.sig.filter(function (c) { return !isPercent(u[c.k]); });      // σ in %, not in ohms: left out, as in parseHeader
+    h.sig.forEach(function (c) { c.scale = unit(c.k, false, c.scale); });
     pickSigma(h);
-    if (h.sr >= 0) h.ssr = unit(h.sr, false) * (h.srHalf ? 0.5 : 1);
-    if (h.si >= 0) h.ssi = unit(h.si, false) * (h.siHalf ? 0.5 : 1);
     return true;
   }
 
