@@ -344,4 +344,32 @@ test('the ε′, σ′ view keeps a zoom or pan through redraws, frames new data
   automatic(true); d.mask.fill(1); Y.bus.emit('data'); flush();
   lined('all masked'); assert(P.eps.view.x1 > 4 && P.eps.view.x0 < 0, 'the view spans the masked points');
 });
+test('Zr, Zi and their residuals keep a zoom or pan made on either plot through redraws, and when the circuit is removed', () => {
+  const f = [1, 10, 100, 1e3, 1e4], close = (a, b, what) => assert(Math.abs(a - b) < 1e-9, what + ': ' + a + ' for ' + b);
+  const press = (p, key) => p.canvas.events.keydown({ key, preventDefault() {} });
+  const wheel = p => p.canvas.events.wheel({ clientX: 300, clientY: 50, deltaY: -100, preventDefault() {} });
+  const circuit = () => Y.state.setModel(Y.circuit.parse('R(RC)'));
+  circuit();
+  const d = Y.state.addDatasets([{ name: 'res', f, zr: [5, 4, 3, 2, 1], zi: [-1, -2, -3, -2, -1] }])[0];
+  Y.state.selectIds([d.id]); choose('data');
+  for (const [tab, main, res] of [['zr', P.zr, P.zrRes], ['zi', P.zi, P.ziRes]]) {
+    show(tab);
+    const both = (want, what) => { for (const p of [main, res]) { close(p.view.x0, want.x0, what); close(p.view.x1, want.x1, what); } };
+    for (const p of [main, res]) for (const [name, act] of [['x key', () => press(p, 'x')], ['pan key', () => press(p, 'ArrowRight')], ['wheel', () => wheel(p)]]) {
+      const what = tab + (p === res ? ' residuals, ' : ', ') + name;
+      automatic(true); const full = { ...p.view }; both(full, what + ', automatic');
+      act(); let want = { ...p.view }; assert(Math.abs(want.x0 - full.x0) > 0.01, what + ' moves the x axis');
+      flush(); both(want, what);
+      act(); want = { ...p.view }; Y.plots.refresh(false); flush(); both(want, what + ', again');
+    }
+    // the residuals, used last, lose their curves with the circuit and get them back: the view stays
+    const held = { ...main.view };
+    Y.state.setModel(null); flush(); Y.plots.refresh(false); flush(); both(held, tab + ' without a circuit');
+    circuit(); flush(); both(held, tab + ' with a circuit again');
+    // Autoscale off and nothing drawn before: the range of the main plot
+    Y.state.selectIds([]); flush(); Y.state.selectIds([d.id]); flush();
+    assert.equal(S.settings.plotAuto, false); both(main.view, tab + ' first view'); assert(main.view.x0 < 0 && main.view.x1 > 4, tab + ' first view spans all points');
+  }
+  automatic(true);
+});
 console.log(checks + ' plot scaling checks passed.');
