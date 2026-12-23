@@ -178,6 +178,22 @@ td:first-child { white-space: nowrap; }
 <p>While the mouse is on a parameter row, or the row has the focus, the plot shown adds the model with that parameter at 0.9 (dotted) and 1.1 (dashed) times its value, with the band between them faintly filled: where, and in which direction, it moves the curve.</p>
 <p>Settings choose absolute or relative residuals, degrees or radians, equal Nyquist axes (the same scale and grid step on both, so the grid cells are square), and how many datasets are drawn at most (larger selections are thinned out for drawing only).</p>
 
+<h3 id="two-rc">Example: two R‖C in −Zi, M″ and ε′, σ′</h3>
+<p>The circuit <code>R(RC)(RC)</code> with R1 = 1 kΩ and two R‖C of equal resistance, whose capacitances differ by a factor of 1000, from 1 mHz to 1 MHz, without normalisation:</p>
+<table>
+  <tr><th>Part</th><th>R</th><th>C</th><th>Peak at 1/(2πRC)</th><th>Height in −Zi, R/2</th><th>Height in M″/C<sub>0</sub>, 1/(2C)</th></tr>
+  <tr><td>R2‖C1</td><td>10⁶ Ω</td><td>10⁻⁷ F</td><td>1.6 Hz</td><td>5 × 10⁵ Ω</td><td>5 × 10⁶ F⁻¹</td></tr>
+  <tr><td>R3‖C2</td><td>10⁶ Ω</td><td>10⁻¹⁰ F</td><td>1.6 kHz</td><td>5 × 10⁵ Ω</td><td>5 × 10⁹ F⁻¹</td></tr>
+</table>
+<ul>
+  <li><b>−Zi</b> shows two peaks of the same height, because the resistances are equal.</li>
+  <li><b>M″</b> shows one peak, at 1.6 kHz: the part with the small capacitance. The other peak is 1000 times lower. Zooming in does not bring it out of the data: at 1.6 Hz, R3 already adds ωR3 = 10⁷ F⁻¹, twice its height, so the sum only has a shoulder there. With <i>Contributions</i> on, the dashed curve of that part shows the peak after zooming in close to zero.</li>
+  <li>The rise of M″ towards 1 MHz is not a third peak. It is the series resistance, ωR1 = 6.3 × 10⁹ F⁻¹ at 1 MHz.</li>
+  <li><b>C′</b> shows both parts, as two plateaus: 2.5 × 10⁻⁸ F at low frequency and 10⁻¹⁰ F, which is C2, around 1 to 100 kHz. The low one is C1·(R2/(R2 + R3))² = C1/4, not C1, because the two resistances share the voltage.</li>
+  <li><b>Y′</b> has a plateau of 1/(R1 + R2 + R3) = 5 × 10⁻⁷ S at low frequency and one of 1/(R1 + R3) = 10⁻⁶ S around 100 Hz, where C1 short-circuits R2.</li>
+</ul>
+<p>To try it, apply the circuit in the Model tab and use Data, <i>Simulate spectrum</i>, which makes a dataset with default values. Enter the values above in Parameters, then use <i>Simulate spectrum</i> again: the new dataset is the example.</p>
+
 <h2 id="circuit">Circuits: the circuit code</h2>
 <p>A circuit is written as a Boukamp circuit description code. Elements written next to each other are in series; round brackets put their content in parallel; square brackets put their content in series inside a parallel group.</p>
 <table>
