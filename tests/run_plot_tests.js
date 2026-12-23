@@ -320,4 +320,28 @@ test('the ε′, σ′ view: values and units of an R‖C, propagated σ, points
   assert.equal(P.eps.o.ylabel, 'C′ /F·cm⁻²'); assert.equal(P.sig.o.ylabel, 'Y′ /S·cm⁻²');
   Y.state.setSetting('contrib', false);
 });
+test('the ε′, σ′ view keeps a zoom or pan through redraws, frames new data when Autoscale is off, and lines up masked points', () => {
+  const f = [1, 10, 100, 1e3, 1e4], zr = [5, 4, 3, 2, 1], zi = [-1, -1, -1, 1, 1];
+  const close = (a, b, what) => assert(Math.abs(a - b) < 1e-9, what + ': ' + a + ' for ' + b);
+  const lined = what => { close(P.eps.view.x0, P.sig.view.x0, what); close(P.eps.view.x1, P.sig.view.x1, what); };
+  Y.state.setModel(null);
+  const d = Y.state.addDatasets([{ name: 'part inductive', f, zr, zi }])[0];
+  Y.state.selectIds([d.id]); choose('data'); show('perm');
+  const press = (p, key) => p.canvas.events.keydown({ key, preventDefault() {} });
+  const wheel = p => p.canvas.events.wheel({ clientX: 300, clientY: 200, deltaY: -100, preventDefault() {} });
+  for (const p of [P.eps, P.sig]) for (const [what, act] of [['x key', () => press(p, 'x')], ['pan key', () => press(p, 'ArrowRight')], ['wheel', () => wheel(p)]]) {
+    automatic(true); lined('automatic'); const full = { ...p.view };
+    act(); const want = { ...p.view };                       // as the action left it, before the redraw of the next frame
+    assert(Math.abs(want.x0 - full.x0) > 0.01, what + ' moves the x axis');
+    flush(); close(p.view.x0, want.x0, what); close(p.view.x1, want.x1, what); lined(what);
+    act(); const more = { ...p.view }; Y.plots.refresh(false); flush();   // a redraw (parameter edit, fit) right after a later one
+    close(p.view.x0, more.x0, what + ', again'); close(p.view.x1, more.x1, what + ', again'); lined(what + ', again');
+  }
+  // Autoscale off and nothing drawn before: both plots start with the range of all points
+  automatic(false); Y.state.selectIds([]); flush(); Y.state.selectIds([d.id]); flush();
+  assert.equal(S.settings.plotAuto, false); lined('first view'); assert(P.eps.view.x1 > 4 && P.eps.view.x0 < 0, 'first view spans all points');
+  // every point masked, no circuit: the masked points place both plots
+  automatic(true); d.mask.fill(1); Y.bus.emit('data'); flush();
+  lined('all masked'); assert(P.eps.view.x1 > 4 && P.eps.view.x0 < 0, 'the view spans the masked points');
+});
 console.log(checks + ' plot scaling checks passed.');

@@ -314,13 +314,21 @@ Y.plots = (function () {
     res.auto = auto;
   }
 
-  // ε′ and σ′: a log axis leaves out values of 0 or less, so each plot alone may span fewer points than the other
-  function alignPerm() {
+  // ε′ and σ′: a log axis leaves out values of 0 or less, so each plot alone may span fewer points than the other. In
+  // auto, and for the first view of new series (first), both plots get the range that covers both. A view the user
+  // chose is kept: the other plot takes the x range of the plot used last, which a redraw may find before onView did.
+  function alignPerm(first) {
     var both = [P.eps, P.sig], x0 = Infinity, x1 = -Infinity;
     if (!P.eps.view || !P.sig.view) return;
+    if (!S.settings.plotAuto && !first) {
+      var from = P[lastPlot.perm], to = from === P.eps ? P.sig : P.eps;
+      to.setXView(from.view.x0, from.view.x1, true);
+      return;
+    }
     both.forEach(function (p) {
       if (p.auto) p.autoscale(true);
-      if (!p.scaleSeries().some(function (s) { return Array.prototype.some.call(s.y, function (v) { return v > 0; }); })) return;
+      // a plot with no point to draw has a view of its own that means nothing; masked points count, as in autoscale
+      if (!p.visibleSeries().some(function (s) { return Array.prototype.some.call(s.y, function (v) { return v > 0; }); })) return;
       x0 = Math.min(x0, p.view.x0); x1 = Math.max(x1, p.view.x1);
     });
     if (x0 < x1) both.forEach(function (p) { var auto = p.auto; p.setXView(x0, x1, !auto); p.auto = auto; });
@@ -493,8 +501,9 @@ Y.plots = (function () {
         break;
       case 'perm':
         resetHidden('perm', [P.eps, P.sig]);
+        var first = !P.eps.series.length;
         setSeries(P.eps, build('eps', list).main); setSeries(P.sig, build('sig', list).main);
-        alignPerm();
+        alignPerm(first);
         break;
       case 'd3':
         P.d3.setData(data3d(list));
