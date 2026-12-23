@@ -275,4 +275,49 @@ test('the −Zi, M″ view: peaks of an R‖C, units by normalization, contribut
   assert.equal(P.mim.o.ylabel, 'M″ (mixed units)');
   Y.state.setSetting('contrib', false);
 });
+test('the ε′, σ′ view: values and units of an R‖C, propagated σ, points a log axis cannot show, one x range', () => {
+  const R = 1e4, C = 1e-9, f = Array.from({ length: 61 }, (_, i) => Math.pow(10, 2 + i / 10)), w = f.map(v => 2 * Math.PI * v);
+  const zr = w.map(v => R / (1 + (v * R * C) ** 2)), zi = w.map(v => -v * R * R * C / (1 + (v * R * C) ** 2));
+  const near = (a, b, what) => assert(Math.abs(a / b - 1) < 1e-9, what + ': ' + a + ' for ' + b);
+  Y.state.setModel(Y.circuit.parse('(RC)'));
+  const d = Y.state.addDatasets([{ name: 'rc2', f, zr, zi, sr: f.map(() => 2), si: f.map(() => 3) }])[0];
+  Y.state.selectIds([d.id]); Object.assign(d.p, { R1: R, C1: C }); Y.state.setSetting('contrib', true); choose('data'); automatic(true);
+  show('perm');
+  const data = p => p.series.find(s => s.ds && !s.masked), fit = p => p.series.find(s => s.group === 'fit'), note = elements.get('#plot-note');
+  for (const s of [data(P.eps), fit(P.eps)]) s.y.forEach(v => near(v, C, 'C′'));
+  for (const s of [data(P.sig), fit(P.sig)]) s.y.forEach(v => near(v, 1 / R, 'Y′'));
+  assert.equal(P.eps.o.ylabel, 'C′ /F'); assert.equal(P.sig.o.ylabel, 'Y′ /S'); assert.equal(note.textContent, '');
+  // σ against numerical derivatives of the plotted values
+  const k = 25, h = 1e-3;
+  for (const [p, kind] of [[P.eps, 'eps'], [P.sig, 'sig']]) {
+    const at = (a, b) => Y.dataops.coords({ f: [f[k]], zr: [zr[k] + a], zi: [zi[k] + b], norm: null }, 0, kind)[1];
+    const dr = (at(h, 0) - at(-h, 0)) / (2 * h), di = (at(0, h) - at(0, -h)) / (2 * h);
+    assert(Math.abs(data(p).ey[k] / Math.hypot(2 * dr, 3 * di) - 1) < 1e-4, kind + ' σ');
+  }
+  // no contributions here: parts in series do not add in 1/Z
+  assert(!option('Contributions')); assert(![...P.eps.series, ...P.sig.series].some(s => String(s.group).startsWith('part')));
+  // inductive points at the end: left out of C′, counted in the note, and both plots keep the x range of all points
+  for (let i = 51; i < 61; i++) d.zi[i] = 5;
+  Y.bus.emit('data'); flush();
+  assert.equal(note.textContent, '10 points with C′ ≤ 0 not shown (log axis)');
+  const same = what => { assert.equal(P.eps.view.x0, P.sig.view.x0, what); assert.equal(P.eps.view.x1, P.sig.view.x1, what); assert(P.sig.view.x1 > Math.log10(f[60]), what); assert(P.eps.auto && P.sig.auto, what); };
+  same('shown');
+  P.eps.canvas.events.dblclick({ preventDefault() {} }); flush(); same('double-click on C′');
+  P.sig.canvas.events.dblclick({ preventDefault() {} }); flush(); same('double-click on Y′');
+  P.eps.resize(); same('resize');
+  assert.equal(Y.dataops.inView(d, 'eps', P.eps.dataView()).count, 51);
+  show('nyq'); assert.equal(note.textContent, ''); show('perm'); assert(note.textContent);      // the note follows the plot shown
+  // masking takes the plot used last
+  assert.equal(Y.plots.viewFor('perm').kind, 'eps');
+  P.sig.canvas.events.wheel({ clientX: 200, clientY: 200, deltaY: -100, preventDefault() {} }); flush();
+  assert.equal(Y.plots.viewFor('perm').kind, 'sig'); assert.equal(P.eps.view.x0, P.sig.view.x0); automatic(true);
+  // units
+  Y.state.normalize(d, { type: 'resist', k: 0.5, A: 0.1, L: 0.2 }); Y.bus.emit('data'); flush();
+  assert.equal(P.eps.o.ylabel, 'ε′'); assert.equal(P.sig.o.ylabel, 'σ′ /S·cm⁻¹');
+  near(data(P.eps).y[0], C / 0.5 / 8.8541878188e-14, 'ε′'); near(data(P.sig).y[0], 1 / (0.5 * R), 'σ′');
+  assert(/<br>ε′ = [\d.e+-]+$/.test(P.eps.o.tooltip(data(P.eps), 5))); assert(/<br>σ′ = [\d.e+-]+ S·cm⁻¹$/.test(P.sig.o.tooltip(data(P.sig), 5)));
+  Y.state.normalize(d, { type: 'area', k: 2, A: 2 }); Y.bus.emit('data'); flush();
+  assert.equal(P.eps.o.ylabel, 'C′ /F·cm⁻²'); assert.equal(P.sig.o.ylabel, 'Y′ /S·cm⁻²');
+  Y.state.setSetting('contrib', false);
+});
 console.log(checks + ' plot scaling checks passed.');

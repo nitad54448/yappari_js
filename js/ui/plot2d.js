@@ -751,7 +751,8 @@ Y.Plot2D = (function () {
         p = this._xy(s, i);
         if (!p) continue;
         var ey = s.ey ? s.ey[i] : 0, ex = s.ex ? s.ex[i] : 0, a1, a2;
-        if (ey > 0) { a1 = this.ty(s.y[i] - ey); a2 = this.ty(s.y[i] + ey); if (isFinite(a1) && isFinite(a2)) { c.moveTo(p[0], this.py(a1)); c.lineTo(p[0], this.py(a2)); } }
+        if (ey > 0) { a1 = this.o.ylog && s.y[i] <= ey ? this.view.y0 : this.ty(s.y[i] - ey); a2 = this.ty(s.y[i] + ey); if (isFinite(a1) && isFinite(a2)) {   // to 0 or below on a log axis: down to the frame
+          c.moveTo(p[0], this.py(a1)); c.lineTo(p[0], this.py(a2)); } }
         if (ex > 0) { a1 = this.tx(s.x[i] - ex); a2 = this.tx(s.x[i] + ex); if (isFinite(a1) && isFinite(a2)) { c.moveTo(this.px(a1), p[1]); c.lineTo(this.px(a2), p[1]); } }
       }
       c.stroke(); c.globalAlpha = 1;

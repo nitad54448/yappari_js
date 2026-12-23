@@ -158,7 +158,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     pg.wait_for_function('!Y.state.S.busy', timeout=60000)
     print('batch fit (%.2f s wall):' % (time.time() - t0), status(pg))
     shot(pg, '2_all_nyq')
-    for tab in ['zr', 'bode', 'modulus', 'd3']:
+    for tab in ['zr', 'bode', 'modulus', 'perm', 'd3']:
         pg.evaluate("Y.app.showTab('%s')" % tab); pg.wait_for_timeout(400); shot(pg, '3_' + tab)
     # Model tab: select R3, add a capacitor in parallel, undo, bad code
     pg.click('[data-tab="model"]'); pg.wait_for_timeout(200)
@@ -221,6 +221,8 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     pg.evaluate("Y.app.showTab('zi')"); pg.wait_for_timeout(300); shot(pg, 'a_contrib_zi')
     pg.click('[data-view="modulus"]'); pg.wait_for_timeout(300); shot(pg, 'a_contrib_modulus')
     assert pg.evaluate("[Y.plots._plots.nzi, Y.plots._plots.mim].every(p => p.H > 100 && p.series.length > 1)"), 'the −Zi, M″ view is empty'
+    pg.click('[data-view="perm"]'); pg.wait_for_timeout(300); shot(pg, 'a_perm')
+    assert pg.evaluate("[Y.plots._plots.eps, Y.plots._plots.sig].every(p => p.H > 100 && p.series.length > 1)"), 'the ε′, σ′ view is empty'
     pg.click('[data-tab="model"]'); pg.wait_for_timeout(300); shot(pg, 'a_contrib_model')
     pg.uncheck('#contrib-model')
     print('fit status:', pg.inner_text('#param-stats').replace('\n', ' | '))
