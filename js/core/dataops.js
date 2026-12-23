@@ -168,7 +168,14 @@ Y.dataops = (function () {
     return { f: Float64Array.from(f0), zr: zr, zi: zi };
   }
 
-  // value of a point in the coordinates of a plot: 'nyq' x=Zr y=-Zi | 'zr' x=f y=Zr | 'zi' x=f y=Zi | 'mod' x=f y=|Z| | 'phase' x=f y=phase (deg)
+  // The imaginary part of the electric modulus M = jωC0·Z is M″ = ωC0·Zr: this is its factor of f·Zr. For Z normalized
+  // to a resistivity (Ω·cm) C0 becomes ε0 and M″ has no unit; otherwise C0 is not known, and M″/C0 = ωZr is used, in 1/F
+  // (cm²/F for Ω·cm²). An ideal R‖C has its maximum ε0/(2C), or 1/(2C), at ωRC = 1.
+  var EPS0 = 8.8541878188e-14;                              // F/cm
+  function modulusFactor(ds) { return 2 * Math.PI * (ds.norm && ds.norm.type === 'resist' ? EPS0 : 1); }
+
+  // value of a point in the coordinates of a plot: 'nyq' x=Zr y=-Zi | 'zr' x=f y=Zr | 'zi' x=f y=Zi | 'mod' x=f y=|Z| |
+  // 'phase' x=f y=phase (deg) | 'nzi' x=f y=-Zi | 'mim' x=f y=M″ (see modulusFactor)
   function coords(ds, k, kind) {
     var f = ds.f[k], zr = ds.zr[k], zi = ds.zi[k];
     switch (kind) {
@@ -177,6 +184,8 @@ Y.dataops = (function () {
       case 'zi': return [f, zi];
       case 'mod': return [f, Math.hypot(zr, zi)];
       case 'phase': return [f, Math.atan2(zi, zr) * 180 / Math.PI];
+      case 'nzi': return [f, -zi];
+      case 'mim': return [f, modulusFactor(ds) * f * zr];
     }
     return [NaN, NaN];
   }
@@ -208,5 +217,5 @@ Y.dataops = (function () {
   }
 
   return { NEAR: NEAR, logspace: logspace, addNoise: addNoise, negateZi: negateZi, scaleZ: scaleZ, cleanSorted: cleanSorted,
-           spline: spline, smooth: smooth, splineY2: splineY2, splineAt: splineAt, average: average, coords: coords, inView: inView, removePoints: removePoints };
+           spline: spline, smooth: smooth, splineY2: splineY2, splineAt: splineAt, average: average, modulusFactor: modulusFactor, coords: coords, inView: inView, removePoints: removePoints };
 })();

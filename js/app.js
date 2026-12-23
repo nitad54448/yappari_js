@@ -3,10 +3,10 @@
   'use strict';
   var S = Y.state.S;
   function $(s) { return document.querySelector(s); }
-  var VIEWS = { nyq: 1, zr: 1, zi: 1, bode: 1, d3: 1 };      // plot views inside the EIS tab
+  var VIEWS = { nyq: 1, zr: 1, zi: 1, bode: 1, modulus: 1, d3: 1 };      // plot views inside the EIS tab
   var lastView = 'nyq', curTab = 'nyq';
 
-  // tab: a plot view (nyq, zr, zi, bode, d3), 'eis' (the last plot view), or a workspace (model, drt, params, log, about)
+  // tab: a plot view (nyq, zr, zi, bode, modulus, d3), 'eis' (the last plot view), or a workspace (model, drt, params, log, about)
   function showTab(tab) {
     if (tab === 'eis') tab = lastView;
     if (!document.getElementById('pane-' + tab)) tab = 'nyq';

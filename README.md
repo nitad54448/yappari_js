@@ -80,7 +80,7 @@ Open the [program](https://nitad54448.github.io/yappari_js/index.html) in Chrome
 
 | Tab | Content |
 |---|---|
-| **Spectra** | The impedance spectra of the selected datasets. The plot type is chosen in the toolbar: Nyquist, Zr, Zi, \|Z\| and θ (Bode), 3D. |
+| **Spectra** | The impedance spectra of the selected datasets. The plot type is chosen in the toolbar: Nyquist, Zr, Zi, \|Z\| and θ (Bode), −Zi and M″ (electric modulus), 3D. |
 | **Model** | Circuit code, element palette, templates, circuit drawing, table of element equations. |
 | **DRT** | Distribution of relaxation times, rebuilt spectrum, residuals and peak table, one view at a time. |
 | **Log** | Every action and message, with *Restore before* buttons (see [History](#14-history-undo-and-the-log)). |
@@ -501,6 +501,7 @@ are not affected.
 | **Zr** | f (log) | Zr | Residuals of Zr |
 | **Zi** | f (log) | Zi | Residuals of Zi |
 | **\|Z\|, θ** | f (log) | \|Z\| (log) | Phase θ = atan2(Zi, Zr), degrees or radians |
+| **−Zi, M″** | f (log) | −Zi | M″, imaginary part of the electric modulus |
 | **3D** | Zr or f | dataset index | −Zi, Zr, Zi, model or differences (View selector) |
 
 Residuals are $Z - Z^\text{calc}$, absolute (unit of Z) or relative (% of |Z|), set in Settings. The Nyquist plot
@@ -508,6 +509,22 @@ uses the same scale on both axes unless unticked in Settings; both axes then als
 so the grid cells are square. A log axis spanning only a few decades is labelled at 1, 2 and 5 × 10ⁿ. *Square* (plot *Options* menu or Settings) makes its frame
 and the saved image square, so that with the same scale both axes span the same range. Large selections are thinned out evenly for drawing
 (*Datasets drawn at most*, Settings); fits always use all datasets.
+
+**−Zi, M″** compares two weightings of the same data on one frequency axis. The electric modulus is
+$M = j\omega C_0 Z$, so $M'' = \omega C_0 Z_r$. For an ideal R‖C both peaks are at $\omega RC = 1$; the height of −Zi is
+$R/2$ and that of M″ is $C_0/(2C)$. −Zi therefore shows the most resistive part of a sample (often grain boundaries or
+an electrode) and M″ the part with the smallest capacitance (usually the bulk). Peaks at the same frequency point to a
+nearly ideal R‖C, peaks apart to a spread of relaxation times or to different regions of the sample. The unit
+depends on the normalization of Z (*Data → Normalize*):
+
+| Z | Plotted | Peak of an ideal R‖C |
+|---|---|---|
+| Ω·cm (resistivity) | $M'' = \omega\varepsilon_0 Z_r$, no unit | $\varepsilon_0/(2C)$, C in F/cm |
+| Ω, also with a correction factor | $M''/C_0 = \omega Z_r$, in F⁻¹ | $1/(2C)$ |
+| Ω·cm² | $M''/C_0 = \omega Z_r$, in cm²·F⁻¹ | $1/(2C)$, C in F/cm² |
+
+A resistance in series adds $\omega R$, which rises with the frequency and can hide the peaks of a sample of low
+impedance. The M″ plot is for inspection: it adds no information to Zr, and fits use Zr and Zi.
 
 The 2D plot toolbar holds, after the plot views, the scale source (**Scale to data**, the default, **Scale to
 model** or **Scale to both**), the **Options** menu and **Save PNG**. The Options menu has on/off items, ticked while
@@ -518,7 +535,7 @@ on, and the commands of the plot shown; items that do not apply are left out:
 | Autoscale | all 2D | on/off, see below |
 | Square | Nyquist | on/off, square frame and saved image |
 | Plot labels | Nyquist | on/off, on by default: shows the legend with the names of the curves (datasets, fit, contributions); off hides only the names, also in the saved image |
-| Contributions | Nyquist, Zr, Zi, \|Z\|, θ | on/off, the same setting as *Show contributions* in the Model tab (see [What is drawn](#what-is-drawn)) |
+| Contributions | all 2D (none on the phase) | on/off, the same setting as *Show contributions* in the Model tab (see [What is drawn](#what-is-drawn)) |
 | Stacked contributions | Nyquist, while contributions are shown | on/off |
 | Frequency labels | Nyquist | on/off, on by default: shows the frequencies written at labelled points; off hides them without removing them |
 | Click labels a point | Nyquist | on/off, see [Frequency labels](#frequency-labels); starts off in each session |
@@ -544,9 +561,9 @@ are:
 
 * **Data**: the measured points of each dataset (its legend entry hides only these points).
 * **Fit**: the model curves with the current parameters, one legend entry *Fit* for all datasets.
-* **Contributions** (Nyquist, Zr, Zi, |Z|; switched on with *Show contributions* in the Model tab, *Contributions* in the
+* **Contributions** (Nyquist, Zr, Zi, |Z|, M″; switched on with *Show contributions* in the Model tab, *Contributions* in the
   plot *Options* menu, or `contrib`): the parts of the top-level series chain, dashed, each in its colour, for the
-  first plotted dataset. They add up exactly: $Z = \sum_\text{parts} Z_\text{part}$. On the Zr and Zi plots each part
+  first plotted dataset. They add up exactly: $Z = \sum_\text{parts} Z_\text{part}$. On the Zr, Zi, −Zi and M″ plots each part
   is drawn as is. On the |Z| plot each part is drawn as its own |Z_k|: these do not add up to |Z| (the parts add as
   complex numbers), but show which part dominates at each frequency; they never set the axis limits. The phase plot has
   none, since the phase of one part alone says nothing about the phase of the whole. On the Nyquist plot the model curve takes, at each frequency, the colour of the part with the
@@ -559,7 +576,7 @@ are:
   from the legend also takes its colour off the Nyquist model curve; hiding the dataset hides its parts.
 
 * **±10 % band**: while the mouse is on a row of the Parameters tab, or the row has the keyboard focus, the plot
-  shown (Nyquist, Zr, Zi or |Z|, θ) adds the model curve of the first plotted dataset with that parameter at 0.9
+  shown (any 2D plot of the Spectra tab) adds the model curve of the first plotted dataset with that parameter at 0.9
   (dotted) and 1.1 (dashed) times its value, with the region between them faintly filled. They show where, and in
   which direction, the parameter moves the curve, for any circuit, and do not change the axis limits.
 
@@ -577,14 +594,14 @@ without removing them; adding a label turns it on again.
 
 Drag to zoom on a rectangle (a thin box zooms one axis only; on the Nyquist plot with *Same scale on both Nyquist
 axes* on, both axes by the same factor), Shift-drag or right-drag to pan, wheel to zoom, double-click to autoscale and
-show all hidden entries. A legend click hides or shows a series; on the Zr and Zi views and on |Z|, θ it does so on
+show all hidden entries. A legend click hides or shows a series; on the Zr, Zi, |Z|, θ and −Zi, M″ views it does so on
 both plots of the view. Hovering a point shows its frequency, values and the model values. *Save PNG* exports the current
 plot (with its residual plot).
 
 ### Masked points
 
 *Data → Mask points in the current view* masks the unmasked points inside the visible rectangle of the plot on
-screen (Nyquist, Zr, Zi or |Z|, θ); zoom on the points first. *Unmask selected datasets* brings them back.
+screen (any 2D plot of the Spectra tab; in a view with two spectra, the plot zoomed or clicked last); zoom on the points first. *Unmask selected datasets* brings them back.
 
 Masks apply to fits only: a masked point is left out of every fit, and everything else uses it. *Settings → Analysis →
 Analyses leave out masked points* changes that for the DRT, the Kramers–Kronig test, Z-HIT, spline, smooth and average
@@ -930,14 +947,14 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 | Where | Action |
 |---|---|
 | Anywhere | F9 fit selected (Individual or Global, as set in the Fit options tab); Ctrl+S save project; drop files to read them |
-| Plots | Drag to zoom (a thin box: one axis only, or both by the same factor on an equal-scale Nyquist plot), Shift-drag or right-drag to pan, wheel to zoom, double-click to autoscale and show hidden series; click a legend entry to hide or show it, on both plots of the Zr, Zi and \|Z\|, θ views (or use Options ▸ Show or hide series…, or L with the plot focused, also on the DRT plots). 3D: drag to rotate, wheel to zoom, double-click to reset |
+| Plots | Drag to zoom (a thin box: one axis only, or both by the same factor on an equal-scale Nyquist plot), Shift-drag or right-drag to pan, wheel to zoom, double-click to autoscale and show hidden series; click a legend entry to hide or show it, on both plots of the Zr, Zi, \|Z\|, θ and −Zi, M″ views (or use Options ▸ Show or hide series…, or L with the plot focused, also on the DRT plots). 3D: drag to rotate, wheel to zoom, double-click to reset |
 | Plot with the focus (Tab) | Arrows pan (Shift: small steps); + and − zoom; x and y zoom in on one axis, X and Y zoom out (both axes on the Nyquist plot while “Same scale on both Nyquist axes” is on); 0 or Home autoscale and show hidden series; L lists the series to show or hide; . and , step through the points and show their values; Enter labels the point (Nyquist, with “Click labels a point”) or chooses it (DRT λ search); Esc leaves the points. 3D: arrows rotate (Shift: small steps), + and − zoom, 0 or Home reset |
 | Parameter value | Mouse wheel or ↑/↓ change the value; Shift for larger steps, Alt or Ctrl for smaller ones; Enter applies a typed value (on an unchanged value, it gives the value shown to the other selected datasets), Esc puts back the value shown before; with the mouse on the row or the focus in it, the plot shows the model at 0.9 and 1.1 times the parameter, with the band between them |
 | Parameters tab | ← → right of the dataset name: cycle through the selected datasets (selection kept), or select the previous/next dataset when one is selected |
 | Dataset list | ↑/↓ select, Home/End the first or last, Ctrl+A all, Shift+click or Shift+↑/↓ (Shift+Home/End) range, Ctrl+click one more (keys: Ctrl+↑/↓ or Ctrl+Home/End move the cursor, Space or Ctrl+Space adds or removes its row), Delete, F2 or double-click to rename (Enter keeps the name, Esc cancels), drag or Alt+↑/↓ to reorder |
 | Circuit drawing | Click to select, or ←/→ next and previous element or group, ↑ the group around it, ↓ its first part; Delete or Backspace to remove, Ctrl+Z to undo, Esc to deselect |
 | Templates list | ↑/↓ choose a template, Enter inserts it (a mouse pick inserts at once) |
-| Tabs, plot views | ←/→ move between tabs, or between Nyquist, Zr, Zi, \|Z\|, θ and 3D, when one has the focus |
+| Tabs, plot views | ←/→ move between tabs, or between Nyquist, Zr, Zi, \|Z\|, θ, −Zi, M″ and 3D, when one has the focus |
 | Menus | ↑/↓ move, ←/→ open the next menu, Home/End, Esc closes |
 | Side panel edge | Drag to resize, ←/→ when focused, double-click to reset |
 | Command line | Enter to run, ↑/↓ history |

@@ -491,7 +491,7 @@ Y.cmd = (function () {
   async function inView(remove) {
     if (!idle() || !haveSel()) return;
     var vf = Y.plots.viewFor(Y.app.tab());                 // the plot on screen, not one left zoomed in another tab
-    if (!vf) { ui.toast('Open the Nyquist, Zr, Zi or |Z|, θ plot, zoom on the points, then run this again.', 'warn'); return; }
+    if (!vf) { ui.toast('Open one of the 2D plots of the Spectra tab, zoom on the points, then run this again.', 'warn'); return; }
     // mask: the unmasked points in view; delete: every point in view, masked or not
     function scan() {
       var list = sel(), total = 0, nMasked = 0, emptied = [];
@@ -1006,7 +1006,7 @@ Y.cmd = (function () {
     var r = idleSel();
     if (r) return r;
     var vf = Y.plots.viewFor(Y.app.tab());
-    if (!vf) return 'Open the Nyquist, Zr, Zi or |Z|, θ plot first.';
+    if (!vf) return 'Open one of the 2D plots of the Spectra tab first.';
     return anyInView(sel(), vf, withMasked) ? '' : withMasked ? 'No point of the selected datasets in the current view.' : 'No unmasked point of the selected datasets in the current view.';
   }
   function fitWhy() {

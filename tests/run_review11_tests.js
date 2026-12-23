@@ -564,7 +564,7 @@ function makeEl(tag) {
   // Fix 13 (plots.js legendMax sync)
   {
     const plotsSrc = fs.readFileSync(path.join(root, 'js/ui/plots.js'), 'utf8');
-    assert(/\[P\.zr,\s*P\.zi,\s*P\.mod\]\.forEach\(function \(p\) \{ p\.setOptions\(\{ legendMax: S\.settings\.legendMax \}\); \}\)/.test(plotsSrc));
+    assert(/\[P\.zr,\s*P\.zi,\s*P\.mod,\s*P\.nzi\]\.forEach\(function \(p\) \{ p\.setOptions\(\{ legendMax: S\.settings\.legendMax \}\); \}\)/.test(plotsSrc));
   }
 
   console.log('ok UI & commands checks');

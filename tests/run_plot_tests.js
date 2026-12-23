@@ -239,4 +239,40 @@ test('the residual plot keeps the x range of Zr and Zi after a resize and after 
     Y.plots.seriesDialog(tab); assert(answer); aligned(m, r, tab + ' after Show or hide series');
   }
 });
+test('the −Zi, M″ view: peaks of an R‖C, units by normalization, contributions that add up, masking in the plot used last', () => {
+  const R = 1e4, C = 1e-9, f = Array.from({ length: 121 }, (_, i) => Math.pow(10, 2 + i / 20)), w = f.map(v => 2 * Math.PI * v);
+  const zr = w.map(v => R / (1 + (v * R * C) ** 2)), zi = w.map(v => -v * R * R * C / (1 + (v * R * C) ** 2));
+  Y.state.setModel(Y.circuit.parse('R(RC)'));
+  const d = Y.state.addDatasets([{ name: 'rc', f, zr, zi, sr: f.map(() => 2), si: f.map(() => 3) }])[0];
+  Y.state.selectIds([d.id]); Object.assign(d.p, { R1: 50, R2: R, C1: C }); Y.state.setSetting('contrib', true); choose('data');
+  show('modulus');
+  const data = p => p.series.find(s => s.scaleRole === 'data'), top = s => { const m = Math.max(...s.y); return [m, s.x[Array.from(s.y).indexOf(m)]]; };
+  const [hz, fz] = top(data(P.nzi)), [hm, fm] = top(data(P.mim));
+  assert(Math.abs(hz / (R / 2) - 1) < 0.01, 'the peak of −Zi is R/2'); assert(Math.abs(hm * 2 * C - 1) < 0.01, 'the peak of ωZr is 1/(2C)');
+  assert.equal(fz, fm); assert.equal(P.mim.o.ylabel, 'M″/C₀ = ωZr /F⁻¹'); assert.equal(P.nzi.o.ylabel, '−Zi /Ω');
+  assert.equal(data(P.nzi).ey[0], 3); assert(Math.abs(data(P.mim).ey[5] / (2 * w[5]) - 1) < 1e-12);
+  for (const p of [P.nzi, P.mim]) {
+    const parts = p.series.filter(s => String(s.group).startsWith('part')), fit = p.series.find(s => s.group === 'fit');
+    assert.equal(parts.length, 2);
+    fit.y.forEach((v, k) => assert(Math.abs(parts[0].y[k] + parts[1].y[k] - v) <= 1e-9 * Math.abs(v), 'the parts add up to the fit'));
+  }
+  assert(option('Contributions') && !option('Stacked contributions'));
+  assert.equal(P.nzi.view.x0, P.mim.view.x0); assert.equal(P.nzi.view.x1, P.mim.view.x1);
+  // masking takes the rectangle of the plot used last
+  assert.equal(Y.plots.viewFor('modulus').kind, 'nzi');
+  P.mim.canvas.events.wheel({ clientX: 200, clientY: 200, deltaY: -100, preventDefault() {} }); flush();
+  const v = Y.plots.viewFor('modulus'); assert.equal(v.kind, 'mim');
+  assert.equal(Y.dataops.inView(d, 'mim', { x0: 0, x1: 1e9, y0: 0.99 * hm, y1: 1.01 * hm }).count > 0, true);
+  assert.equal(Y.dataops.inView(d, 'mim', { x0: 0, x1: 1e9, y0: 1.01 * hm, y1: 2 * hm }).count, 0);
+  automatic(true);
+  // resistivity: M″ = ωε0·Zr, no unit; Ω·cm²: ωZr; datasets of different units are marked
+  Y.state.normalize(d, { type: 'resist', k: 0.5, A: 0.1, L: 0.2 }); Y.bus.emit('data'); flush();
+  assert.equal(P.mim.o.ylabel, 'M″'); assert(Math.abs(top(data(P.mim))[0] / (8.8541878188e-14 * 0.5 / (2 * C)) - 1) < 0.01);
+  assert(/<br>M″ = [\d.e+-]+$/.test(P.mim.o.tooltip(data(P.mim), 5)), P.mim.o.tooltip(data(P.mim), 5));
+  Y.state.normalize(d, { type: 'area', k: 2, A: 2 }); Y.bus.emit('data'); flush();
+  assert.equal(P.mim.o.ylabel, 'M″/C₀ = ωZr /cm²·F⁻¹'); assert(/ωZr = [\d.e+-]+ cm²·F⁻¹$/.test(P.mim.o.tooltip(data(P.mim), 5)));
+  Y.state.addDatasets([{ name: 'plain', f, zr, zi }]); Y.state.selectIds(S.datasets.map(q => q.id)); flush();
+  assert.equal(P.mim.o.ylabel, 'M″ (mixed units)');
+  Y.state.setSetting('contrib', false);
+});
 console.log(checks + ' plot scaling checks passed.');
