@@ -193,6 +193,10 @@ function makeEl(tag) {
   console.log('ok core + readers checks');
 }
 
+// From here on the checks wait for promises. One that never settles would end this file without an error, so the exit
+// code says that something failed until the last check has passed
+process.exitCode = 1;
+
 // Fix 6: workers.js mainThread cancel stops progress callbacks
 (async () => {
   const scheduled = [];
@@ -483,7 +487,7 @@ function makeEl(tag) {
         fakeDlg.querySelectorAll = () => [makeEl('button'), makeEl('button'), makeEl('button')];
         opts.onOpen({ closest: () => fakeDlg });
       }
-      await new Promise(r => setTimeout(r, 45));
+      for (let i = 0; i < 400 && !addCalls; i++) await new Promise(r => setTimeout(r, 5));      // the first result; a fixed time was too short on a busy computer
       opts.buttons[0].onClick(); // user clicks Stop once
       const tbody = b.querySelector('tbody');
       if (tbody.children.length) tbody.children[0].onclick(); // select top row
@@ -534,7 +538,7 @@ function makeEl(tag) {
     appWin.matchMedia = () => ({ matches: false, addEventListener() {} });
     appWin.innerWidth = 1200;
     let readCalls = 0;
-    const noop = () => {};
+    const noop = () => {}, shown = [];
     const appCtx = vm.createContext({
       document: appDoc, window: appWin, localStorage: { getItem: () => null, setItem: () => {} },
       getComputedStyle: () => ({ getPropertyValue: () => '300' }),
@@ -544,7 +548,7 @@ function makeEl(tag) {
         state: { S: { settings: { theme: 'light', drtSource: 'both', drtMethod: 'tikhonov' }, datasets: [], sel: new Set(), model: {} },
           restore: noop, store: noop, load: () => null, setSetting: noop, byId: () => null, first: () => null, selected: () => [] },
         bus: { on: noop, emit: noop },
-        plots: { init: noop, redrawAll: noop, show: noop }, drtTab: { init: noop, show: noop }, datasetsPanel: { init: noop },
+        plots: { init: noop, redrawAll: noop, show(tab) { shown.push(tab); } }, drtTab: { init: noop, show: noop }, datasetsPanel: { init: noop },
         paramsPanel: { init: noop }, modelEditor: { init: noop }, cmd: { init: noop, syncButtons: noop, why: () => '', readFiles() { readCalls++; } },
         pool: { usingWorkers: () => false, size: () => 0 }, ui: { toast: noop, able: noop }, version: 'test',
         history: { init: noop }, theme: { refresh: noop }
@@ -559,6 +563,9 @@ function makeEl(tag) {
     appDlg.open = false;
     (appWinL.drop || []).forEach(fn => fn({ dataTransfer: { types: ['Files'], files: [{ name: 'a.txt' }] }, preventDefault() {} }));
     assert.strictEqual(readCalls, 1, 'window drop should readFiles once #dlg is closed');
+    // the plots are told of every tab, also of one without plots: the view shown last must not be drawn behind it
+    ['zr', 'model', 'eis'].forEach(tab => appCtx.Y.app.showTab(tab));
+    assert.deepStrictEqual(shown.slice(-3), ['zr', 'model', 'zr']);
   }
 
   // Fix 13 (plots.js legendMax sync)
@@ -568,5 +575,5 @@ function makeEl(tag) {
   }
 
   console.log('ok UI & commands checks');
-  console.log('ALL REVIEW 11 TESTS PASSED');
+  console.log('ALL REVIEW 11 TESTS PASSED'); process.exitCode = 0;
 }).catch(e => { console.error(e); process.exit(1); });

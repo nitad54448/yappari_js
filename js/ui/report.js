@@ -11,6 +11,7 @@ Y.report = (function () {
     return a >= 1e-3 && a < 1e5 ? String(+v.toPrecision(6)) : v.toExponential(4).replace('e', 'E');
   }
   function css() { return Y.theme.exportCSS('report'); }
+  function iterations(n) { return esc(n) + (n === 1 ? ' iteration' : ' iterations'); }
 
   function head(list) {
     var fs = Y.state.fitSummary(list), names = Y.state.names();
@@ -34,8 +35,8 @@ Y.report = (function () {
     var stats = st && st.ok !== false && st.chi2w != null && isFinite(st.chi2w) ?
       '<table><tr><th>χ²w</th><td>' + fmt(st.chi2w) + '</td><th>χ²red</th><td>' + fmt(st.chi2red) + '</td><th>R²</th><td>' +
       (Number.isFinite(st.r2) ? st.r2.toFixed(6) : '—') + '</td><th>Points</th><td>' + esc(st.n || '') + '</td></tr></table><p class="muted">' +
-      (st.global ? 'Global fit. ' : '') + (st.method ? esc(Y.fit.methods[st.method] || st.method) + (st.maxIter != null ? ', at most ' + esc(st.maxIter) + ' iterations, tolerance ' + esc(st.tol) : '') + '. ' : '') + (st.weight === 'sigma' ? 'Weights 1/σ², ' + esc(st.sigma || 'measured') + '. ' : '') + esc(st.msg || '') + (st.iter != null ? ', ' + esc(st.iter) + ' iterations' : '') + '.</p>' :
-      '<p class="muted">' + (st && st.ok === false ? 'Fit failed: ' + esc(st.msg || '') + '.' : 'Not fitted with these values.') + '</p>';
+      (st.global ? 'Global fit. ' : '') + (st.method ? esc(Y.fit.methods[st.method] || st.method) + (st.maxIter != null ? ', at most ' + iterations(st.maxIter) + ', tolerance ' + esc(st.tol) : '') + '. ' : '') + (st.weight === 'sigma' ? 'Weights 1/σ², ' + esc(st.sigma || 'measured') + '. ' : '') + esc(st.msg || '') + (st.iter != null ? ', ' + iterations(st.iter) : '') + '.</p>' :
+      '<p class="muted">' + (st && st.ok === false ? 'Fit failed: ' + esc(st.msg || '') + '.' : 'No fit result for these values and points.') + '</p>';
     var alt = { nyq: 'Nyquist plot', zr: 'Zr against frequency', zi: 'Zi against frequency', mod: '|Z| against frequency',
                 ph: 'Phase against frequency', res: 'Residuals of Zr and Zi against frequency' };
     // a square Nyquist image is h × h: the class keeps it at that size instead of stretched to the full width
@@ -54,7 +55,7 @@ Y.report = (function () {
 
   function save(list) {
     Y.writers.download('yappari_report_' + Y.writers.fileStamp() + '.html', build(list), 'text/html');
-    Y.ui.toast('Report of ' + list.length + ' datasets saved.', 'ok');
+    Y.ui.toast('Report of ' + list.length + ' dataset' + (list.length === 1 ? '' : 's') + ' saved.', 'ok');
   }
 
   function open(list) {

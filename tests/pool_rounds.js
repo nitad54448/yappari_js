@@ -15,6 +15,8 @@ module.exports = batch => ({
         await current.promise;
       }
     }
-    return { promise: run(), cancel() { cancelled = true; if (current) current.cancel(); }, stopped: () => cancelled };
+    // an error in the fake, such as a failed check of the jobs, ends the test run: the search would only write it in its window
+    const done = run(); done.catch(e => setImmediate(() => { throw e; }));
+    return { promise: done, cancel() { cancelled = true; if (current) current.cancel(); }, stopped: () => cancelled };
   }
 });

@@ -25,14 +25,13 @@
       b.setAttribute('aria-selected', String(v === tab)); b.tabIndex = v === lastView ? 0 : -1;
     });
     document.querySelectorAll('.pane').forEach(function (p) { p.classList.toggle('on', p.id === 'pane-' + tab); });
-    var isPlot = !!VIEWS[tab] || tab === 'drt';
     $('#ptools').hidden = !VIEWS[tab];            // the DRT tab has its own toolbar
     $('#view-seg').hidden = !VIEWS[tab];
     $('#ptools .tool-sep').hidden = !VIEWS[tab];
     $('#v3d-wrap').hidden = tab !== 'd3';
     $('#plot-scale-controls').hidden = tab === 'd3';
     $('#plot-reset3d').hidden = tab !== 'd3';
-    if (isPlot) Y.plots.show(tab);
+    Y.plots.show(tab);
     if (tab === 'drt') Y.drtTab.show();
     Y.state.store('tab', tab);
   }
@@ -78,7 +77,7 @@
   function syncTarget() {
     var n = S.sel.size, f = Y.state.first(), why = n && S.model.prog && !S.busy ? Y.cmd.why('fit') : '';   // reasons not shown otherwise
     $('#fit-target').innerHTML = !S.datasets.length ? 'No datasets yet.' :
-      (n ? '<b>' + n + '</b> of ' + S.datasets.length + ' datasets selected' + (n === 1 && f ? ': ' + esc(f.name) : '') : 'No dataset selected. Choose some in Datasets.') +
+      (n ? '<b>' + n + '</b> of ' + S.datasets.length + (S.datasets.length === 1 ? ' dataset' : ' datasets') + ' selected' + (n === 1 && f ? ': ' + esc(f.name) : '') : 'No dataset selected. Choose some in Datasets.') +
       (S.model.cdc ? '<br>Circuit <code>' + esc(S.model.cdc) + '</code>' : '<br>No circuit yet, build one in Model.') +
       (why ? '<br><span class="why-not">' + esc(why) + '</span>' : '');
   }

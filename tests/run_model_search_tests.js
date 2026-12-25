@@ -314,5 +314,8 @@ async function listedSearch(mode){
  assert(body.controls['.search-count'].textContent.includes((big?2:1)+' added from catalog/priors.txt'),body.controls['.search-count'].textContent);
  console.log('PASS search of listed circuits '+mode);
 }
-(async()=>{for(const action of ['cancel','apply','stopApply','completeApply','applySigma','reject','noSeed'])await lifecycle(action);await nextGroups();await equivSelectHold();await listedSearch('bayes');await listedSearch('bic');})().catch(e=>{console.error(e);process.exitCode=1});
-console.log(checks+' model search tests passed');
+// A search that never ends must fail the run. It can end this file without an error, so the exit code says that something failed until
+// the last check has passed; or, while its window is open, keep it running, so there is a time limit (the checks take some seconds)
+process.exitCode=1;setTimeout(()=>{console.error('A model search did not end within 2 minutes.');process.exit(1)},120000).unref();
+(async()=>{for(const action of ['cancel','apply','stopApply','completeApply','applySigma','reject','noSeed'])await lifecycle(action);await nextGroups();await equivSelectHold();await listedSearch('bayes');await listedSearch('bic');
+ console.log(checks+' model search tests passed');process.exitCode=0;})().catch(e=>{console.error(e);process.exitCode=1});

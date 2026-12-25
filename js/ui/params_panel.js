@@ -106,7 +106,7 @@ Y.paramsPanel = (function () {
   function renderStats() {
     var ds = Y.state.first(), st = ds && ds.stats, host = $('#param-stats');
     if (!ds || !S.model.prog) { host.innerHTML = ''; return; }
-    if (!st) { host.innerHTML = '<p class="hint">Not fitted with these values.</p>'; return; }
+    if (!st) { host.innerHTML = '<p class="hint">No fit result for these values and points.</p>'; return; }
     if (st.ok === false || st.chi2w == null || !isFinite(st.chi2w)) { host.innerHTML = '<p class="hint err">Fit failed: ' + esc(st.msg || '') + '</p>'; return; }
     var msg = st.msg || '', short = /^converged/.test(msg) ? 'converged' : /iteration limit/.test(msg) ? 'iteration limit' : /^stopped/.test(msg) ? 'stalled, not a minimum' : msg;
     var wname = { mod: '1/|Z|', mod2: '1/|Z|²', unit: '1', sigma: '1/σ², ' + (st.sigma || 'measured') }[st.weight] || st.weight || '';

@@ -24,9 +24,11 @@ node tests/run_review11_tests.js
 python tests/browser_test.py          # needs Python Playwright + Chromium (see README §18)
 ```
 
-No Node test loads `js/ui/commands.js`, `js/ui/datasets_panel.js` or `js/app.js`. To check them, use the browser
-test, or a throwaway `vm` sandbox with a stub DOM and stubs for `Y.ui`, `Y.plots` and `Y.history`. The setup in
-`tests/run_plot_tests.js` is the model to copy. If a change could not be run, say so.
+The Node tests run only parts of `js/ui/commands.js`, `js/ui/datasets_panel.js` and `js/app.js`:
+`run_plot_tests.js` runs the mask, unmask, delete and global fit commands with the real plots, and
+`run_review11_tests.js` runs parts of all three files with stubs. Add the test of a change there where it fits. For the
+rest, use the browser test, or a throwaway `vm` sandbox with a stub DOM and stubs for `Y.ui`, `Y.plots` and `Y.history`.
+The setup in `tests/run_plot_tests.js` is the model to copy. If a change could not be run, say so.
 
 ## Code conventions
 

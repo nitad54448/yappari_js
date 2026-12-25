@@ -566,13 +566,27 @@ With a scale source, only the chosen source determines the axis limits; all visi
 Model contributions follow the model setting, masked points do not affect scaling, and residual panels
 scale to their residual values. If the chosen source has no visible, usable points, the available source is used.
 **Autoscale** is on by default: limits follow changes to data, selection, circuit and parameters.
-Turn it off to hold the current limits. Changing the scale source while it is off takes effect when Autoscale
-is enabled again. Zooming or panning turns Autoscale off; double-clicking turns it back on.
-With Autoscale off, a view still takes its limits from the data once: when it was empty before, when the data changed
-while Autoscale was on and the view was not on screen, and when every dataset was replaced (a project opened, for
-example). Limits held for θ are converted when its unit changes; those of the residuals are taken again when the
-residuals change between absolute and %. Zooming a view without a visible point leaves Autoscale on. The two plots of a
-view always have the same frequency range.
+Turn it off to hold the current limits. Zooming or panning turns it off; double-clicking turns it back on.
+A scale source chosen while it is off takes effect the next time limits are taken from the data, for example when
+Autoscale is enabled again.
+
+With Autoscale off, a view still takes its limits from the data once:
+
+* when it was empty before;
+* when every dataset was replaced (a project opened, for example);
+* when it is shown again after a time in which Autoscale was on, or no dataset with points was selected. A zoom made in
+  the view stays in this case, whatever the scale source, unless the view has other data than when it was last on screen
+  (other datasets, or another range of their points; masks do not count), or its upper plot shows no point of data
+  chosen after the zoom (for data that C′ cannot show, the lower plot counts). If only the points of the lower plot have
+  another range (the residuals after a fit, θ after *Negate Zi*), the zoom stays and the limits of that plot alone are
+  taken again.
+
+In a view that holds its limits, a plot that was empty before, without points and curves (the residuals of a first
+circuit, for example), takes the vertical limits of its points, and so do the residuals when they change between absolute
+and %; the limits of θ are converted when its unit changes. On the Nyquist plot with the same scale on both axes, limits
+taken from the data are fitted again when the plot changes size; a zoom keeps its scale and its centre. Zooming a view
+without a visible point leaves Autoscale on. The two plots of a view always have the same frequency range.
+
 These choices are shared by the 2D spectrum views and saved with settings. On startup, the scale source always
 resets to **Scale to data**; Autoscale keeps its saved setting. The 3D view has a separate **Reset view** button.
 
@@ -627,11 +641,16 @@ plot (with its residual plot).
 
 *Data → Mask points in the current view* masks the unmasked points inside the visible rectangle of the plot on
 screen (any 2D plot of the Spectra tab); zoom on the points first. In a view with two plots, the plot zoomed, panned or
-clicked last counts, so an outlier can be masked from the residual plot. *Unmask selected datasets* brings the points back.
+clicked last counts (a click on the legend does not), so an outlier can be masked from the residual plot. *Unmask
+selected datasets* brings the points back.
 
 This command, like *Delete points in the current view*, acts on every selected dataset, also on one that the plot does
 not draw because it is hidden in the legend or left out by *Datasets drawn at most* (Settings). The message says how many
 points of such datasets were in the view. To spare a dataset, take it out of the selection.
+
+Masking, unmasking and deleting points clear the fit results of the datasets whose points change. After a global fit
+they also clear those of the other selected datasets of that fit, because its standard errors come from the points of
+all its datasets; the message says for how many.
 
 Masks apply to fits only: a masked point is left out of every fit, and everything else uses it. *Settings → Analysis →
 Analyses leave out masked points* changes that for the DRT, the Kramers–Kronig test, Z-HIT, spline, smooth and average
@@ -1021,7 +1040,7 @@ script/               generate_models.py (series/parallel topology catalogue gen
                       in open-access papers), build_priors.js (writes catalog/priors.txt from prior_sources.tsv)
 tests/                node tests/run_core_tests.js runs core, IO, DRT, Z-HIT and review-fix tests;
                       run_xml_tests.js, run_plot_tests.js, run_modelrank_tests.js, run_priors_tests.js, run_model_search_tests.js,
-                      run_worker_search_tests.js cover XML presets, plot scaling and model search;
+                      run_worker_search_tests.js cover XML presets, plot limits and masking, and model search;
                       python tests/browser_test.py [out_dir] drives index.html in headless Chromium (Playwright)
                       and saves screenshots
 ```

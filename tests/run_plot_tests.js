@@ -2,7 +2,7 @@
 'use strict';
 const assert = require('assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 const ctx = new Proxy({}, {
-  get: (t, k) => k === 'measureText' ? () => ({ width: 10 }) : (k in t ? t[k] : () => {}),
+  get: (t, k) => k in t ? t[k] : k === 'measureText' ? () => ({ width: 10 }) : () => {},
   set: (t, k, v) => { t[k] = v; return true; }
 });
 let draws = 0;                                             // drawings of plots: each one sets the transform once
@@ -17,7 +17,10 @@ let lastTimer = 0;
 const theme = { fontSize: 11, titleSize: 12, ms: 1, ls: 1, font: 'sans-serif', series: ['#00f'], parts: ['#f00'] };
 const sb = vm.createContext({ console, setTimeout(fn) { timers.set(++lastTimer, fn); return lastTimer; }, clearTimeout(id) { timers.delete(id); },
   document: { createElement: element, querySelectorAll: () => [], getElementById: () => null, querySelector(s) {
-    if (!elements.has(s)) elements.set(s, element());
+    if (!elements.has(s)) {
+      elements.set(s, element());
+      if (/^#(zr|zi|mod|ph|nzi|mim|eps|sig)-(host|res)$/.test(s)) elements.get(s).clientWidth = elements.get(s).clientHeight = 0;   // not on screen yet, see show
+    }
     return elements.get(s);
   } },
   localStorage: { setItem: (k, v) => storage.set(k, v), getItem: k => storage.get(k) || null },
@@ -51,7 +54,17 @@ function automatic(value) {
   if (it.checked !== value) it.act();
   flush();
 }
-function show(tab) { Y.plots.show(tab); flush(); }
+// the plots of the 2D views, from top to bottom
+const PAIRS = { zr: ['zr', 'zrRes'], zi: ['zi', 'ziRes'], bode: ['mod', 'ph'], modulus: ['nzi', 'mim'], perm: ['eps', 'sig'] };
+const TABS = Object.keys(PAIRS), ALL = ['nyq', ...TABS], pair = tab => (PAIRS[tab] || [tab]).map(k => Y.plots._plots[k]);
+// As in a browser, only the plots of the view shown have a size, and they are told about it (resize) after the redraw
+let hostSize = [600, 400];
+function show(tab) {
+  ALL.forEach(t => pair(t).forEach(p => { [p.host.clientWidth, p.host.clientHeight] = t === tab ? hostSize : [0, 0]; }));
+  Y.plots.show(tab); frame();
+  if (ALL.includes(tab)) pair(tab).forEach(p => p.resize());
+  flush();
+}
 let checks = 0;
 function test(name, fn) { fn(); checks++; console.log('PASS ' + name); }
 
@@ -211,9 +224,12 @@ test('an equal-scale plot comes back to the same view after being made narrower 
   const host = element(), p = new Y.Plot2D(host, { equal: true });
   p.setSeries([{ x: [0, 10], y: [0, 5], hover: true }]); flush();
   p.auto = false;
-  const v0 = { ...p.view };
-  for (let k = 0; k < 3; k++) { host.clientWidth = 300; p.resize(); host.clientWidth = 600; p.resize(); }
-  for (const key of ['x0', 'x1', 'y0', 'y1']) assert(Math.abs(p.view[key] - v0[key]) < 1e-9 * (v0.x1 - v0.x0), key + ' ' + p.view[key] + ' vs ' + v0[key]);
+  for (const zoomed of [false, true]) {                      // limits taken from the points, then a view the user has chosen
+    if (zoomed) p.canvas.events.wheel({ clientX: 200, clientY: 100, deltaY: -300, preventDefault() {} });
+    const v0 = { ...p.view };
+    for (let k = 0; k < 3; k++) { host.clientWidth = 300; p.resize(); host.clientWidth = 600; p.resize(); }
+    for (const key of ['x0', 'x1', 'y0', 'y1']) assert(Math.abs(p.view[key] - v0[key]) < 1e-9 * (v0.x1 - v0.x0), key + ' ' + p.view[key] + ' vs ' + v0[key]);
+  }
   p.destroy();
 });
 test('a double-click on a point autoscales without clicking the point; a single click clicks it once', () => {
@@ -381,9 +397,12 @@ test('Zr, Zi and their residuals keep a zoom or pan made on either plot through 
 });
 
 // ---- the views with two plots, limits held and taken, curves hidden, masking
-const PAIRS = { zr: ['zr', 'zrRes'], zi: ['zi', 'ziRes'], bode: ['mod', 'ph'], modulus: ['nzi', 'mim'], perm: ['eps', 'sig'] };
-const TABS = Object.keys(PAIRS), pair = tab => PAIRS[tab].map(k => P[k]), views = tab => pair(tab).map(p => ({ ...p.view }));
+const views = tab => pair(tab).map(p => ({ ...p.view })), label = p => p.canvas.attrs['aria-label'];
 const equal = (a, b, what) => assert(Math.abs(a - b) < 1e-9 * Math.max(1, Math.abs(b)), what + ': ' + a + ' for ' + b);
+// the plots of a view have these limits (up to round-off: the Nyquist plot computes its own again when it is shown)
+const limitsAre = (tab, want, what) => views(tab).forEach((v, i) => ['x0', 'x1', 'y0', 'y1'].forEach(k => {
+  assert(Math.abs(v[k] - want[i][k]) <= 1e-9 * (want[i][k[0] + '1'] - want[i][k[0] + '0']), tab + ', plot ' + i + ', ' + k + ', ' + what + ': ' + v[k] + ' for ' + want[i][k]);
+}));
 const lined = (tab, want, what) => pair(tab).forEach(p => { equal(p.view.x0, want.x0, tab + ', ' + what); equal(p.view.x1, want.x1, tab + ', ' + what); });
 const press = (p, key) => p.canvas.events.keydown({ key, preventDefault() {} });
 const wheel = (p, deltaY = -100, deltaX = 0) => p.canvas.events.wheel({ clientX: 300, clientY: 50, deltaX, deltaY, preventDefault() {} });
@@ -414,6 +433,19 @@ const inFrame = (tab, what) => pair(tab).forEach((p, i) => {
   }));
   assert(n > 0, tab + ', ' + what + ': no point');
 });
+// the y limits of a plot of residuals are those of its points in the frequency range shown
+const fitted = (p, what) => {
+  const s = p.series[0], y = Array.from(s.y).filter((v, k) => p.tx(s.x[k]) >= p.view.x0 && p.tx(s.x[k]) <= p.view.x1), lo = Math.min(...y), hi = Math.max(...y);
+  assert(y.length > 10, what); equal(p.view.y0, lo - 0.04 * (hi - lo), what); equal(p.view.y1, hi + 0.04 * (hi - lo), what);
+};
+// Zooms on every plot of the view tab, then turns Autoscale on for a moment in the view other (a double-click, then a
+// zoom), with a change while it is on, and comes back. Returns the limits zoomed to.
+const away = (tab, other, change = () => {}) => {
+  show(tab); automatic(true); pair(tab).forEach(p => wheel(p)); flush(); const held = views(tab), p = pair(other)[0];
+  show(other); p.canvas.events.dblclick(); flush(); assert.equal(S.settings.plotAuto, true);
+  change(); flush(); wheel(p); flush(); assert.equal(S.settings.plotAuto, false); show(tab);
+  return held;
+};
 
 test('a zoom on one plot reaches the other at once: neither a redraw before the pause nor steps on the other plot undo it', () => {
   circuit('R(RC)'); const d = add('zoomed'); Y.state.selectIds([d.id]); choose('data');
@@ -434,7 +466,8 @@ test('without a circuit, a zoom on the empty residual plot counts from its first
   for (const tab of ['zr', 'zi']) for (const act of [p => press(p, 'x'), p => wheel(p)]) {
     const [up, low] = pair(tab); show(tab); automatic(true); assert.equal(low.series.length, 0); const full = { ...up.view };
     act(low); const want = { ...low.view }; assert(want.x0 > full.x0 + 0.01);
-    flush(); lined(tab, want, 'zoom on the empty residual plot'); assert.equal(S.settings.plotAuto, false);
+    flush(); lined(tab, want, 'zoom on the empty residual plot'); assert.equal(S.settings.plotAuto, false); assert.deepStrictEqual({ ...low.view }, want);
+    for (const unit of ['rel', 'abs']) { Y.state.setSetting('resid', unit); flush(); assert.deepStrictEqual({ ...low.view }, want, 'empty residual plot, ' + unit); }
   }
 });
 test('a plot without points neither widens the frequency range of its view nor undoes a zoom', () => {
@@ -460,12 +493,15 @@ test('a view opens on the data selected: Autoscale turned off in another view, p
     show('nyq'); Y.history.take('delete'); Y.state.removeDatasets(S.datasets.map(d => d.id)); flush(); Y.history.undo(); flush(); show(tab);
     assert.deepStrictEqual(views(tab), held, tab + ' held when all datasets are deleted and brought back');
   }
-  // a zoom just before a redraw that would take new limits is kept
-  show('zr'); automatic(true); Y.bus.emit('stats'); wheel(P.zr); const kept = { ...P.zr.view }; flush(); assert.deepStrictEqual({ ...P.zr.view }, kept);
+  // a zoom just before a redraw that would take new limits is kept (during a fit, the residuals change)
+  show('zr'); for (const p of pair('zr')) {
+    automatic(true); const old = P.zrRes.view.y1; Y.state.setParam('R1', 1e8); wheel(p); const kept = views('zr'); flush(); assert.deepStrictEqual(views('zr'), kept);
+    automatic(true); assert(Math.abs(P.zrRes.view.y1 - old) > 1e6, 'other residuals'); Y.state.setParam('R1', 1e6); flush();
+  }
   // every dataset replaced while Autoscale is off, and back
   const c = add('tiny', 1e-4), doc = { format: 'yappari-js-project', settings: { plotAuto: false }, model: { cdc: 'R(RC)' },
     datasets: [{ name: 'from a file', f: F, zr: Array.from(c.zr), zi: Array.from(c.zi), p: { ...c.p } }] };
-  Y.state.removeDatasets([c.id]); Y.state.selectIds([b.id]); flush();
+  Y.state.removeDatasets([c.id]); Y.state.selectIds([b.id]); flush(); automatic(false); TABS.forEach(show);
   Y.history.take('open project', { settings: true }); Y.state.loadProject(doc); flush();
   assert.equal(S.settings.plotAuto, false); assert.equal(Y.state.first().name, 'from a file');
   for (const tab of TABS) { show(tab); inFrame(tab, 'project opened'); }
@@ -480,21 +516,30 @@ test('with Autoscale off, another unit converts the limits of θ and fits those 
   circuit('R(RC)'); const d = add('units'); Y.state.selectIds([d.id]); flush();
   show('bode'); automatic(true); press(P.ph, 'y'); press(P.ph, 'ArrowUp'); flush();
   const deg = { ...P.ph.view }, mod = { ...P.mod.view }, q = Math.PI / 180;
-  const theta = (c, what) => { equal(P.ph.view.y0, deg.y0 * c, what); equal(P.ph.view.y1, deg.y1 * c, what); lined('bode', deg, what); assert.deepStrictEqual({ ...P.mod.view }, mod); };
-  Y.state.setSetting('phase', 'rad'); flush(); theta(q, 'radians'); equal(Y.plots.viewFor('bode').v.x0, 10 ** P.mod.view.x0, 'frequency');
-  Y.state.setSetting('phase', 'deg'); flush(); theta(1, 'degrees');
+  const theta = (c, what) => {
+    equal(P.ph.view.y0, deg.y0 * c, what); equal(P.ph.view.y1, deg.y1 * c, what); lined('bode', deg, what); assert.deepStrictEqual({ ...P.mod.view }, mod);
+    // masking takes the rectangle of θ, zoomed last with the keys, in degrees whatever the unit of the plot
+    const { kind, v } = Y.plots.viewFor('bode'); assert.equal(kind, 'phase', what);
+    equal(v.x0, 10 ** deg.x0, what); equal(v.x1, 10 ** deg.x1, what); equal(v.y0, deg.y0, what); equal(v.y1, deg.y1, what);
+  };
+  Y.state.setSetting('phase', 'rad'); flush(); theta(q, 'radians'); assert.equal(P.ph.o.ylabel, 'θ /rad');
+  Y.state.setSetting('phase', 'deg'); flush(); theta(1, 'degrees'); assert.equal(P.ph.o.ylabel, 'θ /°');
   show('nyq'); Y.state.setSetting('phase', 'rad'); flush(); show('bode'); theta(q, 'changed while another view was shown'); Y.state.setSetting('phase', 'deg'); flush();
-  for (const tab of ['zr', 'zi']) {
+  for (const tab of ['zr', 'zi']) for (const hide of [false, true]) {          // hide: every curve hidden while the unit changes
     const [up, low] = pair(tab); show(tab); automatic(true); wheel(up); flush(); const held = { ...up.view };
+    const toggle = () => { if (hide) [d.id, 'fit'].forEach(g => click(up, ...legend(up, g))); flush(); };
     for (const unit of ['rel', 'abs']) {
-      Y.state.setSetting('resid', unit); flush();
-      const s = low.series[0], y = Array.from(s.y).filter((v, k) => low.tx(s.x[k]) >= held.x0 && low.tx(s.x[k]) <= held.x1), lo = Math.min(...y), hi = Math.max(...y);
-      const calc = Y.state.calcFor(d), at = k => tab === 'zr' ? d.zr[k] - calc.re[k] : d.zi[k] - calc.im[k];
-      s.y.forEach((v, k) => equal(v, unit === 'rel' ? 100 * at(k) / Math.hypot(d.zr[k], d.zi[k]) : at(k), tab + ' residual, ' + unit));
-      assert(y.length > 10); equal(low.view.y0, lo - 0.04 * (hi - lo), tab + ' ' + unit); equal(low.view.y1, hi + 0.04 * (hi - lo), tab + ' ' + unit);
-      lined(tab, held, unit); assert.deepStrictEqual({ ...up.view }, held);
+      toggle(); assert.equal(low.hasPoints(), !hide); Y.state.setSetting('resid', unit); flush(); toggle(); assert(low.hasPoints());
+      const calc = Y.state.calcFor(d), at = k => tab === 'zr' ? d.zr[k] - calc.re[k] : d.zi[k] - calc.im[k], what = tab + ' residuals, ' + unit + (hide ? ', hidden' : '');
+      low.series[0].y.forEach((v, k) => equal(v, unit === 'rel' ? 100 * at(k) / Math.hypot(d.zr[k], d.zi[k]) : at(k), what));
+      assert.equal(low.o.ylabel, (tab === 'zr' ? 'Zr' : 'Zi') + ' − calc /' + (unit === 'rel' ? '%|Z|' : 'Ω'));
+      fitted(low, what); lined(tab, held, what); assert.deepStrictEqual({ ...up.view }, held, what);
     }
   }
+  // zoomed between two points: the residuals get the limits of all their points, in the new unit
+  show('zr'); automatic(true); const all = { ...P.zrRes.view }; P.zr.view = { x0: 1.02, x1: 1.1, y0: 0, y1: 100 }; P.zr.o.onManualView(); flush();
+  Y.state.setSetting('resid', 'rel'); flush(); const rel = { ...P.zrRes.view }; Y.state.setSetting('resid', 'abs'); flush();
+  for (const [v, y] of [[P.zrRes.view, all], [rel, null]]) { equal(v.x0, 1.02, 'between two points'); if (y) { equal(v.y0, y.y0, 'between two points'); equal(v.y1, y.y1, 'between two points'); } else assert(Math.abs(v.y1 / all.y1 - 1) > 0.1); }
 });
 test('a sideways swipe, or a zoom where there is no point to see, leaves the view and Autoscale alone', () => {
   const d = add('swiped'), far = add('far', 1e6); Y.state.selectIds([d.id]); show('nyq'); automatic(true); const v = { ...P.nyq.view };
@@ -507,7 +552,9 @@ test('a sideways swipe, or a zoom where there is no point to see, leaves the vie
     show(tab); const empty = { ...p.view };
     wheel(p); press(p, 'x'); press(p, 'ArrowRight'); drag(p, 150, 100, 300, 250); drag(p, 150, 100, 300, 250, 2); flush();
     assert.deepStrictEqual({ ...p.view }, empty, tab); assert.equal(S.settings.plotAuto, true, tab);
+    assert(label(p).includes(p === plots[0] ? ' plot. Select one or more datasets. ' : ' plot. No data. '), label(p));
   }
+  show('nyq'); for (const act of [() => wheel(P.nyq), () => press(P.nyq, 'x'), () => drag(P.nyq, 150, 100, 300, 250)]) { act(); assert.equal(P.nyq.view, P.nyq._limView, 'limits that are fitted to a frame of another size'); }
   Y.state.selectIds([far.id]); flush(); for (const tab of TABS) { show(tab); inFrame(tab, 'after a wheel step on the empty plot'); }
   // the only curve hidden: the same
   circuit(null); show('nyq'); click(P.nyq, ...legend(P.nyq, far.id)); wheel(P.nyq); flush(); assert.equal(S.settings.plotAuto, true);
@@ -522,6 +569,7 @@ test('masking takes the rectangle of the plot used last, also that of the residu
     drag(low, X - 40, V - 8, X + 40, V + 25); flush();
     assert.deepStrictEqual(taken(tab), [tab + (unit === 'rel' ? 'Rel' : 'Res'), [at]], tab + ' ' + unit);
     wheel(up, 1); assert.equal(taken(tab)[0], tab); assert(taken(tab)[1].length > 3);
+    click(low, 200, 200); flush(); assert.equal(taken(tab)[0], tab + (unit === 'rel' ? 'Rel' : 'Res'), 'a click counts'); click(up, 200, 200); flush(); assert.equal(taken(tab)[0], tab, 'a click counts');
     wheel(low, 1); circuit(null); assert.equal(taken(tab)[0], tab, 'no residuals without a circuit'); circuit('R(RC)');
   }
   Y.state.setSetting('resid', 'abs'); flush();
@@ -542,13 +590,41 @@ test('θ takes the frequency range of |Z|, also with the contributions alone', (
   lined('bode', want, 'a step on the empty θ'); assert(want.x1 - want.x0 > 0.8 * (before.x1 - before.x0));
   Y.state.setSetting('contrib', false); P.ph.canvas.events.dblclick(); flush(); assert.equal(P.mod.hidden.size + P.ph.hidden.size, 0); lined('bode', full, 'double-click on θ');
 });
-test('the list of the 3D view follows the setting, and an empty 3D view says why', () => {
+test('the list of the 3D view follows the setting, and an empty view says why', () => {
   const list = elements.get('#view3d'); list.value = 'zr'; list.events.change(); flush(); assert.equal(S.settings.view3d, 'zr');
   Y.state.resetSettings(); flush(); assert.equal(S.settings.view3d, 'nyq'); assert.equal(list.value, 'nyq');
-  const d = Y.state.first(), label = () => P.d3.canvas.attrs['aria-label'];
-  show('d3'); assert(/ 41 points/.test(label()), label());
+  const d = Y.state.first(), label = (p = P.d3) => p.canvas.attrs['aria-label'];
+  show('d3'); assert(/, 41 points, /.test(label()), label()); d.mask.fill(1, 1); Y.bus.emit('data'); flush(); assert(/, 1 point, /.test(label()), label());
   d.mask.fill(1); Y.bus.emit('data'); flush(); assert(/no unmasked points\. Unmask them in the Data menu\./.test(label()), label());
   d.mask.fill(0); Y.bus.emit('data'); flush(); Y.state.selectIds([]); flush(); assert(/Select datasets/.test(label()), label());
+  const none = add('emptied'); Y.dataops.removePoints(none, none.f.map(() => 1)); assert.equal(none.f.length, 0);
+  Y.state.selectIds([none.id]); flush(); assert(/The selected datasets have no points\. Select other datasets\./.test(label()), label());
+  circuit('R(RC)'); for (const tab of ALL) { show(tab); const t = pair(tab)[0].canvas.attrs['aria-label']; assert(/ plot\. The selected datasets have no points\. Select other datasets\. /.test(t), t); }
+  said.length = 0; press(pair('perm')[0], 'l'); assert.deepStrictEqual(said, ['The selected datasets have no points. Select other datasets.'], 'no series to list');
+  // a dataset with points that "Datasets drawn at most" leaves out
+  const left = 'The datasets drawn have no points to show. Raise “Datasets drawn at most” (Settings tab, Plots), or select other datasets.';
+  Y.state.selectIds([none.id, d.id]); Y.state.setSetting('maxPlots', 1); flush(); assert.deepStrictEqual([...Y.plots.plotted()].map(q => q.name), ['emptied']);
+  show('nyq'); assert(label(P.nyq).includes(' plot. ' + left + ' '), label(P.nyq)); show('d3'); assert(label().includes(' plot. ' + left + ' '), label());
+  // to raise it would not help when the one left out has nothing to show either: masked points, which 3D does not draw, or none
+  d.mask.fill(1); Y.bus.emit('data'); flush(); assert(/ plot\. The selected datasets have no unmasked points\. Unmask them in the Data menu\. /.test(label()), label());
+  show('nyq'); assert(label(P.nyq).includes(' plot. ' + left + ' '), label(P.nyq)); d.mask.fill(0);
+  const two = add('emptied, too'); Y.dataops.removePoints(two, two.f.map(() => 1)); Y.state.selectIds([none.id, two.id]); flush(); assert.equal(Y.plots.plotted().length, 1);
+  for (const [tab, p] of [['nyq', P.nyq], ['d3', P.d3]]) { show(tab); assert(/ plot\. The selected datasets have no points\. Select other datasets\. /.test(label(p)), label(p)); }
+  Y.state.selectIds([none.id, d.id]); Y.state.setSetting('maxPlots', 60); flush(); assert(/, 41 points, /.test(label()), label()); Y.state.removeDatasets([none.id, two.id]);
+});
+test('the text of an empty plot is wrapped to a narrow plot, also in the 3D view', () => {
+  const texts = []; ctx.measureText = t => ({ width: 7 * t.length }); ctx.fillText = (t, x, y) => texts.push([t, x, y]); Y.state.selectIds([]); flush();
+  for (const [tab, p, text, edges] of [['nyq', P.nyq, 'Select one or more datasets.', q => q.box], ['d3', P.d3, 'Select datasets to see them in 3D.', q => ({ x0: 0, x1: q.W, y0: 0, y1: q.H })]]) {
+    show(tab); const size = [p.host.clientWidth, p.host.clientHeight];
+    for (const [w, one] of [[600, true], [180, false]]) {
+      p.host.clientWidth = w; texts.length = 0; p.resize(); const all = texts.map(t => t[0]).join(' '); assert(all.includes(text), tab + ' ' + all);      // whole, in its order
+      const b = edges(p), lines = texts.filter(t => /[a-z]{3}/i.test(t[0]) && text.includes(t[0])); assert.equal(lines.length === 1, one, tab + ' ' + w + ': ' + all);
+      lines.forEach(([t, x]) => assert(x - 3.5 * t.length > b.x0 && x + 3.5 * t.length < b.x1, tab + ' ' + w + ': ' + t));
+      equal(lines.reduce((s, t) => s + t[2], 0) / lines.length, (b.y0 + b.y1) / 2, tab + ' ' + w + ', the middle'); lines.slice(1).forEach((t, i) => assert(t[2] - lines[i][2] > 10, 'one below the other'));
+    }
+    [p.host.clientWidth, p.host.clientHeight] = size; p.resize();
+  }
+  delete ctx.measureText; delete ctx.fillText;
 });
 test('curves hidden in the legend stay hidden until the selection or the circuit changes', () => {
   circuit('R(RC)'); const a = add('a'), b = add('b', 10); Y.state.selectIds([a.id, b.id]); show('nyq'); automatic(true);
@@ -561,6 +637,138 @@ test('curves hidden in the legend stay hidden until the selection or the circuit
   Y.state.selectIds([a.id]); flush(); assert.equal(P.nyq.hidden.size, 0, 'another selection'); Y.state.selectIds([a.id, b.id]); flush();
   hide(); circuit('R(RQ)'); assert.equal(P.nyq.hidden.size, 0, 'another circuit'); circuit('R(RC)');
   hide(); Y.state.setSetting('maxPlots', 1); flush(); assert.equal(P.nyq.hidden.size, 0, 'fewer datasets drawn'); Y.state.setSetting('maxPlots', 60); flush();
+  for (const tab of TABS) {                                                   // on both plots of a view
+    const off = () => pair(tab).map(p => p.hidden.size), up = pair(tab)[0]; Y.state.selectIds([a.id]); flush(); show(tab);
+    click(up, ...legend(up, 'fit')); flush(); assert.deepStrictEqual(off(), [1, 1], tab); Y.state.selectIds([b.id]); flush(); assert.deepStrictEqual(off(), [0, 0], tab);
+  }
+});
+test('a view left with Autoscale on, and not zoomed, takes the limits of what it shows then, also when Autoscale is off by then', () => {
+  circuit('R(RC)'); const a = add('first'), b = add('second', 1e5); choose('data');
+  // the view tab is left as Autoscale drew it, a zoom in the view other turns Autoscale off, and only then something changes
+  const later = (tab, other, what, change) => {
+    show(tab); automatic(true); const old = views(tab); show(other); wheel(pair(other)[0]); flush(); assert.equal(S.settings.plotAuto, false); change(); flush();
+    show(tab); assert.equal(S.settings.plotAuto, false); const v = views(tab); assert.notDeepStrictEqual(v, old, tab + ', ' + what); automatic(true); limitsAre(tab, v, what);
+  };
+  for (const tab of ALL) for (const other of ALL) if (other !== tab) {
+    Y.state.selectIds([a.id]); flush(); later(tab, other, 'other data, chosen in ' + other, () => Y.state.selectIds([b.id])); inFrame(tab, 'other data, chosen in ' + other);
+  }
+  for (const tab of ['zr', 'zi']) { Y.state.selectIds([a.id]); flush(); later(tab, 'nyq', 'another model', () => Y.state.setParam('R2', 200)); Y.state.setParam('R2', 100); }
+  // inductive points, masked and with no point in C′, are unmasked: Y′ shows them
+  for (let k = 33; k < 41; k++) { a.zi[k] = 5; a.zr[k] = 1; a.mask[k] = 1; } circuit(null); Y.state.selectIds([a.id]); flush(); later('perm', 'zr', 'inductive points unmasked', () => { a.mask.fill(0); Y.bus.emit('data'); });
+  // a scale source chosen in the view, held until then
+  circuit('R(RC)'); Y.state.selectIds([b.id]); Y.state.setParam('R2', 1e9); flush();
+  for (const tab of ALL) {
+    choose('data'); show(tab); automatic(true); automatic(false); const old = views(tab); choose('both'); limitsAre(tab, old, 'another scale source, held');
+    show(tab === 'zr' ? 'nyq' : 'zr'); automatic(true); automatic(false); show(tab); const v = views(tab); assert.notDeepStrictEqual(v, old, tab); automatic(true); limitsAre(tab, v, 'another scale source');
+  }
+  choose('data');
+});
+test('a zoom outlasts Autoscale turned on and off again in another view, unless the view has other data by then', () => {
+  circuit('R(RC)'); const a = add('zoomed on'), b = add('large', 1e5), c = add('zoomed on, again'); Y.state.selectIds([a.id]); flush(); choose('data');
+  const data = () => Y.bus.emit('data'), whole = { ...a }, back = () => { Object.assign(a, whole); a.mask.fill(0); Y.state.invalidate(a); data(); flush(); };
+  const cut = (i, j) => () => { Y.dataops.removePoints(a, F.map((f, k) => k >= i && k < j ? 1 : 0)); Y.state.invalidate(a); data(); };
+  const far = () => { a.zr = Float64Array.from(a.zr); a.zi = Float64Array.from(a.zi); a.zr[0] = 1e9; a.zi[0] = -1e-3; Y.state.invalidate(a); data(); };      // one point beyond all others
+  for (const tab of ALL) for (const other of ALL) if (other !== tab) {
+    const held = away(tab, other); limitsAre(tab, held, 'a double-click and a zoom in ' + other);
+    show(other); automatic(true); automatic(false); show(tab); limitsAre(tab, held, 'Autoscale ticked and unticked in ' + other);
+    Y.state.selectIds([b.id]); flush(); limitsAre(tab, held, 'other data later on'); Y.state.selectIds([a.id]); flush();
+  }
+  const next = tab => tab === 'zr' ? 'nyq' : 'zr', nothing = {               // these leave the data as they are
+    'a name': () => Y.state.rename(a.id, 'renamed'), theme: () => Y.bus.emit('theme'), 'the legend': () => { Y.state.setSetting('legendMax', 5); flush(); Y.state.setSetting('legendMax', 24); },
+    'another dataset, and back': () => { Y.state.selectIds([b.id]); flush(); Y.state.selectIds([a.id]); }, 'another scale source': () => choose('both'),
+    'the first points masked': () => { a.mask.fill(1, 0, 8); data(); }, 'every point masked': () => { a.mask.fill(1); data(); } };
+  for (const tab of ALL) for (const [what, change] of Object.entries(nothing)) { limitsAre(tab, away(tab, next(tab), change), what); back(); choose('data'); }
+  Y.state.selectIds([a.id, b.id]); for (const tab of ALL) limitsAre(tab, away(tab, next(tab), () => { const [x, y] = S.datasets.filter(d => d === a || d === b); Y.state.move(y.id, x.id); }), 'the order');
+  // other data: the limits are those Autoscale gives
+  const taken = (tab, what, change) => { const held = away(tab, next(tab), change), v = views(tab); assert.notDeepStrictEqual(v, held, tab + ', ' + what); automatic(true); limitsAre(tab, v, what); back(); };
+  // a curve hidden in the legend counts as before, also when it is shown again meanwhile
+  for (const tab of ALL) for (const shown of [false, true]) {
+    show(tab); automatic(true); pair(tab).forEach(p => wheel(p)); flush(); const was = views(tab), up = pair(tab)[0]; click(up, ...legend(up, b.id)); assert(up.hidden.has(b.id));
+    show(next(tab)); automatic(true); if (shown) { Y.state.selectIds([a.id]); flush(); Y.state.selectIds([a.id, b.id]); flush(); } automatic(false);
+    show(tab); limitsAre(tab, was, 'a curve hidden before'); assert.equal(up.hidden.has(b.id), !shown); if (!shown) click(up, ...legend(up, b.id));
+    if (!shown) { show(tab); automatic(true); click(up, ...legend(up, a.id)); taken(tab, 'the data of a hidden curve', far); click(up, ...legend(up, a.id)); }
+  }
+  for (const tab of ALL) for (const [what, change] of Object.entries({ 'another dataset': () => Y.state.selectIds([b.id]), 'another dataset in the same range': () => Y.state.selectIds([c.id]),
+    'the first points deleted': cut(0, 8), 'the last points deleted': cut(33, 41), 'a value changed': far })) { Y.state.selectIds([a.id]); flush(); taken(tab, what, change); }
+  circuit(null); b.mask.fill(1); for (const tab of ALL) { Y.state.selectIds([a.id]); flush(); taken(tab, 'another dataset, every point masked', () => Y.state.selectIds([b.id])); } b.mask.fill(0); circuit('R(RC)');
+  // another model: only the residuals have another range, and only they are fitted again, whatever the scale source
+  Y.state.selectIds([a.id]); flush();
+  for (const source of ['data', 'both']) for (const tab of ALL) {
+    choose(source); const held = away(tab, next(tab), () => Y.state.setParam('R2', 200)), [up, low] = pair(tab), what = 'another model, scale to ' + source;
+    if (tab !== 'zr' && tab !== 'zi') limitsAre(tab, held, what);
+    else { assert.deepStrictEqual({ ...up.view }, held[0], tab + ', ' + what); lined(tab, held[0], what); fitted(low, tab + ' residuals, ' + what); }
+    Y.state.setParam('R2', 100); flush();
+  }
+  choose('data');
+  // other data chosen with the zoomed view on screen: the zoom stays while something of them is in the frame. On the data it was made on, it stays anyway
+  for (const tab of ALL) {
+    const p = pair(tab)[0], zoom = () => { Y.state.selectIds([a.id]); show(tab); automatic(true); wheel(p); flush(); return views(tab); }, again = () => { show(next(tab)); automatic(true); automatic(false); show(tab); };
+    let held = zoom(); Y.state.selectIds([c.id]); flush(); again(); limitsAre(tab, held, 'another dataset, seen in the frame');
+    held = zoom(); Y.state.selectIds([b.id]); flush(); limitsAre(tab, held, 'another dataset, held'); again(); const v = views(tab); automatic(true); limitsAre(tab, v, 'another dataset, out of the frame'); inFrame(tab, 'another dataset');
+    zoom(); Y.state.selectIds([b.id, c.id]); flush(); click(p, ...legend(p, c.id)); again(); const w = views(tab); automatic(true); limitsAre(tab, w, 'only a hidden dataset and the model curve in the frame');
+    zoom(); for (let i = 0; i < 40; i++) press(p, 'ArrowRight'); flush(); assert(!p.inFrame(), tab); held = views(tab); again(); limitsAre(tab, held, 'moved away from the data');
+  }
+  Y.state.selectIds([a.id]); flush();
+  // another unit: θ is converted, the residuals are fitted again
+  const q = Math.PI / 180, ends = d => { const y = F.map((f, k) => Math.atan2(d.zi[k], d.zr[k]) * 180 / Math.PI); return [Math.min(...y), Math.max(...y)]; };
+  let d = a, n = 0; while (ends(d).every(v => v * q * (180 / Math.PI) === v)) d = add('round-off ' + ++n, 1, () => [n / 7, 0]);       // converted there and back it is not quite the same
+  Y.state.selectIds([d.id]); flush();
+  for (const [unit, c] of [['rad', q], ['deg', 180 / Math.PI]]) {
+    const held = away('bode', 'zr', () => Y.state.setSetting('phase', unit)); assert.deepStrictEqual({ ...P.mod.view }, held[0], unit); lined('bode', held[0], unit);
+    equal(P.ph.view.y0, held[1].y0 * c, unit); equal(P.ph.view.y1, held[1].y1 * c, unit);
+  }
+  Y.state.selectIds([a.id]); flush();
+  for (const tab of ['zr', 'zi']) {
+    const was = away(tab, 'nyq', () => Y.state.setSetting('resid', 'rel')), [up, low] = pair(tab);
+    assert.deepStrictEqual({ ...up.view }, was[0], tab); lined(tab, was[0], 'residuals in %'); fitted(low, tab + ' residuals in %'); Y.state.setSetting('resid', 'abs'); flush();
+  }
+  // inductive data have no point in C′: Y′ below it tells whether the data are others, and so do points that C′ gets
+  const l = add('inductive'), sign = () => { l.zi.forEach((v, k) => { l.zi[k] = -v; }); data(); }; circuit(null); sign(); Y.state.selectIds([l.id]); flush();
+  for (const [what, change] of [['nothing changed', () => {}], ['the first points masked', () => { l.mask.fill(1, 0, 8); data(); }]]) { const held = away('perm', 'zr', change); assert(!P.eps.hasPoints()); limitsAre('perm', held, 'inductive data, ' + what); }
+  l.mask.fill(0); data(); flush(); circuit('R(RC)'); const held = away('perm', 'zr', () => Y.state.setParam('R2', 200)); assert(P.eps.hasPoints()); limitsAre('perm', held, 'inductive data, with the model alone in C′'); circuit(null);
+  Y.state.selectIds([a.id]); show('perm'); automatic(true); wheel(P.eps); flush(); const others = views('perm'); Y.state.selectIds([l.id]); flush();
+  show('zr'); automatic(true); automatic(false); show('perm'); assert(!P.eps.hasPoints()); limitsAre('perm', others, 'inductive data chosen after the zoom, seen in Y′');
+  for (const [what, change] of [['the sign of Zi changed', sign], ['the first points deleted', () => { Y.dataops.removePoints(l, F.map((f, k) => k < 8 ? 1 : 0)); data(); }]]) {
+    away('perm', 'zr', change); const v = views('perm'); automatic(true); limitsAre('perm', v, 'inductive data, ' + what); if (P.eps.hasPoints()) sign();
+  }
+  circuit('R(RC)');
+});
+test('after an empty selection each view shows the datasets selected next, and keeps its zoom when they are the same', () => {
+  circuit('R(RC)'); const a = add('before'), b = add('after', 1e5), none = add('without points'), zoomed = {}; Y.dataops.removePoints(none, none.f.map(() => 1));
+  for (const on of [...ALL, 'd3', 'drt']) for (const next of [b, a]) {          // on: the view shown meanwhile
+    Y.state.selectIds([a.id]); flush(); automatic(true); ALL.forEach(show); automatic(false);
+    for (const tab of ALL) { show(tab); pair(tab).forEach(p => wheel(p)); flush(); zoomed[tab] = views(tab); }
+    // a dataset added and that undone: nothing is selected for a moment, but not in a drawing
+    show(on); Y.history.take('simulate'); add('in between'); flush(); Y.history.undo(); flush();
+    for (const tab of ALL) { show(tab); limitsAre(tab, zoomed[tab], 'a dataset added and that undone, in ' + on); }
+    // nothing to see, from the drawing that shows this view on: no dataset, or one without points
+    Y.bus.emit('theme'); flush(); Y.plots.show(on); Y.state.selectIds(on === 'zr' ? [none.id] : []); show(on); if (ALL.includes(on)) limitsAre(on, zoomed[on], 'nothing to see');
+    Y.state.selectIds([next.id]); flush();
+    for (const tab of ALL) {
+      show(tab); const what = next.name + ' ' + a.name + ', with ' + on + ' on screen';
+      if (next === b || tab === on) inFrame(tab, what); else limitsAre(tab, zoomed[tab], what);
+    }
+  }
+});
+test('Nyquist with Autoscale off: limits taken from the data fit a frame of another size, a view of the user keeps its scale and centre', () => {
+  const size = (w, h) => { hostSize = [w, h]; if (Y.plots.current() === 'nyq') show('nyq'); };
+  circuit(null); const a = add('arc'), b = add('large arc', 1e5); Y.state.selectIds([a.id]); flush(); show('nyq'); automatic(true); automatic(false); const full = { ...P.nyq.view };
+  const r = P.nyq.measured(); equal(full.x0, r.x0 - 0.04 * (r.x1 - r.x0), 'left edge'); equal(full.y0, r.y0 - 0.04 * (r.y1 - r.y0), 'lower edge');      // the frame is filled up to the right or above
+  for (const [w, h] of [[250, 400], [600, 150], [1200, 400], [600, 400]]) { size(w, h); inFrame('nyq', w + ' × ' + h); }
+  assert.deepStrictEqual({ ...P.nyq.view }, full);
+  // the same scale on both axes turned off, and on, in another view
+  show('zr'); Y.state.setSetting('nyqEqual', false); flush(); show('nyq'); ['x', 'y'].forEach(k => { const d = 0.04 * (r[k + 1] - r[k + 0]); equal(P.nyq.view[k + 0], r[k + 0] - d, 'own scale'); equal(P.nyq.view[k + 1], r[k + 1] + d, 'own scale'); });
+  show('zr'); Y.state.setSetting('nyqEqual', true); flush(); show('nyq'); assert.deepStrictEqual({ ...P.nyq.view }, full);
+  // taken when the plot is shown again, in the frame it had: only then the browser tells it that the window is narrower
+  show('zr'); Y.state.selectIds([]); flush(); Y.state.selectIds([b.id]); flush(); size(250, 400); show('nyq'); assert.equal(P.nyq.W, 250); inFrame('nyq', 'narrower since it was shown last');
+  Y.state.setSetting('nyqSquare', true); flush(); inFrame('nyq', 'square'); Y.state.setSetting('nyqSquare', false); flush(); size(600, 400); Y.state.selectIds([a.id]); flush();
+  const middle = p => [(p.view.x0 + p.view.x1) / 2, (p.view.y0 + p.view.y1) / 2], scale = p => (p.view.x1 - p.view.x0) / (p.box.x1 - p.box.x0);
+  for (const act of [p => wheel(p), p => press(p, 'ArrowRight'), p => drag(p, 150, 100, 300, 250), p => drag(p, 150, 100, 250, 150, 2)]) {
+    automatic(true); act(P.nyq); flush(); assert.equal(S.settings.plotAuto, false); const v = { ...P.nyq.view }, at = middle(P.nyq), k = scale(P.nyq);
+    size(250, 300); equal(scale(P.nyq) / k, 1, 'scale'); middle(P.nyq).forEach((m, i) => equal(m, at[i], 'centre')); size(600, 400);
+    for (const key of ['x0', 'x1', 'y0', 'y1']) equal(P.nyq.view[key], v[key], key + ' at the first size again');
+  }
+  circuit('R(RC)');
 });
 test('a click on the legend, and a double-click, set the limits of both plots; with Autoscale off they hold them, also with every curve hidden', () => {
   const a = add('one'), b = add('other', 1e4); Y.state.selectIds([a.id]); flush(); choose('data');
@@ -571,8 +779,16 @@ test('a click on the legend, and a double-click, set the limits of both plots; w
     p.canvas.events.dblclick(); assert.deepStrictEqual(views(tab), all, tab + ', shown again by a double-click'); flush(); assert.deepStrictEqual(views(tab), all);
     wheel(p); flush(); const held = views(tab), groups = [a.id, b.id, 'fit'];
     groups.forEach(g => click(up, ...legend(up, g))); assert(!up.hasPoints()); Y.bus.emit('stats'); flush(); assert.deepStrictEqual(views(tab), held, tab + ', every curve hidden');
+    pair(tab).forEach(q => assert(label(q).includes(' plot. Every series is hidden. '), label(q)));
     groups.forEach(g => click(up, ...legend(up, g))); flush(); assert.deepStrictEqual(views(tab), held, tab + ', every curve shown again');
+    pair(tab).forEach(q => assert(!/hidden/.test(label(q)), label(q)));
   }
+  // masked points on screen set the limits before curves that are hidden do
+  circuit(null); a.mask.fill(1); Y.state.selectIds([a.id]); flush(); show('nyq'); automatic(true); const own = views('nyq');
+  Y.state.selectIds([a.id, b.id]); flush(); click(P.nyq, ...legend(P.nyq, b.id)); limitsAre('nyq', own, 'masked points, and a curve hidden');
+  // with every curve hidden, the limits are those of the curves when they are shown: without the masked points, unless there are no others
+  for (const n of [41, 20]) { a.mask.fill(0); a.mask.fill(1, 0, n); Y.state.selectIds([a.id]); Y.bus.emit('data'); flush(); const shown = views('nyq'); click(P.nyq, ...legend(P.nyq, a.id)); assert(!P.nyq.hasPoints()); limitsAre('nyq', shown, n + ' points masked, the curve hidden'); click(P.nyq, ...legend(P.nyq, a.id)); }
+  a.mask.fill(0); circuit('R(RC)');
 });
 test('a redraw, a resize and a click on the legend draw each plot once, and the point under the mouse keeps its tooltip', () => {
   const d = add('hovered'), n = fn => { draws = 0; fn(); return draws; };
@@ -606,28 +822,33 @@ test('every plot names both axes for screen readers, and a double-click gives th
   }
 });
 
-// Masking and deleting with the real commands (js/ui/commands.js)
+// Masking and deleting with the real commands (js/ui/commands.js). A command that never ends would end this file without
+// an error, so the exit code says that something failed until the last check has passed
+process.exitCode = 1;
 (async () => {
   const asked = []; let answer = true;
-  Y.ui.confirm = async text => { asked.push(text); return answer; };
+  Y.ui.confirm = async (text, ok, danger, title) => { asked.push(text); assert.equal(title, /delet/i.test(text) ? 'Delete points' : 'Mask points', text); return answer; };
   Y.app = { tab: () => Y.plots.current() };
   load('ui/commands');
   circuit('R(RC)'); const a = add('drawn'), b = add('hidden in the legend'), c = add('elsewhere', 1e5);
   const masked = d => [...d.mask].reduce((n, v) => n + v, 0), last = () => said[said.length - 1];
   const rule = n => ' The command acts on every selected dataset, here also on ' + n + ' points of 1 dataset not drawn on the plot.';
-  const box = () => { show('zr'); automatic(true); P.zr.view = { x0: 0.9, x1: 2.1, y0: 0, y1: 200 }; P.zr.o.onInteract(); P.zr.auto = false; P.zr.o.onManualView(); flush(); };
+  // Zr shown and zoomed: log f from x0 to x1, Zr up to 200
+  const box = (x0 = 0.9, x1 = 2.1) => { show('zr'); automatic(true); P.zr.view = { x0, x1, y0: 0, y1: 200 }; P.zr.o.onInteract(); P.zr.auto = false; P.zr.o.onManualView(); flush(); };
   Y.state.selectIds([a.id, b.id, c.id]); flush(); c.stats = { ok: true }; show('zr'); click(P.zr, ...legend(P.zr, b.id)); flush(); box();
   await Y.cmd.inView(false);
   const n = masked(a);
   assert(n > 5 && n < 15 && masked(b) === n && masked(c) === 0, 'the hidden dataset is masked too'); assert.equal(asked.length, 0);
   assert.equal(last(), 'Masked ' + 2 * n + ' points in 2 datasets.' + rule(n));
-  assert(c.stats, 'the fit results of a dataset without a point in the view stay'); assert.equal(Y.cmd.why('inView'), 'No unmasked point of the selected datasets in the current view.');
+  assert(c.stats, 'the fit results of a dataset without a point in the view stay'); assert.equal(Y.cmd.why('inView'), 'No unmasked point of the selected datasets is in the current view. Zoom or pan to the points first.');
   Y.state.selectIds([a.id, b.id]); flush(); a.mask.fill(0); b.mask.fill(0); Y.bus.emit('data'); flush(); box();
   await Y.cmd.inView(false); assert.equal(last(), 'Masked ' + 2 * n + ' points in 2 datasets.', 'all drawn: nothing to add');
-  // left out by "Datasets drawn at most": the question before deleting says it
-  Y.state.setSetting('maxPlots', 1); flush(); box(); answer = false; await Y.cmd.inView(true);
-  assert.equal(asked.pop(), 'Delete ' + 2 * n + ' points (' + 2 * n + ' of them masked) from 2 datasets?' + rule(n) + ' Unlike masked points, deleted points are removed from the dataset (Undo brings them back).');
+  // left out by "Datasets drawn at most": the question before deleting says it. The third dataset has no point in the view
+  Y.state.selectIds([a.id, b.id, c.id]); Y.state.setSetting('maxPlots', 2); flush(); box(); answer = false; await Y.cmd.inView(true);
+  const forGood = ' Unlike masked points, deleted points are removed from the dataset (Undo brings them back).';
+  assert.equal(asked.pop(), 'Delete ' + 2 * n + ' masked points from 2 datasets?' + rule(n) + forGood);
   assert.equal(a.f.length + b.f.length, 82); answer = true; await Y.cmd.inView(true); assert.equal(a.f.length + b.f.length, 82 - 2 * n); assert.equal(last(), 'Deleted ' + 2 * n + ' points in 2 datasets.' + rule(n));
+  assert.equal(c.f.length, 41); Y.state.selectIds([a.id, b.id]); Y.state.setSetting('maxPlots', 1); flush();
   // so does the question asked when every point of a dataset is in the view, which can name a dataset one does not see
   answer = false; automatic(true); const left = b.f.length - masked(b); await Y.cmd.inView(false);
   assert.equal(asked.pop(), 'All ' + 2 * left + ' unmasked points are inside the view.' + rule(left) + ' Zoom on the points to mask first, or continue to mask all of them.');
@@ -638,5 +859,126 @@ test('every plot names both axes for screen readers, and a double-click gives th
   drag(P.zrRes, X - 40, V - 8, X + 40, V + 25); flush(); assert.equal(Y.cmd.why('inView'), '');
   await Y.cmd.inView(false); assert.equal(last(), 'Masked 1 point in 1 dataset.'); assert(o.mask[7] === 1 && masked(o) === 1);
   checks++; console.log('PASS mask and delete take the plot used last and every selected dataset, and say so for one that is not drawn');
-  console.log(checks + ' plot scaling checks passed.');
+
+  // ---- the fit results that go. A, B and C were fitted together, C is not selected; D in another global fit, E alone. Only A has a point in the view
+  const run = async line => { Y.cmd.runCommand(line); await new Promise(done => setImmediate(done)); };
+  Y.ui.parseNum = parseFloat; asked.length = 0;
+  const five = ['A', 'B', 'C', 'D', 'E'].map(name => add(name, name === 'A' || name === 'C' ? 1 : 1e5)), [A, B, C, D, E] = five;
+  // numbers: the same one for datasets fitted together, 0 for one fitted alone
+  const fits = numbers => five.forEach((d, i) => {
+    d.mask.fill(0); d.stats = { ok: true, chi2w: 1 };
+    if (numbers[i]) Object.assign(d.stats, { global: true, globalIds: five.filter((e, j) => numbers[j] === numbers[i]).map(e => e.id) });
+  });
+  const results = () => five.filter(d => d.stats).map(d => d.name).join('');
+  Y.state.selectIds([A.id, B.id, D.id, E.id]); flush(); box();
+  const others = [B, D, E], mask = () => run('mask'), cleared = n => ' in 1 dataset.' + (n ? ' The global fit results of ' + n + ' other dataset' + (n > 1 ? 's' : '') + ' were cleared, too.' : '');
+  for (const [what, numbers, want, before, act] of [
+    ['mask', [1, 1, 1, 2, 0], 'CDE', () => {}, mask],
+    ['mask, A fitted alone', [0, 1, 1, 2, 0], 'BCDE', () => {}, mask],
+    ['mask>>f1&f2', [1, 1, 1, 2, 0], 'CDE', () => others.forEach(d => d.mask.fill(1)), () => run('mask>>10&100')],
+    ['unmask', [1, 1, 1, 2, 0], 'CDE', () => { A.mask[3] = 1; }, () => run('unmask')],
+    ['delete', [1, 1, 1, 2, 0], 'CDE', () => {}, () => Y.cmd.inView(true)]]) {
+    fits(numbers); before(); A.drt = { r: 1 }; Y.bus.emit('data'); flush(); assert.equal(results(), 'ABCDE'); const steps = Y.history.count();
+    await act(); flush(); assert.equal(results(), want, what); assert.equal(!!A.drt, what !== 'delete', what + ': the DRT uses masked points too'); assert.equal(Y.history.count(), steps + 1, what + ': one restore point'); assert(last().endsWith(cleared(want === 'CDE' ? 1 : 0)), what + ': ' + last());
+  }
+  assert.equal(asked.length, 1, 'only delete asks'); asked.length = 0;
+  fits([1, 1, 1, 2, 0]); Y.bus.emit('data'); const kept = Y.history.count(); await run('unmask'); assert.equal(results(), 'ABCDE'); assert.equal(Y.history.count(), kept);
+  assert.equal(last(), 'No masked points in the selected datasets, so nothing was unmasked.');
+  // real global fits. The three datasets cover different frequencies, so that mask>>f1&f2 takes the points of one of them
+  load('core/globalfit'); load('io/writers'); Y.ui.progress = () => {}; Y.ui.sentence = s => s; Y.ui.able = () => {};
+  Y.pool = { globalFit: job => ({ promise: Promise.resolve(Y.globalFit.run(job)) }) }; S.model.prog.names.forEach(name => Y.state.setShared(name, false));
+  const shifted = (k, change) => { const d = add('at ' + k, 1, change); d.f.forEach((f, i) => { d.f[i] = k * F[i]; }); d.p.C1 /= k; Y.state.invalidate(d); return d; }, g = [1, 1e5, 1e-6].map(k => shifted(k)), [g1, g2, g3] = g;
+  const together = async list => { Y.state.selectIds(list.map(d => d.id)); await new Promise(done => setTimeout(done, 5)); await Y.cmd.globalFit(); list.forEach(d => assert(d.stats && d.stats.global && d.stats.se.R1 > 0, last())); return list.map(d => d.stats.globalIds); };
+  const has = () => g.map(d => Y.state.byId(d.id).stats ? 1 : 0).join(''), all = () => Y.state.selectIds(g.map(d => d.id)), only1 = async line => { all(); await run(line); return has(); };
+  for (const list of [[g1, g2], g]) { const ids = await together(list); assert(ids.every(v => v === ids[0]), 'one array for a fit'); assert.deepStrictEqual([...ids[0]].sort(), list.map(d => d.id).sort()); }
+  const iterations = S.settings.maxIter; Y.state.setSetting('maxIter', 1); Y.state.setParam('R1', 1); await together([g1, g2]); assert(/, 1 iteration, /.test(last()), last()); Y.state.setSetting('maxIter', iterations);
+  await together(g); assert.equal(await only1('mask>>10&12'), '000', 'three datasets of one global fit'); assert.equal(masked(g1), 1); assert(last().endsWith(cleared(2)), last());
+  await together(g); Y.state.setParam('R1', 11, [g1]); assert.equal(has(), '011'); assert.equal(await only1('mask>>13&14'), '000', 'the dataset masked was edited since');
+  await together(g); g1.stats = { ok: true, chi2w: 1 }; assert.equal(await only1('unmask'), '000', 'fitted alone since');
+  await together(g); await together([g1, g2]); assert.equal(await only1('mask>>10&12'), '000', 'fitted with another selection since');
+  await together([g1, g2]); g3.stats = { ok: true, chi2w: 1 }; assert.equal(await only1('mask>>1u&2u'), '110', 'a dataset that was not in the fit');
+  await together([g1, g2]); Y.state.selectIds([g1.id]); await run('unmask'); assert.equal(has(), '010', 'the other dataset is not selected'); assert(last().endsWith(cleared(0)), last());
+  const pool = Y.pool; Y.pool = { globalFit: job => { Y.state.selectIds([g3.id]); return pool.globalFit(job); } }; await together([g1, g2]); Y.pool = pool;
+  assert.deepStrictEqual([...g1.stats.globalIds].sort(), [g1.id, g2.id].sort(), 'another selection made while the fit runs');
+  await together(g); assert.equal(await only1('mask>>10&12'), '000'); Y.history.undo(); assert.equal(has(), '111', 'undone'); assert.equal(await only1('mask>>10&12'), '000', 'undone, then masked again');
+  // saved in a project and opened again. H1 and H2 were fitted together, H3 and H4 too; H1 is edited later on
+  Y.state.removeDatasets(S.datasets.map(d => d.id)); const [h1, h2, h3, h4] = [shifted(1), shifted(1e5), shifted(1e-6), shifted(1e-3, k => [Math.cos(3 * k), 0])];
+  const save = () => JSON.parse(Y.writers.projectJSON(S)), of1 = 'mask>>1k&1200', of4 = 'mask>>20m&30m';
+  const open = async (doc, line) => { Y.state.loadProject(JSON.parse(JSON.stringify(doc))); Y.state.selectAll(); await run(line); return [...S.datasets].reverse().map(d => d.stats ? 1 : 0).join(''); };
+  await together([h1, h2]); await together([h3, h4]); const before = save(); Y.state.setParam('R1', 11, [h1]); const doc = save();
+  assert.deepStrictEqual(doc.globalFits, [[0, 1], [2, 3]]); assert.deepStrictEqual(doc.datasets.map(d => d.stats && [d.stats.globalFit, d.stats.globalIds]), [[0, undefined], [0, undefined], [1, undefined], null]);
+  assert.equal(await open(doc, of1), '0011', 'a project opened'); assert.equal(await open(doc, of4), '0100', 'the other fit'); assert.equal(await open(save(), of1), '0000', 'saved and opened once more');
+  Y.state.loadProject(doc); Y.state.removeDatasets([S.datasets[2].id]); assert.deepStrictEqual(save().globalFits, [[0, 1]], 'no result left of the fit of H1 and H2'); Y.state.loadProject(before); Y.state.removeDatasets([S.datasets[2].id]); assert.deepStrictEqual(save().globalFits, [[0, 1], [2]], 'H2 deleted');
+  // a file saved before 1.75 does not list the datasets of a fit: results with the same χ² of the whole fit belong to one. Nor does a damaged one
+  const old = change => { const o = JSON.parse(JSON.stringify(before)); delete o.globalFits; o.datasets.forEach(d => { delete d.stats.globalFit; }); change(o); return o; };
+  assert.equal(await open(old(() => {}), of1), '0011', 'an old project'); assert.equal(await open(old(() => {}), of4), '1100', 'an old project, the other fit');
+  for (const [list, want] of [['x', '0011'], [{ 0: [0] }, '0011'], [[7], '0111'], [[['0', 9, -1, 0.5, null, 3, 2]], '0000']]) assert.equal(await open(old(o => { o.globalFits = list; o.datasets.forEach(d => { d.stats.globalFit = 0; }); }), of1), want, JSON.stringify(list));
+  assert.deepStrictEqual({ ...Y.state.cleanStats({ globalFit: 'x', globalIds: [1] }) }, {}); Y.state.loadProject(before); S.datasets.forEach((d, i) => { assert(!('globalFit' in d.stats)); assert.deepStrictEqual([...d.stats.globalIds], S.datasets.slice(i < 2 ? 0 : 2, i < 2 ? 2 : 4).map(e => e.id)); });
+  checks++; console.log('PASS mask, unmask and delete clear the fit results of the datasets whose points change, and of the others selected of the same global fit');
+
+  // ---- questions and messages: one point, one dataset, points from f1 to f2
+  const o1 = add('single'), o2 = add('beside'), only = (d, ...ks) => { d.mask.fill(1); ks.forEach(k => { d.mask[k] = 0; }); Y.bus.emit('data'); flush(); };
+  const points = (i, j) => box(-1 + (i - 0.5) / 8, -1 + (j + 0.5) / 8), question = () => { assert.equal(asked.length, 1, asked.join(' | ')); return asked.pop(); };
+  const same = async (act, what) => { const m = S.datasets.map(d => [...d.mask].join('')).join(), k = Y.history.count(); await act(); assert.equal(S.datasets.map(d => [...d.mask].join('')).join(), m, what); assert.equal(Y.history.count(), k, what); };
+  answer = false; Y.state.selectIds([o1.id]); only(o1, 20); points(15, 25);
+  await same(() => run('mask'), 'refused'); assert.equal(question(), 'The only unmasked point of single is inside the view. Zoom on the points to mask first, or continue to mask it.');
+  await same(() => Y.cmd.inView(true), 'refused'); assert.equal(question(), 'Every unmasked point of single is inside the view, so deleting would leave none. Zoom on the points to delete first, or continue to delete all of them.');
+  points(0, 40); await same(() => Y.cmd.inView(true), 'refused'); assert.equal(question(), 'Every point of single is inside the view, so deleting would leave none. Zoom on the points to delete first, or continue to delete all of them.');
+  Y.state.selectIds([o1.id, o2.id]); flush(); points(15, 25); o2.mask.fill(0); Y.bus.emit('data'); flush();
+  await same(() => run('mask'), 'refused'); assert.equal(question(), 'Every unmasked point of single is inside the view. Zoom on the points to mask first, or continue to mask all of them.');
+  points(0, 40); await same(() => run('mask'), 'refused'); assert.equal(question(), 'All 42 unmasked points are inside the view. Zoom on the points to mask first, or continue to mask all of them.');
+  await same(() => Y.cmd.inView(true), 'refused'); assert.equal(question(), 'Every point of the selected datasets is inside the view, so deleting would leave none. Zoom on the points to delete first, or continue to delete all of them.');
+  // Continue: the command goes on, unless the selection changed or a fit started while one of its questions was open
+  const ask0 = Y.ui.confirm, meanwhile = (n, change) => { Y.ui.confirm = async (...q) => { const yes = await ask0(...q); if (asked.length === n) change(); return yes; }; };
+  answer = true;
+  for (const [remove, n] of [[false, 1], [true, 1], [true, 2]]) {                // n: the question during which it happens
+    meanwhile(n, () => Y.state.selectIds([o2.id])); await same(() => Y.cmd.inView(remove), 'another selection'); assert.equal(asked.length, n); asked.length = 0;
+    assert.equal(last(), 'The selected datasets changed while the question was open. Nothing was ' + (n === 2 ? 'deleted' : 'changed') + '; run the command again.'); Y.state.selectIds([o1.id, o2.id]); flush();
+    meanwhile(n, () => Y.state.setBusy(true)); await same(() => Y.cmd.inView(remove), 'a fit started'); assert.equal(asked.length, n); asked.length = 0; assert.equal(last(), Y.state.busyText()); Y.state.setBusy(false);
+  }
+  Y.ui.confirm = ask0; await run('mask'); question(); assert.equal(last(), 'Masked 42 points in 2 datasets.'); assert.equal(masked(o1) + masked(o2), 82); only(o1, 20); o2.mask.fill(0); answer = false;
+  // nothing to mask, or to delete, in the view
+  Y.state.selectIds([o1.id]); flush(); points(0, 10); const none = ' in the current view. Zoom or pan to the points first.';
+  await same(() => run('mask'), 'masked points only'); assert.equal(last(), 'No unmasked point of the selected datasets is' + none);
+  box(5, 6); await same(() => Y.cmd.inView(true), 'no point'); assert.equal(last(), 'No point of the selected datasets is' + none); assert.equal(asked.length, 0);
+  for (const [i, j, what] of [[10, 10, '1 masked point'], [10, 12, '3 masked points'], [30, 30, '1 point'], [19, 21, '3 points (2 of them masked)']]) {
+    only(o1, 20, 30, 31); points(i, j); await same(() => Y.cmd.inView(true), 'refused'); assert.equal(question(), 'Delete ' + what + ' from 1 dataset?' + forGood);
+  }
+  // nothing that a zoom, or another range, would find: every point masked, or no point at all
+  const bare = add('bare'), noFree = 'The selected datasets have no unmasked points. Unmask them in the Data menu.', noPoint = 'The selected datasets have no points. Select other datasets.', wide = 'mask>>10m&1M';
+  Y.dataops.removePoints(bare, bare.f.map(() => 1)); only(o1); Y.state.selectIds([o1.id, bare.id]); flush();
+  for (const line of ['mask', wide]) { await same(() => run(line), line); assert.equal(last(), noFree); } assert.equal(Y.cmd.why('inView'), noFree); assert.equal(Y.cmd.why('deleteInView'), '');
+  box(5, 6); await same(() => Y.cmd.inView(true), 'masked points out of view'); assert.equal(last(), 'No point of the selected datasets is' + none);
+  Y.state.selectIds([o1.id, o2.id]); flush(); await same(() => run('mask'), 'unmasked points of one dataset, out of view'); assert.equal(last(), 'No unmasked point of the selected datasets is' + none); points(0, 40);
+  Y.state.selectIds([bare.id]); flush(); for (const act of [() => run('mask'), () => run(wide), () => Y.cmd.inView(true)]) { said.length = 0; await same(act, 'no points'); assert.equal(last(), noPoint); } assert.equal(Y.cmd.why('inView'), noPoint); assert.equal(Y.cmd.why('deleteInView'), noPoint);
+  assert.equal(asked.length, 0); only(o1, 20, 30, 31);
+  Y.state.selectIds([o1.id, o2.id]); o2.mask.fill(0); await run('unmask'); assert.equal(last(), 'Unmasked 38 points in 1 dataset.'); o1.mask[4] = 1; await run('unmask'); assert.equal(last(), 'Unmasked 1 point in 1 dataset.');
+  // from f1 to f2
+  const at = d => [...d.mask].reduce((l, v, k) => v ? [...l, k] : l, []); Y.state.selectIds([o1.id]); flush();
+  await run('mask>>1k&2k'); assert.deepStrictEqual(at(o1), [32, 33, 34]); assert.equal(last(), 'Masked 3 points from 1 kHz to 2 kHz in 1 dataset.');
+  await same(() => run('mask>>2k&1k'), 'nothing left'); assert.equal(last(), 'No unmasked point of the selected datasets is in the range from 1 kHz to 2 kHz. Give another range.');
+  await run('mask>>1&1'); assert.deepStrictEqual(at(o1), [8, 32, 33, 34]); assert.equal(last(), 'Masked 1 point from 1 Hz to 1 Hz in 1 dataset.');
+  await same(() => run('mask>>1k'), 'one frequency'); assert(/^mask>>f1&f2 needs two positive frequencies in Hz, /.test(last())); assert.equal(asked.length, 0);
+  const keeps = ' Narrow the range, or continue to mask ', range = ' in the range from 10 mHz to 1 MHz.';
+  await same(() => run(wide), 'refused'); assert.equal(question(), 'All 37 unmasked points are' + range + ' Fits of this dataset would have no points left.' + keeps + 'them all.');
+  Y.state.setSetting('analysisMasked', true); await same(() => run(wide), 'refused'); assert.equal(question(), 'All 37 unmasked points are' + range + ' Fits and analyses of this dataset would have no points left.' + keeps + 'them all.'); Y.state.setSetting('analysisMasked', false);
+  only(o1, 20); await same(() => run(wide), 'refused'); assert.equal(question(), 'The only unmasked point of single is' + range + ' Fits of this dataset would have no points left.' + keeps + 'it.');
+  Y.state.selectIds([o1.id, o2.id]); await same(() => run(wide), 'refused'); assert.equal(question(), 'All 42 unmasked points are' + range + ' Fits of these 2 datasets would have no points left.' + keeps + 'them all.');
+  await same(() => run('mask>>1&100'), 'refused'); assert.equal(question(), 'Every unmasked point of single is in the range from 1 Hz to 100 Hz. Fits of this dataset would have no points left.' + keeps + 'them all.');
+  const ask = Y.ui.confirm; Y.ui.confirm = async (...q) => { o2.mask[10] = 1; return ask(...q); }; answer = true; await run('mask>>1&100'); question(); Y.ui.confirm = ask;
+  assert.equal(last(), 'The selected datasets changed while the question was open. Nothing was masked; run the command again.'); assert.deepStrictEqual(at(o2), [10]);
+  Y.ui.confirm = async (...q) => { Y.state.setBusy(true); return ask(...q); }; await same(() => run('mask>>1&100'), 'busy'); question(); assert.equal(last(), Y.state.busyText()); Y.ui.confirm = ask;
+  for (const act of [() => run('mask'), () => run('mask>>1&100'), () => run('unmask'), () => Y.cmd.inView(true)]) { said.length = 0; await same(act, 'a fit runs'); assert.equal(last(), Y.state.busyText()); } assert.equal(asked.length, 0); Y.state.setBusy(false);
+  await run('mask>>1&100'); question(); assert.equal(last(), 'Masked 17 points from 1 Hz to 100 Hz in 2 datasets.'); assert.equal(masked(o1), 41); assert.deepStrictEqual(at(o2), Array.from({ length: 17 }, (_, k) => 8 + k));
+  checks++; console.log('PASS the questions and messages of mask, unmask, delete and mask>>f1&f2 fit one point, one dataset, and what would be left');
+
+  // ---- the report (without its images)
+  Y.ui.esc = String; Y.schematic = { svgString: () => '' }; Y.theme.exportCSS = () => ''; const images = Y.plots.imagesFor; Y.plots.imagesFor = () => ({}); load('ui/report');
+  for (const [n, text] of [[1, '1 iteration'], [2, '2 iterations']]) {
+    o1.stats = { ok: true, chi2w: 1, chi2red: 1, r2: 1, method: 'LM', maxIter: n, tol: 1e-9, iter: n, msg: 'iteration limit reached' }; const html = Y.report.build([o1]);
+    assert(html.includes(', at most ' + text + ', tolerance 1e-9. ') && html.includes('iteration limit reached, ' + text + '.</p>'), html);
+  }
+  o1.stats = null; assert(Y.report.build([o1]).includes('No fit result for these values and points.')); Y.plots.imagesFor = images;
+  checks++; console.log('PASS the report counts one iteration, and says when there is no fit result');
+  console.log(checks + ' plot scaling checks passed.'); process.exitCode = 0;
 })().catch(e => { console.error(e); process.exit(1); });

@@ -10,11 +10,14 @@
  *        the size and width of a series are given for 3.2 px markers and 1.5 px lines and scale with --plot-marker-size
  *        and --plot-line-width.
  *  series: { name, group, x, y (arrays, data units), color, mode 'markers'|'lines'|'area'|'band', size, width,
- *            legend (show entry), hover (tooltip on its points), scaleRole ('data'|'model'), noAuto }
+ *            legend (show entry), hover (tooltip on its points), scaleRole ('data'|'model'), noAuto,
+ *            ds, idx (measured points: their dataset, and the index of each one in it) }
  *  mode 'band': the region between the curve x, y and a second curve x2, y2, filled faintly (--plot-band-opacity).
  *  opts.scaleTo: 'data', 'model' or 'both' (default); falls back to available series if the chosen source has no usable points.
- *  The view is stored in axis units (log10 for log axes).
+ *  The view is stored in axis units (log10 for log axes). When the size of an equal-scale plot changes, limits taken from
+ *  the points are fitted to the new frame; a view the user has chosen keeps its scale (units per pixel) and its centre.
  *  Plot2D.together(plots, fn): several changes in one, each plot drawn once at the end.
+ *  Plot2D.message(c, text, w, x, y, size): the text of an empty plot, wrapped to its width (Plot3D uses it too).
  *  Mouse: drag = zoom box (thin box = one axis; on an equal-scale plot both axes by the same factor), shift-drag or
  *         right-drag = pan, wheel = zoom,
  *         double-click = autoscale and show hidden series, click on a legend entry = hide/show that group (data, Fit,
@@ -173,6 +176,18 @@ Y.Plot2D = (function () {
     plots.forEach(function (p) { p._held++; });
     try { fn(); } finally { plots.forEach(function (p) { if (!--p._held && p._owed) p.draw(); }); }
   };
+  // Writes the text of an empty plot on the canvas context c, in the colour and font set on it (size: of the font), centred
+  // at x, y. It is wrapped to the width w, so a narrow plot does not cut it or run it over the axes.
+  Plot2D.message = function (c, text, w, x, y, size) {
+    var room = Math.max(40, w - 24), lines = [], line = '', lh = Math.round(size * 1.4);
+    String(text).split(' ').forEach(function (word) {
+      var t = line ? line + ' ' + word : word;
+      if (line && c.measureText(t).width > room) { lines.push(line); line = word; } else line = t;
+    });
+    if (line) lines.push(line);
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    lines.forEach(function (t, i) { c.fillText(t, x, y + (i - (lines.length - 1) / 2) * lh); });
+  };
   var P = Plot2D.prototype;
 
   P.resize = function () {
@@ -200,9 +215,11 @@ Y.Plot2D = (function () {
       });
       return;
     }
-    // equal scales: keep the data units per pixel of the old frame (a narrower then wider plot comes back to the
-    // same view, rather than zooming out a little at every resize)
-    if (this.view && this.o.equal) this._equalize('center', oldBox);
+    // limits taken from the points are fitted to the new frame, also with autoscale off (it matters when the scales are
+    // equal, or were until now). On an equal-scale plot a view the user has chosen keeps the data units per pixel of the
+    // old frame (a narrower then wider plot comes back to the same view, rather than zooming out a little at every resize)
+    if (this.view && this.view === this._limView) this._setLimits(this._lim);
+    else if (this.view && this.o.equal) this._equalize('center', oldBox);
     this.draw();
   };
 
@@ -282,7 +299,7 @@ Y.Plot2D = (function () {
       var v = this.dataView();
       t += names.length + ' series: ' + names.slice(0, 6).join(', ') + (names.length > 6 ? ' and ' + (names.length - 6) + ' more' : '') +
         '. Horizontal axis from ' + short(v.x0) + ' to ' + short(v.x1) + ', vertical axis from ' + short(v.y0) + ' to ' + short(v.y1) + '. ';
-    } else { var e = o.empty || 'No data.'; t += e + (/[.!?]$/.test(e) ? ' ' : '. '); }   // the empty texts are sentences
+    } else { var e = this.series.length && !this.visibleSeries().length ? 'Every series is hidden.' : o.empty || 'No data.'; t += e + (/[.!?]$/.test(e) ? ' ' : '. '); }   // the empty texts are sentences
     t += o.equal && !o.xlog && !o.ylog ? KEYS_EQ : KEYS;
     if (o.onSeriesKey) t += ' L lists the series to show or hide.';
     if (t !== this._label) { this._label = t; this.canvas.setAttribute('aria-label', t); }
@@ -301,9 +318,20 @@ Y.Plot2D = (function () {
   };
   // a point to see; all: also in a series hidden in the legend
   P.hasPoints = function (all) { return this._drawable(all ? this.series : this.visibleSeries()); };
+  // whether a measured point to see lies in the view
+  P.inFrame = function () {
+    var self = this, v = this.view;
+    return this.visibleSeries().filter(function (s) { return s.ds; }).some(function (s) {
+      for (var i = 0; i < s.x.length; i++) {
+        var a = self.tx(s.x[i]), b = self.ty(s.y[i]);
+        if (a >= v.x0 && a <= v.x1 && b >= v.y0 && b <= v.y1) return true;
+      }
+      return false;
+    });
+  };
 
-  P.scaleSeries = function () {
-    var self = this, series = this.visibleSeries().filter(function (s) { return !s.noAuto; });
+  P.scaleSeries = function (all) {
+    var self = this, series = (all ? this.series : this.visibleSeries()).filter(function (s) { return !s.noAuto; });
     if (this.o.scaleTo === 'data' || this.o.scaleTo === 'model') {
       var chosen = series.filter(function (s) { return s.scaleRole === self.o.scaleTo; });
       if (this._drawable(chosen)) return chosen;
@@ -311,34 +339,45 @@ Y.Plot2D = (function () {
     return series;
   };
 
-  // the range, in axis units, of the points that set the limits, among those with x from a to b; null when there is
-  // none. With nothing to scale to there (every point masked and no model), the series left out of autoscale (masked
-  // points) count, rather than a view away from the data
-  P._extent = function (a, b) {
-    var self = this;
-    function scan(list) {
-      var r = null;
-      list.forEach(function (s) {
-        for (var i = 0; i < s.x.length; i++) {
-          var u = self.tx(s.x[i]), v = self.ty(s.y[i]);
-          if (!isFinite(u) || !isFinite(v) || u < a || u > b) continue;
-          if (!r) { r = { x0: u, x1: u, y0: v, y1: v }; continue; }
-          if (u < r.x0) r.x0 = u; if (u > r.x1) r.x1 = u; if (v < r.y0) r.y0 = v; if (v > r.y1) r.y1 = v;
-        }
-      });
-      return r;
-    }
-    return scan(this.scaleSeries()) || scan(this.visibleSeries());
+  // the range, in axis units, of the points of these series with x from a to b; null when there is none
+  P._rangeOf = function (list, a, b) {
+    var self = this, r = null;
+    list.forEach(function (s) {
+      for (var i = 0; i < s.x.length; i++) {
+        var u = self.tx(s.x[i]), v = self.ty(s.y[i]);
+        if (!isFinite(u) || !isFinite(v) || u < a || u > b) continue;
+        if (!r) { r = { x0: u, x1: u, y0: v, y1: v }; continue; }
+        if (u < r.x0) r.x0 = u; if (u > r.x1) r.x1 = u; if (v < r.y0) r.y0 = v; if (v > r.y1) r.y1 = v;
+      }
+    });
+    return r;
   };
+  // the same for the points that set the limits. With nothing to scale to there (every point masked and no model), the
+  // series left out of autoscale (masked points) count, rather than a view away from the data; and with nothing to see
+  // there, the series hidden in the legend, which can be shown again at any time
+  P._extent = function (a, b) {
+    return this._rangeOf(this.scaleSeries(), a, b) || this._rangeOf(this.visibleSeries(), a, b) ||
+           this._rangeOf(this.scaleSeries(true), a, b) || this._rangeOf(this.series, a, b);
+  };
+  // the range of the measured points, also of those masked or hidden; null when there is none. With another range, the
+  // plot shows other data
+  P.measured = function () { return this._rangeOf(this.series.filter(function (s) { return s.ds; }), -Infinity, Infinity); };
 
   P.autoscale = function (silent) {
     var r = this._extent(-Infinity, Infinity) || { x0: 0, x1: 1, y0: 0, y1: 1 };
     var X = padded(r.x0, r.x1, this.o.xlog), Yr = padded(r.y0, r.y1, this.o.ylog);
-    this.view = { x0: X[0], x1: X[1], y0: Yr[0], y1: Yr[1] };
+    this._setLimits({ x0: X[0], x1: X[1], y0: Yr[0], y1: Yr[1] });
     this.auto = true;
-    if (this.o.equal) this._equalize('low');
     this.draw();
     if (!silent && this.o.onView) this.o.onView(this.view);
+  };
+
+  // The view from the limits v, widened to the frame on an equal-scale plot. Both are kept: as long as the view is still
+  // this one (every zoom and pan makes a new one), a frame of another size gets the same limits (resize).
+  P._setLimits = function (v) {
+    this._lim = this.view = v;
+    if (this.o.equal) this._equalize('low');
+    this._limView = this.view;
   };
 
   // same data units per pixel on both axes; 'low' keeps the lower-left corner, 'center' the centre. from: the frame
@@ -431,16 +470,8 @@ Y.Plot2D = (function () {
     }
     if (!this.series.length && this.o.empty) {
       var fs = Math.round(T.titleSize * 13 / 12);
-      c.fillStyle = T.ink2; c.font = fs + 'px ' + T.font; c.textAlign = 'center'; c.textBaseline = 'middle';
-      // wrapped to the plot area, so a narrow plot (square Nyquist frame) does not run the text over the axes
-      var room = Math.max(40, b.x1 - b.x0 - 24), lines = [], line = '';
-      String(this.o.empty).split(' ').forEach(function (w) {
-        var t = line ? line + ' ' + w : w;
-        if (line && c.measureText(t).width > room) { lines.push(line); line = w; } else line = t;
-      });
-      if (line) lines.push(line);
-      var lh = Math.round(fs * 1.4), y0 = (b.y0 + b.y1) / 2 - (lines.length - 1) * lh / 2;
-      lines.forEach(function (t, i) { c.fillText(t, (b.x0 + b.x1) / 2, y0 + i * lh); });
+      c.fillStyle = T.ink2; c.font = fs + 'px ' + T.font;
+      Plot2D.message(c, this.o.empty, b.x1 - b.x0, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, fs);
     }
     this._legend(c, T);
     if (this.drag && this.drag.mode === 'zoom' && this.drag.moved) {
@@ -551,8 +582,8 @@ Y.Plot2D = (function () {
         if (!validView(nv)) { self.draw(); return; }
         self.view = nv;
         self.auto = false;
-        if (self.o.onManualView) self.o.onManualView();
         if (self.o.equal) self._equalize('center');
+        if (self.o.onManualView) self.o.onManualView();      // last: it can put the limits from the points back
         self.draw();
         if (self.o.onView) self.o.onView(self.view);
       } else if (d.mode === 'pan' && d.moved) {
@@ -601,8 +632,8 @@ Y.Plot2D = (function () {
       e.preventDefault();
       if (self.o.onInteract) self.o.onInteract();
       self.view = nv; self.auto = false;                  // a chosen point stays chosen, draw() places it in the new view
-      if (self.o.onManualView) self.o.onManualView();
       if (self.o.equal) self._equalize('center');
+      if (self.o.onManualView) self.o.onManualView();
       self.draw();
       clearTimeout(self._wt);
       self._wt = setTimeout(function () { if (self.o.onView) self.o.onView(self.view); }, 120);
@@ -620,8 +651,8 @@ Y.Plot2D = (function () {
       if (self.o.onInteract) self.o.onInteract();
       self.view = nv;
       self.auto = false;
-      if (self.o.onManualView) self.o.onManualView();
       if (self.o.equal) self._equalize('center');
+      if (self.o.onManualView) self.o.onManualView();
       self.draw();
       clearTimeout(self._wt);
       self._wt = setTimeout(function () { if (self.o.onView) self.o.onView(self.view); }, 120);

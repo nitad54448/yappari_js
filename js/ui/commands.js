@@ -135,7 +135,7 @@ Y.cmd = (function () {
       snapshot('reading ' + plural(nFiles, 'file'));
       Y.state.addDatasets(all);
       var pts = all.reduce(function (a, d) { return a + d.f.length; }, 0);
-      ui.toast('Read ' + plural(all.length, 'dataset') + ' (' + pts + ' points) from ' + plural(nFiles, 'file') + ': ' + listNames(all) + '.' +
+      ui.toast('Read ' + plural(all.length, 'dataset') + ' (' + plural(pts, 'point') + ') from ' + plural(nFiles, 'file') + ': ' + listNames(all) + '.' +
         (formats.length ? ' Format: ' + formats.join(', ') + '.' : ''), 'ok');
     }
     if (skipped.length) ui.toast('Incomplete rows (a missing or non-numeric value) were skipped: ' + skipped.join(', ') + '.', 'warn');
@@ -256,7 +256,7 @@ Y.cmd = (function () {
         select.innerHTML = '<option value="">None (manual settings)</option>';
         names.forEach(function (name) { var o = document.createElement('option'); o.value = name; o.textContent = name; select.appendChild(o); });
         select.disabled = false;
-        status.textContent = names.length ? names.length + ' XML definitions available.' : 'No definitions listed. Load a file or enter settings.';
+        status.textContent = names.length ? plural(names.length, 'XML definition') + ' available.' : 'No definitions listed. Load a file or enter settings.';
       } catch (e) {
         select.innerHTML = '<option value="">Presets unavailable</option>';
         status.textContent = 'Could not load config/definitions/index.json: ' + e.message + '. Use Load definition or manual settings. Serve the app over HTTP(S).';
@@ -307,8 +307,8 @@ Y.cmd = (function () {
           ui.pickFiles({ multiple: false }).then(async function (fs) {
             if (!fs.length) return;
             var text = await ui.readText(fs[0]), got = Y.readers.custom(text, fs[0].name, v);
-            preview.textContent = (v.detect ? 'Detection rules: ' + (Y.readers.detects(text, fs[0].name, v) ? 'match' : 'NO match') + ' for ' + fs[0].name + '.\n' : 'No detection rules: File, Auto will not use this definition.\n') + got.length + ' dataset(s), ' + got.reduce(function (n, d) { return n + d.f.length; }, 0) + ' points, ' + (got.skipped || 0) + ' invalid row(s) skipped.\n' +
-              got.slice(0, 5).map(function (d) { return d.name + ': ' + d.f.length + ' points; first point: f=' + d.f[0] + ' Hz, Zr=' + d.zr[0] + ' Ω, Zi=' + d.zi[0] + ' Ω'; }).join('\n') + (got.warning ? '\n' + got.warning : '');
+            preview.textContent = (v.detect ? 'Detection rules: ' + (Y.readers.detects(text, fs[0].name, v) ? 'match' : 'NO match') + ' for ' + fs[0].name + '.\n' : 'No detection rules: File, Auto will not use this definition.\n') + plural(got.length, 'dataset') + ', ' + plural(got.reduce(function (n, d) { return n + d.f.length; }, 0), 'point') + ', ' + plural(got.skipped || 0, 'invalid row') + ' skipped.\n' +
+              got.slice(0, 5).map(function (d) { return d.name + ': ' + plural(d.f.length, 'point') + '; first point: f=' + d.f[0] + ' Hz, Zr=' + d.zr[0] + ' Ω, Zi=' + d.zi[0] + ' Ω'; }).join('\n') + (got.warning ? '\n' + got.warning : '');
           }).catch(function (e) { preview.textContent = e.message; });
         } },
         { label: 'Cancel', value: null },
@@ -368,7 +368,7 @@ Y.cmd = (function () {
       var r = results[0];
       if (r.ok) {
         ui.toast('Fit of ' + list[0].name + ': χ²red ' + fmt(r.chi2red) + ', R² ' + (Number.isFinite(r.r2) ? r.r2.toFixed(6) : '—') + ', ' +
-          r.iter + ' iterations, ' + r.msg + (nSig ? ', weights 1/σ² (' + jobs[0].sigma + ')' : '') + '.', Y.fit.status(r.msg), false, snapId);
+          plural(r.iter, 'iteration') + ', ' + r.msg + (nSig ? ', weights 1/σ² (' + jobs[0].sigma + ')' : '') + '.', Y.fit.status(r.msg), false, snapId);
       } else {
         ui.toast('Fit of ' + list[0].name + ' failed: ' + (r.msg || 'unknown error') + '.', 'err', false, snapId);
       }
@@ -447,7 +447,7 @@ Y.cmd = (function () {
     if (res.cancelled) { ui.toast('Global fit stopped; the parameters are unchanged.', 'info'); return; }
     if (!res.ok) { ui.toast('Global fit failed: ' + ui.sentence(res.msg), 'err'); return; }
     snapshot('global fit');
-    var atLimit = [];                                   // parameters that ended on a limit, in any dataset
+    var atLimit = [], ids = res.sets.map(function (r) { return r.id; });      // atLimit: parameters that ended on a limit, in any dataset
     res.sets.forEach(function (r) {
       var ds = Y.state.byId(r.id);
       if (!ds) return;
@@ -456,13 +456,13 @@ Y.cmd = (function () {
       if (lim.length && /^converged/.test(res.msg)) r = Object.assign({}, r, { msg: res.msg + Y.fit.LIMIT_NOTE + lim.join(', ') });
       names.forEach(function (n, j) { ds.fit[n] = !!job.fit[j]; });   // the flags that were fitted, not later edits
       var set = job.sets.filter(function (x) { return x.id === r.id; })[0];
-      var meta = Object.assign(Y.state.jobMeta(job), { global: true, globalChi2red: res.chi2red });
+      var meta = Object.assign(Y.state.jobMeta(job), { global: true, globalIds: ids, globalChi2red: res.chi2red });
       if (set && set.sr) { meta.weight = 'sigma'; meta.sigma = set.sigma; }
       Y.state.applyResult(ds, Object.assign({ iter: res.iter, msg: res.msg, ok: true }, r), meta);
     });
     Y.bus.emit('stats'); Y.bus.emit('params', {});
     ui.toast('Global fit of ' + plural(list.length, 'dataset') + ': ' + res.nShared + ' shared and ' + res.nLocal + ' local parameters, χ²red ' +
-      fmt(res.chi2red) + ', ' + res.iter + ' iterations, ' + res.msg + (atLimit.length ? Y.fit.LIMIT_NOTE + atLimit.join(', ') : '') + '. Fit flags of ' + first.name + ' used for all.' +
+      fmt(res.chi2red) + ', ' + plural(res.iter, 'iteration') + ', ' + res.msg + (atLimit.length ? Y.fit.LIMIT_NOTE + atLimit.join(', ') : '') + '. Fit flags of ' + first.name + ' used for all.' +
       (mixedSigma ? ' Measured σ were not used: only ' + nSig + ' of the ' + sets.length + ' datasets have them, so the weight of Settings applied to all.' : ''),
       mixedSigma || atLimit.length ? 'warn' : Y.fit.status(res.msg));
   }
@@ -492,6 +492,18 @@ Y.cmd = (function () {
   function flagsInView(ds, vf, withMasked) { return Y.dataops.inView(ds, vf.kind, vf.v, withMasked, vf.resid ? Y.state.calcFor(ds) : null); }
   // the datasets of a scan that have points in it: only these change
   function touched(sc) { return sc.list.filter(function (ds, i) { return sc.flags[i].count > 0; }); }
+  // After points of these selected datasets were masked, unmasked or deleted: they lose their fit results, and so do the
+  // other selected datasets with results of a global fit that one of them took part in, whose standard errors come from
+  // the points of all its datasets. The rest of the selection keeps its results. Returns what the message adds about the
+  // others.
+  function pointsChanged(list, keepDrt) {
+    var ids = new Set(list.map(function (ds) { return ds.id; })), others = sel().filter(function (ds) {
+      return !ids.has(ds.id) && ds.stats && ds.stats.globalIds && ds.stats.globalIds.some(function (id) { return ids.has(id); });
+    });
+    others.forEach(function (ds) { ds.stats = null; });
+    changed(list, keepDrt);
+    return others.length ? ' The global fit results of ' + plural(others.length, 'other dataset') + ' were cleared, too.' : '';
+  }
 
   // Mask or delete the points in the view of the plot on screen. The rule: every selected dataset counts, also one the
   // plot does not draw (hidden in the legend, or left out by "Datasets drawn at most"); the questions and the message
@@ -502,9 +514,10 @@ Y.cmd = (function () {
     if (!vf) { ui.toast('Open one of the 2D plots of the Spectra tab, zoom on the points, then run this again.', 'warn'); return; }
     // mask: the unmasked points in view; delete: every point in view, masked or not
     function scan() {
-      var list = sel(), total = 0, nMasked = 0, emptied = [], drawn = Y.plots.plotted(), unseen = 0, nUnseen = 0;
+      var list = sel(), total = 0, nMasked = 0, emptied = [], whole = true, drawn = Y.plots.plotted(), unseen = 0, nUnseen = 0;
       // emptied: datasets the action leaves with no unmasked point (every point deleted, or every unmasked one
-      // deleted or masked while masked points stay); unseen: points of nUnseen datasets the plot does not draw
+      // deleted or masked while masked points stay); whole: all of them have every point, masked or not, in the view;
+      // unseen: points of nUnseen datasets the plot does not draw
       var flags = list.map(function (ds) {
         var fl = flagsInView(ds, vf, remove), free = 0, freeIn = 0;
         total += fl.count;
@@ -513,27 +526,28 @@ Y.cmd = (function () {
           if (!ds.mask[k]) { free++; if (fl[k]) freeIn++; }
           if (fl[k] && ds.mask[k]) nMasked++;
         }
-        if (remove ? fl.count && (fl.count === ds.f.length || (free && freeIn === free)) : (fl.count && fl.count === free)) emptied.push(ds);
+        if (remove ? fl.count && (fl.count === ds.f.length || (free && freeIn === free)) : (fl.count && fl.count === free)) { emptied.push(ds); if (fl.count < ds.f.length) whole = false; }
         return fl;
       });
-      return { list: list, flags: flags, total: total, nMasked: nMasked, emptied: emptied,
+      return { list: list, flags: flags, total: total, nMasked: nMasked, emptied: emptied, whole: whole,
                rule: unseen ? ' The command acts on every selected dataset, here also on ' + plural(unseen, 'point') + ' of ' + plural(nUnseen, 'dataset') + ' not drawn on the plot.' : '',
                key: list.map(function (ds, i) { return ds.id + ':' + ds.f.length + ':' + flags[i].join(''); }).join('|') };
     }
     var sc = scan();
-    if (!sc.total) { ui.toast('No points of the selected datasets are inside the current view.', 'warn'); return; }
+    if (!sc.total) { ui.toast(inViewWhy(remove), 'warn'); return; }
     if (sc.emptied.length) {
-      var all = sc.emptied.length === sc.list.length;
-      var msg = all ? (remove ? 'Every unmasked point of the selected datasets is inside the view, so deleting would leave none.' : 'All ' + sc.total + ' unmasked points are inside the view.')
-                    : 'Every unmasked point of ' + listNames(sc.emptied) + ' is inside the view' + (remove ? ', so deleting would leave none.' : '.');
-      if (!(await ui.confirm(msg + sc.rule + ' Zoom on the points to ' + (remove ? 'delete' : 'mask') + ' first, or continue to ' + (remove ? 'delete' : 'mask') + ' all of them.', 'Continue', true, 'Every point is in view'))) return;
+      var all = sc.emptied.length === sc.list.length, whose = all && sc.list.length > 1 ? 'the selected datasets' : listNames(sc.emptied), one = sc.total === 1;
+      var msg = remove ? (sc.whole ? 'Every point of ' : 'Every unmasked point of ') + whose + ' is inside the view, so deleting would leave none.' :
+        one ? 'The only unmasked point of ' + whose + ' is inside the view.' :
+        all ? 'All ' + sc.total + ' unmasked points are inside the view.' : 'Every unmasked point of ' + whose + ' is inside the view.';
+      if (!(await ui.confirm(msg + sc.rule + ' Zoom on the points to ' + (remove ? 'delete' : 'mask') + ' first, or continue to ' + (remove ? 'delete ' : 'mask ') + (one ? 'it.' : 'all of them.'), 'Continue', true, remove ? 'Delete points' : 'Mask points'))) return;
       if (!idle()) return;
       var now = scan();
       if (now.key !== sc.key) { ui.toast('The selected datasets changed while the question was open. Nothing was changed; run the command again.', 'warn'); return; }
       sc = now;
     }
     if (remove) {
-      if (!(await ui.confirm('Delete ' + plural(sc.total, 'point') + (sc.nMasked ? ' (' + sc.nMasked + ' of them masked)' : '') + ' from ' + plural(touched(sc).length, 'dataset') + '?' + sc.rule + ' Unlike masked points, deleted points are removed from the dataset (Undo brings them back).', 'Delete points', true, 'Delete points'))) return;
+      if (!(await ui.confirm('Delete ' + (sc.nMasked === sc.total ? plural(sc.total, 'masked point') : plural(sc.total, 'point') + (sc.nMasked ? ' (' + sc.nMasked + ' of them masked)' : '')) + ' from ' + plural(touched(sc).length, 'dataset') + '?' + sc.rule + ' Unlike masked points, deleted points are removed from the dataset (Undo brings them back).', 'Delete points', true, 'Delete points'))) return;
       if (!idle()) return;
       var now2 = scan();
       if (now2.key !== sc.key) { ui.toast('The selected datasets changed while the question was open. Nothing was deleted; run the command again.', 'warn'); return; }
@@ -541,8 +555,8 @@ Y.cmd = (function () {
       snapshot('delete points');
       sc.list.forEach(function (ds, i) { Y.dataops.removePoints(ds, sc.flags[i]); });
     } else { snapshot('mask'); sc.list.forEach(function (ds, i) { for (var k = 0; k < ds.mask.length; k++) if (sc.flags[i][k]) ds.mask[k] = 1; }); }
-    changed(touched(sc), !remove);
-    ui.toast((remove ? 'Deleted ' : 'Masked ') + plural(sc.total, 'point') + ' in ' + plural(touched(sc).length, 'dataset') + '.' + sc.rule, 'ok');
+    var also = pointsChanged(touched(sc), !remove);
+    ui.toast((remove ? 'Deleted ' : 'Masked ') + plural(sc.total, 'point') + ' in ' + plural(touched(sc).length, 'dataset') + '.' + sc.rule + also, 'ok');
   }
 
   // mask>>f1&f2: the unmasked points between two frequencies, whatever the plot shows. The way to mask points without
@@ -565,13 +579,13 @@ Y.cmd = (function () {
                key: list.map(function (ds, i) { return ds.id + ':' + ds.f.length + ':' + flags[i].join(''); }).join('|') };
     }
     var sc = scan();
-    if (!sc.total) { ui.toast('No unmasked point of the selected datasets from ' + range + '.', 'warn'); return; }
+    if (!sc.total) { ui.toast(Y.state.noPoints(sc.list) || 'No unmasked point of the selected datasets is in the range from ' + range + '. Give another range.', 'warn'); return; }
     if (sc.emptied.length) {
-      var all = sc.emptied.length === sc.list.length;
-      var msg = all ? 'All ' + sc.total + ' unmasked points are from ' + range + '.'
-                    : 'Every unmasked point of ' + listNames(sc.emptied) + ' is from ' + range + '.';
-      if (!(await ui.confirm(msg + ' Fits and analyses of ' + (all ? 'these datasets' : plural(sc.emptied.length, 'dataset')) + ' would have no points left. Narrow the range, or continue to mask them all.',
-                             'Continue', true, 'Every point is in the range'))) return;
+      var n = sc.emptied.length, all = n === sc.list.length, whose = listNames(sc.emptied), one = sc.total === 1;
+      var msg = (one ? 'The only unmasked point of ' + whose + ' is' : all ? 'All ' + sc.total + ' unmasked points are' : 'Every unmasked point of ' + whose + ' is') + ' in the range from ' + range + '.';
+      // the analyses use masked points, unless Settings says otherwise
+      if (!(await ui.confirm(msg + ' Fits' + (S.settings.analysisMasked ? ' and analyses' : '') + ' of ' + (n === 1 ? 'this dataset' : 'these ' + n + ' datasets') +
+                             ' would have no points left. Narrow the range, or continue to mask ' + (one ? 'it.' : 'them all.'), 'Continue', true, 'Mask points'))) return;
       // the datasets, the selection or a fit may have changed while the question was open
       if (!idle()) return;
       var now = scan();
@@ -580,19 +594,19 @@ Y.cmd = (function () {
     }
     snapshot('mask');
     sc.list.forEach(function (ds, i) { for (var k = 0; k < ds.mask.length; k++) if (sc.flags[i][k]) ds.mask[k] = 1; });
-    changed(touched(sc), true);
-    ui.toast('Masked ' + plural(sc.total, 'point') + ' from ' + range + ' in ' + plural(touched(sc).length, 'dataset') + '.', 'ok');
+    var also = pointsChanged(touched(sc), true);
+    ui.toast('Masked ' + plural(sc.total, 'point') + ' from ' + range + ' in ' + plural(touched(sc).length, 'dataset') + '.' + also, 'ok');
   }
 
   function unmask() {
     if (!idle() || !haveSel()) return;
-    var list = sel(), n = 0;
-    // nothing masked: no restore point, and the fit results stay (changed() would clear them)
-    if (!anyMasked(list)) { ui.toast('No masked points in the selected datasets, so nothing was unmasked.', 'info'); return; }
+    var list = sel().filter(function (ds) { return anyMasked([ds]); }), n = 0;
+    // nothing masked: no restore point; a dataset without a masked point does not change
+    if (!list.length) { ui.toast('No masked points in the selected datasets, so nothing was unmasked.', 'info'); return; }
     snapshot('unmask');
     list.forEach(function (ds) { for (var k = 0; k < ds.mask.length; k++) { n += ds.mask[k]; ds.mask[k] = 0; } });
-    changed(list, true);
-    ui.toast(n ? 'Unmasked ' + plural(n, 'point') + '.' : 'No masked points in the selected datasets.', 'info');
+    var also = pointsChanged(list, true);
+    ui.toast('Unmasked ' + plural(n, 'point') + ' in ' + plural(list.length, 'dataset') + '.' + also, 'info');
   }
 
   // no question first: the status bar offers Undo for a few seconds (and Data, Undo or the Log restore it later)
@@ -906,7 +920,7 @@ Y.cmd = (function () {
           ', ' + r.checked + ' of ' + r.f.length + ' distinct-frequency points checked' +
           (r.gap ? ', gaps split the data into ' + r.ranges + ' independently normalized ranges' : ''));
         r.skippedRanges.forEach(function (sg) {
-          warnings.push(ds.name + ': NOT checked, ' + sg.n + ' points from ' + Y.plots.fmtF(sg.f0, 3) + ' to ' + Y.plots.fmtF(sg.f1, 3) +
+          warnings.push(ds.name + ': NOT checked, ' + plural(sg.n, 'point') + ' from ' + Y.plots.fmtF(sg.f0, 3) + ' to ' + Y.plots.fmtF(sg.f1, 3) +
             ' (' + sg.reason + '); omitted from zh_ output.');
         });
         (r.shortRanges || []).forEach(function (sg) {
@@ -929,7 +943,7 @@ Y.cmd = (function () {
       ui.toast('Z-HIT, measured |Z| against |Z| rebuilt from the phase. ' + lines.slice(0, 2).join('; ') + (lines.length > 2 ? ' …' : '') +
         '. New datasets zh_… contain only checked points and are selected with the originals.' +
         (warnings.length ? ' ' + plural(warnings.length, 'note') + ' on unchecked or short ranges; see Log.' : '') +
-        (failed ? ' ' + failed + ' datasets failed; see Log.' : '') +
+        (failed ? ' ' + plural(failed, 'dataset') + ' failed; see Log.' : '') +
         ' Deviations can also reflect noise, endpoints or sharp resonances; this is not a pass/fail test.', warnings.length || failed ? 'warn' : 'info');
     }
     ui.progress(0, src.length);
@@ -1006,7 +1020,8 @@ Y.cmd = (function () {
     if (r) return r;
     var vf = Y.plots.viewFor(Y.app.tab());
     if (!vf) return 'Open one of the 2D plots of the Spectra tab first.';
-    return anyInView(sel(), vf, withMasked) ? '' : withMasked ? 'No point of the selected datasets in the current view.' : 'No unmasked point of the selected datasets in the current view.';
+    return anyInView(sel(), vf, withMasked) ? '' : Y.state.noPoints(sel(), withMasked) ||
+      (withMasked ? 'No point' : 'No unmasked point') + ' of the selected datasets is in the current view. Zoom or pan to the points first.';
   }
   function fitWhy() {
     if (S.busy) return busyWhy();

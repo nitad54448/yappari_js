@@ -3,7 +3,8 @@
  *  calculations, as in Yappari). Model lines are smooth curves; residuals use the model at the data points.
  *  The two plots of a view share one frequency range, and a curve hidden on one is hidden on the other.
  *  Limits: with Autoscale (settings.plotAuto, one switch for all 2D views) each redraw takes them from the points
- *  (frame); without, they are held (drawView). A view whose limits are due takes them once more at its next redraw.
+ *  (frame); without, they are held (drawView). A view that is due takes them once more at its next redraw, unless the
+ *  user has zoomed it and it still has the same data.
  */
 Y.plots = (function () {
   'use strict';
@@ -11,9 +12,13 @@ Y.plots = (function () {
   var VIEWS = { nyq: ['nyq'], zr: ['zr', 'zrRes'], zi: ['zi', 'ziRes'], bode: ['mod', 'ph'], modulus: ['nzi', 'mim'], perm: ['eps', 'sig'] };
   function everyView() { return { nyq: true, zr: true, zi: true, bode: true, modulus: true, perm: true, d3: true }; }
   var S = Y.state.S, P = {}, current = 'nyq', raf = 0;
-  // dirty: to be redrawn when shown. due: to take its limits from the points at that redraw, even if Autoscale has been
-  // turned off since. resetLegend: to show the curves hidden in its legend again
+  // dirty: to be redrawn when shown. due: Autoscale was on when the view was drawn last or since (even for a moment, in
+  // another view), no dataset with points was selected since, or every dataset was replaced. resetLegend: to show the
+  // curves hidden in its legend again
   var dirty = everyView(), due = everyView(), resetLegend = everyView();
+  // the data of each view when it was drawn last (its datasets, and the range of the measured points of each plot), and the
+  // data the user zoomed or panned it on, null while its limits are those taken from the points
+  var drawnData = {}, zoomed = {};
   // the plot used last (zoom, pan or click) of each view: its rectangle counts for masking and deleting points
   var lastPlot = { nyq: 'nyq', zr: 'zr', zi: 'zi', bode: 'mod', modulus: 'nzi', perm: 'eps' };
 
@@ -280,6 +285,7 @@ Y.plots = (function () {
   // model curve. ε′ and σ′ get the range that covers both, as the log axis of either leaves out values of 0 or less.
   function frame(tab) {
     var ps = plotsOf(tab);
+    zoomed[tab] = null;
     Y.Plot2D.together(ps, function () {
       ps.forEach(function (p) { p.autoscale(true); });
       if (ps.length < 2) return;
@@ -301,7 +307,7 @@ Y.plots = (function () {
       // to zoom on: Autoscale stays on, for the data chosen next.
       p.o.onManualView = function () {
         if (S.settings.plotAuto && !ps.some(function (q) { return q.hasPoints(); })) { frame(tab); return; }
-        due[tab] = false;                                     // the view the user chose is kept by a redraw still to come
+        due[tab] = false; zoomed[tab] = drawnData[tab];       // the view the user chose is kept by a redraw still to come
         if (S.settings.plotAuto) Y.state.setSetting('plotAuto', false);
         if (other) other.setXView(p.view.x0, p.view.x1, true);
       };
@@ -309,7 +315,7 @@ Y.plots = (function () {
       p.o.onView = function () {
         if (!p.auto) return;                                  // the end of a zoom or pan: see onManualView
         if (!S.settings.plotAuto) Y.state.setSetting('plotAuto', true);
-        if (other) frame(tab);
+        frame(tab);
       };
       if (!other) return;
       p.o.onRescale = function () { frame(tab); };
@@ -344,11 +350,11 @@ Y.plots = (function () {
     if (sel3) sel3.addEventListener('change', function () { Y.state.setSetting('view3d', sel3.value); });
 
     // every dataset replaced (a project opened, or that undone; all deleted, then a file read): limits held for the
-    // earlier ones would leave the new ones out of sight, so every view takes its limits once more
+    // earlier ones would leave the new ones out of sight, so every view is due
     var known = new Set();
     Y.bus.on('datasets', function () {
-      if (S.datasets.length && !S.datasets.some(function (d) { return known.has(d.id); })) due = everyView();
-      if (S.datasets.length) known = new Set(S.datasets.map(function (d) { return d.id; }));
+      if (!S.datasets.some(function (d) { return known.has(d.id); })) due = everyView();
+      known = new Set(S.datasets.map(function (d) { return d.id; }));
     });
     ['selection', 'datasets', 'model'].forEach(function (ev) { Y.bus.on(ev, function () { refresh(true); }); });
     ['data', 'params', 'stats', 'theme'].forEach(function (ev) { Y.bus.on(ev, function () { refresh(false); }); });
@@ -414,23 +420,43 @@ Y.plots = (function () {
 
   function residLabel(part, uz) { return S.settings.resid === 'rel' ? part + ' − calc /%|Z|' : part + ' − calc' + (uz || ' /Ω'); }
 
+  function idsOf(list) { return list.map(function (ds) { return ds.id; }).sort().join(); }      // the same in any order
   // reset: the datasets drawn or the circuit may have changed. Then the curves hidden in the legends are shown again; any
   // other change (values, masks, names, order, settings) leaves them hidden.
   var shown = null;
   function refresh(reset) {
     if (reset) {
-      var now = plotted().map(function (ds) { return ds.id; }).sort().join() + ' ' + S.model.cdc;
+      var now = idsOf(plotted()) + ' ' + S.model.cdc;
       if (now !== shown) { shown = now; resetLegend = everyView(); }
     }
     dirty = everyView();
     if (S.settings.plotAuto) due = everyView();
-    if (raf) return;
-    raf = requestAnimationFrame(function () { raf = 0; render(current); });
+    if (!raf) raf = requestAnimationFrame(redraw);
+  }
+  // The view on screen, in the next frame. When no dataset with points is selected by then, that view is empty and takes
+  // the limits of what comes next; the others, which are not drawn now, are due. A selection that is empty only in
+  // between (while Undo or Open project replaces the datasets) does not count.
+  function redraw() {
+    raf = 0;
+    if (!plotted().some(function (ds) { return ds.f.length; })) due = everyView();
+    render(current);
   }
 
   // the setting that gives the y axis of a plot its unit, where one does, and what it was when the plot was drawn
   function unitOf(k) { return k === 'ph' ? S.settings.phase : k === 'zrRes' || k === 'ziRes' ? S.settings.resid : ''; }
   var drawnUnit = {};
+  // the factor that converts the y axis of plot k from the unit it was drawn in: 0 when there is none, for the residuals
+  // (each % has its own |Z|). Notes the unit of now
+  function newUnit(k) {
+    var was = drawnUnit[k], unit = drawnUnit[k] = unitOf(k);
+    return was === unit ? 1 : k !== 'ph' ? 0 : unit === 'rad' ? Math.PI / 180 : 180 / Math.PI;
+  }
+  // whether the measured points of a plot have the range they had, a, now b, with y in another unit by the factor c (the
+  // tolerance is for round-off of the conversion); both null: no point that can be drawn, then as now
+  function sameRange(a, b, c) {
+    function near(u, v) { return Math.abs(u - v) <= 1e-9 * (Math.abs(u) + Math.abs(v)); }
+    return a && b ? near(a.x0, b.x0) && near(a.x1, b.x1) && near(a.y0 * c, b.y0) && near(a.y1 * c, b.y1) : a === b;
+  }
 
   // the series of the plots of a 2D view, from top to bottom
   function seriesOf(tab, list) {
@@ -438,45 +464,61 @@ Y.plots = (function () {
     return VIEWS[tab].map(function (k) { return build(k === 'ph' ? 'phase' : k, list).main; });
   }
 
-  // A 2D view with new series. Its limits are taken from the points with Autoscale on, when they are due, and when the
-  // view had no point until now. Otherwise they are held, and only a plot that had no point until now (residuals of a
-  // new circuit, C′ after inductive data) gets a y range, for its points in the frequency range held.
+  // A 2D view with new series. Its limits are taken from the points with Autoscale on, when the view was empty until now,
+  // and when it is due, unless the user has zoomed it and the zoom is still good. Otherwise they are held, those of θ
+  // converted when its unit has changed.
+  // A zoom is good while the view has the data it had when it was drawn last: the same datasets, with the same range of
+  // measured points in the first of its plots that can draw any. When other data were chosen after the zoom, with the view
+  // on screen, a measured point of them must be in the frame of that plot, too; when none is, the view takes their limits.
+  // In a view held, a plot takes a new y range, for its points in the frequency range held, when it was empty until now
+  // (residuals of a first circuit; C′ after inductive data, without a circuit), when its unit cannot be converted
+  // (residuals), and when the view is due and only the points of this plot have another range (residuals after a fit, θ
+  // after a change of sign of Zi).
   function drawView(tab, list) {
     var ps = plotsOf(tab), series = seriesOf(tab, list), had = ps.map(function (p) { return p.hasPoints(true); }), from = ps[had.indexOf(true)];
-    var hold = !!from && !S.settings.plotAuto && !due[tab], x0 = hold && from.view.x0, x1 = hold && from.view.x1;
-    due[tab] = false;
+    var x0 = from && from.view.x0, x1 = from && from.view.x1, conv = VIEWS[tab].map(newUnit);
     Y.Plot2D.together(ps, function () {
       if (resetLegend[tab]) ps.forEach(function (p) { p.hidden.clear(); });
       resetLegend[tab] = false;
-      ps.forEach(function (p, i) {
-        var k = VIEWS[tab][i], was = drawnUnit[k], unit = unitOf(k), keepY = had[i];
-        drawnUnit[k] = unit;
-        p.auto = false;
-        p.setSeries(series[i], true);
-        if (!hold) return;
-        // limits held in another unit: those of θ are converted, those of residuals (each % has its own |Z|) fitted again
-        if (was !== unit && k === 'ph') { var c = unit === 'rad' ? Math.PI / 180 : 180 / Math.PI; p.view.y0 *= c; p.view.y1 *= c; }
-        else if (was !== unit) keepY = false;
-        p.setXView(x0, x1, keepY);
+      ps.forEach(function (p, i) { p.auto = false; p.setSeries(series[i], true); });
+      var has = ps.map(function (p) { return p.hasPoints(true); }), again = due[tab] && has.indexOf(true) >= 0;
+      var last = drawnData[tab], now = drawnData[tab] = { ids: idsOf(list), range: ps.map(function (p) { return p.measured(); }) };
+      due[tab] = S.settings.plotAuto;
+      function good() {
+        var i = Math.max(0, now.range.findIndex(Boolean)), z = zoomed[tab];       // plot i: the upper one, or σ′. Its unit does not change
+        function same(d) { return d.ids === now.ids && sameRange(d.range[i], now.range[i], 1); }
+        return !!z && same(last) && (same(z) || ps[i].inFrame());
+      }
+      if (!from || S.settings.plotAuto || (again && !good())) frame(tab);
+      else ps.forEach(function (p, i) {
+        var c = conv[i] || 1, fitY = has[i] && (!had[i] || !conv[i] || (again && !sameRange(last.range[i], now.range[i], c)));
+        if (fitY) p.autoscale(true); else { p.view.y0 *= c; p.view.y1 *= c; }      // autoscale: for a range held without a point
+        p.setXView(x0, x1, !fitY);
       });
-      if (!hold) frame(tab);
       ps.forEach(function (p) { p.auto = S.settings.plotAuto; });
     });
+  }
+
+  // why the datasets drawn show no point, and what to do instead; '' when they do. masked: masked points count too.
+  // "Datasets drawn at most" is the reason only when a selected dataset that is not drawn has a point to show
+  function noneDrawn(list, masked) {
+    return Y.state.noPoints(list, masked) && (Y.state.noPoints(Y.state.selected(), masked) ||
+      'The datasets drawn have no points to show. Raise “Datasets drawn at most” (Settings tab, Plots), or select other datasets.');
   }
 
   function render(tab) {
     if (!tab || !dirty[tab]) return;
     dirty[tab] = false;
-    var list = plotted();
+    var list = plotted(), none = list.length ? noneDrawn(list, true) : '';
     var u = Y.state.zUnitOf(list), uz = u ? ' /' + u : ' (mixed units)';     // unit of Z (normalization)
     P.nyq.o.xlabel = 'Zr' + uz; P.nyq.o.ylabel = '−Zi' + uz; P.zr.o.ylabel = 'Zr' + uz; P.zi.o.ylabel = 'Zi' + uz; P.mod.o.ylabel = '|Z|' + uz;
     P.nzi.o.ylabel = '−Zi' + uz; P.mim.o.ylabel = modulusLabel(u); P.ph.o.ylabel = phaseLabel();
     P.eps.o.ylabel = permLabel(u); P.sig.o.ylabel = condLabel(u);
     P.zrRes.o.ylabel = residLabel('Zr', uz); P.ziRes.o.ylabel = residLabel('Zi', uz);
-    var empty = S.datasets.length ? 'Select one or more datasets.' : 'No data yet. Use File, drop files on this window, or type demo in the command line below.';
+    var empty = none || (S.datasets.length ? 'Select one or more datasets.' : 'No data yet. Use File, drop files on this window, or type demo in the command line below.');
     [P.nyq, P.zr, P.zi, P.mod, P.nzi, P.eps].forEach(function (p) { p.o.empty = empty; });
     if (tab === 'nyq') P.nyq.notes = S.settings.showLabels ? notesFor(list) : [];
-    if (tab === 'd3') P.d3.setData(data3d(list)); else drawView(tab, list);
+    if (tab === 'd3') P.d3.setData(data3d(list)); else drawView(tab, none ? [] : list);
     showNote(tab);
   }
 
@@ -516,13 +558,14 @@ Y.plots = (function () {
     var u = Y.state.zUnitOf(list), uz = u ? ' /' + u : ' (mixed units)';
     var zl = { nyq: '−Zi' + uz, nyqcalc: '−Zi calc' + uz, zr: 'Zr' + uz, zi: 'Zi' + uz, zrdiff: 'Zr − calc' + uz, zidiff: 'Zi − calc' + uz }[mode];
     var empty = !list.length ? 'Select datasets to see them in 3D.' : needCalc && !S.model.prog ? 'Build a circuit in the Model tab for this 3D view.' :
-      !xs.length ? 'The selected datasets have no unmasked points. Unmask them in the Data menu.' : '';
+      xs.length ? '' : noneDrawn(list);
     return { x: xs, y: ys, z: zs, xlog: fBased, empty: empty, labels: { x: fBased ? 'f /Hz' : 'Zr' + uz, y: 'dataset', z: zl } };
   }
 
+  // the tab on screen, also one without plots: then none is drawn, and the changes wait until a view is shown again
   function show(tab) {
     current = tab;
-    if (dirty[tab]) { if (!raf) raf = requestAnimationFrame(function () { raf = 0; render(current); }); } else showNote(tab);
+    if (!dirty[tab]) showNote(tab); else if (!raf) raf = requestAnimationFrame(redraw);
   }
 
   // the 2D plots of a tab, from top to bottom
@@ -540,7 +583,7 @@ Y.plots = (function () {
     if (tab === 'drt') { var open = parts.filter(function (p) { return p.canvas.offsetParent !== null; }); if (open.length) parts = open; }
     var groups = [], seen = new Set();
     parts.forEach(function (p) { p.legendGroups().forEach(function (g) { if (!seen.has(g.group)) { seen.add(g.group); groups.push(g); } }); });
-    if (!groups.length) { Y.ui.toast(tab === 'd3' ? 'The 3D view has no series to hide.' : 'Nothing is plotted yet. Select a dataset first.', 'warn'); return; }
+    if (!groups.length) { Y.ui.toast(tab === 'd3' ? 'The 3D view has no series to hide.' : parts[0].o.empty, 'warn'); return; }          // why the plot is empty
     Y.ui.prompt('Show or hide series', groups.map(function (g, i) { return { key: 'g' + i, label: g.name, type: 'checkbox', value: !g.off, boxFirst: true }; }), 'Apply',
       'Ticked series are drawn. This is the same as clicking their entry in the legend of the plot.').then(function (v) {
       if (!v) return;

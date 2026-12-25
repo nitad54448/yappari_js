@@ -5,6 +5,8 @@
  *
  *  Dataset: { id, name, f, zr, zi (Float64Array), mask (Uint8Array, 1 = left out of fits only, drawn hollow),
  *             p: {name: value}, fit: {name: bool}, stats: null | {...}, calc/curve: cached model values }
+ *  stats: the result of the last fit. After a global fit it has globalIds, the ids of all the datasets of that fit (one
+ *  array for all its results); a project file lists them once per fit (globalFits), as positions among its datasets.
  *  Every dataset holds its own parameter values for the one circuit; limits and the global-fit
  *  "shared" flags are per parameter name, for all datasets (as in Yappari).
  */
@@ -454,7 +456,7 @@ Y.state = (function () {
   function cleanStats(st) {
     var out = {}, isNum = function (v) { return typeof v === 'number' && isFinite(v); };
     STAT_NUM.forEach(function (k) { if (k in st) out[k] = isNum(st[k]) ? st[k] : NaN; });
-    ['n', 'iter', 'maxIter', 'tol'].forEach(function (k) { if (isNum(st[k])) out[k] = st[k]; });
+    ['n', 'iter', 'maxIter', 'tol', 'globalFit'].forEach(function (k) { if (isNum(st[k])) out[k] = st[k]; });
     ['msg', 'method', 'weight', 'sigma'].forEach(function (k) { if (typeof st[k] === 'string') out[k] = st[k].slice(0, 2000); });
     ['ok', 'global'].forEach(function (k) { if (typeof st[k] === 'boolean') out[k] = st[k]; });
     [['se', isNum], ['bound', function (v) { return v === true; }]].forEach(function (e) {
@@ -532,12 +534,25 @@ Y.state = (function () {
                p: ownCopy(r.p), fit: ownCopy(r.fit), norm: r.norm == null ? null : ownCopy(r.norm),
                stats: r.stats ? cleanStats(r.stats) : null };
     });
+    // the datasets of each global fit. A file saved before 1.75 does not list them: there the results with the same χ² of
+    // the whole fit belong to one
+    var listed = (Array.isArray(doc.globalFits) ? doc.globalFits : []).map(function (at) {
+      return Array.isArray(at) ? at.filter(function (i) { return Number.isInteger(i) && i >= 0 && i < raws.length; }) : [];
+    }), fits = listed.slice(), byChi2 = new Map();
+    raws.forEach(function (r, i) {
+      var st = r.stats, k;
+      if (!st || !st.global || listed[st.globalFit]) return;
+      k = byChi2.get(st.globalChi2red);
+      if (k == null) byChi2.set(st.globalChi2red, k = fits.push([]) - 1);
+      st.globalFit = k;
+      fits[k].push(i);
+    });
     // the Log saved with the project ({ t, kind, msg }); it only informs, so unreadable lines are left out
     var KINDS = ['info', 'ok', 'warn', 'err', 'cmd'];
     var log = (Array.isArray(doc.log) ? doc.log : []).filter(function (e) {
       return isObj(e) && typeof e.msg === 'string' && typeof e.t === 'string' && !isNaN(Date.parse(e.t));
     }).slice(-5000).map(function (e) { return { t: e.t, kind: KINDS.indexOf(e.kind) >= 0 ? e.kind : 'info', msg: e.msg.slice(0, 2000) }; });
-    return { settings: settings, elements: elements, tree: tree, limits: limits, shared: shared, raws: raws, log: log };
+    return { settings: settings, elements: elements, tree: tree, limits: limits, shared: shared, raws: raws, globalFits: fits, log: log };
   }
 
   // replaces the circuit, datasets and settings with a project from prepareProject (does not throw)
@@ -549,6 +564,12 @@ Y.state = (function () {
     S.datasets = []; S.sel.clear(); S.focus = null;
     setModel(pj.tree, { limits: pj.limits, shared: pj.shared, quiet: true });
     S.datasets = pj.raws.map(makeDataset);
+    var fits = pj.globalFits.map(function (at) { return at.map(function (i) { return S.datasets[i].id; }); });
+    S.datasets.forEach(function (ds) {
+      if (!ds.stats || !ds.stats.global) return;
+      ds.stats = Object.assign({}, ds.stats, { globalIds: fits[ds.stats.globalFit] });
+      delete ds.stats.globalFit;
+    });
     Y.bus.emit('settings', '*'); Y.bus.emit('model'); Y.bus.emit('datasets');
     selectIds(S.datasets.length ? [S.datasets[0].id] : []);
   }
@@ -631,6 +652,14 @@ Y.state = (function () {
     return w.charAt(0).toUpperCase() + w.slice(1) + ' is running. Wait for it to finish' + (w === 'the model search' ? ', or press Stop in its window.' : '.');
   }
 
+  // why there is nothing to see, or to mask, in these selected datasets, and what to do instead; '' when there is.
+  // masked: masked points count too
+  function noPoints(list, masked) {
+    if (!list.some(function (ds) { return ds.f.length; })) return 'The selected datasets have no points. Select other datasets.';
+    return masked || list.some(function (ds) { return ds.mask.indexOf(0) >= 0; }) ? '' :
+      'The selected datasets have no unmasked points. Unmask them in the Data menu.';
+  }
+
   return {
     partsFor: partsFor, setFocus: setFocus, S: S, defaults: defaults, cleanSettings: cleanSettings, validSetting: validSetting, LIMITS: LIMITS, restore: restore, store: store, load: load,
     setSetting: setSetting, resetSettings: resetSettings, replaceSettings: replaceSettings, saveElementOverrides: saveElementOverrides,
@@ -641,7 +670,7 @@ Y.state = (function () {
     selectIds: selectIds, toggle: toggle, range: range, selectAll: selectAll, selected: selected, first: first,
     vector: vector, setParam: setParam, setFit: setFit, copyParams: copyParams, applyResult: applyResult,
     invalidate: invalidate, invalidateAll: invalidateAll, calcFor: calcFor, curveFor: curveFor,
-    bounds: bounds, unmasked: unmasked, fitData: fitData, sigmaFor: sigmaFor, jobFor: jobFor, jobMeta: jobMeta, fitSummary: fitSummary, loadProject: loadProject, prepareProject: prepareProject, commitProject: commitProject, setBusy: setBusy, busyText: busyText, fromRecord: fromRecord,
+    bounds: bounds, unmasked: unmasked, fitData: fitData, sigmaFor: sigmaFor, jobFor: jobFor, jobMeta: jobMeta, fitSummary: fitSummary, loadProject: loadProject, prepareProject: prepareProject, commitProject: commitProject, setBusy: setBusy, busyText: busyText, noPoints: noPoints, fromRecord: fromRecord,
     zUnit: zUnit, zUnitOf: zUnitOf, unitFor: unitFor, paramUnit: paramUnit, normText: normText, normalize: normalize,
     cleanName: cleanName, cleanStats: cleanStats
   };

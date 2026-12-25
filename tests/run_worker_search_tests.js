@@ -97,6 +97,8 @@ async function queue(){
  [global.Worker,Y.pool,console.warn]=keep;Y.fit.run=run;
  console.log('PASS queue: new jobs from results, no waiting, failures, Stop, errors, main thread');
 }
+// A fit that never ends would end this file without an error, so the exit code says that something failed until the last check has passed
+process.exitCode=1;
 (async()=>{
  const jobs=Array.from({length:12},(_,id)=>({id})),seen=[];
  await Y.pool.fitMany(jobs,(r,i)=>seen.push([r.id,i]),null,{workerCount:8}).promise;
@@ -107,5 +109,5 @@ async function queue(){
  assert(p.stopped());
  await crashes();
  await queue();
- console.log('PASS worker budgets, parallel dispatch, indexed results, resize and cancellation');
+ console.log('PASS worker budgets, parallel dispatch, indexed results, resize and cancellation');process.exitCode=0;
 })().catch(e=>{console.error(e);process.exitCode=1});

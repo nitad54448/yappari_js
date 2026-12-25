@@ -66,6 +66,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
         return status(pg)
 
     print('3 columns:', read_menu('3 columns: f, Zr, Zi…', fixtures['cell']))
+    assert pg.text_content('#fit-target').startswith('1 of 1 dataset selected: '), pg.text_content('#fit-target')
     print('ZView:', read_menu('ZView .z / .txt…', os.path.join(FILES, 'Zview_txt_sample_00000.txt')))
     print('table:', read_menu('Table with column headers…', os.path.join(FILES, '3_columns_datafile.dat')))
     print('VersaStudio:', read_menu('VersaStudio .par…', os.path.join(FILES, 'type_VersaStudio.par')))
@@ -226,6 +227,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     pg.click('[data-tab="model"]'); pg.wait_for_timeout(300); shot(pg, 'a_contrib_model')
     pg.uncheck('#contrib-model')
     print('fit status:', pg.inner_text('#param-stats').replace('\n', ' | '))
+    assert pg.inner_text('#param-stats') == 'No fit result for these values and points.'
     pg.evaluate("""() => { const d = Y.state.first(); const sr = Array.from(d.zr, (v, k) => 0.01 * Math.hypot(d.zr[k], d.zi[k]) * (k < 30 ? NaN : 1));
         Y.state.addDatasets([{ name: 'with_sigma', f: d.f, zr: d.zr, zi: d.zi, sr: sr, si: sr, p: d.p, fit: d.fit }]); Y.state.setSetting('useSigma', true); }""")
     pg.evaluate("Y.app.showSide('fit')"); pg.click('#btn-fit'); pg.wait_for_timeout(100); pg.wait_for_function('!Y.state.S.busy', timeout=30000)
@@ -470,6 +472,25 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     pg.evaluate("Y.cmd.runCommand('mask')"); pg.wait_for_timeout(200)
     print('mask with a dataset hidden in the legend:', status(pg)); shot(pg, 'g_mask_hidden')
     assert 'The command acts on every selected dataset, here also on ' in status(pg), 'the message does not name the hidden dataset'
+    # a zoom outlasts a double-click and a new zoom in another view
+    pg.evaluate("Y.cmd.runCommand('unmask')"); select(one); open_view('zr'); box(spot('zr', 0.3, 0.2), spot('zr', 0.7, 0.8)); v = xrange('zr')
+    open_view('nyq', False); pg.mouse.dblclick(*spot('nyq', 0.5, 0.5)); pg.wait_for_timeout(350); on = auto(); box(spot('nyq', 0.2, 0.2), spot('nyq', 0.8, 0.8)); off = auto()
+    pg.evaluate("Y.app.showTab('zr')"); pg.wait_for_timeout(150)
+    print('zoom of Zr after a double-click and a zoom on Nyquist: log f %.2f to %.2f, before %.2f to %.2f' % tuple(xrange('zr') + v))
+    assert on == [True, True] and off == [False, False] and xrange('zr') == v, 'Autoscale turned on for a moment in another view undid a zoom'
+    # also in the view shown last, when that happens in a tab without plots
+    pg.evaluate("Y.app.showTab('model')")
+    for a in (True, False): pg.evaluate("a => Y.state.setSetting('plotAuto', a)", a); pg.wait_for_timeout(100)
+    pg.evaluate("Y.app.showTab('zr')"); pg.wait_for_timeout(150)
+    print('the same after Autoscale was on for a moment in the Model tab: log f %.2f to %.2f' % tuple(xrange('zr')))
+    assert xrange('zr') == v, 'a view drawn behind the Model tab lost its zoom'
+    # limits taken from other data when a view is shown again fit a window made narrower meanwhile
+    open_view('nyq'); open_view('zr'); select(two); open_view('zr', False); pg.set_viewport_size({'width': 900, 'height': 900}); pg.wait_for_timeout(200); open_view('nyq', False)
+    seen = pg.evaluate('''() => { const p = Y.plots._plots.nyq, b = p.box, s = p.series.find(s => s.ds), q = Array.from(s.x, (x, i) => p._xy(s, i));
+      return [q.filter(([x, y]) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1).length, q.length]; }''')
+    print('Nyquist shown again in a narrower window: %d of %d points in the frame' % tuple(seen)); shot(pg, 'g_nyq_narrower')
+    assert seen[0] == seen[1] > 0, 'the Nyquist limits do not fit the window'
+    pg.set_viewport_size({'width': 1440, 'height': 900}); pg.wait_for_timeout(200); open_view('zr', False)
     # a project opened with Autoscale off comes in its own limits
     pg.evaluate("""() => { const d = JSON.parse(Y.writers.projectJSON(Y.state.S)); d.datasets.forEach(s => ['zr', 'zi'].forEach(k => { s[k] = s[k].map(v => 1e4 * v); })); Y.state.loadProject(d); }"""); pg.wait_for_timeout(200)
     top = pg.evaluate('Y.plots._plots.zr.view.y1'); print('project opened with Autoscale off: %s, Zr up to %.3g' % (not auto()[0], top))

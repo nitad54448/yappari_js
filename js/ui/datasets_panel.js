@@ -10,6 +10,7 @@ Y.datasetsPanel = (function () {
   var S = Y.state.S, esc = Y.ui.esc, list = null, dragId = null, cursor = null;
   function $(s) { return document.querySelector(s); }
   function fmt(v) { return (typeof v === 'number' && isFinite(v)) ? v.toExponential(3) : '—'; }
+  function nameTip(d) { return d.name + ', ' + d.f.length + (d.f.length === 1 ? ' point' : ' points'); }
 
   function statusInfo(d) {
     var st = d.stats, ok = st && st.ok !== false && st.chi2w != null && isFinite(st.chi2w);
@@ -21,7 +22,7 @@ Y.datasetsPanel = (function () {
   function rowHTML(d) {
     var on = S.sel.has(d.id), s = statusInfo(d);
     return '<div class="ds' + (on ? ' on' : '') + '" id="ds-row-' + d.id + '" data-id="' + d.id + '" draggable="true" role="option" aria-selected="' + on + '">' +
-      '<i class="sw" style="--dataset-color:' + Y.plots.colorVar(d) + '"></i><span class="nm" title="' + esc(d.name) + ', ' + d.f.length + ' points">' + esc(d.name) + '</span>' +
+      '<i class="sw" style="--dataset-color:' + Y.plots.colorVar(d) + '"></i><span class="nm" title="' + esc(nameTip(d)) + '">' + esc(d.name) + '</span>' +
       (d.norm ? '<small class="du" title="Normalized: ' + esc(Y.state.normText(d.norm)) + '">' + (d.norm.type === 'factor' ? '×' + (+d.norm.k.toPrecision(4)) : Y.state.zUnit(d)) + '</small>' : '') +
       '<span class="st ' + s.cls + '" role="img" aria-label="' + esc(s.tip) + '" title="' + esc(s.tip) + '"></span></div>';
   }
@@ -194,7 +195,7 @@ Y.datasetsPanel = (function () {
         if (!row) return;
         var s = statusInfo(d), dot = row.querySelector('.st'), nm = row.querySelector('.nm');
         if (dot) { dot.className = 'st' + (s.cls ? ' ' + s.cls : ''); dot.setAttribute('aria-label', s.tip); dot.title = s.tip; }
-        if (nm) nm.title = d.name + ', ' + d.f.length + ' points';
+        if (nm) nm.title = nameTip(d);
       });
     }
     Y.bus.on('datasets', render);

@@ -74,7 +74,7 @@ Y.writers = (function () {
       out.push('');
       if (opts.drt && ds.drt) {
         var r = ds.drt, u = zu(ds.norm);
-        out.push('#drt ' + ds.name + ': ' + r.method + (r.method === 'gold' ? ', ' + r.iterations + ' iterations' : ', lambda ' + e(r.lambda)) +
+        out.push('#drt ' + ds.name + ': ' + r.method + (r.method === 'gold' ? ', ' + r.iterations + (r.iterations === 1 ? ' iteration' : ' iterations') : ', lambda ' + e(r.lambda)) +
                  ', data ' + r.source + ', Rinf ' + e(r.rinf) + ' ' + u + ', Rpol ' + e(r.rpol) + ' ' + u);
         out.push(['tau/s', 'f_tau/Hz', 'g(tau)', 'freq/Hz', 'drt_Zr', 'drt_Zi'].join(s));
         var nt = r.tau.length, nf = r.f.length;
@@ -130,6 +130,16 @@ Y.writers = (function () {
         if (!Number.isFinite(ds.p[n])) throw new Error(ds.name + ': non-finite parameter ' + n);
       });
     });
+    // results of a global fit name their datasets by position in the file (globalFits), as ids are only valid in this session
+    var at = new Map(state.datasets.map(function (ds, i) { return [ds.id, i]; })), fits = [];
+    function statsOf(ds) {
+      var st = ds.stats, out;
+      if (!st || !st.globalIds) return st || null;
+      out = Object.assign({}, st, { globalFit: fits.indexOf(st.globalIds) });
+      if (out.globalFit < 0) out.globalFit = fits.push(st.globalIds) - 1;
+      delete out.globalIds;
+      return out;
+    }
     var doc = {
       format: 'yappari-js-project', version: 1, saved: stamp(),
       settings: state.settings,
@@ -138,8 +148,9 @@ Y.writers = (function () {
       datasets: state.datasets.map(function (ds) {
         return { name: ds.name, f: arr(ds.f), zr: arr(ds.zr), zi: arr(ds.zi), mask: arr(ds.mask),
                  sr: ds.sr ? arr(ds.sr) : null, si: ds.si ? arr(ds.si) : null, notes: ds.notes || [],
-                 p: ds.p, fit: ds.fit, stats: ds.stats || null, norm: ds.norm || null };
+                 p: ds.p, fit: ds.fit, stats: statsOf(ds), norm: ds.norm || null };
       }),
+      globalFits: fits.map(function (ids) { return ids.filter(function (id) { return at.has(id); }).map(function (id) { return at.get(id); }); }),
       log: log || []
     };
     return JSON.stringify(doc);

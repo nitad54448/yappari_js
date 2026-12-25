@@ -241,7 +241,7 @@ Y.drtTab = (function () {
   }
 
   function describe(o) {
-    return (o.method === 'gold' ? 'Gold, ' + o.iterations + ' iterations' : 'Tikhonov, λ = ' + fmt(o.lambda)) +
+    return (o.method === 'gold' ? 'Gold, ' + o.iterations + (o.iterations === 1 ? ' iteration' : ' iterations') : 'Tikhonov, λ = ' + fmt(o.lambda)) +
       ', data ' + { both: 'Zr and Zi', im: 'Zi', re: 'Zr' }[o.source];
   }
 

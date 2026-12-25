@@ -91,15 +91,11 @@ Y.Plot3D = (function () {
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     c.fillStyle = bg; c.fillRect(0, 0, this.W, this.H);
     c.font = fs + font;
-    var has = this.data && this.data.x.length, L = has ? this.data.labels : null;
-    var label = 'Three-dimensional plot. ' + (has ? L.z + ' against ' + L.x + ' and ' + L.y + ', ' + this.data.x.length + ' points, coloured by ' + L.z + '. ' :
-      ((this.data && this.data.empty) || 'Select datasets to see them in 3D.') + ' ') + 'Keys: arrows rotate, plus and minus zoom, 0 resets the view.';
+    var has = this.data && this.data.x.length, L = has ? this.data.labels : null, empty = (this.data && this.data.empty) || 'Select datasets to see them in 3D.';
+    var label = 'Three-dimensional plot. ' + (has ? L.z + ' against ' + L.x + ' and ' + L.y + ', ' + has + (has === 1 ? ' point' : ' points') + ', coloured by ' + L.z + '. ' :
+      empty + ' ') + 'Keys: arrows rotate, plus and minus zoom, 0 resets the view.';
     if (label !== this._label) { this._label = label; this.canvas.setAttribute('aria-label', label); }
-    if (!this.data || !this.data.x.length) {
-      c.fillStyle = ink2; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText((this.data && this.data.empty) || 'Select datasets to see them in 3D.', this.W / 2, this.H / 2);
-      return;
-    }
+    if (!has) { c.fillStyle = ink2; Y.Plot2D.message(c, empty, this.W, this.W / 2, this.H / 2, T.fontSize); return; }
     var plotW = this.W - 90;
     this.cx = plotW / 2 + 10; this.cy = this.H / 2 + 10;
     this.scale = Math.min(plotW, this.H) * 0.3 * this.zoom;
