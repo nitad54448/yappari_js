@@ -1,13 +1,21 @@
 /*  The plot tabs. Only the visible tab is redrawn; the others are marked dirty.
  *  Selected datasets are decimated to "max plots" for display (all selected ones are still used in
  *  calculations, as in Yappari). Model lines are smooth curves; residuals use the model at the data points.
+ *  The two plots of a view share one frequency range, and a curve hidden on one is hidden on the other.
+ *  Limits: with Autoscale (settings.plotAuto, one switch for all 2D views) each redraw takes them from the points
+ *  (frame); without, they are held (drawView). A view whose limits are due takes them once more at its next redraw.
  */
 Y.plots = (function () {
   'use strict';
-  var S = Y.state.S, P = {}, current = 'nyq', dirty = { nyq: true, zr: true, zi: true, bode: true, modulus: true, perm: true, d3: true }, raf = 0;
-  var lastPlot = { zr: 'zr', zi: 'zi', bode: 'mod', modulus: 'nzi', perm: 'eps' };
-  // lastPlot: the plot used last in the views with two plots, for masking and to keep its x range
-  var resetLegend = { nyq: true, zr: true, zi: true, bode: true, modulus: true, perm: true, d3: true };
+  // the plots of each 2D view, from top to bottom
+  var VIEWS = { nyq: ['nyq'], zr: ['zr', 'zrRes'], zi: ['zi', 'ziRes'], bode: ['mod', 'ph'], modulus: ['nzi', 'mim'], perm: ['eps', 'sig'] };
+  function everyView() { return { nyq: true, zr: true, zi: true, bode: true, modulus: true, perm: true, d3: true }; }
+  var S = Y.state.S, P = {}, current = 'nyq', raf = 0;
+  // dirty: to be redrawn when shown. due: to take its limits from the points at that redraw, even if Autoscale has been
+  // turned off since. resetLegend: to show the curves hidden in its legend again
+  var dirty = everyView(), due = everyView(), resetLegend = everyView();
+  // the plot used last (zoom, pan or click) of each view: its rectangle counts for masking and deleting points
+  var lastPlot = { nyq: 'nyq', zr: 'zr', zi: 'zi', bode: 'mod', modulus: 'nzi', perm: 'eps' };
 
   function $(s) { return document.querySelector(s); }
   // dataset colours, in turn, from --series-1, --series-2 ... of style.css; colorVar gives the CSS form for HTML
@@ -127,19 +135,12 @@ Y.plots = (function () {
         if (n === 0 && ghost && !opts.report) Array.prototype.push.apply(main, ghostSeries(ds, kind, cv, col));
       }
       if (cv && (kind === 'zr' || kind === 'zi')) {
-        var calc = Y.state.calcFor(ds), rx = new Float64Array(idx.length), ry = new Float64Array(idx.length);
-        idx.forEach(function (kk, i) {
-          var obs = kind === 'zr' ? ds.zr[kk] : ds.zi[kk], mod = kind === 'zr' ? calc.re[kk] : calc.im[kk];
-          rx[i] = ds.f[kk];
-          ry[i] = rel ? 100 * (obs - mod) / Math.hypot(ds.zr[kk], ds.zi[kk]) : obs - mod;
-        });
+        var calc = Y.state.calcFor(ds), freqs = function (at) { return Float64Array.from(at, function (kk) { return ds.f[kk]; }); };
+        var resid = function (at) { return Float64Array.from(at, function (kk) { return Y.dataops.coords(ds, kk, kind + (rel ? 'Rel' : 'Res'), calc)[1]; }); };
         var rey = ey ? Float64Array.from(idx, function (kk, i) { return rel ? 100 * ey[i] / Math.hypot(ds.zr[kk], ds.zi[kk]) : ey[i]; }) : null;
-        res.push({ name: ds.name, group: ds.id, x: rx, y: ry, color: col, mode: 'markers', hover: true, ds: ds, idx: idx, size: 3, ey: rey, shape: shape });
-        if (midx.length) res.push({ name: ds.name, group: ds.id, x: Float64Array.from(midx, function (kk) { return ds.f[kk]; }),
-          y: Float64Array.from(midx, function (kk) {
-            var obs = kind === 'zr' ? ds.zr[kk] : ds.zi[kk], mod = kind === 'zr' ? calc.re[kk] : calc.im[kk];
-            return rel ? 100 * (obs - mod) / Math.hypot(ds.zr[kk], ds.zi[kk]) : obs - mod;
-          }), color: col, mode: 'markers', hollow: true, noAuto: true, hover: true, masked: true, ds: ds, idx: midx, size: 3, shape: shape });
+        res.push({ name: ds.name, group: ds.id, x: freqs(idx), y: resid(idx), color: col, mode: 'markers', hover: true, ds: ds, idx: idx, size: 3, ey: rey, shape: shape });
+        if (midx.length) res.push({ name: ds.name, group: ds.id, x: freqs(midx), y: resid(midx), color: col, mode: 'markers', hollow: true, noAuto: true,
+                                    hover: true, masked: true, ds: ds, idx: midx, size: 3, shape: shape });
       }
     });
     return { main: main, res: res };
@@ -273,137 +274,99 @@ Y.plots = (function () {
     Y.ui.toast((at >= 0 ? 'Removed' : 'Added') + ' the label at ' + fmtF(fk) + ' in ' + ds.name + '.', 'info');
   }
 
-  function viewChanged(p) {
-    if (S.settings.plotAuto !== p.auto) Y.state.setSetting('plotAuto', p.auto);
-  }
-
-  // align (Zr, Zi, and ε′ with σ′): gives both plots one x range in auto. For Zr and Zi, b is the residual plot under a,
-  // whose x range comes from a; autoscale of b (double-click, 0) is then an autoscale of both, not the range of b alone
-  function linkX(a, b, align) {
-    function link(from, to, v) {
-      var keepY = !S.settings.plotAuto;
-      viewChanged(from);
-      if (!to || !v || v.x0 === undefined) return;
-      to.setXView(v.x0, v.x1, keepY);
-      to.auto = S.settings.plotAuto;
-    }
-    a.o.onView = function (v) { if (align && a.auto) { viewChanged(a); align(); } else link(a, b, v); };
-    b.o.onView = function (v) {
-      if (align && b.auto) { viewChanged(b); a.autoscale(true); align(); } else link(b, a, v);
-    };
-  }
-
-  // a series hidden from the legend of one of two linked plots is hidden on the other too (Zr or Zi and its
-  // residuals, |Z| and phase, -Zi and M″, ε′ and σ′), as Show or hide series… does; after: re-aligns the two plots
-  function linkHide(a, b, after) {
-    function link(to) {
-      return function (g, off) {
-        if (g == null) to.hidden.clear(); else if (off) to.hidden.add(g); else to.hidden.delete(g);
-        if (to.auto) to.autoscale(true); else to.draw();
-        if (after) after();
-      };
-    }
-    a.o.onHide = link(b); b.o.onHide = link(a);
-  }
-
-  // the residual plot under Zr or Zi shares its x axis: its own autoscale would place the points from the residual
-  // series alone, which need not span what the plot above shows (masked points, a model curve past the data)
-  function alignRes(main, res) {
-    if (!main.view || !res.view) return;
-    var auto = main.auto;
-    res.setXView(main.view.x0, main.view.x1, !auto);   // in auto, y is fitted to the residuals in that x range
-    res.auto = auto;
-  }
-
-  // ε′ and σ′: a log axis leaves out values of 0 or less, so each plot alone may span fewer points than the other; both
-  // get the range that covers both
-  function alignPerm() {
-    var both = [P.eps, P.sig], x0 = Infinity, x1 = -Infinity;
-    if (!P.eps.view || !P.sig.view) return;
-    both.forEach(function (p) {
-      if (p.auto) p.autoscale(true);
-      // a plot with no point to draw has a view of its own that means nothing; masked points count, as in autoscale
-      if (!p.visibleSeries().some(function (s) { return Array.prototype.some.call(s.y, function (v) { return v > 0; }); })) return;
-      x0 = Math.min(x0, p.view.x0); x1 = Math.max(x1, p.view.x1);
+  // ---------------------------------------------------------------- limits, and the links between the plots of a view
+  // The limits from the points, as Autoscale does: each plot by itself, then one frequency range for both, that of the
+  // upper plot. The range of the lower one alone could be shorter: θ has no contributions, and the residuals have no
+  // model curve. ε′ and σ′ get the range that covers both, as the log axis of either leaves out values of 0 or less.
+  function frame(tab) {
+    var ps = plotsOf(tab);
+    Y.Plot2D.together(ps, function () {
+      ps.forEach(function (p) { p.autoscale(true); });
+      if (ps.length < 2) return;
+      // a plot with no point to see has a range of its own that means nothing
+      var by = tab === 'perm' ? ps.filter(function (p) { return p.hasPoints(); }) : [ps[0]];
+      if (!by.length) by = ps;
+      var x0 = Math.min.apply(null, by.map(function (p) { return p.view.x0; })), x1 = Math.max.apply(null, by.map(function (p) { return p.view.x1; }));
+      ps.forEach(function (p) { p.setXView(x0, x1); p.auto = true; });
     });
-    if (x0 < x1) both.forEach(function (p) { var auto = p.auto; p.setXView(x0, x1, !auto); p.auto = auto; });
   }
 
-  // one x range for the two plots of Zr, Zi and ε′, σ′: from the data in auto, and when the plot used last had no curve
-  // before this redraw (fresh), so its view means nothing. Otherwise the view was chosen by the user and is kept: the
-  // other plot takes the x range of the plot used last, which a redraw may find changed before onView passed it on.
-  function alignTab(tab, fresh) {
-    var pair = { zr: [P.zr, P.zrRes], zi: [P.zi, P.ziRes], perm: [P.eps, P.sig] }[tab];
-    if (!pair) return;
-    if (S.settings.plotAuto || fresh) {
-      if (tab === 'perm') alignPerm(); else alignRes(pair[0], pair[1]);
-      return;
-    }
-    var from = P[lastPlot[tab]], to = from === pair[0] ? pair[1] : pair[0];
-    if (from.view && to.view) to.setXView(from.view.x0, from.view.x1, true);
+  function link(tab) {
+    var ps = plotsOf(tab);
+    ps.forEach(function (p, i) {
+      var other = ps[1 - i];                                  // undefined on the Nyquist view, which has one plot
+      p.o.onInteract = function () { lastPlot[tab] = VIEWS[tab][i]; };
+      // Each step of a zoom or pan turns Autoscale off, and the other plot takes the new frequency range at once: a
+      // redraw, or a zoom on the other plot, may come before the user pauses. Without a point to see there is nothing
+      // to zoom on: Autoscale stays on, for the data chosen next.
+      p.o.onManualView = function () {
+        if (S.settings.plotAuto && !ps.some(function (q) { return q.hasPoints(); })) { frame(tab); return; }
+        due[tab] = false;                                     // the view the user chose is kept by a redraw still to come
+        if (S.settings.plotAuto) Y.state.setSetting('plotAuto', false);
+        if (other) other.setXView(p.view.x0, p.view.x1, true);
+      };
+      // double-click, 0 or Home: Autoscale on again, for both plots
+      p.o.onView = function () {
+        if (!p.auto) return;                                  // the end of a zoom or pan: see onManualView
+        if (!S.settings.plotAuto) Y.state.setSetting('plotAuto', true);
+        if (other) frame(tab);
+      };
+      if (!other) return;
+      p.o.onRescale = function () { frame(tab); };
+      // a legend click on one plot counts for both, as Show or hide series… does
+      p.o.onHide = function (g, off) {
+        if (g == null) { other.hidden.clear(); return; }      // the autoscale that follows draws both
+        if (off) other.hidden.add(g); else other.hidden.delete(g);
+        if (p.auto) frame(tab); else other.draw();
+      };
+    });
   }
 
   function init() {
     var lm = S.settings.legendMax;
     P.nyq = new Y.Plot2D($('#nyq-host'), { xlabel: 'Zr /Ω', ylabel: '−Zi /Ω', equal: S.settings.nyqEqual, square: !!S.settings.nyqSquare, tooltip: tooltip, legend: S.settings.nyqLegend, legendMax: lm, empty: 'Select one or more datasets.',
                                            onPointClick: toggleNote, pointClickActive: function () { return clickLabels; } });
-    P.zr = new Y.Plot2D($('#zr-host'), { xlog: true, ylabel: 'Zr /Ω', tooltip: tooltip, legendMax: lm, empty: 'Select one or more datasets.',
-                                         onInteract: function () { lastPlot.zr = 'zr'; } });
-    P.zrRes = new Y.Plot2D($('#zr-res'), { xlog: true, xlabel: 'f /Hz', ylabel: residLabel('Zr'), legend: false, tooltip: tooltip,
-                                           onInteract: function () { lastPlot.zr = 'zrRes'; } });
-    P.zi = new Y.Plot2D($('#zi-host'), { xlog: true, ylabel: 'Zi /Ω', tooltip: tooltip, legendMax: lm, empty: 'Select one or more datasets.',
-                                         onInteract: function () { lastPlot.zi = 'zi'; } });
-    P.ziRes = new Y.Plot2D($('#zi-res'), { xlog: true, xlabel: 'f /Hz', ylabel: residLabel('Zi'), legend: false, tooltip: tooltip,
-                                           onInteract: function () { lastPlot.zi = 'ziRes'; } });
-    P.mod = new Y.Plot2D($('#mod-host'), { xlog: true, ylog: true, ylabel: '|Z| /Ω', tooltip: tooltip, legendMax: lm, empty: 'Select one or more datasets.',
-                                           onInteract: function () { lastPlot.bode = 'mod'; } });
-    P.ph = new Y.Plot2D($('#ph-host'), { xlog: true, xlabel: 'f /Hz', ylabel: phaseLabel(), legend: false, tooltip: tooltip,
-                                         onInteract: function () { lastPlot.bode = 'ph'; } });
-    P.nzi = new Y.Plot2D($('#nzi-host'), { xlog: true, ylabel: '−Zi /Ω', tooltip: tooltip, legendMax: lm, empty: 'Select one or more datasets.',
-                                           onInteract: function () { lastPlot.modulus = 'nzi'; } });
-    P.mim = new Y.Plot2D($('#mim-host'), { xlog: true, xlabel: 'f /Hz', ylabel: modulusLabel('Ω'), legend: false, tooltip: tooltipWith('mim', modulusLabel),
-                                           onInteract: function () { lastPlot.modulus = 'mim'; } });
-    P.eps = new Y.Plot2D($('#eps-host'), { xlog: true, ylog: true, ylabel: permLabel('Ω'), tooltip: tooltipWith('eps', permLabel), legendMax: lm, empty: 'Select one or more datasets.',
-                                           onInteract: function () { lastPlot.perm = 'eps'; } });
-    P.sig = new Y.Plot2D($('#sig-host'), { xlog: true, ylog: true, xlabel: 'f /Hz', ylabel: condLabel('Ω'), legend: false, tooltip: tooltipWith('sig', condLabel),
-                                           onInteract: function () { lastPlot.perm = 'sig'; } });
-    Object.keys(P).forEach(function (k) {
-      P[k].o.onView = function () { viewChanged(P[k]); };
-      P[k].o.onManualView = function () { viewChanged(P[k]); };
-    });
-    linkX(P.zr, P.zrRes, function () { alignTab('zr'); }); linkX(P.zi, P.ziRes, function () { alignTab('zi'); }); linkX(P.mod, P.ph); linkX(P.nzi, P.mim);
-    linkX(P.eps, P.sig, function () { alignTab('perm'); });
-    linkHide(P.zr, P.zrRes, function () { alignTab('zr'); });
-    linkHide(P.zi, P.ziRes, function () { alignTab('zi'); });
-    // a resize in auto mode scales each plot to its own series again
-    P.zr.o.onRescale = P.zrRes.o.onRescale = function () { alignTab('zr'); };
-    P.zi.o.onRescale = P.ziRes.o.onRescale = function () { alignTab('zi'); };
-    linkHide(P.mod, P.ph);
-    linkHide(P.nzi, P.mim);
-    linkHide(P.eps, P.sig, function () { alignTab('perm'); });
-    P.eps.o.onRescale = P.sig.o.onRescale = function () { alignTab('perm'); };
+    // the upper of two plots has no axis title of its own: xname names its frequency axis for screen readers
+    P.zr = new Y.Plot2D($('#zr-host'), { xlog: true, xname: 'f /Hz', ylabel: 'Zr /Ω', tooltip: tooltip, legendMax: lm, empty: 'Select one or more datasets.' });
+    P.zrRes = new Y.Plot2D($('#zr-res'), { xlog: true, xlabel: 'f /Hz', ylabel: residLabel('Zr'), legend: false, tooltip: tooltip });
+    P.zi = new Y.Plot2D($('#zi-host'), { xlog: true, xname: 'f /Hz', ylabel: 'Zi /Ω', tooltip: tooltip, legendMax: lm, empty: 'Select one or more datasets.' });
+    P.ziRes = new Y.Plot2D($('#zi-res'), { xlog: true, xlabel: 'f /Hz', ylabel: residLabel('Zi'), legend: false, tooltip: tooltip });
+    P.mod = new Y.Plot2D($('#mod-host'), { xlog: true, ylog: true, xname: 'f /Hz', ylabel: '|Z| /Ω', tooltip: tooltip, legendMax: lm, empty: 'Select one or more datasets.' });
+    P.ph = new Y.Plot2D($('#ph-host'), { xlog: true, xlabel: 'f /Hz', ylabel: phaseLabel(), legend: false, tooltip: tooltip });
+    P.nzi = new Y.Plot2D($('#nzi-host'), { xlog: true, xname: 'f /Hz', ylabel: '−Zi /Ω', tooltip: tooltip, legendMax: lm, empty: 'Select one or more datasets.' });
+    P.mim = new Y.Plot2D($('#mim-host'), { xlog: true, xlabel: 'f /Hz', ylabel: modulusLabel('Ω'), legend: false, tooltip: tooltipWith('mim', modulusLabel) });
+    P.eps = new Y.Plot2D($('#eps-host'), { xlog: true, ylog: true, xname: 'f /Hz', ylabel: permLabel('Ω'), tooltip: tooltipWith('eps', permLabel), legendMax: lm, empty: 'Select one or more datasets.' });
+    P.sig = new Y.Plot2D($('#sig-host'), { xlog: true, ylog: true, xlabel: 'f /Hz', ylabel: condLabel('Ω'), legend: false, tooltip: tooltipWith('sig', condLabel) });
+    Object.keys(VIEWS).forEach(link);
     Object.keys(P).forEach(function (k) { P[k].o.onSeriesKey = function () { seriesDialog(current); }; });   // L on a focused plot
     P.d3 = new Y.Plot3D($('#d3-host'));
     var sel3 = $('#view3d');
-    if (sel3) { sel3.value = S.settings.view3d; sel3.addEventListener('change', function () { Y.state.setSetting('view3d', sel3.value); }); }
+    if (sel3) sel3.addEventListener('change', function () { Y.state.setSetting('view3d', sel3.value); });
 
-    ['selection', 'datasets', 'model', 'data'].forEach(function (ev) { Y.bus.on(ev, function () { refresh(true); }); });
-    ['params', 'stats', 'theme'].forEach(function (ev) { Y.bus.on(ev, function () { refresh(false); }); });
+    // every dataset replaced (a project opened, or that undone; all deleted, then a file read): limits held for the
+    // earlier ones would leave the new ones out of sight, so every view takes its limits once more
+    var known = new Set();
+    Y.bus.on('datasets', function () {
+      if (S.datasets.length && !S.datasets.some(function (d) { return known.has(d.id); })) due = everyView();
+      if (S.datasets.length) known = new Set(S.datasets.map(function (d) { return d.id; }));
+    });
+    ['selection', 'datasets', 'model'].forEach(function (ev) { Y.bus.on(ev, function () { refresh(true); }); });
+    ['data', 'params', 'stats', 'theme'].forEach(function (ev) { Y.bus.on(ev, function () { refresh(false); }); });
     var scale = $('#plot-scale'), opts = $('#plot-opts');
     scale.addEventListener('change', function () { Y.state.setSetting('plotScale', scale.value); });
     if (opts) opts.addEventListener('click', function () { optionsMenu(opts); });
     function syncScale() {
       scale.value = S.settings.plotScale;
+      if (sel3) sel3.value = S.settings.view3d;
       Object.keys(P).forEach(function (k) { if (k !== 'd3') P[k].auto = S.settings.plotAuto; });
       [P.nyq, P.zr, P.zi, P.mod, P.ph, P.nzi, P.mim, P.eps, P.sig].forEach(function (p) { p.o.scaleTo = S.settings.plotScale; });
     }
     syncScale();
-    Y.bus.on('settings', function (key) {
+    Y.bus.on('settings', function () {
       syncScale();
       P.nyq.setOptions({ equal: S.settings.nyqEqual, square: !!S.settings.nyqSquare, legend: S.settings.nyqLegend, legendMax: S.settings.legendMax });
       [P.zr, P.zi, P.mod, P.nzi, P.eps].forEach(function (p) { p.setOptions({ legendMax: S.settings.legendMax }); });
-      P.zrRes.o.ylabel = residLabel('Zr'); P.ziRes.o.ylabel = residLabel('Zi'); P.ph.o.ylabel = phaseLabel();
-      refresh(key === 'maxPlots' || key === 'nyqEqual' || key === 'nyqSquare' || key === 'phase' || key === 'resid' || key === '*' || key === 'view3d' || key === 'legendMax');
+      refresh(true);
     });
     document.querySelectorAll('[data-plot-action]').forEach(function (b) {
       b.addEventListener('click', function () {
@@ -451,70 +414,69 @@ Y.plots = (function () {
 
   function residLabel(part, uz) { return S.settings.resid === 'rel' ? part + ' − calc /%|Z|' : part + ' − calc' + (uz || ' /Ω'); }
 
+  // reset: the datasets drawn or the circuit may have changed. Then the curves hidden in the legends are shown again; any
+  // other change (values, masks, names, order, settings) leaves them hidden.
+  var shown = null;
   function refresh(reset) {
-    if (reset) Object.keys(resetLegend).forEach(function (k) { resetLegend[k] = true; });
-    Object.keys(dirty).forEach(function (k) { dirty[k] = true; });
+    if (reset) {
+      var now = plotted().map(function (ds) { return ds.id; }).sort().join() + ' ' + S.model.cdc;
+      if (now !== shown) { shown = now; resetLegend = everyView(); }
+    }
+    dirty = everyView();
+    if (S.settings.plotAuto) due = everyView();
     if (raf) return;
     raf = requestAnimationFrame(function () { raf = 0; render(current); });
   }
 
-  function resetHidden(tab, list) {
-    if (!resetLegend[tab]) return;
-    resetLegend[tab] = false;
-    list.forEach(function (p) { p.hidden.clear(); });
+  // the setting that gives the y axis of a plot its unit, where one does, and what it was when the plot was drawn
+  function unitOf(k) { return k === 'ph' ? S.settings.phase : k === 'zrRes' || k === 'ziRes' ? S.settings.resid : ''; }
+  var drawnUnit = {};
+
+  // the series of the plots of a 2D view, from top to bottom
+  function seriesOf(tab, list) {
+    if (tab === 'zr' || tab === 'zi') { var s = build(tab, list); return [s.main, s.res]; }
+    return VIEWS[tab].map(function (k) { return build(k === 'ph' ? 'phase' : k, list).main; });
   }
 
-  function setSeries(p, series) {
-    // The first nonempty view needs limits even when automatic updates are disabled.
-    p.auto = S.settings.plotAuto || !p.series.length;
-    p.setSeries(series, true);
-    p.auto = S.settings.plotAuto;
+  // A 2D view with new series. Its limits are taken from the points with Autoscale on, when they are due, and when the
+  // view had no point until now. Otherwise they are held, and only a plot that had no point until now (residuals of a
+  // new circuit, C′ after inductive data) gets a y range, for its points in the frequency range held.
+  function drawView(tab, list) {
+    var ps = plotsOf(tab), series = seriesOf(tab, list), had = ps.map(function (p) { return p.hasPoints(true); }), from = ps[had.indexOf(true)];
+    var hold = !!from && !S.settings.plotAuto && !due[tab], x0 = hold && from.view.x0, x1 = hold && from.view.x1;
+    due[tab] = false;
+    Y.Plot2D.together(ps, function () {
+      if (resetLegend[tab]) ps.forEach(function (p) { p.hidden.clear(); });
+      resetLegend[tab] = false;
+      ps.forEach(function (p, i) {
+        var k = VIEWS[tab][i], was = drawnUnit[k], unit = unitOf(k), keepY = had[i];
+        drawnUnit[k] = unit;
+        p.auto = false;
+        p.setSeries(series[i], true);
+        if (!hold) return;
+        // limits held in another unit: those of θ are converted, those of residuals (each % has its own |Z|) fitted again
+        if (was !== unit && k === 'ph') { var c = unit === 'rad' ? Math.PI / 180 : 180 / Math.PI; p.view.y0 *= c; p.view.y1 *= c; }
+        else if (was !== unit) keepY = false;
+        p.setXView(x0, x1, keepY);
+      });
+      if (!hold) frame(tab);
+      ps.forEach(function (p) { p.auto = S.settings.plotAuto; });
+    });
   }
 
   function render(tab) {
     if (!tab || !dirty[tab]) return;
     dirty[tab] = false;
-    var list = plotted(), s, fresh = !!lastPlot[tab] && !P[lastPlot[tab]].series.length;
+    var list = plotted();
     var u = Y.state.zUnitOf(list), uz = u ? ' /' + u : ' (mixed units)';     // unit of Z (normalization)
     P.nyq.o.xlabel = 'Zr' + uz; P.nyq.o.ylabel = '−Zi' + uz; P.zr.o.ylabel = 'Zr' + uz; P.zi.o.ylabel = 'Zi' + uz; P.mod.o.ylabel = '|Z|' + uz;
-    P.nzi.o.ylabel = '−Zi' + uz; P.mim.o.ylabel = modulusLabel(u);
+    P.nzi.o.ylabel = '−Zi' + uz; P.mim.o.ylabel = modulusLabel(u); P.ph.o.ylabel = phaseLabel();
     P.eps.o.ylabel = permLabel(u); P.sig.o.ylabel = condLabel(u);
     P.zrRes.o.ylabel = residLabel('Zr', uz); P.ziRes.o.ylabel = residLabel('Zi', uz);
     var empty = S.datasets.length ? 'Select one or more datasets.' : 'No data yet. Use File, drop files on this window, or type demo in the command line below.';
     [P.nyq, P.zr, P.zi, P.mod, P.nzi, P.eps].forEach(function (p) { p.o.empty = empty; });
-    switch (tab) {
-      case 'nyq':
-        resetHidden('nyq', [P.nyq]);
-        P.nyq.notes = S.settings.showLabels ? notesFor(list) : [];
-        setSeries(P.nyq, build('nyq', list).main);
-        break;
-      case 'zr':
-        resetHidden('zr', [P.zr, P.zrRes]); s = build('zr', list);
-        setSeries(P.zr, s.main); setSeries(P.zrRes, s.res);
-        alignTab('zr', fresh);
-        break;
-      case 'zi':
-        resetHidden('zi', [P.zi, P.ziRes]); s = build('zi', list);
-        setSeries(P.zi, s.main); setSeries(P.ziRes, s.res);
-        alignTab('zi', fresh);
-        break;
-      case 'bode':
-        resetHidden('bode', [P.mod, P.ph]);
-        setSeries(P.mod, build('mod', list).main); setSeries(P.ph, build('phase', list).main);
-        break;
-      case 'modulus':
-        resetHidden('modulus', [P.nzi, P.mim]);
-        setSeries(P.nzi, build('nzi', list).main); setSeries(P.mim, build('mim', list).main);
-        break;
-      case 'perm':
-        resetHidden('perm', [P.eps, P.sig]);
-        setSeries(P.eps, build('eps', list).main); setSeries(P.sig, build('sig', list).main);
-        alignTab('perm', fresh);
-        break;
-      case 'd3':
-        P.d3.setData(data3d(list));
-        break;
-    }
+    if (tab === 'nyq') P.nyq.notes = S.settings.showLabels ? notesFor(list) : [];
+    if (tab === 'd3') P.d3.setData(data3d(list)); else drawView(tab, list);
     showNote(tab);
   }
 
@@ -553,7 +515,8 @@ Y.plots = (function () {
     });
     var u = Y.state.zUnitOf(list), uz = u ? ' /' + u : ' (mixed units)';
     var zl = { nyq: '−Zi' + uz, nyqcalc: '−Zi calc' + uz, zr: 'Zr' + uz, zi: 'Zi' + uz, zrdiff: 'Zr − calc' + uz, zidiff: 'Zi − calc' + uz }[mode];
-    var empty = !list.length ? 'Select datasets to see them in 3D.' : (needCalc && !S.model.prog ? 'Build a circuit in the Model tab for this 3D view.' : '');
+    var empty = !list.length ? 'Select datasets to see them in 3D.' : needCalc && !S.model.prog ? 'Build a circuit in the Model tab for this 3D view.' :
+      !xs.length ? 'The selected datasets have no unmasked points. Unmask them in the Data menu.' : '';
     return { x: xs, y: ys, z: zs, xlog: fBased, empty: empty, labels: { x: fBased ? 'f /Hz' : 'Zr' + uz, y: 'dataset', z: zl } };
   }
 
@@ -563,14 +526,12 @@ Y.plots = (function () {
   }
 
   // the 2D plots of a tab, from top to bottom
-  function plotsOf(tab) {
-    return { nyq: [P.nyq], zr: [P.zr, P.zrRes], zi: [P.zi, P.ziRes], bode: [P.mod, P.ph], modulus: [P.nzi, P.mim], perm: [P.eps, P.sig], drt: Y.drtTab.plots() }[tab] || [];
-  }
+  function plotsOf(tab) { return tab === 'drt' ? Y.drtTab.plots() : (VIEWS[tab] || []).map(function (k) { return P[k]; }); }
 
+  // the buttons Autoscale of the DRT tab and Reset view of the 3D view (the 2D views have the item of the Options menu)
   function autoscale(tab) {
+    if (tab === 'd3') { P.d3.reset(); P.d3.draw(); return; }
     plotsOf(tab).forEach(function (p) { p.hidden.clear(); p.autoscale(true); });
-    alignTab(tab);
-    if (tab === 'd3') { P.d3.reset(); P.d3.draw(); }
   }
 
   // Show or hide series… (Options menu, or L on a focused plot): the legend as a list of tick boxes, to hide or show data, fit and contributions without the mouse
@@ -583,33 +544,28 @@ Y.plots = (function () {
     Y.ui.prompt('Show or hide series', groups.map(function (g, i) { return { key: 'g' + i, label: g.name, type: 'checkbox', value: !g.off, boxFirst: true }; }), 'Apply',
       'Ticked series are drawn. This is the same as clicking their entry in the legend of the plot.').then(function (v) {
       if (!v) return;
-      parts.forEach(function (p) {
-        groups.forEach(function (g, i) { if (v['g' + i]) p.hidden.delete(g.group); else p.hidden.add(g.group); });
-        if (p.auto) p.autoscale(true); else p.draw();
+      Y.Plot2D.together(parts, function () {
+        parts.forEach(function (p) {
+          groups.forEach(function (g, i) { if (v['g' + i]) p.hidden.delete(g.group); else p.hidden.add(g.group); });
+          if (p.auto) p.autoscale(true); else p.draw();
+        });
+        if (VIEWS[tab] && S.settings.plotAuto) frame(tab);
       });
-      alignTab(tab);
     });
   }
 
-  // visible rectangle of the current 2D plot, in data units, for mask / delete
+  // What mask / delete need of the current 2D view, from the plot used last: v, its visible rectangle in data units; kind,
+  // its coordinates (Y.dataops.coords); resid, true when these need the model values; hidden, the groups hidden in its
+  // legend (the group of a dataset is its id). Without a circuit there are no residuals, and the plot above them counts.
   function viewFor(tab) {
     tab = tab || current;
-    var v;
-    switch (tab) {
-      case 'nyq': return P.nyq.view ? { kind: 'nyq', v: P.nyq.dataView() } : null;
-      case 'zr': return P.zr.view ? { kind: 'zr', v: P.zr.dataView() } : null;
-      case 'zi': return P.zi.view ? { kind: 'zi', v: P.zi.dataView() } : null;
-      case 'bode':
-        if (lastPlot.bode === 'ph' && P.ph.view) {
-          v = P.ph.dataView(); var s = 1 / phaseScale();
-          return { kind: 'phase', v: { x0: v.x0, x1: v.x1, y0: v.y0 * s, y1: v.y1 * s } };
-        }
-        return P.mod.view ? { kind: 'mod', v: P.mod.dataView() } : null;
-      case 'modulus': case 'perm':
-        v = lastPlot[tab];
-        return P[v].view ? { kind: v, v: P[v].dataView() } : null;
-    }
-    return null;
+    if (!VIEWS[tab]) return null;
+    var k = lastPlot[tab], resid = (k === 'zrRes' || k === 'ziRes') && P[k].series.length > 0;
+    if (!resid && (tab === 'zr' || tab === 'zi')) k = tab;
+    if (!P[k].view) return null;
+    var v = P[k].dataView(), c = k === 'ph' && drawnUnit.ph === 'rad' ? 180 / Math.PI : 1;
+    if (c !== 1) { v.y0 *= c; v.y1 *= c; }                    // coords gives θ in degrees
+    return { kind: k === 'ph' ? 'phase' : resid && drawnUnit[k] === 'rel' ? tab + 'Rel' : k, v: v, resid: resid, hidden: P[k].hidden };
   }
 
   function exportPNG(tab) {

@@ -568,12 +568,18 @@ scale to their residual values. If the chosen source has no visible, usable poin
 **Autoscale** is on by default: limits follow changes to data, selection, circuit and parameters.
 Turn it off to hold the current limits. Changing the scale source while it is off takes effect when Autoscale
 is enabled again. Zooming or panning turns Autoscale off; double-clicking turns it back on.
+With Autoscale off, a view still takes its limits from the data once: when it was empty before, when the data changed
+while Autoscale was on and the view was not on screen, and when every dataset was replaced (a project opened, for
+example). Limits held for θ are converted when its unit changes; those of the residuals are taken again when the
+residuals change between absolute and %. Zooming a view without a visible point leaves Autoscale on. The two plots of a
+view always have the same frequency range.
 These choices are shared by the 2D spectrum views and saved with settings. On startup, the scale source always
 resets to **Scale to data**; Autoscale keeps its saved setting. The 3D view has a separate **Reset view** button.
 
 ### What is drawn
 
-Click a legend entry to hide or show it; double-click the plot to show everything again. To
+Click a legend entry to hide or show it; double-click the plot to show everything again. This changes only the
+drawing: a hidden dataset stays selected, and fits and commands still act on it. To
 see the points under the legend of the Nyquist plot, turn off *Plot labels* (plot *Options* menu, on by default, saved
 with the settings): the legend goes, the curves stay, and *Show or hide series…* still hides and shows them. The entries
 are:
@@ -592,7 +598,7 @@ are:
   menu, shown while contributions are on, off by default) draws the running sums instead: the series resistances,
   then $Z_1$, $Z_1 + Z_2$, … with the parts taken from the highest characteristic frequency down, each curve in the
   colour of the part it adds. The last sum is the model curve. It changes only the Nyquist plot. The circuit drawing can use the same colours. Hiding a part
-  from the legend also takes its colour off the Nyquist model curve; hiding the dataset hides its parts.
+  from the legend also takes its colour off the Nyquist model curve; hiding the dataset hides only its points.
 
 * **±10 % band**: while the mouse is on a row of the Parameters tab, or the row has the keyboard focus, the plot
   shown (any 2D plot of the Spectra tab) adds the model curve of the first plotted dataset with that parameter at 0.9
@@ -600,7 +606,7 @@ are:
   which direction, the parameter moves the curve, for any circuit, and do not change the axis limits.
 
 Any combination works: data with contributions and no fit curve, contributions alone, and so on. Hidden entries
-reappear when the selection changes. Reports always include data and model curve.
+reappear when the datasets drawn or the circuit change. Reports always include data and model curve.
 
 ### Frequency labels
 
@@ -620,7 +626,12 @@ plot (with its residual plot).
 ### Masked points
 
 *Data → Mask points in the current view* masks the unmasked points inside the visible rectangle of the plot on
-screen (any 2D plot of the Spectra tab; in a view with two spectra, the plot zoomed or clicked last); zoom on the points first. *Unmask selected datasets* brings them back.
+screen (any 2D plot of the Spectra tab); zoom on the points first. In a view with two plots, the plot zoomed, panned or
+clicked last counts, so an outlier can be masked from the residual plot. *Unmask selected datasets* brings the points back.
+
+This command, like *Delete points in the current view*, acts on every selected dataset, also on one that the plot does
+not draw because it is hidden in the legend or left out by *Datasets drawn at most* (Settings). The message says how many
+points of such datasets were in the view. To spare a dataset, take it out of the selection.
 
 Masks apply to fits only: a masked point is left out of every fit, and everything else uses it. *Settings → Analysis →
 Analyses leave out masked points* changes that for the DRT, the Kramers–Kronig test, Z-HIT, spline, smooth and average
@@ -634,7 +645,7 @@ Analyses leave out masked points* changes that for the DRT, the Kramers–Kronig
   column headers* restores the masks.
 * **Frequency labels** can sit on masked points: masking a labelled point leaves its label in place.
 * **Delete points in the current view** removes every point in view, masked or not (Undo brings them back); the confirmation
-  says how many of them are masked.
+  says how many of them are masked, and how many belong to datasets the plot does not draw.
 
 ---
 
@@ -946,7 +957,7 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 | `average` | Mean of the selected datasets |
 | `fit`, `globalfit` | Fit the selected datasets one by one, or together |
 | `clone_all`, `clone_active` | Copy the parameters of the dataset shown in the Parameters panel to all, or to the selected datasets; datasets normalized differently are left out, since the values would have another unit |
-| `mask`, `unmask` | Mask the points inside the current plot view, or show them all again |
+| `mask`, `unmask` | Mask the points of the selected datasets inside the current plot view, also of datasets hidden in the legend, or show them all again |
 | `mask>>f1&f2` | Mask the points from frequency f1 to f2 (Hz; 1k, 2.5M, 10m allowed), whatever the plot shows |
 | `simulate` | New dataset from the circuit and the current parameters |
 | `select>>text` | Select the datasets whose name contains text (regular expressions work) |

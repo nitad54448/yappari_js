@@ -408,6 +408,73 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
                      "document.querySelectorAll('#log-list li.saved [data-restore]').length, Y.ui.logEntries().length]")
     print('project with its Log, UTF-16 file: %d lines shown (%s), restore buttons among them %d, Log kept %d lines (%d saved + the opening)' % (lg[0], lg[1], lg[2], lg[3], n_log))
     b.close()
+    # ---- zoom, tooltips and masking on the views with two plots, with a real mouse: R(RC) with 1 % of noise, an outlier
+    #      at point 20 and three inductive points at the end, so that C′ covers fewer decades than Y′
+    b = p.chromium.launch(); pg = b.new_page(viewport={'width': 1440, 'height': 900})
+    pg.on('pageerror', lambda e: logs.append('PAGEERROR: ' + str(e)))
+    pg.goto('file://' + os.path.join(ROOT, 'index.html')); pg.wait_for_timeout(500)
+    pg.evaluate("""() => { Y.state.setModel(Y.circuit.parse('R(RC)')); const f = Array.from({ length: 41 }, (_, i) => Math.pow(10, -1 + i / 8)), raws = [];
+      for (const [name, off] of [['two', 0], ['one', 6]]) { const zr = [], zi = [];
+        f.forEach((v, k) => { const w = 2 * Math.PI * v * 1e-3; zr.push(10 + 100 / (1 + w * w) + Math.sin(k) + (k === 20 ? off : 0)); zi.push(k > 37 ? 5 : -100 * w / (1 + w * w) - 0.5 + 0.3 * Math.cos(k)); });
+        raws.push({ name, f, zr, zi }); }
+      Y.state.addDatasets(raws).forEach(d => { Object.assign(d.p, { R1: 10, R2: 100, C1: 1e-5 }); Y.state.invalidate(d); }); }""")
+    one, two = [pg.evaluate('n => Y.state.S.datasets.find(d => d.name === n).id', n) for n in ('one', 'two')]
+    def select(*ids): pg.evaluate('ids => Y.state.selectIds(ids)', list(ids)); pg.wait_for_timeout(100)
+    def open_view(tab, auto=True): pg.evaluate("([t, a]) => { Y.app.showTab(t); Y.state.setSetting('plotAuto', a); }", [tab, auto]); pg.wait_for_timeout(150)
+    def xrange(k): return pg.evaluate('k => { const v = Y.plots._plots[k].view; return [v.x0, v.x1]; }', k)
+    def auto(): return pg.evaluate("[Y.state.S.settings.plotAuto, JSON.parse(localStorage.getItem('yappari.settings') || '{}').plotAuto !== false]")
+    def spot(k, x, y): return pg.evaluate("([k, x, y]) => { const p = Y.plots._plots[k], r = p.canvas.getBoundingClientRect(), b = p.box; return [r.left + b.x0 + x * (b.x1 - b.x0), r.top + b.y0 + y * (b.y1 - b.y0)]; }", [k, x, y])
+    def point(k, i): return pg.evaluate("([k, i]) => { const p = Y.plots._plots[k], r = p.canvas.getBoundingClientRect(), s = p.series.find(s => s.ds && !s.masked), q = p._xy(s, i); return q && [r.left + q[0], r.top + q[1]]; }", [k, i])
+    def wheel(k, dx, dy): pg.mouse.move(*spot(k, 0.5, 0.5)); pg.mouse.wheel(dx, dy)
+    def box(a, c): pg.mouse.move(*a); pg.mouse.down(); pg.mouse.move(*c, steps=4); pg.mouse.up(); pg.wait_for_timeout(200)
+    def near(u, v): return all(abs(s - t) < 0.02 for s, t in zip(u, v))      # decades: the mouse moves by whole pixels
+    # a sideways swipe, and a zoom on an empty plot, change nothing
+    select(one); open_view('nyq'); v = xrange('nyq'); wheel('nyq', 80, 0); wheel('nyq', 60, -10); pg.wait_for_timeout(200)
+    assert xrange('nyq') == v and auto() == [True, True], 'a sideways swipe zoomed or turned Autoscale off'
+    select(); wheel('nyq', 0, -100); open_view('zr'); wheel('zr', 0, -100); pg.wait_for_timeout(200)
+    assert auto() == [True, True], 'a zoom on an empty plot turned Autoscale off'
+    # the wheel turned while the pointer crosses from one plot to the other: ten steps count
+    select(one); full = xrange('zr'); mid, k10 = sum(full) / 2, 2.718281828459045 ** -1.5
+    for i in range(10): wheel('zr' if i < 4 else 'zrRes', 0, -100); pg.wait_for_timeout(30)
+    pg.wait_for_timeout(250); want = [mid + (x - mid) * k10 for x in full]
+    print('wheel over Zr, then over its residuals: log f %.2f to %.2f, wanted %.2f to %.2f' % tuple(xrange('zr') + want))
+    assert near(xrange('zr'), want) and near(xrange('zrRes'), want) and auto() == [False, False], 'steps of the wheel were lost between two plots'
+    # a press on the other plot, then a redraw, 30 ms after a step (timed in the page: the pause that ends a zoom is 120 ms);
+    # with Autoscale off before, as turning it off redraws the view by itself
+    open_view('zr'); open_view('zr', False)
+    v, w = pg.evaluate("""async () => { const P = Y.plots._plots, x = k => [P[k].view.x0, P[k].view.x1], wait = ms => new Promise(r => setTimeout(r, ms));
+      const send = (k, type, o) => { const c = P[k].canvas, r = c.getBoundingClientRect(); c.dispatchEvent(new (type === 'wheel' ? WheelEvent : MouseEvent)(type, Object.assign({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true }, o))); };
+      const full = x('zr'); send('zr', 'wheel', { deltaY: -100 }); const v = x('zr'); await wait(30); send('zrRes', 'mousedown'); send('zrRes', 'mouseup'); Y.bus.emit('stats'); await wait(300);
+      return [v[0] > full[0] ? v : null, [x('zr'), x('zrRes')]]; }""")
+    assert v and near(w[0], v) and near(w[1], v), 'a redraw right after a zoom step undid it'
+    # the tooltip under a resting mouse stays through a redraw
+    open_view('perm'); lost = []
+    for i in range(2, 38, 5):
+        pg.mouse.move(*point('eps', i)); pg.wait_for_timeout(60); s0 = pg.evaluate('!Y.plots._plots.eps.tip.hidden')
+        pg.evaluate("Y.bus.emit('stats')"); pg.wait_for_timeout(60)
+        if not s0 or pg.evaluate('Y.plots._plots.eps.tip.hidden'): lost.append(i)
+    print('tooltips lost at a redraw of C′:', lost)
+    assert not lost, 'the tooltip of a point under the mouse disappeared at a redraw'
+    # an outlier masked from the residual plot; a click on the legend of the plot above does not count
+    open_view('zr'); q = point('zrRes', 20); box([q[0] + 30, q[1] + 25], [q[0] - 30, q[1] - 8])
+    for _ in range(2):
+        h = pg.evaluate("() => { const p = Y.plots._plots.zr, r = p.canvas.getBoundingClientRect(), h = p.legendHits.find(h => h.group === 'fit'); return [r.left + h.x0 + 10, r.top + (h.y0 + h.y1) / 2]; }")
+        pg.mouse.click(*h); pg.wait_for_timeout(350)
+    pg.evaluate("Y.cmd.runCommand('mask')"); pg.wait_for_timeout(200)
+    print('mask from the residual plot:', status(pg)); shot(pg, 'g_mask_residuals')
+    assert status(pg).startswith('Masked 1 point in 1 dataset.') and pg.evaluate('[...Y.state.first().mask].indexOf(1)') == 20, 'mask from the residual plot'
+    # a dataset hidden in the legend is masked too, and the message says so
+    pg.evaluate("Y.cmd.runCommand('unmask')"); select(one, two); open_view('zr')
+    h = pg.evaluate("id => { const p = Y.plots._plots.zr, r = p.canvas.getBoundingClientRect(), h = p.legendHits.find(h => h.group === id); return [r.left + h.x0 + 10, r.top + (h.y0 + h.y1) / 2]; }", two)
+    pg.mouse.click(*h); pg.wait_for_timeout(350); box(spot('zr', 0.3, 0.02), spot('zr', 0.5, 0.98))
+    pg.evaluate("Y.cmd.runCommand('mask')"); pg.wait_for_timeout(200)
+    print('mask with a dataset hidden in the legend:', status(pg)); shot(pg, 'g_mask_hidden')
+    assert 'The command acts on every selected dataset, here also on ' in status(pg), 'the message does not name the hidden dataset'
+    # a project opened with Autoscale off comes in its own limits
+    pg.evaluate("""() => { const d = JSON.parse(Y.writers.projectJSON(Y.state.S)); d.datasets.forEach(s => ['zr', 'zi'].forEach(k => { s[k] = s[k].map(v => 1e4 * v); })); Y.state.loadProject(d); }"""); pg.wait_for_timeout(200)
+    top = pg.evaluate('Y.plots._plots.zr.view.y1'); print('project opened with Autoscale off: %s, Zr up to %.3g' % (not auto()[0], top))
+    assert not auto()[0] and top > 1e6, 'a project opened with Autoscale off kept the limits of the earlier data'
+    b.close()
     # worker failures, simulated: an error event on the worker that received the last job (a wrapper records it)
     b = p.chromium.launch(); pg = b.new_page()
     pg.add_init_script("""(() => { const W = window.Worker; window.__lastWorker = null;

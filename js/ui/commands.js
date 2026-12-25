@@ -488,18 +488,27 @@ Y.cmd = (function () {
   }
 
   // ---------------------------------------------------------------- points and datasets
+  // the points of a dataset inside the view vf (Y.plots.viewFor), as flags with their count
+  function flagsInView(ds, vf, withMasked) { return Y.dataops.inView(ds, vf.kind, vf.v, withMasked, vf.resid ? Y.state.calcFor(ds) : null); }
+  // the datasets of a scan that have points in it: only these change
+  function touched(sc) { return sc.list.filter(function (ds, i) { return sc.flags[i].count > 0; }); }
+
+  // Mask or delete the points in the view of the plot on screen. The rule: every selected dataset counts, also one the
+  // plot does not draw (hidden in the legend, or left out by "Datasets drawn at most"); the questions and the message
+  // say so when such a dataset has points in the view.
   async function inView(remove) {
     if (!idle() || !haveSel()) return;
     var vf = Y.plots.viewFor(Y.app.tab());                 // the plot on screen, not one left zoomed in another tab
     if (!vf) { ui.toast('Open one of the 2D plots of the Spectra tab, zoom on the points, then run this again.', 'warn'); return; }
     // mask: the unmasked points in view; delete: every point in view, masked or not
     function scan() {
-      var list = sel(), total = 0, nMasked = 0, emptied = [];
+      var list = sel(), total = 0, nMasked = 0, emptied = [], drawn = Y.plots.plotted(), unseen = 0, nUnseen = 0;
       // emptied: datasets the action leaves with no unmasked point (every point deleted, or every unmasked one
-      // deleted or masked while masked points stay)
+      // deleted or masked while masked points stay); unseen: points of nUnseen datasets the plot does not draw
       var flags = list.map(function (ds) {
-        var fl = Y.dataops.inView(ds, vf.kind, vf.v, remove), free = 0, freeIn = 0;
+        var fl = flagsInView(ds, vf, remove), free = 0, freeIn = 0;
         total += fl.count;
+        if (fl.count && (drawn.indexOf(ds) < 0 || (vf.hidden && vf.hidden.has(ds.id)))) { unseen += fl.count; nUnseen++; }
         for (var k = 0; k < ds.mask.length; k++) {
           if (!ds.mask[k]) { free++; if (fl[k]) freeIn++; }
           if (fl[k] && ds.mask[k]) nMasked++;
@@ -508,6 +517,7 @@ Y.cmd = (function () {
         return fl;
       });
       return { list: list, flags: flags, total: total, nMasked: nMasked, emptied: emptied,
+               rule: unseen ? ' The command acts on every selected dataset, here also on ' + plural(unseen, 'point') + ' of ' + plural(nUnseen, 'dataset') + ' not drawn on the plot.' : '',
                key: list.map(function (ds, i) { return ds.id + ':' + ds.f.length + ':' + flags[i].join(''); }).join('|') };
     }
     var sc = scan();
@@ -516,14 +526,14 @@ Y.cmd = (function () {
       var all = sc.emptied.length === sc.list.length;
       var msg = all ? (remove ? 'Every unmasked point of the selected datasets is inside the view, so deleting would leave none.' : 'All ' + sc.total + ' unmasked points are inside the view.')
                     : 'Every unmasked point of ' + listNames(sc.emptied) + ' is inside the view' + (remove ? ', so deleting would leave none.' : '.');
-      if (!(await ui.confirm(msg + ' Zoom on the points to ' + (remove ? 'delete' : 'mask') + ' first, or continue to ' + (remove ? 'delete' : 'mask') + ' all of them.', 'Continue', true, 'Every point is in view'))) return;
+      if (!(await ui.confirm(msg + sc.rule + ' Zoom on the points to ' + (remove ? 'delete' : 'mask') + ' first, or continue to ' + (remove ? 'delete' : 'mask') + ' all of them.', 'Continue', true, 'Every point is in view'))) return;
       if (!idle()) return;
       var now = scan();
       if (now.key !== sc.key) { ui.toast('The selected datasets changed while the question was open. Nothing was changed; run the command again.', 'warn'); return; }
       sc = now;
     }
     if (remove) {
-      if (!(await ui.confirm('Delete ' + plural(sc.total, 'point') + (sc.nMasked ? ' (' + sc.nMasked + ' of them masked)' : '') + ' from ' + plural(sc.list.length, 'dataset') + '? Unlike masked points, deleted points are removed from the dataset (Undo brings them back).', 'Delete points', true, 'Delete points'))) return;
+      if (!(await ui.confirm('Delete ' + plural(sc.total, 'point') + (sc.nMasked ? ' (' + sc.nMasked + ' of them masked)' : '') + ' from ' + plural(touched(sc).length, 'dataset') + '?' + sc.rule + ' Unlike masked points, deleted points are removed from the dataset (Undo brings them back).', 'Delete points', true, 'Delete points'))) return;
       if (!idle()) return;
       var now2 = scan();
       if (now2.key !== sc.key) { ui.toast('The selected datasets changed while the question was open. Nothing was deleted; run the command again.', 'warn'); return; }
@@ -531,8 +541,8 @@ Y.cmd = (function () {
       snapshot('delete points');
       sc.list.forEach(function (ds, i) { Y.dataops.removePoints(ds, sc.flags[i]); });
     } else { snapshot('mask'); sc.list.forEach(function (ds, i) { for (var k = 0; k < ds.mask.length; k++) if (sc.flags[i][k]) ds.mask[k] = 1; }); }
-    changed(sc.list, !remove);
-    ui.toast((remove ? 'Deleted ' : 'Masked ') + plural(sc.total, 'point') + ' in ' + plural(sc.list.length, 'dataset') + '.', 'ok');
+    changed(touched(sc), !remove);
+    ui.toast((remove ? 'Deleted ' : 'Masked ') + plural(sc.total, 'point') + ' in ' + plural(touched(sc).length, 'dataset') + '.' + sc.rule, 'ok');
   }
 
   // mask>>f1&f2: the unmasked points between two frequencies, whatever the plot shows. The way to mask points without
@@ -547,7 +557,7 @@ Y.cmd = (function () {
       var flags = list.map(function (ds) {
         var fl = new Uint8Array(ds.f.length), n = 0, free = 0;
         for (var k = 0; k < ds.f.length; k++) if (!ds.mask[k]) { free++; if (ds.f[k] >= lo && ds.f[k] <= hi) { fl[k] = 1; n++; } }
-        total += n;
+        total += n; fl.count = n;
         if (n && n === free) emptied.push(ds);
         return fl;
       });
@@ -568,11 +578,10 @@ Y.cmd = (function () {
       if (now.key !== sc.key) { ui.toast('The selected datasets changed while the question was open. Nothing was masked; run the command again.', 'warn'); return; }
       sc = now;
     }
-    var list = sc.list, flags = sc.flags, total = sc.total;
     snapshot('mask');
-    list.forEach(function (ds, i) { for (var k = 0; k < ds.mask.length; k++) if (flags[i][k]) ds.mask[k] = 1; });
-    changed(list, true);
-    ui.toast('Masked ' + plural(total, 'point') + ' from ' + range + ' in ' + plural(list.length, 'dataset') + '.', 'ok');
+    sc.list.forEach(function (ds, i) { for (var k = 0; k < ds.mask.length; k++) if (sc.flags[i][k]) ds.mask[k] = 1; });
+    changed(touched(sc), true);
+    ui.toast('Masked ' + plural(sc.total, 'point') + ' from ' + range + ' in ' + plural(touched(sc).length, 'dataset') + '.', 'ok');
   }
 
   function unmask() {
@@ -991,17 +1000,7 @@ Y.cmd = (function () {
   function withModel() { return noSel() || (S.model.prog ? '' : NO_MODEL); }
   function anyMasked(list) { return list.some(function (ds) { for (var k = 0; k < ds.mask.length; k++) if (ds.mask[k]) return true; return false; }); }
   function anyLabels(list) { return list.some(function (ds) { return !!(ds.notes && ds.notes.length); }); }
-  function anyInView(list, vf, withMasked) {
-    var v = vf.v;
-    return list.some(function (ds) {
-      for (var k = 0; k < ds.f.length; k++) {
-        if (ds.mask[k] && !withMasked) continue;
-        var c = Y.dataops.coords(ds, k, vf.kind);
-        if (c[0] >= v.x0 && c[0] <= v.x1 && c[1] >= v.y0 && c[1] <= v.y1) return true;
-      }
-      return false;
-    });
-  }
+  function anyInView(list, vf, withMasked) { return list.some(function (ds) { return flagsInView(ds, vf, withMasked).count > 0; }); }
   function inViewWhy(withMasked) {
     var r = idleSel();
     if (r) return r;
@@ -1067,7 +1066,7 @@ Y.cmd = (function () {
     ['average', 'mean of the selected datasets'],
     ['fit, globalfit', 'fit the selected datasets one by one, or together'],
     ['clone_all, clone_active', 'copy the parameters of the dataset shown in Parameters to all, or to the selected datasets (not to datasets normalized differently)'],
-    ['mask, unmask', 'mask the points inside the current plot view, or show them all again'],
+    ['mask, unmask', 'mask the points of the selected datasets inside the current plot view, also of datasets hidden in the legend, or show them all again'],
     ['mask>>f1&f2', 'mask the points from frequency f1 to f2 (Hz; 1k, 2.5M, 10m allowed), whatever the plot shows'],
     ['simulate', 'new dataset from the circuit and the current parameters'],
     ['select>>text', 'select the datasets whose name contains text (regular expressions work)'],

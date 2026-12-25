@@ -177,8 +177,9 @@ Y.dataops = (function () {
 
   // value of a point in the coordinates of a plot: 'nyq' x=Zr y=-Zi | 'zr' x=f y=Zr | 'zi' x=f y=Zi | 'mod' x=f y=|Z| |
   // 'phase' x=f y=phase (deg) | 'nzi' x=f y=-Zi | 'mim' x=f y=M″ | 'eps' x=f y=ε′ or C′ (see modulusFactor) |
-  // 'sig' x=f y=Re(1/Z), the conductivity σ′ for Z in Ω·cm
-  function coords(ds, k, kind) {
+  // 'sig' x=f y=Re(1/Z), the conductivity σ′ for Z in Ω·cm | 'zrRes', 'ziRes' x=f y=residual of Zr or Zi, 'zrRel', 'ziRel'
+  // the same in % of |Z|: these need calc, the model at the points of the dataset ({ re, im }, Y.state.calcFor)
+  function coords(ds, k, kind, calc) {
     var f = ds.f[k], zr = ds.zr[k], zi = ds.zi[k];
     switch (kind) {
       case 'nyq': return [zr, -zi];
@@ -190,17 +191,21 @@ Y.dataops = (function () {
       case 'mim': return [f, modulusFactor(ds) * f * zr];
       case 'eps': return [f, -zi / (modulusFactor(ds) * f * (zr * zr + zi * zi))];
       case 'sig': return [f, zr / (zr * zr + zi * zi)];
+      case 'zrRes': case 'ziRes': case 'zrRel': case 'ziRel':
+        if (!calc) break;
+        var d = kind.charAt(1) === 'r' ? zr - calc.re[k] : zi - calc.im[k];
+        return [f, kind.slice(2) === 'Rel' ? 100 * d / Math.hypot(zr, zi) : d];
     }
     return [NaN, NaN];
   }
 
   // flags of the points inside the rectangle [x0,x1] x [y0,y1] (data units): the unmasked ones (to mask them), or
-  // all of them with withMasked (to delete them)
-  function inView(ds, kind, v, withMasked) {
+  // all of them with withMasked (to delete them); kind and calc: see coords
+  function inView(ds, kind, v, withMasked, calc) {
     var n = ds.f.length, out = new Uint8Array(n), cnt = 0;
     for (var k = 0; k < n; k++) {
       if (ds.mask[k] && !withMasked) continue;
-      var c = coords(ds, k, kind);
+      var c = coords(ds, k, kind, calc);
       if (c[0] >= v.x0 && c[0] <= v.x1 && c[1] >= v.y0 && c[1] <= v.y1) { out[k] = 1; cnt++; }
     }
     out.count = cnt;

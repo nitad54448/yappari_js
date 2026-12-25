@@ -1,17 +1,20 @@
 /*  Plot2D - canvas plot for impedance data.
  *  new Y.Plot2D(hostElement | null, opts)   (null host = offscreen, give opts.width / opts.height)
  *  opts: xlog, ylog, equal (same scale, tick step and power of ten on both axes), square (square canvas and frame, centred in the host),
- *        xlabel, ylabel, legend, tooltip(series, i) -> html,
- *        onView(view) called after the user changes the view, onManualView() when zoom/pan disables autoscaling,
- *        onInteract(), onHide(group, off) after a legend click hides or shows a group (group null: all shown again, by
- *        double-click, 0 or Home), theme ('light': the light theme whatever
- *        the page shows, for reports). Colours, fonts and sizes come from style.css (Y.theme); the size and width of a
- *        series are given for 3.2 px markers and 1.5 px lines and scale with --plot-marker-size and --plot-line-width.
+ *        xlabel, ylabel, xname (the x axis in words, for a plot without an axis title), legend, tooltip(series, i) -> html,
+ *        onView(view) after the user has changed the view (wheel and keys: after a pause), onManualView() at once at each
+ *        step of a zoom or pan (it turns autoscaling off), onInteract() when the user zooms, pans or clicks, except on a
+ *        legend entry, onHide(group, off) after a legend click hides or shows a group (group null: all shown again, by
+ *        double-click, 0 or Home, just before the autoscale), onRescale() after a resize that autoscales, theme ('light':
+ *        the light theme whatever the page shows, for reports). Colours, fonts and sizes come from style.css (Y.theme);
+ *        the size and width of a series are given for 3.2 px markers and 1.5 px lines and scale with --plot-marker-size
+ *        and --plot-line-width.
  *  series: { name, group, x, y (arrays, data units), color, mode 'markers'|'lines'|'area'|'band', size, width,
  *            legend (show entry), hover (tooltip on its points), scaleRole ('data'|'model'), noAuto }
  *  mode 'band': the region between the curve x, y and a second curve x2, y2, filled faintly (--plot-band-opacity).
  *  opts.scaleTo: 'data', 'model' or 'both' (default); falls back to available series if the chosen source has no usable points.
  *  The view is stored in axis units (log10 for log axes).
+ *  Plot2D.together(plots, fn): several changes in one, each plot drawn once at the end.
  *  Mouse: drag = zoom box (thin box = one axis; on an equal-scale plot both axes by the same factor), shift-drag or
  *         right-drag = pan, wheel = zoom,
  *         double-click = autoscale and show hidden series, click on a legend entry = hide/show that group (data, Fit,
@@ -60,6 +63,14 @@ Y.Plot2D = (function () {
 
   // a spread of the values below ~1e-12 of their size (on a log axis: of a decade) is round-off, shown as one value
   function roundOff(a, b, log) { return b - a <= 1e-12 * Math.max(Math.abs(a), Math.abs(b), log ? 1 : 0); }
+
+  // the limits of an axis for values from a to b: 4 % more on both sides; one value (or values equal up to round-off)
+  // goes in the middle
+  function padded(a, b, log) {
+    if (roundOff(a, b, log)) { var c = (a + b) / 2, d = log ? 0.5 : Math.abs(c) * 0.1 || 1; return [c - d, c + d]; }
+    var p = (b - a) * 0.04;
+    return [a - p, b + p];
+  }
 
   // the shared power of ten of linear tick labels: only for very large or very small numbers
   function linExp(v0, v1) {
@@ -136,6 +147,7 @@ Y.Plot2D = (function () {
     this.canvas = document.createElement('canvas');
     this.ctx = this.canvas.getContext('2d');
     this.legendHits = []; this.drag = null;
+    this._held = 0; this._owed = false;               // see together: how many hold the drawing, and a draw() meanwhile
     if (host) {
       this.canvas.className = 'plot-canvas';
       this.canvas.tabIndex = 0;                       // keys, see the top of this file
@@ -155,6 +167,12 @@ Y.Plot2D = (function () {
     this.resize();
   }
   Plot2D.watchDpr = watchDpr; Plot2D.unwatchDpr = unwatchDpr;   // Plot3D uses them too
+  // Runs fn while these plots are not drawn, then draws each of them once. A view that changes in several steps is not
+  // drawn half done, which costs time and would drop the tooltip of a point that is out of place only in between.
+  Plot2D.together = function (plots, fn) {
+    plots.forEach(function (p) { p._held++; });
+    try { fn(); } finally { plots.forEach(function (p) { if (!--p._held && p._owed) p.draw(); }); }
+  };
   var P = Plot2D.prototype;
 
   P.resize = function () {
@@ -175,8 +193,11 @@ Y.Plot2D = (function () {
     if (this.host) { this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px'; this.canvas.style.marginLeft = ox ? ox + 'px' : ''; }
     this.box = { x0: m.l, x1: w - m.r, y0: m.t, y1: h - m.b };
     if (this.view && this.auto) {
-      this.autoscale(true);
-      if (this.o.onRescale) this.o.onRescale();        // the owner lines up linked plots again
+      var self = this;
+      Plot2D.together([this], function () {
+        self.autoscale(true);
+        if (self.o.onRescale) self.o.onRescale();      // the owner lines up linked plots again
+      });
       return;
     }
     // equal scales: keep the data units per pixel of the old frame (a narrower then wider plot comes back to the
@@ -185,14 +206,19 @@ Y.Plot2D = (function () {
     this.draw();
   };
 
-  // double-click, 0 or Home: every series shown again, and autoscale
+  // double-click, 0 or Home: every series shown again (on a linked plot too, before both are scaled), and autoscale
   P._showAll = function () {
-    var had = this.hidden.size > 0;
-    this.hidden.clear(); this.autoscale();
+    var had = this.hidden.size > 0, self = this;
+    this.hidden.clear();
     if (had && this.o.onHide) this.o.onHide(null, false);
+    Plot2D.together([this], function () { self.autoscale(); });
   };
 
-  P.setOptions = function (o) { Object.assign(this.o, o); this.resize(); };
+  P.setOptions = function (o) {
+    var old = this.o;
+    if (Object.keys(o).every(function (k) { return old[k] === o[k]; })) return;
+    Object.assign(this.o, o); this.resize();
+  };
   P.setSeries = function (list, keep) {
     var k = this._kbd, h = this._hov;
     this.series = list || [];
@@ -251,7 +277,7 @@ Y.Plot2D = (function () {
     if (!this.host || this.drag) return;
     var o = this.o, names = [], seen = new Set();
     this.visibleSeries().forEach(function (s) { if (s.name && s.group != null && !seen.has(s.group)) { seen.add(s.group); names.push(s.name); } });
-    var t = (o.ylabel || 'y') + (o.xlabel ? ' versus ' + o.xlabel : '') + ' plot. ';
+    var xn = o.xlabel || o.xname, t = (o.ylabel || 'y') + (xn ? ' versus ' + xn : '') + ' plot. ';
     if (names.length) {
       var v = this.dataView();
       t += names.length + ' series: ' + names.slice(0, 6).join(', ') + (names.length > 6 ? ' and ' + (names.length - 6) + ' more' : '') +
@@ -262,45 +288,52 @@ Y.Plot2D = (function () {
     if (t !== this._label) { this._label = t; this.canvas.setAttribute('aria-label', t); }
   };
 
-  // a series with a parent (contributions of a dataset) is hidden with it
+  // a series with a parent (the band between the ±10 % curves) is hidden with it
   P.visibleSeries = function () { var h = this.hidden; return this.series.filter(function (s) { return !h.has(s.group) && !(s.parent != null && h.has(s.parent)); }); };
+
+  // whether one of these series has a point to draw (a log axis cannot show 0 or less)
+  P._drawable = function (list) {
+    var self = this;
+    return list.some(function (s) {
+      for (var i = 0; i < s.x.length; i++) if (isFinite(self.tx(s.x[i])) && isFinite(self.ty(s.y[i]))) return true;
+      return false;
+    });
+  };
+  // a point to see; all: also in a series hidden in the legend
+  P.hasPoints = function (all) { return this._drawable(all ? this.series : this.visibleSeries()); };
 
   P.scaleSeries = function () {
     var self = this, series = this.visibleSeries().filter(function (s) { return !s.noAuto; });
     if (this.o.scaleTo === 'data' || this.o.scaleTo === 'model') {
       var chosen = series.filter(function (s) { return s.scaleRole === self.o.scaleTo; });
-      var usable = chosen.some(function (s) {
-        for (var i = 0; i < s.x.length; i++) if (isFinite(self.tx(s.x[i])) && isFinite(self.ty(s.y[i]))) return true;
-        return false;
-      });
-      if (usable) return chosen;
+      if (this._drawable(chosen)) return chosen;
     }
     return series;
   };
 
-  P.autoscale = function (silent) {
-    var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, self = this;
+  // the range, in axis units, of the points that set the limits, among those with x from a to b; null when there is
+  // none. With nothing to scale to there (every point masked and no model), the series left out of autoscale (masked
+  // points) count, rather than a view away from the data
+  P._extent = function (a, b) {
+    var self = this;
     function scan(list) {
+      var r = null;
       list.forEach(function (s) {
         for (var i = 0; i < s.x.length; i++) {
-          var a = self.tx(s.x[i]), b = self.ty(s.y[i]);
-          if (!isFinite(a) || !isFinite(b)) continue;
-          if (a < x0) x0 = a; if (a > x1) x1 = a; if (b < y0) y0 = b; if (b > y1) y1 = b;
+          var u = self.tx(s.x[i]), v = self.ty(s.y[i]);
+          if (!isFinite(u) || !isFinite(v) || u < a || u > b) continue;
+          if (!r) { r = { x0: u, x1: u, y0: v, y1: v }; continue; }
+          if (u < r.x0) r.x0 = u; if (u > r.x1) r.x1 = u; if (v < r.y0) r.y0 = v; if (v > r.y1) r.y1 = v;
         }
       });
+      return r;
     }
-    scan(this.scaleSeries());
-    // nothing to scale to (every point masked and no model): the series left out of autoscale (masked points) rather
-    // than a view of 0..1 away from the data
-    if (!isFinite(x0)) scan(this.visibleSeries());
-    if (!isFinite(x0)) { x0 = 0; x1 = 1; y0 = 0; y1 = 1; }
-    var pad = function (a, b, log) {
-      if (roundOff(a, b, log)) {                                       // one value, or values equal up to round-off
-        var c = (a + b) / 2, d = log ? 0.5 : (Math.abs(c) * 0.1 || 1); return [c - d, c + d];
-      }
-      var p = (b - a) * 0.04; return [a - p, b + p];
-    };
-    var X = pad(x0, x1, this.o.xlog), Yr = pad(y0, y1, this.o.ylog);
+    return scan(this.scaleSeries()) || scan(this.visibleSeries());
+  };
+
+  P.autoscale = function (silent) {
+    var r = this._extent(-Infinity, Infinity) || { x0: 0, x1: 1, y0: 0, y1: 1 };
+    var X = padded(r.x0, r.x1, this.o.xlog), Yr = padded(r.y0, r.y1, this.o.ylog);
     this.view = { x0: X[0], x1: X[1], y0: Yr[0], y1: Yr[1] };
     this.auto = true;
     if (this.o.equal) this._equalize('low');
@@ -323,21 +356,12 @@ Y.Plot2D = (function () {
     } else this.view = { x0: v.x0, x1: v.x0 + w, y0: v.y0, y1: v.y0 + h };
   };
 
+  // the x range of a linked plot; y is fitted to the points in it, if there are any, unless keepY
   P.setXView = function (x0, x1, keepY) {
     if (!this.view) return;
     this.view.x0 = x0; this.view.x1 = x1; this.auto = false;
-    if (keepY) { this.draw(); return; }
-    var self = this, y0 = Infinity, y1 = -Infinity;
-    this.scaleSeries().forEach(function (s) {              // fit y to the visible x range
-      for (var i = 0; i < s.x.length; i++) {
-        var a = self.tx(s.x[i]), bb = self.ty(s.y[i]);
-        if (a >= x0 && a <= x1 && isFinite(bb)) { if (bb < y0) y0 = bb; if (bb > y1) y1 = bb; }
-      }
-    });
-    if (isFinite(y0)) {
-      var p = !roundOff(y0, y1, this.o.ylog) ? (y1 - y0) * 0.06 : (this.o.ylog ? 0.5 : Math.abs(y0) * 0.1 || 1);
-      this.view.y0 = y0 - p; this.view.y1 = y1 + p;
-    }
+    var r = keepY ? null : this._extent(x0, x1);
+    if (r) { var y = padded(r.y0, r.y1, this.o.ylog); this.view.y0 = y[0]; this.view.y1 = y[1]; }
     this.draw();
   };
 
@@ -350,7 +374,8 @@ Y.Plot2D = (function () {
 
   // ---------------------------------------------------------------- drawing
   P.draw = function () {
-    if (!this.W || !this.view) return;
+    this._owed = this._held > 0;                         // see together
+    if (this._owed || !this.W || !this.view) return;
     var c = this.ctx, T = this._T = Y.theme.get(this.o.theme), b = this.box, self = this;
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     c.fillStyle = T.bg; c.fillRect(0, 0, this.W, this.H);
@@ -476,11 +501,12 @@ Y.Plot2D = (function () {
     function validView(v) { return !!(v && isFinite(v.x0) && isFinite(v.x1) && isFinite(v.y0) && isFinite(v.y1) && v.x1 > v.x0 && v.y1 > v.y0); }
     function pos(e) { var r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
     function inBox(p) { var b = self.box; return p[0] >= b.x0 && p[0] <= b.x1 && p[1] >= b.y0 && p[1] <= b.y1; }
+    function legendAt(x, y) { return self.legendHits.filter(function (h) { return x >= h.x0 && x <= h.x1 && y >= h.y0 && y <= h.y1; })[0]; }
     cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     cv.addEventListener('mousedown', function (e) {
       var p = pos(e);
       if (!self.view || !inBox(p)) return;
-      if (self.o.onInteract) self.o.onInteract();
+      if (self.o.onInteract && !legendAt(p[0], p[1])) self.o.onInteract();   // a press on the legend: only once it is a drag
       var pan = e.button === 2 || e.shiftKey;
       if (self._pc) { clearTimeout(self._pc); self._pc = 0; }            // a second press: a double-click, not a point click
       self.drag = { mode: pan ? 'pan' : 'zoom', x: p[0], y: p[1], cx: p[0], cy: p[1], v: Object.assign({}, self.view), moved: false, clicks: e.detail || 1 };
@@ -493,7 +519,10 @@ Y.Plot2D = (function () {
       if (!d) return;
       var p = pos(e);
       d.cx = Math.max(self.box.x0, Math.min(self.box.x1, p[0])); d.cy = Math.max(self.box.y0, Math.min(self.box.y1, p[1]));
-      if (Math.abs(p[0] - d.x) + Math.abs(p[1] - d.y) > 3) d.moved = true;
+      if (!d.moved && Math.abs(p[0] - d.x) + Math.abs(p[1] - d.y) > 3) {
+        d.moved = true;
+        if (self.o.onInteract) self.o.onInteract();
+      }
       if (d.mode === 'pan' && d.moved) {
         var b = self.box, v = d.v, dx = (p[0] - d.x) / (b.x1 - b.x0) * (v.x1 - v.x0), dy = (p[1] - d.y) / (b.y1 - b.y0) * (v.y1 - v.y0);
         self.view = { x0: v.x0 - dx, x1: v.x1 - dx, y0: v.y0 + dy, y1: v.y1 + dy };
@@ -530,11 +559,13 @@ Y.Plot2D = (function () {
         self._describe();                                // skipped while dragging: the label says the new ranges now
         if (self.o.onView) self.o.onView(self.view);
       } else if (d.mode === 'zoom') {
-        var hit = self.legendHits.filter(function (h2) { return d.x >= h2.x0 && d.x <= h2.x1 && d.y >= h2.y0 && d.y <= h2.y1; })[0];
+        var hit = legendAt(d.x, d.y);
         if (hit) {
           if (self.hidden.has(hit.group)) self.hidden.delete(hit.group); else self.hidden.add(hit.group);   // draw() drops a point on it
-          if (self.auto) self.autoscale(true); else self.draw();
-          if (self.o.onHide) self.o.onHide(hit.group, self.hidden.has(hit.group));
+          Plot2D.together([self], function () {
+            if (self.auto) self.autoscale(true); else self.draw();
+            if (self.o.onHide) self.o.onHide(hit.group, self.hidden.has(hit.group));
+          });
         }
         else if (self.o.onPointClick && (!self.o.pointClickActive || self.o.pointClickActive())) {
           // as the hover: same radius, not a point hidden past the frame. Run once the double-click time has passed,
@@ -582,10 +613,11 @@ Y.Plot2D = (function () {
       var p = pos(e);
       if (!inBox(p)) return;
       e.preventDefault();
-      if (self.o.onInteract) self.o.onInteract();
+      if (!e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;    // a sideways swipe on a trackpad is no zoom
       var k = Math.exp(Math.max(-1, Math.min(1, e.deltaY * 0.0015))), ax = self.ix(p[0]), ay = self.iy(p[1]), v = self.view;
       var nv = { x0: ax + (v.x0 - ax) * k, x1: ax + (v.x1 - ax) * k, y0: ay + (v.y0 - ay) * k, y1: ay + (v.y1 - ay) * k };
       if (!validView(nv)) return;
+      if (self.o.onInteract) self.o.onInteract();
       self.view = nv;
       self.auto = false;
       if (self.o.onManualView) self.o.onManualView();
