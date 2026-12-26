@@ -123,7 +123,10 @@ only while a job runs.
 
 ## 3. Reading data
 
-All formats are in *File*. Several files can be chosen at once.
+All formats are in *File*. Several files can be chosen at once. The file dialog shows the usual types of data files
+(`.txt`, `.csv`, `.tsv`, `.tab`, `.dat`, `.data`, `.asc`, `.prn`, `.lvm`, `.z`, `.mpt`, `.dta`, `.par`; for *Auto* also
+`.xml` definitions and `.json` projects), not documents or programs (pdf, doc, exe …). For a data file with another
+extension, or none, choose *All files* in the dialog or drop the file on the window. *Custom format* shows all files.
 
 * **Auto: detect the format** (also used for dropped files): each file is matched against the `<detect>` rules of the
   presets in `config/definitions/` (highest priority first), then against the built-in recognisers (VersaStudio,
@@ -134,6 +137,12 @@ All formats are in *File*. Several files can be chosen at once.
 Each spectrum becomes a **dataset** holding the frequency f (Hz), Zr and Zi (Ω, Zi negative for capacitive
 behaviour). Text files are read as UTF-8, or as UTF-16 when they are written that way (*Unicode text* of Excel or
 Notepad, recognised from the start of the file).
+
+**Units of Z.** Reading a data file disregards them: the values are taken as Ω, also when the file gives Ω·cm² or Ω·cm.
+Only a prefix (`kΩ`, `MΩ` …) is converted, in the headings of a *Table with column headers* (see below) or when a custom
+definition gives it. If needed, for consistency, a normalization by a factor of 1 (*Data → Normalize*) changes the units
+without changing the values: *Electrode area* with A = 1 cm² gives Ω·cm², *Resistivity* with A = 1 cm² and L = 1 cm
+gives Ω·cm. Files written by *Save data* keep their normalization.
 
 * **3 columns**: f, Zr, Zi, one dataset per file. The separator is detected or set in *Settings → Data files*;
   decimal commas are accepted whenever the separator is not a comma.
@@ -149,7 +158,7 @@ Notepad, recognised from the start of the file).
   comma inside quotes groups thousands (`"1,000.5"`). Dropped files whose headings name a frequency but cannot be
   used (other quantities, or more headings than data columns) are read by position (f, Zr, Zi) with a warning. Files written by *Save data* are read back this way, names, normalization and masked
   points included.
-  Frequency and impedance units in headings are converted to Hz and Ω, including `kHz`, `KHz`, `KHZ`, `Kohm`, `kΩ` and spelled-out prefixes. `M` means mega and `m` milli. A line of units just under the headings (`Hz  kOhm  kOhm`) is read the same way; where it gives no unit, the one in the heading is used. A unit it gives for only one of Zr and Zi, or of their two sigma columns, holds for both, unless their headings name two different units. An angular frequency (`omega`, `ω`, `angular frequency`, `rad/s`) is divided by 2π. Missing or unrecognized units default to Hz and Ω. Sigma columns use their own heading units; standard deviations given in %, and columns called only `deviation`, are not read; polar magnitudes are converted before resolving Zr and Zi.
+  Frequency and impedance units in headings are converted to Hz and Ω, including `kHz`, `KHz`, `KHZ`, `Kohm`, `kΩ` and spelled-out prefixes. `M` means mega and `m` milli. An area or a length in cm or m after the unit (`kΩ·cm²`, `kOhm cm2`, `Ω·cm`) is disregarded (see *Units of Z* above); with another spelling (`kOhm-cm2`, `kΩ·mm²`) the unit is not recognized, so its prefix is not converted either. A line of units just under the headings (`Hz  kOhm  kOhm`) is read the same way; where it gives no unit, the one in the heading is used. A unit it gives for only one of Zr and Zi, or of their two sigma columns, holds for both, unless their headings name two different units. An angular frequency (`omega`, `ω`, `angular frequency`, `rad/s`) is divided by 2π. Missing or unrecognized units default to Hz and Ω. Sigma columns use their own heading units; standard deviations given in %, and columns called only `deviation`, are not read; polar magnitudes are converted before resolving Zr and Zi.
 * **MFLI CSV preset** (`MFLI_csv.xml`, through Custom format, xml) (Zurich Instruments LabOne sweeper export, `;` or `,`): one line per field and sweep,
   `chunk;timestamp;size;fieldname;values…`. Each chunk is a dataset (`name_0`, `name_1` …); f comes from the
   `frequency` line (or `grid`), Z from `realz` and `imagz` (or `absz` and `phasez`, the phase in radians); points
@@ -880,7 +889,7 @@ All act on the selected datasets (Data menu, or the command line).
 
 | Operation | Effect |
 |---|---|
-| **Normalize** | None (as measured, Ω); correction factor k: $Z \times k$ (unit unchanged); electrode area A: $Z \times A$ (Ω·cm²); resistivity: $Z \times A / L$ (Ω·cm), L the thickness. A new choice replaces the previous one; *None* restores the measured values. Fitted parameters are converted at the same time (R and L multiplied, C and Q divided, n, α, β and τ unchanged), so the fit still matches. Units are shown everywhere; *Save data* writes a `#normalization` line that is read back. |
+| **Normalize** | None (as measured, Ω); correction factor k: $Z \times k$ (unit unchanged); electrode area A: $Z \times A$ (Ω·cm²); resistivity: $Z \times A / L$ (Ω·cm), L the thickness. A new choice replaces the previous one; *None* restores the measured values. Fitted parameters are converted at the same time (R and L multiplied, C and Q divided, n, α, β and τ unchanged), so the fit still matches. Units are shown everywhere; *Save data* writes a `#normalization` line that is read back. A factor of 1 (electrode area with A = 1 cm², or resistivity with A = 1 cm² and L = 1 cm) changes the units and not the values: for files whose values are already in Ω·cm² or Ω·cm, since reading a file disregards the units of Z. |
 | **Negate Zi** | $Z_i \to -Z_i$ (files written with the opposite sign convention). |
 | **Add random noise** | Uniform noise in ±x % of \|Z\| added to Zr and Zi, Zr only or Zi only; or ±x % of each frequency added to f (tests; x below 100 %, so that the frequencies stay positive). |
 | **Spline to a log frequency grid** | New datasets: natural cubic spline of Zr and Zi versus log f, on n log-spaced frequencies. Masked points are used. Points closer than 2 % of the median log-frequency spacing are averaged first. |

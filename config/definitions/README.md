@@ -43,7 +43,7 @@ For Cartesian data, replace the columns section with:
 </columns>
 ```
 
-Use `sign="-Zi"` when the input column contains the negative of the imaginary component. Real and imaginary units must match. Polar magnitude must be nonnegative. All data is converted to Hz and ohms, with the measured imaginary sign, before import.
+Use `sign="-Zi"` when the input column contains the negative of the imaginary component. Real and imaginary units must match. Polar magnitude must be nonnegative. All data is converted to Hz and ohms, with the measured imaginary sign, before import. The impedance unit gives a prefix only: for values in Ω·cm² or Ω·cm use `ohm` (or `kohm` …), then, if needed, *Data → Normalize* with a factor of 1 (A = 1 cm², and L = 1 cm for Ω·cm) to change the units without changing the values.
 
 | Setting | Accepted values / behavior |
 |---|---|

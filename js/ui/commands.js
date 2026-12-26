@@ -142,8 +142,13 @@ Y.cmd = (function () {
     warnings.forEach(function (w) { ui.toast(w, 'warn'); });
   }
 
+  // The types of file that the dialog shows. A browser is told which types to show, not which to hide (pdf, doc, exe ...):
+  // those usual for text tables, and those of the instruments read here. The dialog also offers all files, and a dropped
+  // file is read whatever its extension. Auto takes an XML definition and a project file, too (see readFiles).
+  var DATA_TYPES = '.txt,.csv,.tsv,.tab,.dat,.data,.asc,.prn,.lvm,.z,.mpt,.dta,.par';
+  var FILE_TYPES = { auto: DATA_TYPES + ',.xml,.json', project: '.json,application/json' };
   async function read(kind) {
-    var files = await ui.pickFiles({ multiple: kind !== 'project', accept: kind === 'project' ? '.json,application/json' : '' });
+    var files = await ui.pickFiles({ multiple: kind !== 'project', accept: FILE_TYPES[kind] || DATA_TYPES });
     if (files.length) await readFiles(files, kind);
   }
 

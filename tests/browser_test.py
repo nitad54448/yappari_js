@@ -59,6 +59,9 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
         before = pg.evaluate('Y.state.S.datasets.length')
         with pg.expect_file_chooser() as fc:
             choose_file_item(label)
+        # the dialog shows the types of data files, this one among them, and not every file
+        types = (fc.value.element.get_attribute('accept') or '').split(',')
+        assert Path(path).suffix.lower() in types and not {'', '.pdf', '.doc', '.docx', '.exe'} & set(types), (label, types)
         fc.value.set_files(path)
         if error:
             pg.wait_for_function('(s) => document.getElementById("status-msg").textContent.includes(s)', arg=error)
@@ -280,6 +283,14 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     print('  restored == before noise:', v2 == v0, '| undo brings back the later state:', v3 == v1)
     print('  info:', pg.inner_text('#history-info')[:120])
     shot(pg, 'd_log')
+    # the text on the restore points takes the width of the panel, as the lines below it do, in windows of any width
+    for w in (1920, 1440, 800, 480):
+        pg.set_viewport_size({'width': w, 'height': 900}); pg.wait_for_timeout(100)
+        text, line, over = pg.evaluate("""() => { const x = e => { const r = e.getBoundingClientRect(); return [r.left, r.right]; }, p = document.getElementById('pane-log');
+            return [x(document.getElementById('history-info')), x(document.querySelector('#log-list li')), p.scrollWidth - p.clientWidth]; }""")
+        assert text == line and over == 0, (w, text, line, over)
+    print('  text of the Log as wide as its lines: yes, %.0f px in a window of %d px' % (text[1] - text[0], w))
+    pg.set_viewport_size({'width': 1440, 'height': 900}); pg.wait_for_timeout(100)
     # contributions follow the legend; normalization by electrode area and back
     pg.evaluate("Y.cmd.runCommand('select>>^sofc_670C$')"); pg.evaluate("Y.app.showTab('nyq')"); pg.wait_for_timeout(100)
     pg.keyboard.press('F9'); pg.wait_for_timeout(1500)

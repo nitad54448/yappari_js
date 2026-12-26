@@ -226,8 +226,8 @@ process.exitCode = 1;
   let confirmReply = true, promptReply = null, modalFn = null, fetchFn = null;
   const undoOffers = [];
   const dlg = makeEl('dialog'); dlg.open = false;
-  const dsListEl = makeEl('div'), dsCountEl = makeEl('div'), dataMenuBtn = makeEl('button');
-  dataMenuBtn.setAttribute('data-menu', 'data');
+  const dsListEl = makeEl('div'), dsCountEl = makeEl('div'), dataMenuBtn = makeEl('button'), fileMenuBtn = makeEl('button');
+  dataMenuBtn.setAttribute('data-menu', 'data'); fileMenuBtn.setAttribute('data-menu', 'file');
   const winListeners = {}, elStubs = {};
   const document = {
     body: makeEl('body'),
@@ -245,7 +245,7 @@ process.exitCode = 1;
       }
       return elStubs[sel];
     },
-    querySelectorAll(sel) { return sel === '[data-menu]' ? [dataMenuBtn] : []; },
+    querySelectorAll(sel) { return sel === '[data-menu]' ? [dataMenuBtn, fileMenuBtn] : []; },
     getElementById(id) { return this.querySelector('#' + id); }
   };
   const windowObj = {
@@ -357,6 +357,27 @@ process.exitCode = 1;
   const normItem = dataMenuBtn._lastMenu.find(x => x && /Normalize/.test(x.label));
   await normItem.act();
   assert(toasts.some(t => t.kind === 'err'), 'correction must reject negative A and L');
+
+  // 1.77: the file dialog of every File entry shows the types of data files, not all files; Auto adds the definitions and
+  // the projects it reads, too, and Open project shows projects only
+  const asked = {};
+  fileMenuBtn.dispatchEvent({ type: 'click' });
+  for (const it of fileMenuBtn._lastMenu.filter(x => x && /…$/.test(x.label))) {
+    Y.ui.pickFiles = async o => { asked[it.label] = o; return []; };
+    await it.act();
+  }
+  const typesOf = label => asked[label].accept.split(','), AUTO = 'Auto: detect the format…', PROJECT = 'Open project…';
+  const readers = Object.keys(asked).filter(l => l !== PROJECT);
+  assert.strictEqual(readers.length, 7, 'every reading entry opens a file dialog: ' + readers.join(' | '));
+  readers.forEach(l => {
+    ['.txt', '.csv', '.dat', '.z', '.mpt', '.dta', '.par'].forEach(x => assert(typesOf(l).includes(x), l + ' must show ' + x));
+    assert(typesOf(l).every(x => /^\.[a-z]+$/.test(x)), l + ' must name extensions only: ' + asked[l].accept);
+    ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.exe', '.zip', '.png', '.mpr'].forEach(x => assert(!typesOf(l).includes(x), l + ' must not show ' + x));
+    assert.strictEqual(asked[l].multiple, true, l + ' reads several files at once');
+  });
+  assert.deepStrictEqual(readers.filter(l => typesOf(l).includes('.xml') || typesOf(l).includes('.json')), [AUTO], 'only Auto reads definitions and projects as well');
+  assert(typesOf(AUTO).includes('.xml') && typesOf(AUTO).includes('.json'), 'Auto must show definitions and projects');
+  assert(asked[PROJECT].accept === '.json,application/json' && !asked[PROJECT].multiple, 'Open project shows projects, one at a time');
 
   // Fix 12: runCommand rejects non-numeric rnd*/spline/smooth args
   const zr0 = Float64Array.from(dsA.zr);
