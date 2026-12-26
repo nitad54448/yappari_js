@@ -112,17 +112,31 @@ Y.ui = (function () {
     });
     return bad ? null : out;
   }
+  // An error line that comes, goes or changes moves the rows below it. When the press of a mouse button (or a tap) takes the
+  // focus from the field, that has to wait for the release: the click would end on another element and be lost.
+  // afterRelease(fn) runs fn at once; while a button is down, as soon as no element is pressed (:active) any more
+  var pressed = false;
+  ['mousedown', 'mouseup', 'keydown'].forEach(function (t) { document.addEventListener(t, function () { pressed = t === 'mousedown'; }, true); });
+  function afterRelease(fn) {
+    if (!pressed) { fn(); return; }
+    var t = setInterval(function () { if (!document.querySelector(':active')) { clearInterval(t); fn(); } }, 50);
+  }
+  function dropLine(line) { line.removeAttribute('id'); line.classList.add('going'); afterRelease(function () { line.remove(); }); }   // hidden, it keeps its room until then
   // marks a field as wrong and says why in a line under it (msg ''  clears it). The line is read by screen readers
   // with the field (aria-describedby) and when it appears (role alert); the red border is not the only sign.
   function fieldError(e, msg) {
     var id = (e.id || 'f') + '_err', line = document.getElementById(id), base = (e.getAttribute('aria-describedby') || '').split(' ').filter(function (x) { return x && x !== id; });
     e.classList.toggle('invalid', !!msg);
+    if (line && line.textContent !== msg) { dropLine(line); line = null; }            // it goes, or gives way to one with another text
     if (!msg) {
-      e.removeAttribute('aria-invalid'); if (line) line.remove();
+      e.removeAttribute('aria-invalid');
       if (base.length) e.setAttribute('aria-describedby', base.join(' ')); else e.removeAttribute('aria-describedby');
       return;
     }
-    if (!line) { line = h('small', { id: id, class: 'field-err', role: 'alert' }); e.insertAdjacentElement('afterend', line); }
+    if (!line) {
+      line = h('small', { id: id, class: 'field-err coming', role: 'alert' }); e.insertAdjacentElement('afterend', line);
+      afterRelease(function () { line.classList.remove('coming'); });                 // it takes no room until then
+    }
     line.textContent = msg;
     e.setAttribute('aria-invalid', 'true'); e.setAttribute('aria-describedby', base.concat(id).join(' '));
   }
@@ -173,7 +187,7 @@ Y.ui = (function () {
     var li = h('li', { class: kind || 'info' });
     if (merge) li.setAttribute('data-merge', merge);
     li.innerHTML = '<time>' + new Date().toLocaleTimeString() + '</time><span>' + esc(msg) + '</span>' +
-      (snap ? '<button type="button" class="restore" data-restore="' + snap + '" title="Bring back the datasets, the selection and the circuit as they were just before this action">Restore before</button>' : '');
+      (snap ? '<button type="button" class="restore" data-restore="' + snap + '" title="Bring back the datasets, the selection (with the dataset shown in Parameters) and the circuit (with its limits and shared flags) as they were just before this action, and the settings and start values of new elements if it or a later action replaced them">Restore before</button>' : '');
     list.insertBefore(li, list.firstChild);
     while (list.children.length > 500) list.removeChild(list.lastChild);
   }

@@ -435,7 +435,7 @@ Y.plots = (function () {
   }
   // The view on screen, in the next frame. When no dataset with points is selected by then, that view is empty and takes
   // the limits of what comes next; the others, which are not drawn now, are due. A selection that is empty only in
-  // between (while Undo or Open project replaces the datasets) does not count.
+  // between (while Open project replaces the datasets) does not count.
   function redraw() {
     raf = 0;
     if (!plotted().some(function (ds) { return ds.f.length; })) due = everyView();

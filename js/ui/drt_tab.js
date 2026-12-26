@@ -1,11 +1,11 @@
-/*  DRT tab: distribution of relaxation times of the dataset shown in Parameters (the one with the cursor ring in the
- *  list, else the first selected; Y.state.first), as in Yappari 5.1, recomputed when
+/*  DRT tab: distribution of relaxation times of the dataset shown in Parameters (the one browsed to with ← →, else the
+ *  first selected; Y.state.first), as in Yappari 5.1, recomputed when
  *  the dataset, the method, the data used or the regularisation changes. Search λ scans the regularisation; Save DRT
  *  computes every selected dataset and writes them to a text file.
- *  A summary line under the toolbar, in every view, gives the misfit, R∞, Rpol and number of peaks of that dataset
- *  and says which views show it alone; a warning under it (role alert) is rewritten only when its text changes, so
- *  it is not read out again at every redraw. Residuals are signed, Z − Z drt, absolute or relative to
- *  |Z| as the Residuals setting says, on a linear axis.
+ *  A summary line under the toolbar, in every view, gives the misfit, R∞, Rpol and number of peaks of that dataset,
+ *  says which views show it alone, and names those of the datasets computed whose DRT is not possible, with the reason;
+ *  a warning under it (role alert) is rewritten only when its text changes, so it is not read out again at every redraw.
+ *  Residuals are signed, Z − Z drt, absolute or relative to |Z| as the Residuals setting says, on a linear axis.
  *  The peaks of the table are marked on the g plot of that dataset: a dot on g at the τ of the peak,
  *  a dashed line down to the axis, and the number of the peak in the table with its frequency or τ.
  */
@@ -65,7 +65,7 @@ Y.drtTab = (function () {
   }
   function tipZ(s, i) {
     var f = s.fq ? s.fq[i] : s.x[i];
-    return esc(s.name || '') + '<br>f = ' + Y.plots.fmtF(f, 4) + ', τ = 1/(2πf) = ' + fmt(1 / (2 * Math.PI * f)) + ' s<br>' + fmt(s.y[i]) + ' ' + (s.unit || (current ? Y.state.zUnit(current.ds) : 'Ω'));
+    return esc(s.name || '') + '<br>f = ' + Y.plots.fmtF(f, 4) + ', τ = 1/(2πf) = ' + fmt(1 / (2 * Math.PI * f)) + ' s<br>' + fmt(s.y[i]) + ' ' + (s.unit || Y.state.zUnit(current));
   }
   // the three plots share one axis: frequency (g placed at f = 1/(2πτ)) or time constant (spectra at τ = 1/(2πf))
   function xLabel() { return S.settings.drtX === 'tau' ? 'τ /s' : 'f /Hz'; }
@@ -143,50 +143,66 @@ Y.drtTab = (function () {
   function show() { syncControls(); schedule(true); }
   function schedule(now) { clearTimeout(timer); timer = setTimeout(update, now ? 0 : (gold() ? 300 : 60)); }
 
-  // The distributions of the selected datasets (as plotted, at most 12; Gold, being slow, only the one shown in
-  // Parameters) are drawn in the dataset colours; spectra, residuals and peaks are those of the dataset shown in
+  // The distributions of the selected datasets (as many as the plots draw, at most 12; Gold, being slow, only the one shown
+  // in Parameters) are drawn in the dataset colours; spectra, residuals and peaks are those of the dataset shown in
   // Parameters. That dataset is computed and drawn at once; the others are computed afterwards in short slices, so a large
   // selection does not block the window. A newer update (selection, method, λ ...) cancels the slices still to run.
   var MAX_OVERLAY = 12, gen = 0;
   function update() {
-    var my = ++gen, sel = Y.plots.plotted(), ds = Y.state.first() || sel[0];
+    var my = ++gen, sel = Y.plots.plotted(), ds = Y.state.first() || sel[0], n = S.sel.size;
     if (!ds) { current = null; lastId = null; clear('Select one or more datasets to see their distribution of relaxation times.'); return; }
     var o = opts(), rest = sel.filter(function (d) { return d !== ds; });
-    var list = gold() ? [ds] : [ds].concat(rest).slice(0, MAX_OVERLAY), all = [], t0 = performance.now(), i = 1;
-    try { ds.drt = calc(ds, o); all.push({ ds: ds, r: ds.drt }); }
+    var isGold = o.method === 'gold', list = isGold ? [ds] : [ds].concat(rest).slice(0, Math.min(MAX_OVERLAY, sel.length)), all = [], none = [], t0 = performance.now(), i = 1;
+    try { ds.drt = calc(ds, o); all.push({ ds: ds, r: ds.drt, norm: ds.norm }); }
     catch (e) { current = null; lastId = null; clear(ds.name + ': ' + Y.ui.sentence(e.message)); return; }
     var key = list.map(function (d) { return d.id; }).join(','), fresh = key !== lastId;   // same datasets: keep the zoom
     lastId = key;
-    function show(final) {
-      current = { ds: ds, r: ds.drt, all: all.slice(), left: S.sel.size - (final ? all.length : list.length), ms: performance.now() - t0 };
+    function show() {
+      // the values, units and counts written with the plots are kept as they were for this result: the page stays live.
+      // r and norm (for the units): the data of ds may have changed while the others were computed, and ds.drt is null then.
+      // gold: its method; n: the number of datasets selected; most: the number drawn at most, when more are selected (0
+      // until all of these are computed); none: those without a DRT, and why
+      current = { ds: ds, r: all[0].r, norm: all[0].norm, gold: isGold, n: n, all: all.slice(), most: i >= list.length && list.length < n ? list.length : 0, none: none.slice(), ms: performance.now() - t0 };
       render(fresh);
     }
-    if (list.length > 1) show(false);
+    if (list.length > 1) show();
     (function more() {
       if (my !== gen) return;
       var t = performance.now();
       while (i < list.length && performance.now() - t < 30) {
         var d = list[i++];
-        try { d.drt = calc(d, o); all.push({ ds: d, r: d.drt }); } catch (e) { /* shown for the first one only */ }
+        try { d.drt = calc(d, o); all.push({ ds: d, r: d.drt }); } catch (e) { none.push({ name: d.name, why: e.message }); }
       }
-      if (i < list.length) setTimeout(more, 0); else show(true);
+      if (i < list.length) setTimeout(more, 0); else show();
     })();
   }
+  // the axis titles with the unit of Z: that of the result drawn, or on empty plots that of the dataset shown
+  function units(u) { P.res.o.ylabel = residLabel(u); P.z.o.ylabel = 'Zr, −Zi /' + u; }
   // msg: why nothing is shown (no selection, or the error of the DRT), also written on the empty plots
   function clear(msg) {
+    units(Y.state.zUnit(Y.state.first()));
     P.g.notes = [];                                       // no peak markers of a distribution no longer shown
-    [P.res, P.g, P.z].forEach(function (p) { p.o.empty = S.datasets.length ? msg : NO_DATA; p.setSeries([]); });
+    [P.res, P.g, P.z].forEach(function (p) { p.o.xlabel = xLabel(); p.o.empty = S.datasets.length ? msg : NO_DATA; p.setSeries([]); });
     $('#drt-peaks').innerHTML = '<p class="hint">' + esc(msg) + '</p>';
     summary(S.datasets.length ? msg : '');
   }
   function neg(a) { return Float64Array.from(a, function (v) { return -v; }); }
+  // the datasets computed that have no DRT, by reason, up to three names each
+  function without(none) {
+    var by = new Map();
+    none.forEach(function (d) { by.set(d.why, (by.get(d.why) || []).concat(d.name)); });
+    return Array.from(by, function (e) {
+      var nm = e[1];
+      return ' No DRT of ' + nm.slice(0, 3).join(', ') + (nm.length > 3 ? ' and ' + (nm.length - 3) + ' more' : '') + ': ' + e[0] + '.';
+    }).join('');
+  }
 
   function render(auto) {
     if (!current) return;
     var r = current.r, xf = S.settings.drtX !== 'tau', multi = current.all.length > 1, name = current.ds.name, C = Y.theme.get().drt;
     var xs = xf ? r.f : Float64Array.from(r.f, function (f) { return 1 / (2 * Math.PI * f); });
-    var u = Y.state.zUnit(current.ds);
-    P.res.o.ylabel = residLabel(u); P.z.o.ylabel = 'Zr, −Zi /' + u;
+    var u = Y.state.zUnit(current);
+    units(u);
     // Also update after project/settings loads, not just dropdown changes.
     [P.res, P.g, P.z].forEach(function (p) {
       if (p.o.xlabel !== xLabel()) auto = true;  // a saved zoom uses the old units too
@@ -211,13 +227,14 @@ Y.drtTab = (function () {
     var rows = r.peaks.map(function (p, k) {
       return '<tr><td>' + (k + 1) + '</td><td>' + fmt(p.f) + '</td><td>' + fmt(p.tau) + '</td><td>' + fmt(p.R) + '</td><td>' + fmt(p.C) + '</td><td>' + (100 * p.share).toFixed(1) + ' %</td></tr>';
     }).join('');
-    var n = S.sel.size, np = r.peaks.length;
+    var n = current.n, np = r.peaks.length, none = current.none;
     var others = multi ? ' The spectrum, residuals and peaks are those of ' + name + ' (shown in Parameters), one of ' + n + ' selected datasets; g shows ' +
-      (current.left > 0 ? current.all.length + ' of them (the most drawn at once).' : 'all ' + current.all.length + '.') :
-      (gold() && S.sel.size > 1 ? ' Gold is slow: only ' + name + ', the dataset shown in Parameters, is computed.' : '');
+      (current.most || none.length ? current.all.length + ' of them' : 'all ' + current.all.length) + (current.most ? ' (at most ' + current.most + ' are drawn at once).' : '.') :
+      current.gold ? (n > 1 ? ' Gold is slow: only ' + name + ', the dataset shown in Parameters, is computed.' : '') :
+      current.most ? ' g shows only ' + name + ', one of ' + n + ' selected datasets (at most ' + current.most + (current.most === 1 ? ' is' : ' are') + ' drawn at once).' : '';
     summary(name + ': misfit ' + (100 * r.err).toFixed(2) + ' % rms, R∞ = ' + fmt(r.rinf) + ' ' + u + ', Rpol = ' + fmt(r.rpol) + ' ' + u + ', ' +
-      (np ? np + (np === 1 ? ' peak.' : ' peaks.') : 'no peak.') + others, r.inductive ? name + ': ' + inductiveNote(r) : '');
-    $('#drt-peaks').innerHTML = '<table class="grid compact"><thead><tr><th>Peaks of ' + esc(name) + '</th><th>1/(2πτ) /Hz</th><th>τ /s</th><th>R /' + u + '</th><th>C = τ/R /' + Y.state.unitFor('F', current.ds) + '</th><th>of Rpol</th></tr></thead><tbody>' +
+      (np ? np + (np === 1 ? ' peak.' : ' peaks.') : 'no peak.') + others + without(none), r.inductive ? name + ': ' + inductiveNote(r) : '');
+    $('#drt-peaks').innerHTML = '<table class="grid compact"><thead><tr><th>Peaks of ' + esc(name) + '</th><th>1/(2πτ) /Hz</th><th>τ /s</th><th>R /' + u + '</th><th>C = τ/R /' + Y.state.unitFor('F', current) + '</th><th>of Rpol</th></tr></thead><tbody>' +
       (rows || '<tr><td colspan="6">No peak</td></tr>') + '</tbody></table><p class="hint">R∞ ' +
       (r.source === 'im' ? 'is the mean of what remains of Zr' : 'is fitted with g') + ', Rpol is the area of g. ' + r.f.length + ' points, ' + r.tau.length + ' τ values, ' +
       Math.round(current.ms) + ' ms. R and C of each peak are estimates, useful as start values.</p>';

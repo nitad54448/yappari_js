@@ -8,6 +8,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(ROOT, 'test-output', 'browser')
 os.makedirs(OUT, exist_ok=True)
 logs = []
+def watch(pg):
+    """Keeps the console errors and warnings of a page and its uncaught errors, for the end of the test."""
+    pg.on('console', lambda m: logs.append(m.type + ': ' + m.text) if m.type in ('error', 'warning') else None)
+    pg.on('pageerror', lambda e: logs.append('PAGEERROR: ' + str(e)))
 def shot(pg, name): pg.screenshot(path=os.path.join(OUT, name + '.png'))
 def status(pg): return pg.inner_text('#status-msg')
 def plot_options():
@@ -27,9 +31,7 @@ def contrib(pg, on):
 with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwright() as p:
     fixtures = write_fixtures(fixture_dir)
     b = p.chromium.launch()
-    pg = b.new_page(viewport={'width': 1440, 'height': 900})
-    pg.on('console', lambda m: logs.append(m.type + ': ' + m.text) if m.type in ('error', 'warning') else None)
-    pg.on('pageerror', lambda e: logs.append('PAGEERROR: ' + str(e)))
+    pg = b.new_page(viewport={'width': 1440, 'height': 900}); watch(pg)
     pg.goto('file://' + os.path.join(ROOT, 'index.html'))
     pg.wait_for_timeout(500)
     print('workers:', pg.evaluate('Y.pool.usingWorkers()'), pg.evaluate('Y.pool.size()'), '|', status(pg))
@@ -412,8 +414,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     b.close()
     # ---- zoom, tooltips and masking on the views with two plots, with a real mouse: R(RC) with 1 % of noise, an outlier
     #      at point 20 and three inductive points at the end, so that C′ covers fewer decades than Y′
-    b = p.chromium.launch(); pg = b.new_page(viewport={'width': 1440, 'height': 900})
-    pg.on('pageerror', lambda e: logs.append('PAGEERROR: ' + str(e)))
+    b = p.chromium.launch(); pg = b.new_page(viewport={'width': 1440, 'height': 900}); watch(pg)
     pg.goto('file://' + os.path.join(ROOT, 'index.html')); pg.wait_for_timeout(500)
     pg.evaluate("""() => { Y.state.setModel(Y.circuit.parse('R(RC)')); const f = Array.from({ length: 41 }, (_, i) => Math.pow(10, -1 + i / 8)), raws = [];
       for (const [name, off] of [['two', 0], ['one', 6]]) { const zr = [], zi = [];
@@ -495,9 +496,128 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     pg.evaluate("""() => { const d = JSON.parse(Y.writers.projectJSON(Y.state.S)); d.datasets.forEach(s => ['zr', 'zi'].forEach(k => { s[k] = s[k].map(v => 1e4 * v); })); Y.state.loadProject(d); }"""); pg.wait_for_timeout(200)
     top = pg.evaluate('Y.plots._plots.zr.view.y1'); print('project opened with Autoscale off: %s, Zr up to %.3g' % (not auto()[0], top))
     assert not auto()[0] and top > 1e6, 'a project opened with Autoscale off kept the limits of the earlier data'
+    # ---- Settings and Parameters after Undo: the limits, shared ticks and units in use, and the dataset shown before.
+    #      Three datasets in Ω·cm² with limits of their own; a project of four in Ω is opened, some are selected, then undone
+    pg = b.new_page(viewport={'width': 1440, 'height': 900}, has_touch=True); watch(pg)
+    pg.goto('file://' + os.path.join(ROOT, 'index.html')); pg.wait_for_timeout(300)
+    pg.evaluate("""() => { const S = Y.state.S, f = Array.from({ length: 21 }, (_, k) => 10 ** (5 - k / 4)), num = (a, b) => Math.abs(a - b) <= 1e-4 * b;
+      const raw = n => ({ name: n, f, zr: f.map(x => 10 + 100 / (1 + (x / 100) ** 2)), zi: f.map(x => -100 * (x / 100) / (1 + (x / 100) ** 2)) });
+      window.file = { format: 'yappari-js-project', model: { cdc: 'R(RC)', limits: { R1: { min: 7, max: 70 }, R2: { min: 1, max: 1e6 }, C1: { min: 1e-9, max: 1 } }, shared: { R1: true, R2: false, C1: true } }, datasets: ['p1', 'p2', 'p3', 'p4'].map(raw) };
+      Y.state.setModel(Y.circuit.parse('R(RC)')); Y.state.addDatasets(['a', 'b', 'c'].map(raw)); S.datasets.forEach(d => Y.state.normalize(d, { type: 'area', k: 2, A: 2 }));
+      Y.state.setLimit('R1', 'min', 2); Y.state.setLimit('R1', 'max', 20); Y.bus.emit('limits'); Y.state.setShared('C1', false);
+      // where the limits table differs from the limits, shared flags and units in use (with none selected, the units all datasets have in common);
+      // its limits of R1 and shared ticks; the dataset shown in Parameters
+      window.seen = () => { const ds = Y.state.first(), of = ds || (new Set(S.datasets.map(Y.state.zUnit)).size === 1 ? S.datasets[0] : null), rows = [...document.querySelectorAll('#limits tbody tr')], out = [];
+        S.model.prog.params.forEach((q, i) => { const L = S.model.limits[q.name], v = s => rows[i].querySelector(s), u = v('small').textContent;
+          if (rows[i].dataset.name !== q.name || !num(+v('[data-lim=min]').value, L.min) || !num(+v('[data-lim=max]').value, L.max)) out.push('limits of ' + q.name);
+          if (v('[data-shared]').checked !== !!S.model.shared[q.name]) out.push('shared ' + q.name);
+          if (u !== Y.state.unitFor(q.unit, of) || ds && u !== document.querySelector('#param-list [data-name=' + q.name + '] .pu').textContent) out.push('unit of ' + q.name + ', ' + u); });
+        return [out.join('; '), [...rows[0].querySelectorAll('[data-lim]')].map(e => e.value).join(' to ') + ' ' + rows[0].querySelector('small').textContent + ', shared ' + rows.filter(r => r.querySelector('[data-shared]').checked).map(r => r.dataset.name).join('+'), document.getElementById('param-ds').textContent]; }; }""")
+    n = 0
+    for how in ('undo', 'restore'):
+        for before, shown in (('', ''), ('a', 'a'), ('ac', 'a'), ('ac', 'c')):
+            for then in (0, 1, 4):
+                r = pg.evaluate("""([how, before, shown, then]) => { const S = Y.state.S, ids = l => l.map(d => d.id);
+                  Y.state.selectIds(ids(S.datasets.filter(d => before.includes(d.name)))); if (shown === 'c') document.getElementById('param-next').click();
+                  const r = [seen()], id = Y.history.take('opening a project', { settings: true }); Y.state.loadProject(file); r.push(seen());
+                  Y.state.selectIds(ids(S.datasets.slice(0, then))); if (how === 'undo') Y.cmd.undo(); else Y.history.restore(id); return r.concat([seen()]); }""", [how, before, shown, then])
+                own = ['', '2 to 20 Ω·cm², shared R1+R2', shown]; n += 1
+                assert r == [own, ['', '7 to 70 Ω, shared R1+C1', 'p1'], own], 'Settings or Parameters after %s, %r selected and %r shown before, %d when undone: %s' % (how, before, shown, then, r)
+    # the units follow the dataset shown, also when a normalization leaves the limits as they are, and stay when a limit or a shared tick is changed,
+    # and when the only selected dataset is deleted; with none selected, datasets with different units give Ω
+    units = pg.evaluate("""() => { const S = Y.state.S, r = [], pick = l => { Y.state.selectIds(l.map(d => d.id)); r.push(seen()); }, [a, b, c] = S.datasets;
+      pick([]); pick([a]); Y.state.removeDatasets([a.id]); r.push(seen()); S.datasets.unshift(a); Y.bus.emit('datasets'); pick([a]);
+      Y.state.normalize(b, null); Y.bus.emit('data'); r.push(seen()); pick([]); pick([b]); pick([a, b]); document.getElementById('param-next').click(); r.push(seen());
+      Y.state.normalize(b, { type: 'resist', k: 5, A: 1, L: 0.2 }); Y.bus.emit('data'); r.push(seen());
+      const max = document.querySelector('#limits [data-lim=max]'); max.value = '30'; max.dispatchEvent(new Event('change', { bubbles: true })); r.push(seen());
+      document.querySelector('#limits [data-shared]').click(); r.push(seen()); Y.state.scaleLimits(1); r.push(seen()); Y.state.setModel(S.model.tree); r.push(seen()); return r; }""")
+    print('limits table right after %d Undos and restores of an opened project; units with the dataset shown:' % n, [u[1:] for u in units])
+    assert units == [['', '2 to %s' % row, d] for row, d in [('20 %s, shared R1+R2' % u, d) for u, d in (('Ω·cm²', ''), ('Ω·cm²', 'a'), ('Ω·cm²', ''), ('Ω·cm²', 'a'), ('Ω·cm²', 'a'), ('Ω', ''), ('Ω', 'b'), ('Ω·cm²', 'a'), ('Ω', 'b'), ('Ω·cm', 'b'))]
+                     + [('30 Ω·cm, shared R1+R2', 'b')] + [('30 Ω·cm, shared R2', 'b')] * 3], units
+    # without a selected dataset Parameters shows the start values for new datasets: after one is changed, undone, loaded with the settings, or all are reset
+    start = pg.evaluate("""() => { const r = [], el = document.querySelector('#ef_R_0_def'), look = () => r.push([+document.querySelector('#param-list [data-name=R1] .pv').value, Y.paramDefault('R', 0).def].join()); Y.state.selectIds([]); look();
+      el.value = '123'; el.dispatchEvent(new Event('change', { bubbles: true })); look(); Y.cmd.undo(); look(); Y.elementOverrides = { R: [{ def: 50 }] }; Y.bus.emit('settings', '*'); look(); document.getElementById('elem-reset').click(); return r; }""")
+    pg.click('#dlg .primary'); pg.wait_for_timeout(100); start.append(pg.evaluate("+document.querySelector('#param-list [data-name=R1] .pv').value + ',' + Y.paramDefault('R', 0).def"))
+    assert start == ['100,100', '123,123', '100,100', '50,50', '100,100'], 'start values in Parameters and in use: %s' % start
+    # with a real mouse: all selected, → to the third, one step of the wheel on R1, and Undo in the Model tab
+    pg.evaluate("Y.state.S.datasets.forEach((d, i) => { d.p.R1 = 5 * (i + 1); }); Y.state.selectAll(); Y.app.showSide('params')"); pg.click('#param-next'); pg.click('#param-next')
+    look = lambda: [pg.inner_text('#param-ds'), pg.input_value('#param-list [data-name="R1"] .pv')]
+    was = look(); pg.hover('#param-list [data-name="R1"] .pv'); pg.mouse.wheel(0, -100); pg.wait_for_timeout(100); step = look()
+    pg.click('[data-tab="model"]'); pg.click('#node-undo'); pg.wait_for_timeout(100); print('shown in Parameters: %s, after the wheel %s, after Undo %s' % (was, step, look()))
+    assert was == ['c', '15'] == look() and step == ['c', '15.3'], 'Undo changed the dataset shown in Parameters'
+    # the circuit drawing after an edit undone in another tab: at its full size, with nothing selected and no message about the circuit undone
+    def drawing(): pg.wait_for_timeout(100); return pg.evaluate("[Math.round(document.getElementById('schematic').getBoundingClientRect().width), Y.state.S.model.cdc, (/^Selected [^.]*/.exec(document.getElementById('model-hint').textContent) || [null])[0], document.getElementById('cdc-msg').textContent]")
+    pg.click('#schematic-box', position={'x': 4, 'y': 4}); full = drawing()[0]; undone = []
+    for how in ('Data menu', 'command', 'Log'):
+        for edit in ('#palette [data-kind="L"]', '#node-clear'):
+            pg.click(edit); pg.click('[data-tab="log"]')
+            if how == 'Data menu': pg.click('[data-menu="data"]'); pg.locator('#menu-pop button', has_text='Undo the last command').click()
+            elif how == 'command': pg.fill('#cmdline', 'undo'); pg.press('#cmdline', 'Enter')
+            else: pg.locator('#log-list [data-restore]').first.click()
+            pg.click('[data-tab="model"]'); undone.append(drawing())
+    print('circuit drawing, %d px wide, after edits undone in the Log tab:' % full, undone)
+    assert full > 300 and undone == [[full, 'R1(R2C1)', None, '']] * 6, 'the circuit drawing after an Undo in another tab'
+    # Undo in the Model tab itself: an element stays selected when the circuit does not change
+    pg.click('#schematic .el[data-path="0"]'); pg.hover('#param-list [data-name="R1"] .pv'); pg.mouse.wheel(0, -100); pg.wait_for_timeout(100); pg.click('#node-undo'); kept = [drawing()]
+    pg.click('#palette [data-kind="L"]'); pg.click('#node-undo'); kept.append(drawing())
+    assert kept == [[full, 'R1(R2C1)', 'Selected R1', 'Undone.'], [full, 'R1(R2C1)', None, 'Undone.']], kept
+    # the tables of limits and start values from the keyboard: the focus stays on a tick, and a refused value in its field with its error.
+    # While a fit runs, a field shows the value in use again, and keeps the focus too
+    pg.click('[data-tab="params"]'); tick = '#limits tr[data-name="R2"] [data-shared]'; keys, busy = [], []; pg.fill('#lim_R1_max', '-5'); pg.press('#lim_R1_max', 'Enter'); pg.focus(tick)
+    for key in ('Space', 'Space', 'Tab'):
+        pg.keyboard.press(key); keys.append(pg.evaluate("""s => { const m = document.getElementById('lim_R1_max'), e = document.getElementById('lim_R1_max_err');
+          return [document.activeElement.getAttribute('aria-label'), document.querySelector(s).checked, Y.state.S.model.shared.R2, m.value, m.getAttribute('aria-invalid'), e && e.textContent]; }""", tick))
+    bad = ['-5', 'true', 'Must be above the minimum, 2.']
+    assert keys == [['R2 shared in the global fit', False, False] + bad, ['R2 shared in the global fit', True, True] + bad, ['C1 minimum', True, True] + bad], keys
+    pg.evaluate('Y.state.setBusy(true)')
+    for sel in ('#lim_R1_max', '#ef_R_0_def', tick, '#elem-defaults tr[data-kind="R"] [data-ef="fit"]'):
+        if sel.startswith(('#lim_', '#ef_')): pg.fill(sel, '44'); pg.press(sel, 'Enter')
+        else: pg.focus(sel); pg.keyboard.press('Space')
+        busy.append(pg.evaluate("s => { const e = document.querySelector(s); return [e.type === 'checkbox' ? e.checked : e.value, e === document.activeElement, e.getAttribute('aria-invalid')]; }", sel) + [status(pg)])
+        pg.evaluate("Y.ui.toast('ok', 'info')")
+    pg.evaluate('Y.state.setBusy(false)')
+    print('limits table from the keyboard:', keys, '\n  during a fit:', busy)
+    assert busy == [[v, True, None, 'A fit is running. Wait for it to finish or press Stop.'] for v in ('30', '100', True, True)], busy
+    # a minimum refused, then another value of its row accepted: the row shows what is in use, and the same minimum typed again is accepted
+    rows = []
+    for first, then, use in (('#lim_R1_min', '#lim_R1_max', 'Y.state.S.model.limits.R1.min'), ('#ef_R_0_min', '#ef_R_0_def', "Y.paramDefault('R', 0).min")):
+        built = pg.evaluate(use)
+        for sel, v in ((first, '200'), (then, '300'), (first, '200')):
+            pg.fill(sel, v); pg.press(sel, 'Enter')
+            rows.append(pg.evaluate("([s, t]) => { const e = document.querySelector(s), m = document.getElementById(s.slice(1) + '_err'); return [+e.value, +document.querySelector(t).value, e.getAttribute('aria-invalid'), m && m.textContent]; }", [first, then]) + [pg.evaluate(use)])
+        rows[-3:] = [['minimum in use kept' if x == built else x for x in r] for r in rows[-3:]]
+    print('a minimum refused, another value of the row accepted, the minimum again:', rows)
+    kept = 'minimum in use kept'
+    assert rows == [[200, 30, 'true', 'Must be below the maximum, 30.', kept], [kept, 300, None, None, kept], [200, 300, None, None, 200],
+                    [200, 100, 'true', 'The start value must lie between min and max.', kept], [kept, 300, None, None, kept], [200, 300, None, None, 200]], rows
+    # the Fit tick of the row leaves the numbers as they are, so a refused one stays with its error
+    fit = '#elem-defaults tr[data-kind="R"] [data-ef="fit"]'; pg.fill('#ef_R_0_def', '1'); pg.press('#ef_R_0_def', 'Enter'); pg.focus(fit); pg.keyboard.press('Space')
+    ticked = pg.evaluate("[document.querySelector('#ef_R_0_def').value, document.querySelector('#ef_R_0_def').getAttribute('aria-invalid'), document.querySelector('#ef_R_0_def_err').textContent, Y.paramDefault('R', 0).def, Y.paramDefault('R', 0).fit]")
+    assert ticked == ['1', 'true', 'The start value must lie between min and max.', 300, False], ticked; pg.keyboard.press('Space')
+    # a press or a tap on a tick that also ends the typing in a field: an error line that comes, goes or changes may not move the rows before the release, or the click is lost
+    clicks = []
+    for how in ('press', 'long press', 'tap'):
+        for case, wrong, sel, v in (('refused', None, '#lim_R1_max', '1'), ('refused for another reason', 'abc', '#lim_R1_min', '1e6'), ('corrected', '1e6', '#lim_R1_min', '210'), ('the other limit accepted', '1e6', '#lim_R1_max', '400')):
+            pg.evaluate("Object.assign(Y.state.S.model.limits.R1, { min: 200, max: 300 }); Y.bus.emit('limits')")
+            if wrong: pg.fill('#lim_R1_min', wrong); pg.press('#lim_R1_min', 'Enter')
+            pg.fill(sel, v); was = pg.is_checked(tick); box = pg.locator(tick).bounding_box(); x, y = box['x'] + 7, box['y'] + 7
+            if how == 'tap': pg.touchscreen.tap(x, y)
+            else:
+                pg.mouse.move(x, y); pg.mouse.down(); pg.wait_for_timeout(120 if how == 'long press' else 0)
+                assert pg.locator(tick).bounding_box() == box and pg.get_attribute(sel, 'aria-invalid') == ('true' if case.startswith('refused') else None), 'the rows moved during a %s, or the field is not marked at once: %s' % (how, case)
+                pg.mouse.up()
+            pg.wait_for_function("!document.querySelector('.field-err.coming, .field-err.going')", timeout=3000)
+            clicks.append([how, case, pg.is_checked(tick) != was] + pg.evaluate("[['min', 'max'].map(k => Y.state.S.model.limits.R1[k] + ' ' + document.getElementById('lim_R1_' + k).value).join(', '), [...document.querySelectorAll('#limits .field-err')].filter(e => e.offsetHeight > 9).map(e => e.id + ': ' + e.textContent).join()]"))
+    print('clicks on a tick that end the typing in a field:', clicks)
+    assert clicks == [[how, case, True, *shown] for how in ('press', 'long press', 'tap') for case, *shown in (('refused', '200 200, 300 1', 'lim_R1_max_err: Must be above the minimum, 200.'), ('refused for another reason', '200 1e6, 300 300', 'lim_R1_min_err: Must be below the maximum, 300.'), ('corrected', '210 210, 300 300', ''), ('the other limit accepted', '200 200, 400 400', ''))], clicks
+    # after a key the line has its room at once, also when the release of a button was not seen (outside of the window)
+    late = pg.evaluate("""() => { const e = document.getElementById('lim_R1_min'), key = v => { e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); return [...document.querySelectorAll('#limits .field-err')].map(l => l.className + ' ' + (l.offsetHeight > 9)).join(); };
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); return [key('1e6'), key('200')]; }""")
+    assert late == ['field-err true', ''], late
+    assert pg.eval_on_selector_all('#param-list .pn', 'l => l.map(e => e.title)') == ['Resistor, R', 'Resistor, R', 'Capacitor, C'], 'tooltips of the parameter names'
     b.close()
     # worker failures, simulated: an error event on the worker that received the last job (a wrapper records it)
-    b = p.chromium.launch(); pg = b.new_page()
+    b = p.chromium.launch(); pg = b.new_page(); watch(pg)
     pg.add_init_script("""(() => { const W = window.Worker; window.__lastWorker = null;
       window.Worker = function (u, o) { const w = new W(u, o), pm = w.postMessage.bind(w);
         w.postMessage = function (m) { window.__lastWorker = w; return pm(m); }; return w; };
@@ -516,7 +636,8 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     print('  global fit, once: %s\n  global fit, twice: %s\n  fits still in workers: %s' % (gonce[:60], gtwice[:120], pg.evaluate('Y.pool.usingWorkers()')))
     b.close()
 print('\n'.join(logs) if logs else 'no console errors or warnings')
-assert not any(line.startswith('PAGEERROR:') for line in logs), 'Unhandled browser errors; see log above'
+# an error in a listener of Y.bus is only written to the console, as "[event] error": the rest of that listener did not run
+assert not any(line.startswith(('PAGEERROR:', 'error: [')) for line in logs), 'Unhandled browser errors; see log above'
 from PIL import Image
 def montage(names, out):
     ims = [Image.open(os.path.join(OUT, n + '.png')) for n in names]

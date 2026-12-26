@@ -278,6 +278,7 @@ process.exitCode = 1;
   Y.ui = {
     esc: s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])),
     parseNum: s => { const n = Number(String(s).trim().replace(',', '.')); return isFinite(n) ? n : NaN; },
+    sentence: t => t.charAt(0).toUpperCase() + t.slice(1) + '.',
     toast(msg, kind, merge, snap) {
       const s = snap !== undefined ? snap : Y.history.takePending();
       toasts.push({ msg, kind, snap: s });
@@ -430,6 +431,67 @@ process.exitCode = 1;
   Y.drtTab.show(true);
   await new Promise(r => setTimeout(r, 40));
   assert(dsB.drt && dsA.drt, 'drtTab.update must compute first() (dsB) and remaining selected (dsA)');
+
+  // the data of the dataset shown change while the others are computed, and the user is in another tab by then: the
+  // result computed before is drawn, in its own unit (drt is null then). Back in the tab, it is computed again
+  {
+    const compute = Y.drt.compute, resistance = () => /: misfit .* R∞ = (\S+) ([^,]+), Rpol = (\S+) ([^,]+),/.exec(document.querySelector('#drt-sum').children.slice(-2)[0].textContent).slice(1);
+    const peaks = () => /<th>R \/([^<]+)<\/th><th>C = τ\/R \/([^<]+)<\/th>/.exec(document.querySelector('#drt-peaks').innerHTML).slice(1).join();
+    const tip = () => Y.drtTab.plots()[2].o.tooltip({ name: 'Zr', x: [1], y: [10] }, 0).split('<br>').pop();
+    let n = 0; const errors = [], failed = e => { errors.push(e); }; process.on('uncaughtException', failed);
+    Y.drt.compute = (...a) => { const r = compute(...a); if (++n === 2) Y.state.normalize(dsB, { type: 'area', k: 4, A: 4 }); return r; };
+    try { Y.drtTab.show(); await new Promise(r => setTimeout(r, 40)); } finally { Y.drt.compute = compute; process.removeListener('uncaughtException', failed); }
+    assert.deepStrictEqual(errors, [], 'the DRT tab stopped with an error when the data changed');
+    assert(n === 2 && dsB.drt === null && dsB.norm.k === 4, 'the data changed between the two results');
+    const old = resistance(); assert.deepStrictEqual([old[1], old[3], peaks(), tip()], ['Ω', 'Ω', 'Ω,F', '10 Ω']);
+    Y.drtTab.show(); await new Promise(r => setTimeout(r, 40));
+    const now = resistance(); assert.deepStrictEqual([now[1], now[3], peaks(), tip()], ['Ω·cm²', 'Ω·cm²', 'Ω·cm²,F·cm⁻²', '10 Ω·cm²']);
+    assert(Math.abs(now[2] / old[2] / 4 - 1) < 1e-2, 'Rpol ' + old[2] + ' Ω, then ' + now[2] + ' Ω·cm²');
+    Y.state.normalize(dsB, null);
+  }
+
+  // the line under the toolbar says how many distributions are drawn, and names those of the datasets computed that have
+  // none, with the reason; the axis titles of empty plots have the unit of the dataset shown and the x axis chosen
+  {
+    const compute = Y.drt.compute, plotted = Y.plots.plotted, made = (name, n, falls) => ({ name, f: raw.f.slice(0, n), zr: raw.zr.slice(0, n).map((v, k) => falls ? 20 - k : v), zi: raw.zi.slice(0, n) });
+    const few = [1, 2, 3, 4].map(k => made('few' + k, 5)), good = Array.from({ length: 12 }, (_, k) => made('good' + k, 10)), [a, b, c, d, flat, ...rest] = Y.state.addDatasets([...few, made('flat', 10, true), ...good]);
+    const FEW = ': the DRT needs at least 6 distinct frequencies (unmasked ones when analyses leave out masked points).', FLAT = ' No DRT of flat: Zr at the lowest frequency is not above Zr at the highest, so there is no polarization resistance to distribute; check the sign of Zr, or choose Zi only as the DRT data.';
+    // the last sentences of the line; first: those written with the dataset shown alone, before the others are computed
+    const last = () => document.querySelector('#drt-sum').children.slice(-2)[0].textContent.replace(/^\S+: misfit .*? \d+ peaks?\./, '').replace(/^ The spectrum, residuals and peaks are those of (\S+) \(shown in Parameters\), one of /, ' $1 of ');
+    let n = 0, first = '', meanwhile = () => {}; Y.drt.compute = (...q) => { if (++n === 2) { first = last(); meanwhile(); } return compute(...q); };
+    // the same for these datasets, the first one being shown, once m of them are computed
+    const line = async (list, m = list.length) => {
+      Y.state.selectIds(list.map(q => q.id)); Y.state.setFocus(list[0].id); n = 0; Y.drtTab.show(); for (let i = 0; n < m && i < 1000; i++) await new Promise(r => setTimeout(r, 5));
+      assert.strictEqual(n, m); return last();
+    };
+    try {
+      assert.strictEqual(await line([dsA, dsB]), ' dsA of 2 selected datasets; g shows all 2.');
+      assert.strictEqual(await line([dsA, a, dsB]), ' dsA of 3 selected datasets; g shows 2 of them. No DRT of few1' + FEW);
+      assert.strictEqual(await line([dsA, b]), ' No DRT of few2' + FEW);
+      assert.strictEqual(await line([dsB, a, b, c, d, flat]), ' No DRT of few1, few2, few3 and 1 more' + FEW + FLAT);
+      assert.strictEqual(await line([dsA, dsB, ...rest], 12), ' dsA of 14 selected datasets; g shows 12 of them (at most 12 are drawn at once).'); assert.strictEqual(first, '', 'before the others are computed');
+      meanwhile = () => { Y.state.S.sel = new Set([dsA.id]); };                   // only dsA is selected by the time the others are computed: the line is that of the 14
+      assert.strictEqual(await line([dsA, dsB, ...rest], 12), ' dsA of 14 selected datasets; g shows 12 of them (at most 12 are drawn at once).'); meanwhile = () => {};
+      assert.strictEqual(await line([dsA, flat, dsB, ...rest], 12), ' dsA of 15 selected datasets; g shows 11 of them (at most 12 are drawn at once).' + FLAT);
+      Y.plots.plotted = () => Y.state.selected().slice(0, 4);                     // the setting: 4 datasets drawn at most, dsA not one of them
+      assert.strictEqual(await line([dsA, ...rest], 4), ' dsA of 13 selected datasets; g shows 4 of them (at most 4 are drawn at once).');
+      Y.plots.plotted = () => [dsA, a, b, c];                                     // only one of the 4 has a DRT
+      assert.strictEqual(await line([dsA, a, b, c, ...rest], 4), ' g shows only dsA, one of 16 selected datasets (at most 4 are drawn at once). No DRT of few1, few2, few3' + FEW);
+      Y.plots.plotted = () => Y.state.selected().slice(0, 1);                     // the setting: only one drawn
+      assert.strictEqual(await line([dsA, ...rest], 1), ' g shows only dsA, one of 13 selected datasets (at most 1 is drawn at once).'); Y.plots.plotted = plotted;
+      const GOLD = ' Gold is slow: only dsA, the dataset shown in Parameters, is computed.', both = ' dsA of 2 selected datasets; g shows all 2.', method = m => { Y.state.S.settings.drtMethod = m; };
+      method('gold'); assert.strictEqual(await line([dsA], 1), ''); assert.strictEqual(await line([dsA, dsB], 1), GOLD);
+      // drawn again before the next result, when the method or the selection has changed: the line is still that of the result drawn
+      method('tikhonov'); Y.bus.emit('theme'); assert.strictEqual(last(), GOLD, 'the method changed');
+      assert.strictEqual(await line([dsA, dsB]), both); method('gold'); Y.state.selectIds([]); Y.bus.emit('theme'); assert.strictEqual(last(), both, 'the method and the selection changed'); method('tikhonov');
+      const titles = () => Y.drtTab.plots().map(q => q.o.xlabel + ' ' + q.o.ylabel).concat(Y.drtTab.plots().map(q => q.series.length)).join();
+      Y.state.normalize(dsB, { type: 'area', k: 4, A: 4 }); await line([dsB]); assert(titles().startsWith('f /Hz Z − Z drt /Ω·cm²,f /Hz g, area 1,f /Hz Zr, −Zi /Ω·cm²,'), titles());
+      Y.state.S.settings.drtX = 'tau'; const empty = u => 'τ /s Z − Z drt /' + u + ',τ /s g, area 1,τ /s Zr, −Zi /' + u + ',0,0,0', shown = Y.state.selectIds;
+      await line([a]); assert.strictEqual(titles(), empty('Ω'), 'no DRT, after one in Ω·cm²'); Y.state.normalize(a, { type: 'resist', k: 2, A: 2, L: 1 }); await line([a]); assert.strictEqual(titles(), empty('Ω·cm'));
+      shown([]); Y.drtTab.show(); await new Promise(r => setTimeout(r, 40)); assert.strictEqual(titles(), empty('Ω'), 'nothing selected');
+    } finally { Y.drt.compute = compute; Y.plots.plotted = plotted; Y.state.S.settings.drtX = 'f'; Y.state.S.settings.drtMethod = 'tikhonov'; }
+    Y.state.normalize(dsB, null); Y.state.removeDatasets([a, b, c, d, flat, ...rest].map(q => q.id));
+  }
 
   // Fix 9 & Fix 13 (model_search defaults, idempotent stop retaining results once, and apply emitting stats)
   {

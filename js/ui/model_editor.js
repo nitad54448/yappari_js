@@ -195,7 +195,7 @@ Y.modelEditor = (function () {
     if (!guard()) return;
     if (!Y.history.count()) { Y.ui.toast('Nothing to undo.', 'info'); return; }
     Y.history.undo();
-    selKey = null; sync(); msg('Undone.', '');
+    msg('Undone.', '');
   }
   function clear() {
     if (!guard() || !S.model.tree) return;
@@ -257,7 +257,8 @@ Y.modelEditor = (function () {
       var last = '';
       new ResizeObserver(function () {
         var k = box.clientWidth + 'x' + box.clientHeight;
-        if (k !== last && box.clientWidth) { last = k; draw(); }
+        // 0 × 0 while the tab is hidden: a drawing made then is not scaled to the box, so it is drawn again when the tab opens
+        if (k !== last) { last = k; if (box.clientWidth) draw(); }
       }).observe(box);
     }
     box.addEventListener('keydown', function (e) {
@@ -277,7 +278,13 @@ Y.modelEditor = (function () {
           '</td></tr>';
       }).join('') + '</tbody></table>' +
       '<p class="note">Equations as in Yappari 5.1; see <a href="help.html#elements" target="_blank" rel="noopener">Elements</a> in the manual. For large B, Wo and Ws tend to W with an Aw larger by √2, because W is written with √ω and Wo, Ws with √(jω).</p>';
-    Y.bus.on('model', sync);
+    // another circuit (Undo, a project, the model search ...): the element or group selected, a place in the tree, and the
+    // message belong to the earlier one. commit() sets those of an edit made here afterwards
+    var shown = S.model.cdc;
+    Y.bus.on('model', function () {
+      if (S.model.cdc !== shown) { shown = S.model.cdc; selKey = null; msg('', ''); }
+      sync();
+    });
     Y.bus.on('history', syncButtons);
     Y.bus.on('settings', function (k) { if (k === 'contrib' || k === 'schematicValues' || k === '*') draw(); });
     // the values follow the dataset shown and its parameters (a fit sends many updates: one redraw per frame)

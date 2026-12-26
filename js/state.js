@@ -261,7 +261,7 @@ Y.state = (function () {
   }
   function toggle(id) { if (S.sel.has(id)) S.sel.delete(id); else S.sel.add(id); S.anchor = id; S.focus = null; Y.bus.emit('selection'); }
   // The dataset shown in the Parameters panel when several are selected (browsed with ← →); the selection is kept.
-  // Any other change of the selection goes back to the first selected dataset of the list.
+  // Any other change of the selection goes back to the first selected dataset of the list; Undo, to the one shown then.
   function setFocus(id) { if (S.sel.has(id) && S.focus !== id) { S.focus = id; Y.bus.emit('selection'); } }
   function range(id) {
     var a = S.datasets.findIndex(function (d) { return d.id === S.anchor; }), b = S.datasets.findIndex(function (d) { return d.id === id; });

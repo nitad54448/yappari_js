@@ -512,6 +512,50 @@ test('a view opens on the data selected: Autoscale turned off in another view, p
   Y.state.selectIds([l.id]); show('perm'); automatic(true); automatic(false); assert(!P.eps.hasPoints());
   Y.state.selectIds([Y.state.S.datasets.find(q => q.name === 'small').id]); flush(); inFrame('perm', 'after inductive data');
 });
+test('Undo and Restore before bring back the datasets, the selection and the dataset shown together: no event finds the ids of datasets that are gone', () => {
+  const file = add('p'), doc = { format: 'yappari-js-project', model: {}, datasets: [1, 2, 3, 4].map(n => ({ name: 'p' + n, f: F, zr: [...file.zr], zi: [...file.zi] })) };
+  const names = () => Y.state.selected().map(d => d.name).join(); let steps = null;
+  for (const ev of ['settings', 'elements', 'model', 'datasets', 'selection', 'data', 'params', 'stats']) Y.bus.on(ev, () => {
+    if (steps) steps.push({ ev, gone: [...S.sel].filter(id => !Y.state.byId(id)).length, sel: names(), shown: (Y.state.first() || {}).name || '', r1: (S.model.limits.R1 || {}).max });
+  });
+  for (const code of ['R(RC)', 'R(RQ)']) for (const [before, shown] of [[[], ''], [['a'], 'a'], [['a', 'c'], 'a'], [['a', 'c'], 'c']]) for (const then of [0, 1, 4]) for (const how of ['undo', 'restore']) {
+    const what = how + ', ' + before.length + ' selected before a project with ' + code + ' was opened (' + (shown || 'none') + ' shown), ' + then + ' when it was undone';
+    doc.model.cdc = code;                                                        // the same circuit, with other limits, or another one
+    Y.state.clearAll(); circuit('R(RC)'); ['c', 'b', 'a'].forEach(n => add(n)); Y.state.setLimit('R1', 'max', 20);
+    Y.state.selectIds(S.datasets.filter(d => before.includes(d.name)).map(d => d.id)); assert.equal(names(), before.join());
+    if (shown === 'c') Y.state.setFocus(S.datasets[2].id);                       // → in Parameters
+    const start = S.anchor = S.datasets[1].id;                                   // the row clicked last, not the first one selected
+    const id = Y.history.take('opening a project', { settings: true }); Y.state.loadProject(doc); Y.state.selectIds(S.datasets.slice(0, then).map(d => d.id));
+    steps = []; if (how === 'undo') Y.history.undo(); else Y.history.restore(id); const seen = steps; steps = null;
+    assert.equal(seen.filter(s => s.gone).map(s => s.ev).join(), '', what);
+    // from the event that tells of the circuit on, everything is as it was, for every listener
+    const back = seen.slice(seen.findIndex(s => s.ev === 'model')); assert(['model', 'datasets', 'selection', 'data', 'params', 'stats'].every(ev => back.some(s => s.ev === ev)), what);
+    for (const s of back) assert.deepStrictEqual([s.sel, s.shown, s.r1], [before.join(), shown, 20], what + ', at ' + s.ev);
+    assert.equal(S.anchor, start, what + ': where Shift+click starts');
+  }
+  flush();
+});
+test('Restore before also brings back the settings and the start values that later actions replaced, as repeated Undo does', () => {
+  const now = () => [S.settings.method, S.settings.phase, 'R ' + Y.paramDefault('R', 0).def, S.model.cdc, S.datasets.map(d => d.name).join('+')].join(', ');
+  const p = add('p'), doc = { format: 'yappari-js-project', settings: { method: 'NM', phase: 'rad' }, elements: { R: [{ def: 5 }] }, model: { cdc: 'R(RQ)' }, datasets: [{ name: 'p', f: F, zr: [...p.zr], zi: [...p.zi] }] };
+  const own = { settings: JSON.stringify(S.settings), elements: Y.elementOverrides }, was = [], ids = [];
+  Y.state.clearAll(); circuit('R(RC)'); add('a'); Y.state.setSetting('method', 'LMB');
+  for (const [label, opts, act] of [['noise', {}, () => add('n')], ['start values of R', { elements: true }, () => { Y.elementOverrides = { R: [{ def: 150 }] }; }],
+    ['opening a project', { settings: true }, () => Y.state.loadProject(doc)], ['smooth', {}, () => add('s')], ['reset settings', { settings: true }, () => Y.state.resetSettings()], ['average', {}, () => add('m')]]) {
+    was.push(now()); ids.push(Y.history.take(label, opts)); act();
+  }
+  const last = now(); assert.deepStrictEqual([...was, last], ['LMB, deg, R 100, R1(R2C1), a', 'LMB, deg, R 100, R1(R2C1), n+a', 'LMB, deg, R 150, R1(R2C1), n+a', 'NM, rad, R 5, R1(R2Q1), p',
+    'NM, rad, R 5, R1(R2Q1), s+p', 'TRDL, deg, R 5, R1(R2Q1), s+p', 'TRDL, deg, R 5, R1(R2Q1), m+s+p']);
+  was.forEach((want, k) => { Y.history.restore(ids[k]); assert.equal(now(), want, 'restore before action ' + k); Y.history.undo(); assert.equal(now(), last, 'that restore undone'); });
+  const seven = [0, 3, 5, 2, 1, 4, 0]; seven.forEach(k => { Y.history.restore(ids[k]); assert.equal(now(), was[k], 'restore after restore, before action ' + k); });
+  for (const k of [4, 1, 2, 5, 3, 0]) { Y.history.undo(); assert.equal(now(), was[k], 'and back, to before action ' + k); }
+  Y.history.undo(); assert.equal(now(), last); for (const k of [5, 4, 3, 2, 1, 0]) { Y.history.undo(); assert.equal(now(), was[k], 'undo of action ' + k); }
+  // a setting changed by hand has no restore point: the settings come back as the later action found them, with repeated Undo too
+  const noise = Y.history.take('noise', {}), units = []; add('n'); Y.state.setSetting('phase', 'rad'); Y.history.take('reset settings', { settings: true }); Y.state.resetSettings();
+  for (const act of [() => {}, () => Y.history.restore(noise), () => Y.history.undo(), () => Y.history.undo(), () => Y.history.undo()]) { act(); units.push(S.settings.phase + ' ' + S.datasets.length); }
+  assert.deepStrictEqual(units, ['deg 2', 'rad 1', 'deg 2', 'rad 2', 'rad 1'], 'reset, Restore before the noise, and three times Undo');
+  Y.elementOverrides = own.elements; Y.state.replaceSettings(JSON.parse(own.settings)); flush();
+});
 test('with Autoscale off, another unit converts the limits of θ and fits those of the residuals again', () => {
   circuit('R(RC)'); const d = add('units'); Y.state.selectIds([d.id]); flush();
   show('bode'); automatic(true); press(P.ph, 'y'); press(P.ph, 'ArrowUp'); flush();

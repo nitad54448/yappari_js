@@ -670,9 +670,9 @@ Analyses leave out masked points* changes that for the DRT, the Kramers–Kronig
 
 ## 9. Distribution of relaxation times (DRT)
 
-The **DRT** tab shows the distributions of the selected datasets (at most 12 are drawn; with Gold only one); the
-spectrum, residuals and peaks shown are those of the dataset shown in Parameters (the one with the cursor ring in
-the list, or else the first selected), and with Gold that is the one computed.
+The **DRT** tab shows the distributions of the selected datasets (at most 12, or *Datasets drawn at most* in Settings
+when that is lower; with Gold only one); the spectrum, residuals and peaks shown are those of the dataset shown in
+Parameters (the one browsed to with ← →, or else the first selected), and with Gold that is the one computed.
 
 ### Model
 
@@ -706,8 +706,9 @@ $$Z(\omega) = R_\infty + R_\text{pol}\int_{-\infty}^{\infty} \frac{g(\tau)}{1 + 
 * **Autoscale**, and on the right **Save DRT** and **Save PNG** (the view shown).
 
 Under the toolbar, in every view, a line gives the misfit, $R_\infty$, $R_\text{pol}$ and the number of peaks of the
-dataset shown in Parameters. With several selected it says that the spectrum, residuals and peaks are those of that
-one, while g shows them all (up to 12); inductive points are reported there too.
+dataset shown in Parameters. When g shows several distributions, it says that the spectrum, residuals and peaks are
+those of that one. It also says when selected datasets are left out because only so many are drawn at once, and names
+those of the datasets computed whose DRT is not possible, with the reason; inductive points are reported there too.
 
 ### Choosing λ: Search λ
 
@@ -916,10 +917,15 @@ Closing the page with datasets loaded asks for confirmation; data are not kept b
 ## 14. History, undo and the Log
 
 Before every command or action that changes datasets, a **restore point** keeps the datasets (data, masks,
-parameters, fit results, labels), the selection and the circuit. In the **Log** tab, the line of each such action
-has a *Restore before* button that brings back that state; a restore can itself be restored or undone. `undo` (or
-*Data → Undo the last command*) goes back one step at a time. Steps of the mouse wheel or the arrow keys on one
-parameter that follow each other (less than 1.5 s apart) share one restore point and one line of the Log.
+parameters, fit results, labels), the selection (with the dataset shown in the Parameters panel) and the circuit (with
+its limits and *shared* flags). In the **Log** tab, the line of each such action has a *Restore before* button that
+brings back that state; a restore can itself be restored or undone. `undo` (or *Data → Undo the last command*) goes back
+one step at a time. Steps of the mouse wheel or the arrow keys on one parameter that follow each other (less than 1.5 s
+apart) share one restore point and one line of the Log.
+
+An action that replaces the settings or the start values of new elements (opening a project, loading or resetting
+settings, changing or resetting start values) has a restore point too: undoing it, or *Restore before* on its line or
+an earlier one, also brings back the settings or start values it replaced. A single setting changed by hand has none.
 
 Restore points are incremental: the data of a dataset (f, Zr, Zi, masks, σ) are copied only when they differ from
 the newest restore point that holds that dataset; otherwise that copy is shared. A fit or a parameter change therefore
@@ -949,7 +955,7 @@ more), and are lost when the page is closed: *Save project* keeps a state for go
 | | Square Nyquist plot | off | Square frame and saved image, also in the plot Options menu. |
 | | Residuals | Absolute | Or relative, % of \|Z\|. |
 | | Phase unit | Degrees | Or radians. |
-| Limits | Min, max, shared | per element | For the current circuit; *shared* is used by the global fit. |
+| Limits | Min, max, shared | per element | For the current circuit; *shared* is used by the global fit. The units are those of the dataset shown in the Parameters panel: for a resistance Ω, or after *Data → Normalize* Ω·cm² (electrode area) or Ω·cm (resistivity). With no dataset selected, they are those that all datasets have in common, or Ω when these differ. |
 | Start values | Value, min, max, fitted | per element | Used when an element is added; min below max, the value between them; stored in the browser; *Reset element values*. |
 
 Settings read from a settings or project file, or kept by the browser, are checked the same way: a value of the wrong
@@ -1080,7 +1086,7 @@ No library and no build step: plain JavaScript, canvas plots, one page.
 * Standard errors for all methods; global fit with shared and local parameters; parallel batch fits.
 * DRT with two methods (Tikhonov and Gold) and a λ search; Z-HIT; Kramers–Kronig test (Lin-KK); contributions of the parts in series; measured-error weights.
 * JSON project files. Custom formats use a native XML schema with detection rules; Yappari 5.1 definitions are not read.
-* Restore points for every action; no dependence on the Windows decimal separator; runs in any recent browser.
+* Restore points for every change of the data, the circuit or the parameters; no dependence on the Windows decimal separator; runs in any recent browser.
 
 ---
 

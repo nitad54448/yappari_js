@@ -1,10 +1,12 @@
 /*  History of restore points. Before every command or action that changes datasets, the datasets (data, masks,
- *  standard deviations, labels, parameters, fit results), the selection and the circuit are kept. Restore points are
- *  incremental: the data arrays of a dataset (f, Zr, Zi, mask, σ) are copied only when their content differs from the
- *  newest restore point that holds that dataset; otherwise that copy is shared (counted once). Restore points stay
- *  in memory up to 256 MB (at most 200); the oldest are dropped first, and none is kept when the datasets alone take
- *  more. The Log shows a "Restore before" button on the line of each action whose restore point is still kept;
- *  "undo" goes back one step.
+ *  standard deviations, labels, parameters, fit results), the selection (with the dataset shown in Parameters) and the
+ *  circuit (with its limits and shared flags) are kept; before one that replaces the settings or the start values of new
+ *  elements, these too. Restore points are incremental: the data arrays of a dataset (f, Zr, Zi, mask, σ) are copied
+ *  only when their content differs from the newest restore point that holds that dataset; otherwise that copy is shared
+ *  (counted once). Restore points stay in memory up to 256 MB (at most 200); the oldest are dropped first, and none is
+ *  kept when the datasets alone take more. The Log shows a "Restore before" button on the line of each action whose
+ *  restore point is still kept; "undo" goes back one step. Both also bring back the settings and the start values that the
+ *  actions undone replaced; a single setting changed by hand has no restore point.
  */
 Y.history = (function () {
   'use strict';
@@ -58,7 +60,9 @@ Y.history = (function () {
     el.textContent = points.length ?
       'Restore points: ' + points.length + ' kept in memory, ' + (bytes / 1048576).toFixed(1) + ' MB of at most 256 MB (data that did not change are ' +
       'kept once for all of them; the oldest are dropped first). ' +
-      '“Restore before” brings back the datasets, the selection and the circuit as they were just before that action; undo goes back one step.' :
+      '“Restore before” brings back the datasets, the selection (with the dataset shown in Parameters) and the circuit (with its limits and shared flags) ' +
+      'as they were just before that action, and the settings and start values of new elements if it or a later action replaced them (a single setting changed ' +
+      'by hand has no restore point); undo goes back one step.' :
       'A restore point is kept before every action that changes datasets; the line of that action then gets a “Restore before” button.';
   }
   function drop(pt) {
@@ -79,7 +83,7 @@ Y.history = (function () {
     var pt = { id: nextId++, label: label, time: new Date(), cdc: S.model.cdc, limits: JSON.parse(JSON.stringify(S.model.limits)),
                settings: opts && opts.settings ? JSON.parse(JSON.stringify(S.settings)) : null,
                elements: opts && (opts.settings || opts.elements) ? JSON.parse(JSON.stringify(Y.elementOverrides || {})) : null,
-               shared: Object.assign({}, S.model.shared), recs: recs, sel: Array.from(S.sel), simCount: S.simCount, merge: merge, at: now };
+               shared: Object.assign({}, S.model.shared), recs: recs, sel: Array.from(S.sel), focus: S.focus, anchor: S.anchor, simCount: S.simCount, merge: merge, at: now };
     if (fullSize(pt) > MAX_BYTES) {                      // the datasets alone take more than the memory for restore points
       recs.forEach(forget); relink(); pending = null;
       if (!warned && Y.ui) { warned = true; Y.ui.log('No restore point is kept: the datasets take more than 256 MB. Save the project to keep a state.', 'warn'); }
@@ -106,19 +110,29 @@ Y.history = (function () {
     }
     S.datasets = pt.recs.map(function (r) { return Y.state.fromRecord(r); });
     S.simCount = pt.simCount;
-    Y.bus.emit('model'); Y.bus.emit('datasets');
-    Y.state.selectIds(pt.sel.filter(function (id) { return !!Y.state.byId(id); }));
-    Y.bus.emit('data'); Y.bus.emit('params', {}); Y.bus.emit('stats');
+    // the selection, the dataset shown and the row where Shift+click starts change together with the datasets, before the
+    // events below: the listeners read all of them, and must not find the ids of datasets that are gone
+    S.sel = new Set(pt.sel.filter(function (id) { return !!Y.state.byId(id); })); S.focus = pt.focus; S.anchor = pt.anchor;
+    ['model', 'datasets', 'selection', 'data'].forEach(function (ev) { Y.bus.emit(ev); });
+    Y.bus.emit('params', {}); Y.bus.emit('stats');
   }
   function when(pt) { return pt.time.toLocaleTimeString(); }
 
-  // from the Log: the restore itself gets a restore point, so it can be undone too
+  // the settings (key 'settings') or the start values of new elements ('elements') that repeated undo back to pt gives: those
+  // of the first restore point from pt on that keeps them, as only the actions that replace them do (a setting changed by
+  // hand before that one stays changed); null: not replaced since
+  function thoseOf(pt, key) {
+    for (var i = points.indexOf(pt); i < points.length; i++) if (points[i][key]) return points[i][key];
+    return null;
+  }
+  // from the Log: gives what repeated undo would. The restore itself gets a restore point, so it can be undone too
   function restore(id) {
     var pt = points.filter(function (p) { return p.id === id; })[0];
     if (!pt) { Y.ui.toast('That restore point is no longer kept in memory.', 'warn'); return; }
     if (S.busy) { Y.ui.toast(Y.state.busyText(), 'warn'); return; }
-    take('restoring the state before ' + pt.label, { settings: !!pt.settings, elements: !!pt.elements });
-    apply(pt);
+    var st = thoseOf(pt, 'settings'), el = thoseOf(pt, 'elements');
+    take('restoring the state before ' + pt.label, { settings: !!st, elements: !!el });
+    apply(Object.assign({}, pt, { settings: st, elements: el }));
     if (points.indexOf(pt) >= 0) pt.recs.forEach(function (r) { latest.set(r.id, r); });   // the datasets are now those of pt
     Y.ui.toast('Restored the state before ' + pt.label + ', as it was at ' + when(pt) + '.', 'ok');
   }

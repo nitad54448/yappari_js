@@ -47,7 +47,7 @@ Y.paramsPanel = (function () {
     if (!prog) { host.innerHTML = '<p class="hint">No circuit yet. Build one in the Model tab.</p>'; renderStats(); return; }
     host.innerHTML = prog.params.map(function (pp) {
       var E = Y.elements[pp.kind], dis = ds && !S.busy ? '' : ' disabled';
-      return '<div class="prow" data-name="' + pp.name + '"><span class="pn" title="' + esc(E.title + ', ' + pp.label + (pp.unit ? ' /' + pp.unit : '')) + '">' + pp.name + '</span>' +
+      return '<div class="prow" data-name="' + pp.name + '"><span class="pn" title="' + esc(E.title + ', ' + pp.label) + '">' + pp.name + '</span>' +
         '<input class="pv" aria-label="' + pp.name + '" spellcheck="false" autocomplete="off"' + dis + '>' +
         '<span class="pu" title="' + esc(pp.unit) + '">' + esc(pp.unit) + '</span><span class="ps"></span>' +
         '<button type="button" class="pl" aria-label="' + pp.name + ' shared in the global fit" aria-pressed="false"></button>' +
@@ -100,6 +100,7 @@ Y.paramsPanel = (function () {
       }
       else { se.textContent = ''; se.title = ''; se.className = 'ps'; }
     });
+    limitUnits();
     renderStats();
   }
 
@@ -321,24 +322,41 @@ Y.paramsPanel = (function () {
       '<th scope="col" title="Global fit: one value for all datasets (ticked) or one value per dataset">Shared in global fit</th></tr></thead><tbody>' +
       prog.params.map(function (pp) {
         var L = S.model.limits[pp.name];
-        return '<tr data-name="' + pp.name + '"><th scope="row">' + pp.name + ' <small>' + esc(Y.state.unitFor(pp.unit, Y.state.first())) + '</small></th>' +
+        return '<tr data-name="' + pp.name + '"><th scope="row">' + pp.name + ' <small></small></th>' +
           '<td><input id="lim_' + pp.name + '_min" data-lim="min" aria-label="' + pp.name + ' minimum" value="' + fmtVal(L.min) + '" inputmode="decimal" spellcheck="false" autocomplete="off"></td>' +
           '<td><input id="lim_' + pp.name + '_max" data-lim="max" aria-label="' + pp.name + ' maximum" value="' + fmtVal(L.max) + '" inputmode="decimal" spellcheck="false" autocomplete="off"></td>' +
           '<td><input type="checkbox" data-shared aria-label="' + pp.name + ' shared in the global fit"' + (S.model.shared[pp.name] ? ' checked' : '') + '></td></tr>';
       }).join('') + '</tbody></table>';
+    limitUnits();
   }
+  // the units of the limits: those of the dataset shown, as in the parameter list, or with none selected those that all
+  // datasets have in common (Ω when these differ). Another dataset, or a normalization, can change them while the limits stay
+  function limitUnits() {
+    var ds = Y.state.first() || (Y.state.zUnitOf(S.datasets) ? S.datasets[0] : null);
+    document.querySelectorAll('#limits tbody tr').forEach(function (tr) {
+      var pp = info(tr.getAttribute('data-name')), el = tr.querySelector('small'), u = pp ? Y.state.unitFor(pp.unit, ds) : '';
+      if (el.textContent !== u) el.textContent = u;
+    });
+  }
+  // the field of a limit, a start value or a tick shows the one in use (v) again, without an error
+  function showUsed(el, v) { if (el.type === 'checkbox') el.checked = !!v; else { el.value = fmtVal(v); Y.ui.fieldError(el, ''); } }
+  // a value or tick refused because a fit runs. The table is not built again, so the field keeps the keyboard focus, and a
+  // value refused in another field stays with its error
+  function refused(el, v) { showUsed(el, v); Y.ui.toast(Y.state.busyText(), 'warn'); }
+  // a number of the row tr is accepted: one refused before in another field of that row is not in use, and its error may no
+  // longer be true. used(el) is the number in use for the field el
+  function dropRefused(tr, used) { tr.querySelectorAll('[aria-invalid]').forEach(function (x) { showUsed(x, used(x)); }); }
   function onLimit(e) {
     var tr = e.target.closest('tr');
     if (!tr) return;
-    var n = tr.getAttribute('data-name');
-    if (S.busy) { renderLimits(); Y.ui.toast(Y.state.busyText(), 'warn'); return; }   // the running fit has its limits
+    var n = tr.getAttribute('data-name'), which = e.target.getAttribute('data-lim');
+    if (S.busy) { refused(e.target, which ? S.model.limits[n][which] : S.model.shared[n]); return; }   // the running fit has its limits
     if (e.target.hasAttribute('data-shared')) {
       Y.history.take('shared flag ' + n);
       Y.state.setShared(n, e.target.checked);
       Y.ui.toast(n + (e.target.checked ? ' shared in the global fit.' : ' local in the global fit.'), 'info');
       return;
     }
-    var which = e.target.getAttribute('data-lim');
     if (!which) return;
     var v = Y.ui.parseNum(e.target.value), L = S.model.limits[n];
     var bad = !isFinite(v) || (which === 'min' ? v >= L.max : v <= L.min);
@@ -347,6 +365,7 @@ Y.paramsPanel = (function () {
     if (v === L[which]) return;
     Y.history.take('limits of ' + n);
     Y.state.setLimit(n, which, v);
+    dropRefused(tr, function (x) { return L[x.getAttribute('data-lim')]; });
     Y.ui.toast('Limits of ' + n + ': ' + fmtVal(L.min) + ' to ' + fmtVal(L.max) + '.', 'info');
   }
 
@@ -361,13 +380,14 @@ Y.paramsPanel = (function () {
             '<td><input type="checkbox" data-ef="fit" aria-label="' + nm + ', fitted by default"' + (d.fit ? ' checked' : '') + '></td></tr>';
         }).join('');
       }).join('') + '</tbody></table>';
+    renderValues();                                        // without a selected dataset, the parameter list shows these values
   }
   // start value, min and max must fit together (min < max, min <= start value <= max); otherwise nothing is saved
   function onElem(e) {
     var tr = e.target.closest('tr'), f = e.target.getAttribute('data-ef');
     if (!tr || !f) return;
-    if (S.busy) { renderElementDefaults(); Y.ui.toast(Y.state.busyText(), 'warn'); return; }
     var k = tr.getAttribute('data-kind'), i = +tr.getAttribute('data-i');
+    if (S.busy) { refused(e.target, Y.paramDefault(k, i)[f]); return; }
     var next = Object.assign({}, (Y.elementOverrides[k] || [])[i] || {});
     if (f === 'fit') next.fit = e.target.checked;
     else {
@@ -380,8 +400,9 @@ Y.paramsPanel = (function () {
     Y.history.take('start values of ' + k, { elements: true, merge: 'element ' + k + ' ' + i + ' ' + f });
     var ov = Y.elementOverrides[k] = Y.elementOverrides[k] || [];
     ov[i] = next;
-    tr.querySelectorAll('[data-ef]').forEach(function (x) { if (x.type !== 'checkbox') Y.ui.fieldError(x, ''); });
+    if (f !== 'fit') dropRefused(tr, function (x) { return Y.paramDefault(k, i)[x.getAttribute('data-ef')]; });   // a tick leaves the numbers: a refused one keeps its error
     Y.state.saveElementOverrides();
+    renderValues();                                        // the parameter list, as above
     Y.ui.toast('Saved: new ' + k + ' elements start with these values.', 'info');
   }
 
@@ -450,7 +471,12 @@ Y.paramsPanel = (function () {
     Y.bus.on('settings', function (k) { syncSettings(); if (k === '*') renderElementDefaults(); });   // '*': a project or undo may bring other element values
     Y.bus.on('elements', renderElementDefaults);          // undo of a change of the element values alone
     Y.bus.on('fitmode', renderValues);
-    Y.bus.on('shared', function () { renderValues(); renderLimits(); });
+    // in the limits table, only the tick of that parameter: the focus stays on it, and a refused value in its field
+    Y.bus.on('shared', function (s) {
+      var box = document.querySelector('#limits tr[data-name="' + s.name + '"] [data-shared]');
+      renderValues();
+      if (box) box.checked = !!S.model.shared[s.name];
+    });
     Y.bus.on('limits', renderLimits);
     // values and fit flags are locked while a fit runs: results would overwrite edits made meanwhile
     Y.bus.on('busy', function (b) {
