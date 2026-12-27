@@ -19,6 +19,7 @@ function test(name, fn) {
   try { fn(); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + String(e.message).split('\n').join('\n     ').slice(0, 1200)); }
 }
 const near = (a, b) => a === b || Math.abs(a - b) <= 1e-4 * Math.max(Math.abs(a), Math.abs(b)) || (Math.abs(a) < 1e-9 && Math.abs(b) < 1e-9);
+const close = (a, b, what) => assert(near(a, b), what + ': ' + a + ' instead of ' + b), all = a => Array.from(a);
 const show = v => Array.from(v || [], x => Number(x.toPrecision(6))).join(',');
 
 // Reads a text as File, Auto does and compares: f, zr, zi, sr, si (the first values, or fewer), unit, given (the units named in the file), format,
@@ -78,9 +79,9 @@ reads('Zr in two units, written in two ways', 'freq/Hz,Re(Z)/kOhm,Im(Z)/kOhm,Zr/
 reads('the same heading twice', 'freq/Hz,Zr/kOhm,Zi/kOhm,Zr/kOhm\n1000,10,-5,1\n100,20,-8,2\n', kilo({ doubt: /^The heading "Zr\/kOhm" occurs 2 times: the first of these columns was read\.$/ }));
 reads('the impedance of two electrodes', 'freq/Hz,Re(Z)/Ohm,-Im(Z)/Ohm,Re(Zce)/Ohm,-Im(Zce)/Ohm\n1000,10,5,1,0.5\n100,20,8,2,0.8\n', plain({ doubt: null }));
 reads('more values than headings', 'freq/Hz,Zr/kOhm,Zi/kOhm\n1000,10,-5,1\n100,20,-8,2\n', kilo({ doubt: /^There are 3 headings but 4 values in a row\./ }));
-reads('headings that do not fit the rows', 'a\tfreq/Hz\tZr (kOhm)\tZi (kOhm)\tT\tU\n' + tab(rows), plain({ doubt: [/^The headings "a\tfreq.*" do not fit the columns below, so columns 1, 2 and 3 were read as f, Zr and Zi, without the units of these headings\. Check the plots\. If Z is in kΩ, set this unit in Data, Normalize\.$/] }));
+reads('headings that do not fit the rows', 'a\tfreq/Hz\tZr (kOhm)\tZi (kOhm)\tT\tU\n' + tab(rows), plain({ doubt: [/^The headings "a\tfreq.*" do not fit the columns below, so columns 1, 2 and 3 were read as f, Zr and Zi, without the units of these headings\. Check the plots\. If Z is in kΩ, set this unit in Data, Correct unit of Z\.$/] }));
 reads('headings that do not fit the rows, f in kHz and Z in Ω', 'a\tf (kHz)\tZr (Ohm)\tZi (Ohm)\tT\tU\n' + tab(kRows), { f: [1, 0.1], zr: ZR, zi: ZI, doubt: /Check the plots\. If f is in kHz, write one heading for each column and read the file again\.$/ });
-reads('headings of two words with one space between the columns', 'Frequency Z real (kOhm) Z imag (kOhm)\n1000 10 -5\n100 20 -8\n', plain({ doubt: /^The headings "Frequency Z real \(kOhm\) Z imag \(kOhm\)" do not fit .* If Z is in kΩ, set this unit in Data, Normalize\.$/ }));
+reads('headings of two words with one space between the columns', 'Frequency Z real (kOhm) Z imag (kOhm)\n1000 10 -5\n100 20 -8\n', plain({ doubt: /^The headings "Frequency Z real \(kOhm\) Z imag \(kOhm\)" do not fit .* If Z is in kΩ, set this unit in Data, Correct unit of Z\.$/ }));
 test('the units of headings that do not fit are told once', () => assert.equal(R.autoRead('Frequency Z real (kOhm) Z imag (kOhm)\n1000 10 -5\n100 20 -8\n', 'x.txt', []).warnings.length, 1));
 test('headings of several words with two spaces or more between them are counted against the values of a row', () => {
   const lines = (h, more, tail) => [h].concat([1000, 100, 10].map((f, i) => (more ? more + ' ' : '') + f + '  ' + (i + 1) + '   ' + (-i - 1) + (tail ? '  ' + tail : ''))).join('\n') + '\n';
@@ -272,20 +273,14 @@ test('a heading is taken apart once: its result is remembered, and nobody can ch
   for (let i = 0; i < 2500; i++) U.split('Zr ' + i + ' (kOhm)'); assert.deepEqual(U.split('Zr (kOhm)'), s);
 });
 
-// the names in files, and the units of the parameters
+// the names in files
 test('names of the units in files', () => {
   assert.deepEqual(Array.from(U.Z), [O, A, L]);
-  assert.deepEqual(U.Z.map(U.file), ['Ohm', 'Ohm.cm2', 'Ohm.cm']);
-  assert.deepEqual(U.Z.map(u => U.fromFile(U.file(u))), [O, A, L]);
+  assert.deepEqual(['Ohm', 'Ohm.cm2', 'Ohm.cm'].map(U.fromFile), [O, A, L]); assert.deepEqual(U.Z.map(u => U.fromFile(U.ascii(u))), [O, A, L]);
   ['', null, undefined, 'ohm', 'kOhm', 'Ohm cm2', 'S', 'Ω'].forEach(x => assert.equal(U.fromFile(x), null));
-  assert.equal(U.ascii('kΩ·cm²'), 'kOhm.cm2'); assert.equal(U.ascii('F·s^(n−1)·cm⁻²'), 'F.s^(n-1).cm-2'); assert.equal(U.ascii(''), '');
-  // every unit of a parameter, in every unit of Z, is plain ASCII in files
-  Y.elementKinds.forEach(kind => Y.elements[kind].params.forEach(p => U.Z.forEach(z => assert(/^[\x20-\x7e]*$/.test(U.ascii(U.param(p.unit, z))), kind + ' ' + p.unit + ' ' + z))));
-});
-test('units of the parameters', () => {
-  [['Ω', 'Ω·cm²', 'Ω·cm'], ['F', 'F·cm⁻²', 'F·cm⁻¹'], ['H', 'H·cm²', 'H·cm'], ['s', 's', 's'], ['', '', '']].forEach(w => assert.deepEqual(U.Z.map(z => U.param(w[0], z)), w));
-  assert.equal(U.param('Ω·s^−½', A), 'Ω·cm²·s^−½');
-  ['Ω', 'F', 'H', 'Ω·s^−½', 'F·s^(n−1)'].forEach(u => assert(U.dependsOnZ(u), u)); ['', 's', null].forEach(u => assert(!U.dependsOnZ(u), String(u)));
+  assert.equal(U.ascii('kΩ·cm²'), 'kOhm.cm2'); assert.equal(U.ascii('F·s^(n−1)'), 'F.s^(n-1)'); assert.equal(U.ascii('Ω·s^−½'), 'Ohm.s^-0.5'); assert.equal(U.ascii(''), '');
+  // every unit of a parameter is plain ASCII in files
+  Y.elementKinds.forEach(kind => Y.elements[kind].params.forEach(p => assert(/^[\x20-\x7e]*$/.test(U.ascii(p.unit)), kind + ' ' + p.unit)));
 });
 
 reads('a factor in the heading', 'freq (Hz),Zr/1000,Zi/1000\n' + rows, plain({ doubt: /seems to give a factor, "\/1000", which was not used/ }));
@@ -302,7 +297,7 @@ reads('a factor in the heading', 'freq (Hz),Zr/1000,Zi/1000\n' + rows, plain({ d
 const ONLY = /^Only the column "Zr" names a unit, kΩ: it was used for the column "Zi" too\.$/;
 [['Hz,kOhm,kOhm', null], ['cycles per second,kOhm,kOhm', null], ['oscillations,kOhm,kOhm', null], ['Hz,kOhm,neg', ONLY], ['-,kOhm,-', ONLY]].forEach(([line, doubt]) => reads('a line of units: ' + line, 'f,Zr,Zi\n' + line + '\n1000,0.01,-0.005\n100,0.02,-0.008\n10,0.03,-0.009\n', plain({ doubt })));
 // a text above that names another kind of unit than the headings; not another prefix, nor Ω beside Ω·cm²
-reads('a text above against the headings', '# Impedance times the area, in Ohm cm2\nf/Hz,Zr/Ohm,Zi/Ohm\n' + rows, plain({ doubt: /^The text above the numbers names the unit Ω·cm² \("Impedance times the area, in Ohm cm2"\), but the column headings give Z in Ω, which was used\. If the values are in Ω·cm², set the unit in Data, Normalize\.$/ }));
+reads('a text above against the headings', '# Impedance times the area, in Ohm cm2\nf/Hz,Zr/Ohm,Zi/Ohm\n' + rows, plain({ doubt: /^The text above the numbers names the unit Ω·cm² \("Impedance times the area, in Ohm cm2"\), but the column headings give Z in Ω, which was used\. If the values are in Ω·cm², set the unit in Data, Correct unit of Z\.$/ }));
 reads('a text above with another prefix', '# values in kOhm\nf/Hz,Zr/Ohm,Zi/Ohm\n' + rows, plain({ doubt: null }));
 reads('a text above in Ω and headings in Ω·cm²', '# resistances in Ohm\nf/Hz,Zr/Ohm.cm2,Zi/Ohm.cm2\n' + rows, plain({ unit: A, doubt: null }));
 // a unit times something that is not read is told, in brackets and after a slash; the area in brackets of its own is read
@@ -380,7 +375,7 @@ reads('3 columns with a LabOne file', LABONE + '-9\n', plain({ doubt: null, from
 test('LabOne: the points left out are counted', () => { [['nan', 1], ['-9', 0]].forEach(([last, n]) => { const d = R.autoRead(LABONE + last + '\n', 'x.csv', []); assert.equal(d.skipped, n); assert.equal(d[0].f.length, 3 - n); }); });
 reads('3 columns under headings of |Z| and phase', 'freq (Hz),|Z| (kOhm),phase (deg)\n' + rows, { f: F, zr: K(ZR), doubt: [/Columns 1, 2 and 3 were read as f, Zr and Zi, but/, /"deg" of the column "phase \(deg\)" is not a unit of impedance/] }, three);
 reads('3 columns under log f', 'log(f),Zr (Ohm),Zi (Ohm)\n3,10,-5\n2,20,-8\n', { f: [3, 2], zr: ZR, zi: ZI, doubt: /Columns 1, 2 and 3/ }, three);
-reads('3 columns, units only in the text above', '# Impedance times the electrode area, Ohm cm2\n' + nums, plain({ doubt: /The text above the numbers names the unit Ω·cm² \("Impedance times the electrode area, Ohm cm2"\).*set the unit in Data, Normalize\./ }), three);
+reads('3 columns, units only in the text above', '# Impedance times the electrode area, Ohm cm2\n' + nums, plain({ doubt: /The text above the numbers names the unit Ω·cm² \("Impedance times the electrode area, Ohm cm2"\).*set the unit in Data, Correct unit of Z\./ }), three);
 reads('Auto, units only in the text above', '# Impedance times the electrode area, Ohm cm2\n' + nums, plain({ doubt: /The text above the numbers names the unit Ω·cm²/ }));
 reads('Auto, numbers alone', nums + '10 30 -9\n', plain({ doubt: null, format: /numeric columns/, given: { f: '', z: '', phase: '' } }));
 reads('Auto, headings by position', 'A (kHz)\tB (kOhm)\tC (kOhm)\n' + tab(kRows), kilo({ format: /numeric columns/, doubt: /Columns 1, 2 and 3 were read as f, Zr and Zi, but their headings are/ }));
@@ -695,38 +690,50 @@ test('time to read long files', () => {
   });
 });
 
-// ---------------------------------------------------------------- 4. files written by Yappari JS name the unit of Z and are read back with it
+// ---------------------------------------------------------------- 4. files written by Yappari JS name the unit of Z, Ohm, and are read back with it
 const S = Y.state;
 S.setModel(Y.circuit.parse('R(RC)'), { quiet: true });
-// a dataset with unit u; norm: a normalization of it
-function made(u, norm, o) {
-  return Object.assign(S.makeDataset({ name: 'a b', f: [1000, 100, 10], zr: [10, 20, 30], zi: [-5, -8, -3], unit: u, norm: norm, mask: [0, 1, 0], sr: [1, 2, 3], si: [4, 5, 6] }), o);
+// a dataset of the program; factor: the correction factor that its values have
+function made(factor) {
+  return S.makeDataset({ name: 'a b', f: [1000, 100, 10], zr: [10, 20, 30], zi: [-5, -8, -3], read: factor ? { unit: O, k: [factor, factor], hand: false, factor } : null, mask: [0, 1, 0], sr: [1, 2, 3], si: [4, 5, 6] });
 }
-const area = { type: 'area', k: 2, A: 2 }, resist = { type: 'resist', k: 20, A: 2, L: 0.1 }, factor = { type: 'factor', k: 3 };
-const calcOf = ds => ({ re: ds.zr.map(v => v + 1), im: ds.zi.map(v => v - 1) });
-[[O, null], [O, factor], [A, null], [A, area], [A, factor], [L, null], [L, resist]].forEach(([u, norm]) => ['tab', 'comma', 'semicolon', 'space'].forEach(sep => ['.', ','].forEach(dec => {
+// what Save data of version 1.78 wrote for a dataset in Ω·cm² or Ω·cm: the unit in the headings, and the normalization, when it had one
+const as178 = (text, unit, norm) => text.replace(/\/Ohm\b/g, '/' + unit).replace(/^(#dataset .*)$/m, (all) => all + (norm ? '\n#normalization ' + norm : ''));
+const area = { type: 'area', k: 2, A: 2 }, resist = { type: 'resist', k: 20, A: 2, L: 0.1 }, AREA = 'area A/cm2=2.00000000E+0', RESIST = 'resistivity A/cm2=2.00000000E+0 L/cm=1.00000000E-1';
+const calcOf = ds => ({ re: ds.zr.map(v => v + 1), im: ds.zi.map(v => v - 1) }), save178 = { format_version: 2, reader: 'yappariJS', data_source: 'measured' };
+const yjs = [t => R.autoRead(t, 'x.txt', []), table, three, t => R.custom(t, 'x.txt', save178)];
+[null, 3].forEach(factor => ['tab', 'comma', 'semicolon', 'space'].forEach(sep => ['.', ','].forEach(dec => {
   if (sep === 'comma' && dec === ',') return;
-  test('Save data read back: ' + u + ', ' + (norm ? norm.type : 'as read') + ', ' + sep + ', decimal ' + dec, () => {
-    const other = made(O), text = W.dataText([made(u, norm), other], { sep: sep, dec: dec, calc: true }, calcOf), n = u === O ? 'Ohm' : u === A ? 'Ohm\\.cm2' : 'Ohm\\.cm';
-    assert.match(text, new RegExp('^freq/Hz.Zr/' + n + '.Zi/' + n + '.sigma_Zr/' + n + '.sigma_Zi/' + n + '.Zr_calc/' + n + '.Zi_calc/' + n + '.masked$', 'm'));
-    [t => R.autoRead(t, 'x.txt', []), table, three, t => R.custom(t, 'x.txt', { format_version: 2, reader: 'yappariJS', data_source: 'measured' })].forEach((read, k) => {
+  test('Save data read back: ' + (factor ? 'factor ' + factor : 'as read') + ', ' + sep + ', decimal ' + dec, () => {
+    const text = W.dataText([made(factor), made()], { sep: sep, dec: dec, calc: true }, calcOf);
+    assert.match(text, /^freq\/Hz.Zr\/Ohm.Zi\/Ohm.sigma_Zr\/Ohm.sigma_Zi\/Ohm.Zr_calc\/Ohm.Zi_calc\/Ohm.masked$/m); assert.equal(text.includes('#normalization factor k=3.00000000E+0\n'), !!factor);
+    yjs.forEach((read, k) => {
       const d = read(text);
       assert.deepEqual(d.warnings, [], 'reader ' + k); assert.equal(d.length, 2);
-      assert.equal(d[0].unit, u); assert.equal(d[1].unit, O); assert.equal(d[0].name, 'a b');
-      assert.deepEqual(d[0].norm ? { ...d[0].norm } : null, norm); assert(!d[1].norm);
-      ['f', 'zr', 'zi', 'sr', 'si', 'mask'].forEach(x => assert.deepEqual(Array.from(d[0][x]), Array.from(made(u)[x]), x + ', reader ' + k));
+      assert.equal(d[0].unit, O); assert.equal(d[1].unit, O); assert.equal(d[0].name, 'a b');
+      assert.deepEqual(d[0].norm ? { ...d[0].norm } : null, factor ? { type: 'factor', k: 3 } : null); assert(!d[1].norm);
+      ['f', 'zr', 'zi', 'sr', 'si', 'mask'].forEach(x => assert.deepEqual(Array.from(d[0][x]), Array.from(made()[x]), x + ', reader ' + k));
+      assert.deepEqual(S.makeDataset(d[0]).read, factor ? { unit: O, k: [3, 3], hand: false, factor: 3 } : { unit: O, k: [1, 1], hand: false });
     });
     const m = R.custom(text, 'x.txt', { format_version: 2, reader: 'yappariJS', data_source: 'model' });
-    assert.equal(m[0].unit, u); assert(near(m[0].zr[0], 11)); assert(!m[0].sr);
+    assert.equal(m[0].unit, O); assert(near(m[0].zr[0], 11)); assert(!m[0].sr);
   });
 })));
+// Save data files of version 1.78 can be in Ω·cm² or Ω·cm: they become Ω with the area and the thickness, those of the file or others
+[[A, 'Ohm.cm2', null, null], [A, 'Ohm.cm2', AREA, area], [L, 'Ohm.cm', null, null], [L, 'Ohm.cm', RESIST, resist]].forEach(([unit, name, line, norm]) => ['tab', 'comma', 'semicolon', 'space'].forEach(sep =>
+  test('Save data of 1.78 in ' + unit + ', ' + (norm ? norm.type : 'as read') + ', ' + sep, () => yjs.forEach((read, k) => {
+    const d = read(as178(W.dataText([made()], { sep }, null), name, line)); assert.deepEqual(d.warnings, [], 'reader ' + k); assert.equal(d[0].unit, unit); assert.deepEqual(d[0].norm ? { ...d[0].norm } : null, norm); close(d[0].zr[0], 10, 'Zr as read');
+    assert.throws(() => S.makeDataset(d[0]), /^Error: Z of a b is in Ω·cm²? and was not converted to Ω$/);
+    const by = unit === A ? 1 / 2 : 0.1 / 2, ds = S.makeDataset(S.toOhm(d[0], norm || { A: 2, L: 0.1 })); ['zr', 'zi', 'sr', 'si'].forEach(x => made()[x].forEach((v, i) => close(ds[x][i], v * by, x)));
+    assert.deepEqual({ ...ds.read, k: ds.read.k.map(x => +x.toPrecision(12)) }, Object.assign({ unit, k: [by, by], hand: false, A: 2 }, unit === L ? { L: 0.1 } : {}));
+  }))));
 test('Save data with the model alone', () => {
-  const d = R.autoRead(W.dataText([made(A, area)], { sep: 'tab', dec: '.', exp: false, calc: true }, calcOf), 'x.txt', []);
+  const d = R.autoRead(as178(W.dataText([made()], { sep: 'tab', dec: '.', exp: false, calc: true }, calcOf), 'Ohm.cm2', AREA), 'x.txt', []);
   assert.equal(d[0].unit, A); assert(near(d[0].zr[0], 11)); assert.deepEqual({ ...d[0].norm }, area);
   assert.deepEqual(Array.from(d.warnings), ['The file holds no measured values of Zr and Zi, so the values of the model were read as data.']);
 });
 test('a Save data file in which one dataset names no unit is refused by the reader of these files; Table with column headers reads it', () => {
-  const now = W.dataText([made(A)], { sep: 'tab', dec: '.' }), old = '#dataset plain\nfreq/Hz\tZr\tZi\n' + tab(rows), both = now + '\n' + old, by = { format_version: 2, reader: 'yappariJS', data_source: 'auto' };
+  const now = as178(W.dataText([made()], { sep: 'tab', dec: '.' }), 'Ohm.cm2'), old = '#dataset plain\nfreq/Hz\tZr\tZi\n' + tab(rows), both = now + '\n' + old, by = { format_version: 2, reader: 'yappariJS', data_source: 'auto' };
   [old, both].forEach(text => assert.throws(() => R.custom(text, 'x.txt', by), /x: the headings of the dataset plain do not name the unit of Z \(Zr\/Ohm, Zr\/Ohm\.cm2 or Zr\/Ohm\.cm\)\. Read the file with Table with column headers\./));
   assert.throws(() => R.autoRead(both, 'x.txt', []), /do not name the unit of Z/); assert.deepEqual(Array.from(table(both), d => d.unit), [A, O]);
 });
@@ -737,7 +744,7 @@ reads('a normalization that cannot be read', saved('#normalization area k=2 A=2 
 ['area A/cm2=0', 'area A/cm2=-2', 'resistivity A/cm2=2', 'resistivity A/cm2=2 L/cm=0', 'factor', 'factor k=0', 'area', 'something else', ''].forEach(n =>
   reads('a normalization that cannot be read', saved('#normalization ' + n, '/Ohm.cm2'), plain({ unit: A, doubt: /was not used: it cannot be read\./ })));
 // headings without a unit (Save data up to version 1.77): an ordinary table, so Z counts as Ω, and the line of the normalization is told
-reads('Save data without units', saved('#normalization area k=2 A=2 unit=Ohm.cm2', ''), plain({ format: /table with column headers/, given: { f: 'Hz', z: '', phase: '' }, doubt: /^The line "#normalization area k=2 A=2 unit=Ohm\.cm2" of the dataset a was not used: it cannot be read\. Z was read as Ω\. If it is in another unit, set the unit in Data, Normalize\.$/ }));
+reads('Save data without units', saved('#normalization area k=2 A=2 unit=Ohm.cm2', ''), plain({ format: /table with column headers/, given: { f: 'Hz', z: '', phase: '' }, doubt: /^The line "#normalization area k=2 A=2 unit=Ohm\.cm2" of the dataset a was not used: it cannot be read\. Z was read as Ω\. If it is in another unit, set the unit in Data, Correct unit of Z\.$/ }));
 reads('a long line is quoted whole', saved('#normalization area k=2.00000000E+0 A=2.00000000E+0 unit=Ohm.cm2', ''), plain({ doubt: /E\+0 unit=Ohm\.cm2" of the dataset a was not used/ }));
 reads('Save data without units, not normalized', '#dataset a\nfreq/Hz\tZr\tZi\n' + tab(rows), plain({ doubt: null, given: { f: 'Hz', z: '', phase: '' } }));
 // a table that stands above the first #dataset line: read when its headings name f, Zr and Zi, else left out with a message
@@ -750,41 +757,31 @@ test('numbers above the first #dataset line', () => {
   assert.deepEqual(own.map(d => [d.name, d.unit]), [['x_0', O], ['a', A]]); assert(near(own[0].zr[0], 1000 * own[1].zr[0]));
 });
 
-// Save parameters: the unit of Z of every dataset and the unit of every parameter
-const P = (list, o) => W.paramsText(list, S.names(), Object.assign({ cdc: S.S.model.cdc, method: 'TRDL', weight: 'mod2', dec: '.', units: Object.fromEntries(S.names().map(n => [n, S.baseUnit(n)])) }, o)).split('\n');
+// Save parameters: the unit of every parameter
+const P = list => W.paramsText(list, S.names(), { cdc: S.S.model.cdc, method: 'TRDL', weight: 'mod2', dec: '.', units: Object.fromEntries(S.names().map(n => [n, S.baseUnit(n)])) }).split('\n');
 test('Save parameters names the units', () => {
-  const heads = u => P([made(u)])[2].split('\t');
-  assert.deepEqual(heads(O), ['Dataset', 'Z unit', 'R^2', 'chi2_w', 'chi2_red', 'R1/Ohm', 'SE%_R1', 'R2/Ohm', 'SE%_R2', 'C1/F', 'SE%_C1']);
-  assert.deepEqual(heads(A), ['Dataset', 'Z unit', 'R^2', 'chi2_w', 'chi2_red', 'R1/Ohm.cm2', 'SE%_R1', 'R2/Ohm.cm2', 'SE%_R2', 'C1/F.cm-2', 'SE%_C1']);
-  assert.equal(heads(L)[9], 'C1/F.cm-1'); assert.match(P([made(L)])[1], /   SE in % of the value   chi2 without unit, but in the unit of Z with the weight 1\/\|Z\| and in its square with the weight 1$/);
-  assert.equal(P([made(A)])[3].split('\t')[1], 'Ohm.cm2');
-  const norm = P([made(A, area), made(A)]);
-  assert.equal(norm[2].split('\t')[2], 'normalization'); assert.equal(norm[3].split('\t')[2], 'area A/cm2=2.00000000E+0'); assert.equal(norm[4].split('\t')[2], '');
-  const mixed = P([made(A), made(O)]);
-  assert.equal(mixed[2], '# units of the parameters with Z in Ohm: R1 Ohm, R2 Ohm, C1 F');
-  assert.equal(mixed[3], '# units of the parameters with Z in Ohm.cm2: R1 Ohm.cm2, R2 Ohm.cm2, C1 F.cm-2');
-  assert.equal(mixed[4].split('\t')[5], 'R1'); assert.deepEqual(mixed.slice(5, 7).map(l => l.split('\t')[1]), ['Ohm.cm2', 'Ohm']);
+  const text = P([made(), made(3)]);
+  assert.deepEqual(text[2].split('\t'), ['Dataset', 'R^2', 'chi2_w', 'chi2_red', 'R1/Ohm', 'SE%_R1', 'R2/Ohm', 'SE%_R2', 'C1/F', 'SE%_C1']); assert.equal(text.length, 6); assert.equal(text[3].split('\t').length, 10);
+  assert.match(text[1], /   SE in % of the value   chi2 without unit, but in Ohm with the weight 1\/\|Z\| and in Ohm\^2 with the weight 1$/);
+  S.setModel(Y.circuit.parse('RWQ'), { quiet: true }); assert.deepEqual(P([])[2].split('\t').slice(4).filter(h => !/^SE/.test(h)), ['R1/Ohm', 'W1/Ohm.s^-0.5', 'Q1/F.s^(n-1)', 'Q1_n']); S.setModel(Y.circuit.parse('R(RC)'), { quiet: true });
 });
-[W.paramsText([made(O)], S.names(), { cdc: 'R1', method: 'TRDL', weight: 'mod2', dec: '.', units: {} })].forEach(t => [undefined, three, table].forEach(read =>
+[W.paramsText([made()], S.names(), { cdc: 'R1', method: 'TRDL', weight: 'mod2', dec: '.', units: {} })].forEach(t => [undefined, three, table].forEach(read =>
   reads('Save parameters is no spectrum', t, { error: /this file was written by Save parameters\. It holds parameter values, not a spectrum\./ }, read)));
 
 // Save DRT: every table names its units; the spectrum it holds is read back
 test('Save DRT names the units and is read back', () => {
   const r = { tau: [1e-3, 1e-2], g: [1, 2], f: [1000, 100, 10], zrExp: [10, 20, 30], ziExp: [-5, -8, -3], zr: [11, 21, 31], zi: [-6, -9, -4], rinf: 1, rpol: 2, err: 0.01, peaks: [{ f: 10, tau: 0.0159, R: 2, C: 0.00796, share: 1 }] };
-  U.Z.forEach((u, k) => {
-    const name = U.file(u), c = ['F', 'F.cm-2', 'F.cm-1'][k], t = W.drtText([{ name: 'a', r: r, unit: u }], 'tab', 'Tikhonov', '.');
-    assert(t.includes('\nDataset\tZ_unit\tRinf/' + name + '\tRpol/' + name + '\tmisfit_rms\tpeaks\tf1/Hz\tR1/' + name + '\tC1/' + c + '\n'), t.slice(0, 500));
-    assert(t.includes('\nfreq/Hz\tZr/' + name + '\tZi/' + name + '\tdrt_Zr/' + name + '\tdrt_Zi/' + name + '\n')); assert(t.includes('\nf/Hz\ttau/s\tR/' + name + '\tC/' + c + '\tshare_of_Rpol\n'));
-    const d = R.autoRead(t, 'x.txt', []);
-    assert.equal(d.length, 1); assert.equal(d[0].unit, u); assert.equal(d[0].name, 'a'); assert.deepEqual(Array.from(d[0].zr), r.zrExp); assert.deepEqual(Array.from(d[0].zi), r.ziExp);
-  });
-  const two = W.drtText([{ name: 'a', r: r, unit: O }, { name: 'b', r: r, unit: A }], 'tab', 'Tikhonov', '.');
-  assert(two.includes('\nDataset\tZ_unit\tRinf\tRpol\tmisfit_rms\tpeaks\tf1/Hz\tR1\tC1\na\tOhm\t')); assert.match(two, /^# Rinf, Rpol and R in the unit of Z of the dataset/m);
-  assert.deepEqual(R.autoRead(two, 'x.txt', []).map(d => d.unit), [O, A]);
+  const t = W.drtText([{ name: 'a', r }, { name: 'b', r }], 'tab', 'Tikhonov', '.');
+  assert(t.includes('\nDataset\tRinf/Ohm\tRpol/Ohm\tmisfit_rms\tpeaks\tf1/Hz\tR1/Ohm\tC1/F\n'), t.slice(0, 500));
+  assert(t.includes('\nfreq/Hz\tZr/Ohm\tZi/Ohm\tdrt_Zr/Ohm\tdrt_Zi/Ohm\n')); assert(t.includes('\nf/Hz\ttau/s\tR/Ohm\tC/F\tshare_of_Rpol\n')); assert.match(t, /; g\(tau\) has no unit, its area over ln tau is 1, and Rpol x g is the distribution in Ohm;/);
+  const d = R.autoRead(t, 'x.txt', []);
+  assert.deepEqual(d.map(x => [x.name, x.unit]), [['a', O], ['b', O]]); assert.deepEqual(d.warnings, []); assert.deepEqual(Array.from(d[0].zr), r.zrExp); assert.deepEqual(Array.from(d[0].zi), r.ziExp);
+  // one saved by version 1.78 in another unit
+  const old = R.autoRead(t.replace(/\/Ohm\b/g, '/Ohm.cm2'), 'x.txt', []); assert.equal(old[0].unit, A); assert.deepEqual(Array.from(old[0].zr), r.zrExp);
   // with the separator Space every heading and every value is one token, also for a name with blanks
-  const spaced = W.drtText([{ name: 'my cell 0', r: r, unit: A }], 'space', 'Tikhonov', '.').split('\n'), at = spaced.indexOf('#summary');
-  assert.deepEqual(spaced[at + 1].split(' ').slice(0, 4), ['Dataset', 'Z_unit', 'Rinf/Ohm.cm2', 'Rpol/Ohm.cm2']); assert.deepEqual(spaced[at + 2].split(' ').slice(0, 4), ['my_cell_0', 'Ohm.cm2', '1.00000000E+0', '2.00000000E+0']);
-  assert.equal(spaced[at + 1].split(' ').length, spaced[at + 2].split(' ').length); assert(spaced.includes('#drt my cell 0')); assert.match(two, /; g\(tau\) has no unit, its area over ln tau is 1, and Rpol x g is the distribution in the unit of Z;/);
+  const spaced = W.drtText([{ name: 'my cell 0', r }], 'space', 'Tikhonov', '.').split('\n'), at = spaced.indexOf('#summary');
+  assert.deepEqual(spaced[at + 1].split(' ').slice(0, 3), ['Dataset', 'Rinf/Ohm', 'Rpol/Ohm']); assert.deepEqual(spaced[at + 2].split(' ').slice(0, 3), ['my_cell_0', '1.00000000E+0', '2.00000000E+0']);
+  assert.equal(spaced[at + 1].split(' ').length, spaced[at + 2].split(' ').length); assert(spaced.includes('#drt my cell 0'));
 });
 
 test('names of datasets in the files written: a separator, a quote, the mark of another format, the end of a line', () => {
@@ -797,49 +794,51 @@ test('names of datasets in the files written: a separator, a quote, the mark of 
   const g = Y.dataops.logspace(1, 1e5, 31), spectrum = { f: g, zr: g.map(x => 1 + 2 / (1 + (x / 80) ** 2)), zi: g.map(x => -2 * (x / 80) / (1 + (x / 80) ** 2)), mask: new Uint8Array(31) }, r = Y.drt.compute(spectrum, { method: 'tikhonov', source: 'both', lambda: 1e-3 });
   const fields = (line, ch) => { const out = ['']; let q = false; for (const c of line) { if (c === '"') q = !q; else if (c === ch && !q) out.push(''); else out[out.length - 1] += c; } return out; };
   [['tab', '\t'], ['comma', ','], ['semicolon', ';'], ['space', ' ']].forEach(([sep, ch]) => names.forEach(name => {
-    const L = W.drtText([{ name, r, unit: O }], sep, 'x').split('\n'), at = L.indexOf('#summary'), [head, row] = [L[at + 1], L[at + 2]].map(l => fields(l, ch));
-    assert.equal(row.length, head.length, sep + ' ' + name + ': ' + L[at + 2]); assert.equal(row[1], 'Ohm'); if (name === '25 °C, dry') assert.equal(row[0], sep === 'space' ? '25_°C,_dry' : name);
+    const L = W.drtText([{ name, r }], sep, 'x').split('\n'), at = L.indexOf('#summary'), [head, row] = [L[at + 1], L[at + 2]].map(l => fields(l, ch));
+    assert.equal(row.length, head.length, sep + ' ' + name + ': ' + L[at + 2]); if (name === '25 °C, dry') assert.equal(row[0], sep === 'space' ? '25_°C,_dry' : name);
   }));
-  const rowOf = W.paramsText([Object.assign(S.S.datasets[7], { stats: null })], ['R1'], { cdc: 'R', method: 'x', weight: 'x', units: { R1: 'Ω' } }).trim().split('\n').pop(); assert(rowOf.startsWith('"""quoted"""\tOhm\t'), rowOf);
+  const rowOf = W.paramsText([Object.assign(S.S.datasets[7], { stats: null })], ['R1'], { cdc: 'R', method: 'x', weight: 'x', units: { R1: 'Ω' } }).trim().split('\n').pop(); assert(rowOf.startsWith('"""quoted"""\t\t'), rowOf);
 });
 
 // ---------------------------------------------------------------- 5. projects hold the units and everything else that is needed to go on
-const close = (a, b, what) => assert(near(a, b), what + ': ' + a + ' instead of ' + b), all = a => Array.from(a);
 function reset(ds) { S.clearAll(); S.setModel(Y.circuit.parse('R(RC)'), { limits: {}, shared: {}, quiet: true }); S.addDatasets(ds || []); return S.S.datasets; }
 const save = more => JSON.parse(W.projectJSON(S.S, more));
 const src = o => Object.assign({ name: 'a', f: [1000, 100, 10], zr: [10, 20, 30], zi: [-5, -8, -3] }, o);
+// what the program reads from a file, as a raw dataset: the unit named, its factor, and Z in Ω·cm² or Ω·cm converted with geo
+const from = (z, k, geo, o) => S.toOhm(src(Object.assign({ given: { f: 'Hz', z, phase: '' }, scale: [k, k], unit: (U.parse(z) || { unit: O }).unit }, o)), geo);
 test('a project comes back whole', () => {
-  reset([src({ name: 'first', unit: A, norm: area, given: { f: 'kHz', z: 'mΩ', phase: '' }, scale: [1e-3, 1e-3], mask: [0, 1, 0], sr: [1, NaN, 3], si: [4, 5, 6], notes: [100] }), src({ name: 'second' }), src({ name: 'third', unit: L, given: { f: '', z: '', phase: '' } })]);
+  reset([from('mΩ·cm²', 1e-3, { A: 2 }, { name: 'first', mask: [0, 1, 0], sr: [1, NaN, 3], si: [4, 5, 6], notes: [100] }), src({ name: 'second' }), src({ name: 'third', given: { f: '', z: '', phase: '' }, norm: { type: 'factor', k: 3 } }), from('Ω·cm', 1, { A: 2, L: 0.1 }, { name: 'fourth' })]);
   const [a, b, c] = S.S.datasets;
   S.setModel(Y.circuit.parse('R(RC)W'), { quiet: true }); a.p.W1 = 77; S.setModel(Y.circuit.parse('R(RC)'), { quiet: true });
   S.setParam('R1', 0.1 + 0.2, [a]); S.setFit('C1', false, [b]); S.setShared('R2', false); S.setSetting('weight', 'mod');
   S.selectIds([b.id, c.id]); S.setFocus(c.id); S.setLimit('R1', 'min', 0.5); S.S.simCount = 4;
   a.stats = b.stats = { ok: true, global: true, globalIds: [a.id, b.id], chi2w: 1, chi2red: 0.1, r2: NaN, se: { R1: 0.2 }, bound: { C1: true }, weight: 'mod', method: 'TRDL', msg: 'x' };
   const doc = save({ fitMode: 'global', log: [{ t: '2026-12-26T10:00:00.000Z', kind: 'warn', msg: 'hello' }] });
-  assert.equal(doc.version, 2); assert.equal(doc.units.f, 'Hz'); // W1, of a removed element, too: the first dataset keeps its value
-  assert.deepEqual(doc.units.parameters, { Ohm: { R1: 'Ohm', R2: 'Ohm', C1: 'F', W1: 'Ohm.s^-0.5' }, 'Ohm.cm2': { R1: 'Ohm.cm2', R2: 'Ohm.cm2', C1: 'F.cm-2', W1: 'Ohm.cm2.s^-0.5' }, 'Ohm.cm': { R1: 'Ohm.cm', R2: 'Ohm.cm', C1: 'F.cm-1', W1: 'Ohm.cm.s^-0.5' } });
-  assert.deepEqual(doc.datasets.map(d => d.unit), ['Ohm.cm2', 'Ohm', 'Ohm.cm']); assert.deepEqual(doc.datasets[0].read, { unit: 'mOhm', k: [1e-3, 1e-3], hand: false }); assert.deepEqual(doc.model.limits, { R1: { min: 0.5, max: 1e10, Z_unit: 'Ohm.cm' }, R2: { min: 1e-7, max: 1e10 }, C1: { min: 1e-14, max: 1e5 } });
-  const before = S.S.datasets.map(d => ({ ...d }));
+  assert.equal(doc.version, 3); assert.deepEqual([doc.units.f, doc.units.Z], ['Hz', 'Ohm']); assert.deepEqual(doc.units.parameters, { R1: 'Ohm', R2: 'Ohm', C1: 'F', W1: 'Ohm.s^-0.5' });      // W1, of a removed element, too: the first dataset keeps its value
+  assert.deepEqual(doc.datasets.map(d => d.read), [{ unit: 'mOhm.cm2', k: [5e-4, 5e-4], hand: false, A: 2 }, null, { unit: '', k: [3, 3], hand: false, factor: 3 }, { unit: 'Ohm.cm', k: [0.05, 0.05], hand: false, A: 2, L: 0.1 }]);
+  assert(doc.datasets.every(d => !('unit' in d) && !('norm' in d))); assert.deepEqual(doc.model.limits, { R1: { min: 0.5, max: 1e10 }, R2: { min: 1e-7, max: 1e10 }, C1: { min: 1e-14, max: 1e5 } });
+  const before = S.S.datasets.map(d => ({ ...d })), notes = S.S.datasets.map(S.unitNote);
   reset(); S.setSetting('weight', 'unit');
   const pj = S.prepareProject(doc); S.commitProject(pj);
-  assert.deepEqual(pj.log, [{ t: '2026-12-26T10:00:00.000Z', kind: 'warn', msg: 'hello' }]); assert.equal(pj.fitMode, 'global');
+  assert.deepEqual(pj.log, [{ t: '2026-12-26T10:00:00.000Z', kind: 'warn', msg: 'hello' }]); assert.equal(pj.fitMode, 'global'); assert.deepEqual([pj.noUnits, pj.normalized, pj.reset, pj.left], [false, [], [], '']);
   S.S.datasets.forEach((d, i) => {
-    ['name', 'unit', 'look'].forEach(k => assert.equal(d[k], before[i][k], k));
-    ['f', 'zr', 'zi', 'mask'].forEach(k => assert.deepEqual(all(d[k]), all(before[i][k]), k)); ['norm', 'read', 'p', 'fit', 'notes'].forEach(k => assert.deepEqual(d[k], before[i][k], k));
+    ['name', 'look'].forEach(k => assert.equal(d[k], before[i][k], k));
+    ['f', 'zr', 'zi', 'mask'].forEach(k => assert.deepEqual(all(d[k]), all(before[i][k]), k)); ['read', 'p', 'fit', 'notes'].forEach(k => assert.deepEqual(d[k], before[i][k], k));
   });
   const [x, y, z] = S.S.datasets;
-  assert.deepEqual(all(x.sr), [1, NaN, 3]); assert.equal(x.p.R1, 0.1 + 0.2); assert.equal(x.mem.W1[0], 77); assert.equal(y.fit.C1, false); assert.equal(x.norm.A, 2);
+  assert.deepEqual(all(x.sr), all(before[0].sr)); assert.equal(x.p.R1, 0.1 + 0.2); assert.equal(x.mem.W1[0], 77); assert.equal(y.fit.C1, false);
   assert.deepEqual(x.stats.globalIds, [x.id, y.id]); assert.equal(x.stats.se.R1, 0.2); assert(Number.isNaN(x.stats.r2)); assert.equal(z.stats, null);
   assert.deepEqual(S.selected().map(d => d.name), ['second', 'third']); assert.equal(S.first().name, 'third'); assert.equal(S.S.simCount, 4);
-  assert.equal(S.S.model.limits.R1.min, 0.5); assert.deepEqual(S.S.model.limits.R1, { min: 0.5, max: 1e10, unit: L }); assert.equal(S.S.model.limits.R2.unit, undefined); assert.equal(S.S.model.shared.R2, false); assert.equal(S.S.settings.weight, 'mod');
-  assert.equal(S.readName(x), 'mΩ'); assert.equal(S.unitNote(z), 'Z in Ω·cm; the file names no usable unit, so the values were read as Ω·cm');
+  assert.deepEqual(S.S.model.limits.R1, { min: 0.5, max: 1e10 }); assert.equal(S.S.model.shared.R2, false); assert.equal(S.S.settings.weight, 'mod');
+  assert.deepEqual(S.S.datasets.map(S.unitNote), notes);
+  assert.deepEqual(notes, ['Z in Ω; converted from mΩ·cm² with A = 2 cm²', 'Z in Ω', 'Z in Ω; the file names no usable unit, so the values were read as Ω; multiplied by the correction factor 3', 'Z in Ω; converted from Ω·cm with A = 2 cm² and L = 0.1 cm']);
 });
 test('a project without a part that Save project always writes is refused, with the name of the part: no start value stands in for it', () => {
   reset([src({ name: 'first' }), src({ name: 'second' })]);
   const without = fn => { const d = save(); fn(d); return () => S.prepareProject(d); };
   ['settings', 'elements', 'model', 'datasets'].forEach(k => assert.throws(without(d => { delete d[k]; }), new RegExp('^Error: invalid project: the part "' + k + '" is missing$')));
   ['cdc', 'limits', 'shared'].forEach(k => assert.throws(without(d => { delete d.model[k]; }), new RegExp('^Error: invalid project: model: the part "' + k + '" is missing$')));
-  ['name', 'norm', 'read', 'sr', 'si', 'p', 'fit', 'stats'].forEach(k => assert.throws(without(d => { delete d.datasets[1][k]; }), new RegExp('^Error: invalid project: dataset 2: the part "' + k + '" is missing$')));
+  ['name', 'read', 'sr', 'si', 'p', 'fit', 'stats'].forEach(k => assert.throws(without(d => { delete d.datasets[1][k]; }), new RegExp('^Error: invalid project: dataset 2: the part "' + k + '" is missing$')));
   assert.throws(without(d => { delete d.datasets[1].mask; }), /^Error: invalid project: dataset 2: mask is missing$/);
   assert.throws(without(d => { delete d.datasets[0].p.R2; }), /^Error: invalid project: dataset 1: the value of R2 is missing$/); assert.throws(without(d => { delete d.datasets[0].fit.C1; }), /^Error: invalid project: dataset 1: the fit flag of C1 is missing$/);
   assert.throws(without(d => { delete d.model.limits.R1; }), /^Error: invalid project: the limits of R1 are missing$/);
@@ -848,6 +847,46 @@ test('a project without a part that Save project always writes is refused, with 
   assert.doesNotThrow(without(d => { ['fitMode', 'selected', 'shown', 'simulated', 'globalFits', 'log', 'program', 'saved'].forEach(k => { delete d[k]; }); d.datasets.forEach(r => { delete r.notes; delete r.mem; delete r.look; }); }));
   // no circuit, no datasets: a project all the same
   S.clearAll(); S.setModel(null, { quiet: true }); const pj = S.prepareProject(save()); assert.deepEqual([pj.raws.length, pj.tree, pj.left], [0, null, '']);
+});
+// Projects of earlier versions. Version 1 (1.77 or before) names no units: Z counts as Ω. Version 2 (1.78) names the unit of Z of each dataset.
+const v1 = (o, more) => Object.assign({ format: 'yappari-js-project', version: 1, saved: '2026-12-19 20:31:00', settings: S.defaults(), model: { cdc: 'R(RC)', limits: { R1: { min: 0.5, max: 1e10 }, R2: { min: 1e-7, max: 1e10 }, C1: { min: 1e-14, max: 1e5 } }, shared: { R1: true, R2: true, C1: true } },
+  datasets: [].concat(o || {}).map(x => src(Object.assign({ mask: [0, 1, 0], sr: null, si: null, notes: [], p: { R1: 1, R2: 20, C1: 1e-6 }, fit: { R1: true, R2: true, C1: false }, stats: null, norm: null }, x))), log: [] }, more);
+test('a project of version 1 names no units: its Z is in Ω', () => {
+  reset(); let pj = S.prepareProject(v1()); assert.deepEqual([pj.noUnits, pj.normalized, pj.reset], [true, [], []]); S.commitProject(pj); let [d] = S.S.datasets;
+  assert.deepEqual([all(d.zr), all(d.mask), d.p, d.fit.C1, d.read], [[10, 20, 30], [0, 1, 0], { R1: 1, R2: 20, C1: 1e-6 }, false, null]); assert.equal(S.unitNote(d), 'Z in Ω'); assert.equal(S.S.model.limits.R1.min, 0.5); assert.equal(save().version, 3);
+  // without a version, and without the parts that came later
+  const doc = v1(); ['version', 'settings', 'log'].forEach(k => { delete doc[k]; }); delete doc.model.shared; ['mask', 'sr', 'si', 'notes', 'norm', 'stats', 'fit'].forEach(k => { delete doc.datasets[0][k]; }); delete doc.datasets[0].p.C1;
+  S.commitProject(S.prepareProject(doc)); [d] = S.S.datasets; assert.deepEqual([all(d.mask), d.p.R2, d.p.C1 > 0, d.fit], [[0, 0, 0], 20, true, { R1: true, R2: true, C1: true }]); S.prepareProject(save()); assert.equal(S.S.model.shared.R1, true);
+  assert.equal(S.prepareProject(v1([])).noUnits, false, 'nothing to say without datasets');
+  // the datasets of a global fit were not listed: they have the same χ² of the whole fit
+  const st = x => ({ ok: true, global: true, chi2w: 1, chi2red: 1, r2: 1, globalChi2red: x }); S.commitProject(S.prepareProject(v1([{ stats: st(0.1) }, { stats: st(0.2) }, { stats: st(0.1) }]))); const l = S.S.datasets;
+  assert.deepEqual(l.map(x => x.stats.globalIds), [[l[0].id, l[2].id], [l[1].id], [l[0].id, l[2].id]]);
+});
+test('a project of version 1 with normalized datasets: Z, the parameters and the statistics become Ω again', () => {
+  const st = { ok: true, chi2w: 4, chi2red: 4, r2: 1, weight: 'unit' };
+  const pj = S.prepareProject(v1([{ name: 'area', norm: area, stats: st, mem: { W1: [8, true] } }, { name: 'resist', norm: resist }, { name: 'factor', norm: { type: 'factor', k: 2 } }, { name: 'plain' }]));
+  assert.deepEqual([pj.noUnits, pj.normalized, pj.reset], [true, ['area', 'resist'], ['R1', 'R2', 'C1']]);
+  S.commitProject(pj); const [a, b, c, d] = S.S.datasets;
+  assert.deepEqual([all(a.zr), all(a.zi), a.p, a.mem.W1, a.stats.chi2w], [[5, 10, 15], [-2.5, -4, -1.5], { R1: 0.5, R2: 10, C1: 2e-6 }, [4, true], 1]); close(b.zr[0], 0.5, 'ρ × L / A'); close(b.p.C1, 2e-5, 'C of ρ');
+  assert.deepEqual([all(c.zr), c.read, c.p.R1], [[10, 20, 30], { unit: null, k: [2, 2], hand: false, factor: 2 }, 1]); assert.equal(S.unitNote(c), 'Z in Ω; multiplied by the correction factor 2'); assert.deepEqual([all(d.zr), a.read, b.read, d.read], [[10, 20, 30], null, null, null]);
+  assert.deepEqual(S.S.model.limits, { R1: { min: 1e-7, max: 1e10 }, R2: { min: 1e-7, max: 1e10 }, C1: { min: 1e-14, max: 1e5 } }, 'limits of a normalized project: the default ones');
+});
+const v2 = (o, limits) => { const d = save(); d.version = 2; delete d.units.Z; d.datasets = [].concat(o).map((x, i) => Object.assign({}, d.datasets[i] || d.datasets[0], { unit: 'Ohm', norm: null, read: null }, x)); Object.assign(d.model.limits, limits); return d; };
+test('a project of version 2 names the unit of Z of each dataset: Ω·cm² and Ω·cm become Ω', () => {
+  reset([src()]); let pj = S.prepareProject(v2([{ read: { unit: 'kOhm', k: [1e3, 1e3], hand: false } }, { unit: 'Ohm.cm2', norm: area }, { unit: 'Ohm.cm2', norm: area, read: { unit: 'Ohm.cm2', k: [1, 1], hand: false } }, { unit: 'Ohm.cm', norm: resist, read: { unit: 'kOhm', k: [1e3, 1e3], hand: true } }, { norm: { type: 'factor', k: 2 }, read: { unit: 'kOhm', k: [1e3, 1e3], hand: false } }],
+    { R1: { min: 1, max: 50, Z_unit: 'Ohm.cm2' }, R2: { min: 2, max: 60, Z_unit: 'Ohm' } }));
+  assert.deepEqual([pj.noUnits, pj.normalized.length, pj.reset], [false, 3, ['R1']]); assert(pj.raws.every(r => r.unit === O)); S.commitProject(pj);
+  assert.deepEqual(S.S.datasets.map(d => +d.zr[0].toPrecision(12)), [10, 5, 5, 0.5, 10]);
+  assert.deepEqual(S.S.datasets.map(S.unitNote), ['Z in Ω; converted from kΩ', 'Z in Ω', 'Z in Ω; converted from Ω·cm² with A = 2 cm²', 'Z in Ω; unit set by hand, the values read are in kΩ', 'Z in Ω; converted from kΩ; multiplied by the correction factor 2']);
+  assert.deepEqual(S.S.datasets[4].read, { unit: 'kΩ', k: [2e3, 2e3], hand: false, factor: 2 }); assert.deepEqual(S.S.model.limits, { R1: { min: 1e-7, max: 1e10 }, R2: { min: 2, max: 60 }, C1: { min: 1e-14, max: 1e5 } });
+  // read in Ω·cm² or Ω·cm and never normalized: the area and the thickness have to be given (toOhm), before anything in memory changes
+  reset([src({ p: { R1: 10, R2: 20, C1: 1e-6 }, fit: { R1: true, R2: true, C1: true } })]); pj = S.prepareProject(v2({ unit: 'Ohm.cm', read: { unit: 'Ohm.m', k: [100, 100], hand: false } })); assert.equal(pj.raws[0].unit, L); assert.throws(() => S.commitProject(pj), /was not converted to Ω/); assert.equal(S.S.datasets.length, 1);
+  S.toOhm(pj.raws[0], { A: 2, L: 0.5 }); S.commitProject(pj); const [d] = S.S.datasets; assert.deepEqual([d.zr[0], d.p.R1, d.p.C1, d.read], [2.5, 2.5, 4e-6, { unit: 'Ω·m', k: [25, 25], hand: false, A: 2, L: 0.5 }]);
+  S.commitProject(S.prepareProject(save())); assert.deepEqual(S.S.datasets[0].read, d.read);
+});
+test('the project keeps the data of the file as they were read, for every kind of dataset', () => {
+  // opened, saved and opened again: nothing changes any more
+  reset([src()]); S.commitProject(S.prepareProject(v2([{ unit: 'Ohm.cm2', norm: area }, { norm: { type: 'factor', k: 0.5 } }]))); const once = JSON.stringify(save().datasets); S.commitProject(S.prepareProject(save())); assert.equal(JSON.stringify(save().datasets), once);
 });
 test('settings that cannot be used are named, those of a project and those of a settings file', () => {
   reset([src()]); const doc = save(); assert.equal(S.prepareProject(doc).left, '');
@@ -869,117 +908,105 @@ test('the lines of the Log come back whole from a project', () => {
   const back = S.prepareProject(save({ log: [{ t: at, kind: 'warn', msg: files }, { t: at, kind: 'warn', msg: 'x'.repeat(100001) }] })).log; assert.equal(back[0].msg, files); assert.equal(back[1].msg, 'x'.repeat(100000) + ' …');
 });
 test('the settings file names its units, and is recognised as one', () => {
-  const text = W.settingsJSON(S.S.settings, { R: [{ def: 0.02 }] }), doc = JSON.parse(text), elements = 'plain numbers, used in the unit of Z of each dataset: R in Ohm, Ohm.cm2 or Ohm.cm';
-  assert.deepEqual(doc.units, { f: 'Hz', elements }); assert.equal(save().units.elements, elements); assert.equal(doc.settings.simStart, S.S.settings.simStart); assert.deepEqual(doc.elements, { R: [{ def: 0.02 }] });
+  const text = W.settingsJSON(S.S.settings, { R: [{ def: 0.02 }] }), doc = JSON.parse(text), units = doc.units.elements;
+  assert.equal(doc.units.f, 'Hz'); assert.deepEqual([units.R, units.C, units.L, units.W, units.Q, units.Q_n], ['Ohm', 'F', 'H', 'Ohm.s^-0.5', 'F.s^(n-1)', '']); assert.equal(Object.keys(units).length, Y.elementKinds.reduce((n, k) => n + Y.elements[k].params.length, 0));
+  assert.deepEqual(save().units.elements, units); assert.equal(doc.settings.simStart, S.S.settings.simStart); assert.deepEqual(doc.elements, { R: [{ def: 0.02 }] });
   assert.throws(() => R.autoRead(text, 'yappari_settings.json', []), /settings/);
 });
 test('the unit of χ² after a fit', () => {
-  const [a] = reset([src()]), of = (weight, unit) => { a.unit = unit; a.stats = { ok: true, chi2w: 1, weight }; return S.chiUnit(a); };
-  assert.deepEqual([of('mod2', A), of('sigma', A), of('mod', O), of('mod', A), of('unit', O), of('unit', A), of('unit', L)], ['', '', ' Ω', ' Ω·cm²', ' Ω²', ' (Ω·cm²)²', ' (Ω·cm)²']); a.stats = null; assert.equal(S.chiUnit(a), '');
+  const [a] = reset([src()]), of = weight => { a.stats = { ok: true, chi2w: 1, weight }; return S.chiUnit(a); };
+  assert.deepEqual(['mod2', 'sigma', 'mod', 'unit'].map(of), ['', '', ' Ω', ' Ω²']); a.stats = null; assert.equal(S.chiUnit(a), '');
 });
-test('a project without the unit of Z, or with units that make no sense, is refused', () => {
+test('a project whose units make no sense is refused', () => {
   reset([src({ given: { f: 'Hz', z: 'kΩ', phase: '' }, scale: [1e3, 1e3] })]);
-  const change = fn => { const d = save(); fn(d, d.datasets[0]); return () => S.prepareProject(d); };
+  const change = fn => { const d = save(); fn(d, d.datasets[0]); return () => S.prepareProject(d); }, READ = /dataset 1: the unit of the values read \(read\) is not a unit of impedance, or its factors are not two positive numbers/, GEO = /dataset 1: the area, the thickness or the correction factor of the values read \(read\) is missing, not positive, or does not belong to their unit/;
   assert.doesNotThrow(change(() => {}));
-  [[d => { d.version = 1; }, /saved by an older version of the program and names no units, so it cannot be opened\. Open it in that version \(What a project holds, in Help, tells where to find it\), select all datasets, save them with Data, Save data of selected, and read that file here\. Then set the unit in Data, Normalize where it is not Ω/], [d => { delete d.version; }, /older version/],
-   [d => { d.version = 3; }, /saved by a newer version of the program \(project version 3; this one reads version 2\)\. Open it with that version/], [d => { d.format = 'x'; }, /not a Yappari JS project/], [d => { delete d.units; }, /units\.f/], [d => { d.units.f = 'kHz'; }, /units\.f/], [d => { d.model.limits.R1.Z_unit = 'kOhm'; }, /limits of R1: the unit of Z \(Z_unit\) is not Ohm, Ohm\.cm2 or Ohm\.cm/], [d => { d.model.limits = [1]; }, /limits or shared flags/], [d => { d.model.limits.R1.max = null; }, /limits of R1: min and max must be numbers, min below max/], [d => { d.model.limits.R1 = { min: 5, max: 2 }; }, /min below max/], [d => { d.format = 'yappari-js-settings'; }, /this is a file of settings, not a project\. Open it with Load settings, in Settings/],
-   [(d, r) => { delete r.unit; }, /dataset 1: the unit of Z is missing/], [(d, r) => { r.unit = 'kOhm'; }, /the unit of Z is not Ohm, Ohm\.cm2 or Ohm\.cm/], [(d, r) => { r.unit = 'Ω'; }, /the unit of Z is not/],
-   [(d, r) => { r.norm = { type: 'area', k: 2, A: 2 }; }, /dataset 1: the type, factor, area and length of its normalization do not agree with each other or with the unit of Z/], [(d, r) => { r.unit = 'Ohm.cm2'; r.norm = { type: 'area', k: 3, A: 2 }; }, /normalization/], [(d, r) => { r.norm = { type: 'factor', k: 0 }; }, /normalization/], [(d, r) => { r.norm = 'x'; }, /normalization/],
-   [(d, r) => { r.read = 'kOhm'; }, /dataset 1: the unit of the values read \(read\) is not a unit of impedance, or its factors are not two positive numbers/], [(d, r) => { r.read.unit = 'V'; }, /the unit of the values read/], [(d, r) => { r.read.k = [1000]; }, /the unit of the values read/], [(d, r) => { r.read.k = [1000, 0]; }, /the unit of the values read/], [(d, r) => { r.read.k = [1000, null]; }, /the unit of the values read/], [(d, r) => { r.read.from = 'me'; }, /where the unit of the values read comes from \(read\.from\) is not "definition" or "format"/]
-  ].forEach(([fn, rx]) => assert.throws(change(fn), rx));
+  [[d => { d.version = 4; }, /^Error: it has the project version 4, and this program reads versions 1 to 3\. Open it in the version that saved it$/], [d => { d.version = '3'; }, /project version 3, and/], [d => { d.format = 'x'; }, /not a Yappari JS project/], [d => { d.format = 'yappari-js-settings'; }, /this is a file of settings, not a project\. Open it with Load settings, in Settings/],
+   [d => { delete d.units; }, /units\.f/], [d => { d.units.f = 'kHz'; }, /units\.f/], [d => { delete d.units.Z; }, /the unit of Z \(units\.Z\) is not Ohm/], [d => { d.units.Z = 'Ohm.cm2'; }, /units\.Z/], [(d, r) => { r.unit = 'Ohm.cm2'; }, /dataset 1: the unit of Z is not Ohm$/],
+   [d => { d.model.limits = [1]; }, /limits or shared flags/], [d => { d.model.limits.R1.max = null; }, /limits of R1: min and max must be numbers, min below max/], [d => { d.model.limits.R1 = { min: 5, max: 2 }; }, /min below max/],
+   [(d, r) => { r.read = 'kOhm'; }, READ], [(d, r) => { r.read.unit = 'V'; }, READ], [(d, r) => { r.read.unit = 'kOhm and Ohm.cm2'; }, READ], [(d, r) => { r.read.k = [1000]; }, READ], [(d, r) => { r.read.k = [1000, 0]; }, READ], [(d, r) => { r.read.k = [1000, null]; }, READ], [(d, r) => { r.read.from = 'me'; }, /where the unit of the values read comes from \(read\.from\) is not "definition" or "format"/],
+   [(d, r) => { r.read.unit = 'Ohm.cm2'; }, GEO], [(d, r) => { r.read.unit = 'Ohm.cm'; r.read.A = 2; }, GEO], [(d, r) => { r.read.unit = 'Ohm.cm2'; r.read.A = 0; }, GEO], [(d, r) => { r.read.A = 2; }, GEO], [(d, r) => { r.read.unit = 'Ohm.cm2'; r.read.A = 2; r.read.L = 1; }, GEO], [(d, r) => { r.read.factor = -1; }, GEO], [(d, r) => { r.read.factor = 'x'; }, GEO]
+  ].forEach(([fn, rx]) => assert.throws(change(fn), rx, String(fn)));
+  // of the earlier versions
+  const old = (o, rx) => assert.throws(() => S.prepareProject(v2(o)), rx, JSON.stringify(o)), NORM = /dataset 1: the type, factor, area and length of its normalization do not agree with each other or with the unit of Z/;
+  old({ unit: 'kOhm' }, /dataset 1: the unit of Z is not Ohm, Ohm\.cm2 or Ohm\.cm/); old({ unit: 'Ω' }, /the unit of Z is not/); old({ norm: area }, NORM); old({ unit: 'Ohm.cm2', norm: { type: 'area', k: 3, A: 2 } }, NORM); old({ norm: { type: 'factor', k: 0 } }, NORM); old({ norm: 'x' }, NORM); old({ read: { unit: null, k: [1, 1] } }, READ);
+  assert.throws(() => S.prepareProject(v1({ norm: { type: 'resist', k: 20, A: 2 } })), NORM); assert.throws(() => S.prepareProject(v1({ zr: [1, 2, 'x'] })), /dataset 1: Zr value 3 is not a number/);
   assert.equal(S.prepareProject(save()).raws[0].read.unit, 'kΩ');
   const two = change((d, r) => { r.read = { unit: 'kOhm and Ohm', k: [1000, 1], hand: false }; })(); assert.equal(two.raws[0].read.unit, 'kΩ and Ω');
 });
 
 test('where the unit comes from: the file, its format or a definition, also after a project', () => {
   const zfile = 'ZPLOT2 ASCII\nEnd Comments\n1000 5 0 0 10 -5\n100 5 0 1 20 -8\n', labone = 'chunk;timestamp;size;fieldname;;\n0;1;2;frequency;1000;100\n0;1;2;realz;10;20\n0;1;2;imagz;-5;-8\n';
-  const list = reset([R.autoRead('f (Hz),Zr (Ohm),Zi (Ohm)\n' + rows, 'x.txt', []), R.autoRead('f (Hz),Zr (kOhm),Zi (kOhm)\n' + rows, 'x.txt', []), R.autoRead(zfile, 'x.z', []), R.autoRead(labone, 'x.csv', []), by({})(rows), by({ impedance_unit: 'kOhm' })(rows)].map(d => d[0]));
-  const notes = ['Z in Ω; as named in the file', 'Z in Ω; read from kΩ', 'Z in Ω; fixed by the format of the file', 'Z in Ω; fixed by the format of the file', 'Z in Ω; as the definition says', 'Z in Ω; read from kΩ, the unit of the definition'];
+  const list = reset([R.autoRead('f (Hz),Zr (Ohm),Zi (Ohm)\n' + rows, 'x.txt', []), R.autoRead('f (Hz),Zr (kOhm),Zi (kOhm)\n' + rows, 'x.txt', []), R.autoRead(zfile, 'x.z', []), R.autoRead(labone, 'x.csv', []), by({})(rows), by({ impedance_unit: 'kOhm' })(rows), by({ impedance_unit: 'Ohm.cm2' })(rows)].map(d => S.toOhm(d[0], { A: 2 })));
+  const notes = ['Z in Ω; as named in the file', 'Z in Ω; converted from kΩ', 'Z in Ω; fixed by the format of the file', 'Z in Ω; fixed by the format of the file', 'Z in Ω; as the definition says', 'Z in Ω; converted from kΩ, the unit of the definition', 'Z in Ω; converted from Ω·cm², the unit of the definition, with A = 2 cm²'];
   assert.deepEqual(list.map(S.unitNote), notes);
   S.commitProject(S.prepareProject(save())); assert.deepEqual(S.S.datasets.map(S.unitNote), notes);
-  S.normalize(S.S.datasets[4], null, U.parse('mOhm')); assert.equal(S.unitNote(S.S.datasets[4]), 'Z in Ω; unit set by hand, the values read are in mΩ'); assert.equal(S.S.datasets[4].read.from, undefined);
+  S.correctReadUnit(S.S.datasets[4], U.parse('mOhm'), {}); assert.equal(S.unitNote(S.S.datasets[4]), 'Z in Ω; unit set by hand, the values read are in mΩ'); assert.equal(S.S.datasets[4].read.from, undefined);
 });
 
-// ---------------------------------------------------------------- 6. the unit of the values read, set by hand (Data, Normalize)
+// ---------------------------------------------------------------- 6. the unit of the values read, set by hand (Data, Correct unit of Z)
 test('a unit set by hand always refers to the numbers of the file', () => {
-  const [ds] = reset(R.autoRead('freq,Zr,Zi\n' + rows, 'x.txt', [])), p0 = { ...ds.p }, by = (u, norm) => S.normalize(ds, norm || null, u && U.parse(u));
-  const is = (k, unit, note) => { close(ds.zr[0], 10 * k, 'Zr'); close(ds.zi[1], -8 * k, 'Zi'); close(ds.p.R1, p0.R1 * k, 'R1'); close(ds.p.C1, p0.C1 / k, 'C1'); assert.equal(ds.unit, unit); assert.equal(S.unitNote(ds), note); };
-  is(1, O, 'Z in Ω; the file names no usable unit, so the values were read as Ω'); assert.equal(S.readName(ds), O);
-  by('kOhm'); is(1e3, O, 'Z in Ω; unit set by hand, the values read are in kΩ');
-  by('kOhm'); is(1e3, O, 'Z in Ω; unit set by hand, the values read are in kΩ');                 // twice the same
-  by('mOhm cm2'); is(1e-3, A, 'Z in Ω·cm²; unit set by hand, the values read are in mΩ·cm²'); assert.equal(S.readName(ds), 'mΩ·cm²');
-  assert.throws(() => by('mOhm cm2', { type: 'area', k: 2, A: 2 }), /an area or a length applies to values in Ω, and those of x_0 are in Ω·cm²/); is(1e-3, A, 'Z in Ω·cm²; unit set by hand, the values read are in mΩ·cm²');
-  by('kOhm', { type: 'area', k: 2, A: 2 }); is(2e3, A, 'Z in Ω·cm²; normalized: Z × A with A = 2 cm² (Ω·cm²); unit set by hand, the values read are in kΩ');
-  by(null, { type: 'resist', k: 20, A: 2, L: 0.1 }); is(2e4, L, 'Z in Ω·cm; normalized: Z × A / L with A = 2 cm², L = 0.1 cm (Ω·cm); unit set by hand, the values read are in kΩ');
-  by('Ohm'); is(1, O, 'Z in Ω; unit set by hand, the values read are in Ω');
+  const [ds] = reset(R.autoRead('freq,Zr,Zi\n' + rows, 'x.txt', [])), p0 = { ...ds.p }, by = (u, o) => S.correctReadUnit(ds, u && U.parse(u), o || {});
+  const is = (k, note) => { close(ds.zr[0], 10 * k, 'Zr'); close(ds.zi[1], -8 * k, 'Zi'); close(ds.p.R1, p0.R1 * k, 'R1'); close(ds.p.C1, p0.C1 / k, 'C1'); assert.equal(S.unitNote(ds), note); };
+  is(1, 'Z in Ω; the file names no usable unit, so the values were read as Ω');
+  by('kOhm'); is(1e3, 'Z in Ω; unit set by hand, the values read are in kΩ');
+  by('kOhm'); is(1e3, 'Z in Ω; unit set by hand, the values read are in kΩ');                 // twice the same
+  by('mOhm cm2', { A: 2 }); is(5e-4, 'Z in Ω; unit set by hand, the values read are in mΩ·cm², converted with A = 2 cm²');
+  assert.throws(() => S.correctReadUnit(S.makeDataset(src()), U.parse('Ohm.cm2'), {}), /the electrode area and the thickness must be positive/);
+  by(null, { A: 4 }); is(2.5e-4, 'Z in Ω; unit set by hand, the values read are in mΩ·cm², converted with A = 4 cm²');
+  by('Ohm.cm', { A: 2, L: 0.1 }); is(0.05, 'Z in Ω; unit set by hand, the values read are in Ω·cm, converted with A = 2 cm² and L = 0.1 cm');
+  by(null, { factor: 3 }); is(0.15, 'Z in Ω; unit set by hand, the values read are in Ω·cm, converted with A = 2 cm² and L = 0.1 cm; multiplied by the correction factor 3');
+  by('kOhm'); is(3e3, 'Z in Ω; unit set by hand, the values read are in kΩ; multiplied by the correction factor 3'); assert.deepEqual(Object.keys(ds.read), ['unit', 'k', 'hand', 'factor'], 'no area left');
+  by('Ohm', { factor: 1 }); is(1, 'Z in Ω; unit set by hand, the values read are in Ω');
 });
 test('a wrong unit in the headings can be corrected', () => {
-  const [ds] = reset(R.autoRead('freq (Hz),Zr (kOhm cm2),Zi (kOhm cm2)\n' + rows, 'x.txt', []));
-  close(ds.zr[0], 1e4, 'as read'); assert.equal(S.readName(ds), 'kΩ·cm²'); assert.equal(S.unitNote(ds), 'Z in Ω·cm²; read from kΩ·cm²');
-  S.normalize(ds, null, U.parse('Ohm')); close(ds.zr[0], 10, 'as Ω'); assert.equal(ds.unit, O);
+  const [ds] = reset(R.autoRead('freq (Hz),Zr (kOhm),Zi (kOhm)\n' + rows, 'x.txt', []));
+  close(ds.zr[0], 1e4, 'as read'); assert.equal(S.unitNote(ds), 'Z in Ω; converted from kΩ');
+  S.correctReadUnit(ds, U.parse('Ohm'), {}); close(ds.zr[0], 10, 'as Ω');
+  // and the area of a file in Ω·cm², whose unit stays the one named in the file
+  const [a] = reset([S.toOhm(R.autoRead('freq (Hz),Zr (kOhm cm2),Zi (kOhm cm2)\n' + rows, 'x.txt', [])[0], { A: 2 })]); close(a.zr[0], 5e3, 'A = 2');
+  S.correctReadUnit(a, null, { A: 0.5 }); close(a.zr[0], 2e4, 'A = 0.5'); assert.equal(S.unitNote(a), 'Z in Ω; converted from kΩ·cm² with A = 0.5 cm²');
+});
+test('a correction factor of a dataset that came from no file', () => {
+  const [ds] = reset([src()]); S.correctReadUnit(ds, null, { factor: 2 }); assert.deepEqual([ds.zr[0], ds.read], [20, { unit: null, k: [2, 2], hand: false, factor: 2 }]); assert.equal(S.unitNote(ds), 'Z in Ω; multiplied by the correction factor 2');
+  S.correctReadUnit(ds, null, { factor: 1 }); assert.deepEqual([ds.zr[0], ds.read], [10, null]); [0, -1, NaN, Infinity].forEach(k => { assert.throws(() => S.correctReadUnit(ds, null, { factor: k }), /must be positive/, String(k)); assert.deepEqual([ds.zr[0], ds.read], [10, null]); });
 });
 test('Zr and Zi read in two units, then set to one', () => {
   const [ds] = reset(R.autoRead('freq (Hz),Zr (kOhm),Zi (Ohm)\n' + rows, 'x.txt', []));
-  assert.equal(S.readName(ds), 'kΩ and Ω'); assert.deepEqual(ds.read.k, [1e3, 1]); close(ds.zr[0], 1e4, 'Zr'); close(ds.zi[0], -5, 'Zi');
+  assert.equal(S.unitNote(ds), 'Z in Ω; converted from kΩ and Ω'); assert.deepEqual(ds.read.k, [1e3, 1]); close(ds.zr[0], 1e4, 'Zr'); close(ds.zi[0], -5, 'Zi');
   ds.stats = { ok: true, chi2w: 1, chi2red: 1, weight: 'unit' }; ds.sr = Float64Array.from([1, 1]); ds.si = Float64Array.from([1, 1]);
-  assert.deepEqual(S.factors(ds, null, U.parse('Ohm')), [1e-3, 1]);
-  S.normalize(ds, null, U.parse('Ohm')); close(ds.zr[0], 10, 'Zr'); close(ds.zi[0], -5, 'Zi'); close(ds.sr[0], 1e-3, 'σ of Zr'); close(ds.si[0], 1, 'σ of Zi'); assert.equal(ds.stats, null);
-});
-test('a normalized file of Save data: the unit named is that after the normalization', () => {
-  const [ds] = reset(R.autoRead(W.dataText([made(A, area)], { sep: 'tab', dec: '.' }, null), 'x.txt', []));
-  assert.equal(ds.unit, A); assert.equal(S.readName(ds), O); assert.equal(S.unitNote(ds), 'Z in Ω·cm²; normalized: Z × A with A = 2 cm² (Ω·cm²); as named in the file');
-  S.normalize(ds, null); assert.equal(ds.unit, O); close(ds.zr[0], 5, 'back in Ω'); assert.equal(S.unitNote(ds), 'Z in Ω; the file gives it normalized, in Ω·cm²');
-  S.normalize(ds, null, U.parse('kOhm')); close(ds.zr[0], 5e3, 'kΩ');
+  assert.deepEqual(S.ratio(ds, S.readAs(ds, U.parse('Ohm'), {})), [1e-3, 1]);
+  S.correctReadUnit(ds, U.parse('Ohm'), {}); close(ds.zr[0], 10, 'Zr'); close(ds.zi[0], -5, 'Zi'); close(ds.sr[0], 1e-3, 'σ of Zr'); close(ds.si[0], 1, 'σ of Zi'); assert.equal(ds.stats, null);
 });
 test('statistics follow the unit', () => {
-  [['unit', 1e6], ['mod', 1e3], ['mod2', 1]].forEach(([w, c]) => {
-    const [ds] = reset([src()]); ds.stats = { ok: true, chi2w: 2, chi2red: 3, weight: w };
-    S.normalize(ds, null, U.parse('kOhm')); close(ds.stats.chi2w, 2 * c, w); close(ds.stats.chi2red, 3 * c, w);
+  [['unit', 1e6], ['mod', 1e3], ['mod2', 1], ['sigma', 1]].forEach(([w, c]) => {
+    const [ds] = reset([src()]); ds.stats = { ok: true, chi2w: 2, chi2red: 3, weight: w }; ds.drt = {};
+    S.correctReadUnit(ds, U.parse('kOhm'), {}); close(ds.stats.chi2w, 2 * c, w); close(ds.stats.chi2red, 3 * c, w); assert.equal(ds.drt, null, 'the DRT is of the values before');
   });
 });
-test('a limit keeps the unit of Z for which the user set it', () => {
-  const [a, b] = reset([src(), src({ unit: A })]), told = (list, isFit) => S.foreignLimits(list, isFit).map(x => x.names.join() + ' set for ' + x.unit + ', used for ' + x.others.map(d => d.unit).join());
-  assert.deepEqual(told([a, b]), [], 'limits never changed');
-  S.selectIds([a.id]); S.setLimit('R1', 'max', 50); S.selectIds([b.id]); S.setLimit('C1', 'max', 0.5); S.setLimit('C1', 'min', 1e-12);
-  assert.deepEqual(S.S.model.limits, { R1: { min: 1e-7, max: 50, unit: O }, R2: { min: 1e-7, max: 1e10 }, C1: { min: 1e-12, max: 0.5, unit: A } });
-  assert.deepEqual(told([a]), ['C1 set for Ω·cm², used for Ω']); assert.deepEqual(told([b]), ['R1 set for Ω, used for Ω·cm²']); assert.deepEqual(told([a, b]), ['R1 set for Ω, used for Ω·cm²', 'C1 set for Ω·cm², used for Ω']);
-  assert.deepEqual(told([a, b], (d, n) => n !== 'R1'), ['C1 set for Ω·cm², used for Ω'], 'R1 held fixed'); S.setFit('C1', false, [a]); assert.deepEqual(told([a, b]), ['R1 set for Ω, used for Ω·cm²'], 'C1 is fitted only in b');
-  // the unit goes with the limit: into the browser and back, to another circuit, into a project and back
-  const kept = JSON.parse(JSON.stringify(S.S.model.limits)); S.setModel(Y.circuit.parse('R(RC)W'), { quiet: true }); assert.deepEqual([S.S.model.limits.R1, S.S.model.limits.C1], [kept.R1, kept.C1]);
-  S.setModel(Y.circuit.parse('R(RC)'), { quiet: true }); const doc = save(); reset(); assert.equal(S.S.model.limits.R1.unit, undefined); S.commitProject(S.prepareProject(doc)); assert.deepEqual(S.S.model.limits, kept);
-  // n has no unit, so its limits are the same for every unit of Z
-  S.setModel(Y.circuit.parse('R(RQ)'), { quiet: true }); S.setLimit('Q1_n', 'min', 0.6); assert.equal(S.S.model.limits.Q1_n.unit, undefined);
+test('a circuit with every element: the model follows a correction, whatever the units of its parameters', () => {
+  const cdc = 'R' + Y.elementKinds.filter(k => k !== 'R').map(k => '(R' + k + ')').join(''); S.clearAll(); S.setModel(Y.circuit.parse(cdc), { limits: {}, shared: {}, quiet: true });
+  const f = Y.dataops.logspace(0.01, 1e6, 25), [ds] = S.addDatasets([{ name: 'x', f, zr: f.map(() => 1), zi: f.map(() => -1) }]), was = S.calcFor(ds), at = Array.from(was.re, (v, i) => [v, was.im[i]]);
+  S.correctReadUnit(ds, U.parse('kOhm'), {}); const now = S.calcFor(ds); at.forEach(([re, im], i) => { assert(Math.abs(now.re[i] / re / 1e3 - 1) < 1e-9 && Math.abs(now.im[i] / im / 1e3 - 1) < 1e-9, cdc + ' at ' + f[i]); });
+  reset();
 });
-test('the unit in which a limit is shown', () => {
-  const [a, b] = reset([src({ unit: A }), src({ unit: A })]); S.selectIds([]); assert.equal(S.limitUnit('R1'), A, 'none selected, all in one unit');
-  S.setLimit('R1', 'max', 20); assert.equal(S.S.model.limits.R1.unit, A); const list = S.addDatasets([src()], { select: false }); assert.equal(S.limitUnit('R1'), A, 'different units: the one it was set for'); assert.equal(S.limitUnit('R2'), O, 'never set');
-  S.selectIds([list[0].id]); assert.equal(S.limitUnit('R1'), O, 'that of the dataset shown'); S.clearAll(); assert.equal(S.limitUnit('R1'), A, 'no dataset: the one it was set for'); assert.equal(S.limitUnit('R2'), O);
-});
-test('limits set for the unit that Z leaves follow a conversion of every dataset; the others and the default limits stay', () => {
-  const [a] = reset([src()]); S.selectIds([a.id]); S.setLimit('R1', 'max', 50); S.S.model.limits.C1 = { min: 1e-9, max: 1, unit: L };
-  assert.deepEqual(S.scaleLimits(2, A, [O]), ['R1']); const want = { R1: { min: 2e-7, max: 100, unit: A }, R2: { min: 1e-7, max: 1e10 }, C1: { min: 1e-9, max: 1, unit: L } };
-  assert.deepEqual(S.S.model.limits, want);
-  // the unit stays (a factor, another prefix), no dataset had the unit, or the factor is of no use: nothing changes
-  [[2, A, [A]], [3, O, [O]], [NaN, O, [A]], [0, O, [A]]].forEach(x => { assert.deepEqual(S.scaleLimits(...x), []); assert.deepEqual(S.S.model.limits, want); });
-  // F ÷ r
-  S.S.model.limits.C1 = { min: 1e-9, max: 1, unit: A }; assert.deepEqual(S.scaleLimits(0.5, O, [A, O]), ['R1', 'C1']);
-  assert.deepEqual(S.S.model.limits, { R1: { min: 1e-7, max: 50, unit: O }, R2: { min: 1e-7, max: 1e10 }, C1: { min: 2e-9, max: 2, unit: O } });
-  assert.deepEqual(S.foreignLimits(reset([src()])), []);
-});
-test('limits kept by the browser: those of an earlier version name no unit and are not used', () => {
+test('limits kept by the browser: those of an earlier version could be for another unit of Z and are not used', () => {
   const had = globalThis.localStorage, kept = {}; globalThis.localStorage = { getItem: k => k in kept ? kept[k] : null, setItem: (k, v) => { kept[k] = String(v); }, removeItem: k => { delete kept[k]; } };
   try {
     const [a] = reset([src()]); S.selectIds([a.id]); S.setLimit('R1', 'max', 50); S.setShared('R2', false);
     const key = Object.keys(kept).find(k => /model$/.test(k)), now = JSON.parse(kept[key]), start = m => { kept[key] = JSON.stringify(m); S.clearAll(); S.setModel(null, { quiet: true }); kept[key] = JSON.stringify(m); return S.restore(); };
-    assert.equal(now.version, 2); assert.deepEqual(now.limits.R1, { min: 1e-7, max: 50, unit: O });
-    assert.equal(start(now), ''); assert.deepEqual(S.S.model.limits.R1, { min: 1e-7, max: 50, unit: O }); assert.equal(S.S.model.shared.R2, false);
-    // limits of 1.77 or before: they drifted with every normalization of every start
-    const old = { cdc: now.cdc, limits: { R1: { min: 7e-10, max: 0.44 }, R2: { min: 1e-7, max: 1e10 }, C1: { min: 1e-14, max: 1e5 } }, shared: now.shared }, told = start(old);
-    assert.match(told, /^The parameter limits that this browser kept were set with an earlier version of the program and name no unit of Z, so the default limits are used\. Set yours again in Settings\.$/);
-    assert.deepEqual(S.S.model.limits, { R1: { min: 1e-7, max: 1e10 }, R2: { min: 1e-7, max: 1e10 }, C1: { min: 1e-14, max: 1e5 } }); assert.equal(S.S.model.shared.R2, false); assert.equal(JSON.parse(kept[key]).version, 2);
-    // nothing to tell when they were the default ones, are missing or are of no use
-    old.limits.R1 = { min: 1e-7, max: 1e10 }; assert.equal(start(old), ''); [undefined, null, 7, 'x', [1], { R1: null }, { R1: { min: 'a', max: 3 } }].forEach(l => { assert.equal(start({ cdc: now.cdc, limits: l, version: 2 }), ''); assert.equal(start({ cdc: now.cdc, limits: l }), ''); assert.equal(S.S.model.limits.R1.max, 1e10); });
-    assert.equal(start({ cdc: '((', limits: old.limits }), ''); assert.equal(start(null), '');
+    assert.equal(now.version, 3); assert.deepEqual(now.limits.R1, { min: 1e-7, max: 50 });
+    assert.equal(start(now), ''); assert.deepEqual(S.S.model.limits.R1, { min: 1e-7, max: 50 }); assert.equal(S.S.model.shared.R2, false);
+    // of 1.78 (version 2) and before (none)
+    [2, undefined].forEach(version => {
+      const old = { version, cdc: now.cdc, limits: { R1: { min: 7e-10, max: 0.44, unit: A }, R2: { min: 1e-7, max: 1e10 }, C1: { min: 1e-14, max: 1e5 } }, shared: now.shared }, told = start(old);
+      assert.match(told, /^The parameter limits that this browser kept were set with an earlier version of the program, for a unit of Z that could be another one than Ω, so the default limits are used\. Set yours again in Settings\.$/);
+      assert.deepEqual(S.S.model.limits, { R1: { min: 1e-7, max: 1e10 }, R2: { min: 1e-7, max: 1e10 }, C1: { min: 1e-14, max: 1e5 } }); assert.equal(S.S.model.shared.R2, false); assert.equal(JSON.parse(kept[key]).version, 3);
+      old.limits.R1 = { min: 1e-7, max: 1e10 }; assert.equal(start(old), '', 'nothing to tell when they were the default ones');
+    });
+    // missing or of no use
+    [undefined, null, 7, 'x', [1], { R1: null }, { R1: { min: 'a', max: 3 } }].forEach(l => { assert.equal(start({ cdc: now.cdc, limits: l, version: 3 }), ''); assert.equal(start({ cdc: now.cdc, limits: l }), ''); assert.equal(S.S.model.limits.R1.max, 1e10); });
+    assert.equal(start({ cdc: '((', limits: now.limits }), ''); assert.equal(start(null), '');
   } finally { globalThis.localStorage = had; S.setModel(Y.circuit.parse('R(RC)'), { limits: {}, shared: {}, quiet: true }); }
 });
 test('the colour and the marker of a dataset are its own also after a project was opened', () => {
@@ -987,9 +1014,9 @@ test('the colour and the marker of a dataset are its own also after a project wa
   S.S.nextId = 1; S.commitProject(S.prepareProject(doc)); assert.deepEqual(looks(), [40, 41, 42]); S.addDatasets([src(), src()]); assert.equal(new Set(looks()).size, 5, 'looks ' + looks());
   doc.datasets[0].look = 9007199254740991; S.commitProject(S.prepareProject(doc)); S.addDatasets([src(), src()]); assert.equal(new Set(S.S.datasets.map(d => d.id)).size, 5); assert.equal(new Set(looks()).size, 5, 'looks ' + looks());
 });
-test('the scale of Z changes with the unit, the normalization and the unit of the values read', () => {
+test('the scale of Z changes with the unit, the area and the correction factor', () => {
   const [d] = reset([src()]), seen = new Set(), key = () => { const n = seen.size; seen.add(S.scaleKey(d)); return seen.size > n; };
-  assert(key()); d.mask[0] = 1; d.name = 'x'; assert(!key()); S.normalize(d, { type: 'factor', k: 2 }); assert(key()); S.normalize(d, { type: 'area', k: 2, A: 2 }); assert(key()); S.normalize(d, null, U.parse('kOhm')); assert(key()); S.normalize(d, null, U.parse('mOhm')); assert(key());
+  assert(key()); d.mask[0] = 1; d.name = 'x'; assert(!key()); S.correctReadUnit(d, null, { factor: 2 }); assert(key()); S.correctReadUnit(d, U.parse('Ohm.cm2'), { A: 5 }); assert(key()); S.correctReadUnit(d, U.parse('kOhm'), {}); assert(key()); S.correctReadUnit(d, U.parse('mOhm'), {}); assert(key());
 });
 
 test('a line of units between spaces: K is kelvin beside Hz, and the sign of a comment is no field', () => {
@@ -1011,23 +1038,13 @@ const plainText = h => h.replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/
 const between = (from, to) => { const i = manual.indexOf(from), j = manual.indexOf(to, i); assert(i >= 0 && j > i, 'not in the manual: ' + from); return manual.slice(i, j); };
 const codes = h => Array.from(h.matchAll(/<code>(.*?)<\/code>/g), m => plainText(m[1]));
 const cells = (id) => Array.from(between('<table id="' + id + '"', '</table>').matchAll(/<tr>(<td.*?)<\/tr>/g), m => m[1].split(/<td[^>]*>/).slice(1).map(c => c.replace(/<\/td>.*$/, '')));
-const messages = cells('unit-message-table').map(c => { const text = plainText(c[0]); return { text, rx: new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[“”]/g, '"').replace('a unit of impedance', 'a unit of (impedance|frequency|phase|voltage|current)').replace(/…/g, '.+?'), 'i') }; });
+const messages = cells('unit-message-table').map(c => { const text = plainText(c[0]); return { text, rx: new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[“”]/g, '"').replace('a unit of impedance', 'a unit of (impedance|frequency|phase|voltage|current)')
+  .replace(/\bwere (not|now)\b/g, '(were|was) $1').replace('area was given', 'area (was|and thickness were) given').replace(/…/g, '.+?'), 'i') }; });
+// these are said by the program, not by the readers: section 8 makes it say them
+const byProgram = messages.filter(m => /^(The phase names no unit and|The phase was read in radians, as|Z read as Ω, as|… were not read, as|The project |The factor, the area|These numbers would|Parameters of …|The limits of …|The parameter limits that|Invalid project)/.test(m.text));
 test('manual: every message of the table exists', () => {
-  assert(messages.length > 30, 'rows: ' + messages.length);
-  // these are said by the program, not by the readers; section 8 and the browser test run them
-  const source = f => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), commands = source('ui/commands.js'), KEPT = 'The parameter limits that this browser kept were set with an earlier version of the program and name no unit of Z, so the default limits are used.';
-  assert(source('state.js').includes(KEPT)); assert(source('ui/params_panel.js').includes("' were set for Z in '"));
-  messages.splice(messages.findIndex(m => m.text === KEPT), 1);
-  // the refusals of a project (readFiles writes their first letter as a capital)
-  reset([src()]);
-  [['It was saved by an older version of the program and names no units, so it cannot be opened.', d => { d.version = 1; }], ['Invalid project: dataset …: the unit of Z is missing.', d => { delete d.datasets[0].unit; }]].forEach(([row, spoil]) => {
-    const i = messages.findIndex(m => m.text === row), doc = save(); assert(i >= 0, 'not in the table: ' + row); spoil(doc);
-    assert.throws(() => S.prepareProject(doc), e => messages[i].rx.test(e.message + '.')); messages.splice(i, 1);
-  });
-  [['The phase names no unit and was read in degrees.', ' The phase names no unit and was read in degrees'], ['The phase was read in radians, as LabOne writes it.', ' The phase was read in radians, as LabOne writes it'], ['The limits of … were not converted, as not every dataset changed to the same unit by the same factor.', ' were not converted, as not every dataset changed to the same unit by the same factor.'], ['Z read as Ω, as the file names no usable unit for it.', 'the file names no usable unit'], ['The datasets now have different units of Z: ….', 'The datasets now have different units of Z: '], ['The limits of … were set for Z in ….', ' were set for Z in ']].forEach(([row, source]) => {
-    const i = messages.findIndex(m => m.text === row); assert(i >= 0, 'not in the table: ' + row); messages.splice(i, 1); assert(commands.includes(source), 'not in commands.js: ' + source);
-  });
-  assert.deepEqual(messages.filter(m => !Array.from(said).some(s => m.rx.test(s))).map(m => m.text), []);
+  assert(messages.length > 30, 'rows: ' + messages.length); assert.equal(byProgram.length, 13);
+  assert.deepEqual(messages.filter(m => !byProgram.includes(m) && !Array.from(said).some(s => m.rx.test(s))).map(m => m.text), []);
 });
 test('manual: every message of the readers about units is in the table', () => {
   // these say nothing about units: rows left out, files that hold no spectrum, faults of a definition
@@ -1091,7 +1108,7 @@ test('manual: the two examples of a file give the same dataset', () => {
 
 // ---------------------------------------------------------------- 8. the commands: what they say of units, and what they do with them
 // js/history.js and js/ui/commands.js with a page that has only the menus. shown: the status bar; lines: the Log; ask: the answer to a dialog
-const menus = {}, lines = []; let shown = '', ask = null, asked = null, saved8 = null, framed = 0, mode = 'single', kept = [];
+const menus = {}, lines = [], asks = [], told8 = new Set(); let shown = '', ask = null, asked = null, saved8 = null, framed = 0, mode = 'single', kept = [];
 globalThis.document = {
   getElementById: () => null, querySelector: () => null,
   querySelectorAll: q => q !== '[data-menu]' ? [] : ['file', 'data', 'analysis'].map(name => ({ getAttribute: () => name, addEventListener: (type, open) => { menus[name] = open; } }))
@@ -1102,18 +1119,18 @@ let items = [];
 Y.ui = {
   esc: String, parseNum: Number, able() {}, progress() {}, offerUndo() {}, confirm: async () => true, readText: async f => { if (f.error) throw Error(f.error); return f.text; },
   sentence: t => { t = t.charAt(0).toUpperCase() + t.slice(1); return /[.!?…]$/.test(t) ? t : t + '.'; },
-  status: text => { shown = text; }, log: (text, kind) => { lines.push({ text, kind }); },
-  toast: (text, kind, merge, snap) => { shown = text; lines.push({ text, kind, snap: snap !== undefined ? snap : Y.history.takePending() }); },
-  prompt: async (title, fields, ok, intro) => { asked = { title, fields, intro }; return typeof ask === 'function' ? ask() : ask; }, menu: (at, list) => { items = list; },
+  status: text => { shown = text; }, log: (text, kind) => { told8.add(text); lines.push({ text, kind }); },
+  toast: (text, kind, merge, snap) => { shown = text; told8.add(text); lines.push({ text, kind, snap: snap !== undefined ? snap : Y.history.takePending() }); },
+  prompt: async (title, fields, ok, intro) => { asks.push(asked = { title, fields, ok, intro }); return typeof ask === 'function' ? ask(title, fields) : ask; }, menu: (at, list) => { items = list; },
   logEntries: () => kept.map(e => ({ ...e })), logLoad: list => { kept = list.map(e => ({ ...e })); }, logRestore: list => { kept = list.map(e => ({ ...e })); }
 };
 Y.plots = { reframe() { framed++; }, fmtF: f => f + ' Hz', viewFor: () => null, plotted: () => S.selected(), nearestPoint: (ds, f) => all(ds.f).indexOf(f), refresh() {} };
 Y.app = { fitMode: () => mode, tab: () => 'nyq', showTab() {} }; Y.modelSearch = { why: () => '' };
 W.download = (name, text) => { saved8 = { name, text }; };
 ['history', 'ui/commands'].forEach(load); Y.cmd.init();
-const C = Y.cmd, file = (name, text) => ({ name, text }), begin = () => { lines.length = 0; shown = ''; saved8 = null; framed = 0; };
+const C = Y.cmd, file = (name, text) => ({ name, text }), begin = () => { lines.length = asks.length = 0; shown = ''; saved8 = null; framed = 0; };
 const run = async (menu, start) => { begin(); menus[menu](); const it = items.find(x => x.label && x.label.startsWith(start)); assert(it, 'no menu item ' + start); await it.act(); return it; };
-const set = async answer => { ask = answer; await run('data', 'Normalize'); return shown; };
+const set = async answer => { ask = answer; await run('data', 'Correct unit of Z'); return shown; };
 async function atest(name, fn) {
   checks++;
   try { await fn(); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + String(e.message).split('\n').join('\n     ').slice(0, 1200)); }
@@ -1135,7 +1152,7 @@ await atest('what the message of a reading says of the units', async () => {
   assert.equal(await says('freq,Zr,Zi\n' + rows), ' Z read as Ω and f as Hz, as the file names no usable unit.');
   assert.equal(await says('freq (Hz),Zr,Zi\n' + rows), ' Z read as Ω, as the file names no usable unit for it.');
   assert.equal(await says('freq,Zr (Ohm),Zi (Ohm)\n' + rows), ' Z in Ω. f read as Hz, as the file names no usable unit for it.');
-  assert.equal(await says('freq (kHz),Zr (mOhm cm2),Zi (mOhm cm2)\n' + rows), ' Z in Ω·cm² (mΩ·cm² in the file). f converted from kHz.');
+  ask = { A: 0.5 }; assert.equal(await says('freq (kHz),Zr (mOhm cm2),Zi (mOhm cm2)\n' + rows), ' Z in Ω (mΩ·cm² in the file, with A = 0.5 cm²). f converted from kHz.');
   reset(); begin(); await C.readFiles([file('named.csv', 'freq (Hz),Zr (Ohm),Zi (Ohm)\n' + rows)].concat(Array.from({ length: 14 }, (_, k) => file('n' + k + '.csv', 'freq,Zr,Zi\n' + rows))), 'auto');
   assert(lines[0].text.includes(' Z in Ω for 1 dataset; read as Ω for 14 datasets (n0_0, n1_0, n2_0, n3_0, n4_0, n5_0, n6_0, n7_0, n8_0, n9_0, n10_0, n11_0 and 2 more), as no usable unit is named for it. f read as Hz for 14 datasets (n0_0,'), lines[0].text);
   reset(); begin(); await C.readFiles(['p', 'q'].map(n => file(n + '.csv', 'freq,Zr,Zi\n' + rows)), 'auto'); assert(lines[0].text.includes(' Z read as Ω and f as Hz, as no usable unit is named.'), lines[0].text);
@@ -1154,31 +1171,81 @@ await atest('what the message of a reading says of the units', async () => {
   // one message for the skipped lines, that of the definition, before those on the units
   assert.deepEqual(await told({}, 'f/Hz Zr/mOhm Zi/mOhm\n' + nums), ['Read 1 dataset (2 points) from 1 file: x. Z in Ω by the definition.', 'x.csv: Skipped 1 invalid row(s); first line numbers: 1.', 'x.csv: The file gives Z in mΩ, but the definition says Ω, which was used.']);
 });
-await atest('datasets with different units of Z: told when they first meet, whatever command makes them', async () => {
-  const area1 = file('area.csv', 'freq (Hz),Zr (Ohm cm2),Zi (Ohm cm2)\n' + rows), MET = ' The datasets now have different units of Z: see Units in Help.';
-  reset([src()]); begin(); await C.readFiles([area1], 'auto'); assert(lines.some(l => l.kind === 'warn' && l.text.startsWith('The datasets now have different units of Z: Ω (1), Ω·cm² (1).')), JSON.stringify(lines));
-  begin(); await C.readFiles([area1], 'auto'); assert.equal(lines.length, 1, 'only the first time');
-  reset([src({ unit: A })]); S.selectIds([]); begin(); C.simulate(); assert(shown.endsWith(', default parameters, Z in Ω.' + MET), shown); begin(); C.simulate(); assert(!shown.includes(MET));
-  reset([src({ unit: A })]); begin(); await C.demo(); assert(shown.endsWith(MET), shown); assert.equal(S.S.datasets.length, 25); S.setModel(Y.circuit.parse('R(RC)'), { limits: {}, quiet: true });
-  const list = reset([src(), src()]); S.selectIds([list[0].id]); assert((await set({ unit: '', type: 'area', A: 2 })).includes(MET), shown);
+// Files in Ω·cm² or Ω·cm: one question for the datasets of a reading in the same unit
+const file2 = (name, unit, more) => file(name, 'freq (Hz),Zr (' + unit + '),Zi (' + unit + ')\n' + rows + (more || '')), notRead = u => 'Read the file again to give ' + (u ? 'them' : 'it') + '.';
+await atest('a file in Ω·cm² asks for the electrode area, and becomes Ω', async () => {
+  reset(); begin(); ask = { A: 2 }; await C.readFiles([file2('a.csv', 'Ohm cm2')], 'auto'); const [d] = S.S.datasets;
+  assert.equal(asks.length, 1); assert.deepEqual([asked.title, asked.ok, asked.fields.map(f => f.key), asked.fields[0].value, asked.fields[0].positive], ['Convert Z to Ω', 'Convert', ['A'], undefined, true]);
+  assert.equal(asked.intro, 'Z of a_0 is in Ω·cm², and the program works in Ω. Give the electrode area. Cancel leaves out what is in this unit.');
+  assert.deepEqual([all(d.zr), all(d.zi), d.read], [[5, 10], [-2.5, -4], { unit: A, k: [0.5, 0.5], hand: false, A: 2 }]); assert.equal(S.unitNote(d), 'Z in Ω; converted from Ω·cm² with A = 2 cm²');
+  assert.deepEqual(lines.map(l => l.text), ['Read 1 dataset (2 points) from 1 file: a_0. Z in Ω (Ω·cm² in the file, with A = 2 cm²). Format: table with column headers.']); assert.equal(Y.history.count() > 0, true); C.undo(); assert.equal(S.S.datasets.length, 0);
+});
+await atest('a file in Ω·cm asks for the area and the thickness', async () => {
+  reset(); begin(); ask = { A: 2, L: 0.1 }; await C.readFiles([file2('a.csv', 'Ohm.m')], 'auto'); const [d] = S.S.datasets;
+  assert.deepEqual(asked.fields.map(f => f.key), ['A', 'L']); assert.equal(asked.intro, 'Z of a_0 is in Ω·m, and the program works in Ω. Give the electrode area and the thickness. Cancel leaves out what is in this unit.');
+  close(d.zr[0], 10 * 100 * 0.1 / 2, 'ρ × L / A'); assert(lines[0].text.includes(' Z in Ω (Ω·m in the file, with A = 2 cm² and L = 0.1 cm).'), lines[0].text);
+});
+await atest('several files: one question for each unit, none for those in Ω', async () => {
+  reset(); begin(); ask = (title, fields) => fields.length === 1 ? { A: 2 } : { A: 4, L: 1 };
+  await C.readFiles([file2('ohm.csv', 'kOhm'), file2('a.csv', 'Ohm cm2'), file2('r.csv', 'Ohm cm'), file2('b.csv', 'kOhm cm2')], 'auto');
+  assert.deepEqual(asks.map(q => q.intro.split(',')[0] + ',' + q.intro.split(',')[1]), ['Z of 2 datasets (a_0, b_0) is in Ω·cm²', 'Z of r_0 is in Ω·cm, and the program works in Ω. Give the electrode area and the thickness. Cancel leaves out what is in this unit.'].map((t, i) => i ? t.split(',').slice(0, 2).join(',') : t));
+  assert.deepEqual(S.S.datasets.map(d => [d.name, d.zr[0]]), [['ohm_0', 1e4], ['a_0', 5], ['r_0', 2.5], ['b_0', 5e3]]); assert(S.S.datasets.every(d => !('unit' in d)));
+  assert.match(lines[0].text, / Z in Ω \(kΩ in the file\) for 1 dataset; in Ω \(Ω·cm² in the file, with A = 2 cm²\) for 1 dataset; in Ω \(Ω·cm in the file, with A = 4 cm² and L = 1 cm\) for 1 dataset; in Ω \(kΩ·cm² in the file, with A = 2 cm²\) for 1 dataset\./);
+  reset(); begin(); await C.readFiles([file2('ohm.csv', 'kOhm')], 'auto'); assert.equal(asks.length, 0);
+});
+await atest('Cancel of the question leaves out the files in this unit, and reads the others', async () => {
+  reset(); begin(); ask = null; await C.readFiles([file2('ohm.csv', 'Ohm'), file2('a.csv', 'Ohm cm2', '0,1,-1\n'), file2('b.csv', 'Ohm cm2')], 'auto');
+  assert.deepEqual(S.S.datasets.map(d => d.name), ['ohm_0']); assert.deepEqual(lines.map(l => [l.text, l.kind]).slice(1), [['a_0, b_0 were not read, as Z is in Ω·cm² and no electrode area was given to convert it to Ω. ' + notRead(), 'warn']]);
+  assert.match(lines[0].text, /^Read 1 dataset \(2 points\) from 1 file: ohm_0\. Z in Ω\./); assert.equal(shown, '2 messages about this reading, see Log. The last: ' + lines[1].text);
+  // nothing else was read: nothing changes, and there is no restore point
+  reset([src()]); begin(); const n = Y.history.count(); await C.readFiles([file2('r.csv', 'Ohm cm')], 'auto'); assert.equal(shown, 'r_0 was not read, as Z is in Ω·cm and no electrode area and thickness were given to convert it to Ω. ' + notRead(1)); assert.deepEqual([S.S.datasets.length, lines.length, Y.history.count()], [1, 1, n]);
+  // both units, one of them given
+  reset(); begin(); ask = (title, fields) => fields.length === 1 ? { A: 2 } : null; await C.readFiles([file2('a.csv', 'Ohm cm2'), file2('r.csv', 'Ohm cm')], 'auto'); assert.deepEqual(S.S.datasets.map(d => d.name), ['a_0']); assert.match(lines[1].text, /^r_0 was not read, as Z is in Ω·cm and/);
+  reset(); begin(); ask = null; await C.readFiles([file2('a.csv', 'Ohm cm2'), file2('r.csv', 'Ohm cm')], 'auto'); assert.match(shown, /The last: a_0, r_0 were not read|^a_0, r_0 were not read, as Z is in Ω·cm² and Ω·cm and no electrode area and thickness were given to convert it to Ω\./);
+});
+await atest('numbers of no use for the area or the thickness: told, and the files are left out', async () => {
+  for (const [answer, by] of [[{ A: 1e200, L: 1e-200 }, '0.0e+0'], [{ A: 1e-200, L: 1e200 }, 'Infinity'], [{ A: 1e-61, L: 1 }, '1.0e+61']]) {
+    reset(); begin(); ask = answer; await C.readFiles([file2('r.csv', 'Ohm cm')], 'auto'); assert.equal(S.S.datasets.length, 0);
+    assert.deepEqual(lines.map(l => l.text), ['These numbers would multiply Z by ' + by + ', so nothing was changed. Check the factor, the area and the thickness.', 'r_0 was not read, as Z is in Ω·cm and no electrode area and thickness were given to convert it to Ω. ' + notRead(1)]);
+  }
+});
+await atest('files of Save data that name the area: it stands in the question', async () => {
+  const f178 = (name, cm2, L) => file(name + '.txt', as178(W.dataText([made()], { sep: 'tab' }, null), L ? 'Ohm.cm' : 'Ohm.cm2', L ? 'resistivity A/cm2=' + cm2 + ' L/cm=' + L : 'area A/cm2=' + cm2).replace('a b', name)), same = () => asked.fields.map(f => ({ A: f.value })).reduce((a, b) => Object.assign(b, a));
+  reset(); begin(); ask = (title, fields) => Object.fromEntries(fields.map(f => [f.key, f.value])); await C.readFiles([f178('p', 2), f178('q', 2)], 'auto');
+  assert.deepEqual(asked.fields.map(f => [f.key, f.value]), [['A', 2]]); assert(asked.intro.includes(' Give the electrode area, or keep the one of the file. '), asked.intro); assert.deepEqual(S.S.datasets.map(d => [d.name, d.zr[0], d.read.A]), [['p', 5, 2], ['q', 5, 2]]);
+  // the user can give another one
+  reset(); begin(); ask = { A: 5 }; await C.readFiles([f178('p', 2)], 'auto'); assert.deepEqual([S.S.datasets[0].zr[0], S.S.datasets[0].read.A], [2, 5]);
+  // they differ: each its own, or one for all
+  reset(); begin(); ask = { how: 'own' }; await C.readFiles([f178('p', 2, 0.1), f178('q', 4, 0.1)], 'auto'); assert.deepEqual(asked.fields.map(f => [f.key, f.value, f.when || '']), [['how', 'own', ''], ['A', '', 'how:one'], ['L', '', 'how:one']]); assert.deepEqual(asked.fields[0].options.map(o => o[0]), ['own', 'one']);
+  assert(!/keep/.test(asked.intro)); assert.deepEqual(S.S.datasets.map(d => [+d.zr[0].toPrecision(9), d.read.A, d.read.L]), [[0.5, 2, 0.1], [0.25, 4, 0.1]]); assert(lines[0].text.includes(' Z in Ω (Ω·cm in the file, each with its own area).'), lines[0].text);
+  reset(); begin(); ask = { how: 'one', A: 1, L: 1 }; await C.readFiles([f178('p', 2, 0.1), f178('q', 4, 0.1)], 'auto'); assert.deepEqual(S.S.datasets.map(d => d.zr[0]), [10, 10]);
+  // those without a recorded area are asked for on their own
+  reset(); begin(); ask = { A: 2 }; await C.readFiles([f178('p', 2), file2('a.csv', 'Ohm cm2')], 'auto'); assert.equal(asks.length, 2); assert.deepEqual(asks.map(q => q.fields[0].value), [2, undefined]);
+});
+await atest('a definition in Ω·cm² asks as well; an unusable name of a dataset cannot become part of the page', async () => {
+  reset(); begin(); ask = { A: 2 }; await C.readFiles([file('x.csv', rows)], 'custom', def({ impedance_unit: 'mOhm.cm2' })); assert.equal(asks.length, 1); assert.deepEqual(lines.map(l => l.text), ['Read 1 dataset (2 points) from 1 file: x. Z in Ω (mΩ·cm² in the definition, with A = 2 cm²).']);
+  const esc = Y.ui.esc; Y.ui.esc = t => String(t).replace(/</g, '&lt;'); try { reset(); begin(); await C.readFiles([file2('<b>x.csv', 'Ohm cm2')], 'auto'); assert(asked.intro.startsWith('Z of &lt;b>x_0 is in '), asked.intro); } finally { Y.ui.esc = esc; }
+});
+await atest('a fit that starts while the question is open: nothing is read', async () => {
+  reset([src()]); begin(); ask = () => { S.setBusy(true, 'fit'); return { A: 2 }; }; try { await C.readFiles([file2('a.csv', 'Ohm cm2')], 'auto'); } finally { S.setBusy(false); } assert.equal(S.S.datasets.length, 1); assert(lines.length > 0);
 });
 await atest('a dialog about the selected datasets acts on those it was opened for, and on nothing when a file read meanwhile selects others', async () => {
   const GONE = 'The selected datasets changed while the dialog was open, so nothing was done. Run the command again.', late = answer => () => { S.addDatasets([src({ name: 'late' })]); return answer; };
   const state = () => JSON.stringify(S.S.datasets.map(d => [d.name, all(d.zr), d.notes])), item = text => { for (const name of ['file', 'data', 'analysis']) { menus[name](); const it = items.find(x => x.label && x.label.startsWith(text)); if (it) return it.act(); } throw Error('no menu item ' + text); };
-  for (const [text, answer] of [['Add random noise', { pct: 5, target: 'z' }], ['Spline', { n: 10 }], ['Smooth', { side: 2, deg: 1 }], ['Save data of selected', { exp: true, sep: 'tab', decimal: 'point' }], ['Label a frequency', { f: '100' }], ['Normalize', { unit: '', type: 'factor', k: 2 }]]) {
+  for (const [text, answer] of [['Add random noise', { pct: 5, target: 'z' }], ['Spline', { n: 10 }], ['Smooth', { side: 2, deg: 1 }], ['Save data of selected', { exp: true, sep: 'tab', decimal: 'point' }], ['Label a frequency', { f: '100' }], ['Correct unit of Z', { unit: 'keep', k: 2 }]]) {
     const start = () => item(text);
     const [a] = reset([src()]); S.selectIds([a.id]); begin(); const n = Y.history.count(), was = state(); ask = late(answer); await start();
     assert.equal(shown, GONE, JSON.stringify(answer)); assert.equal(state(), JSON.stringify([['late', [10, 20, 30], []]].concat(JSON.parse(was))), 'nothing changed'); assert.equal(Y.history.count(), n); assert.equal(saved8, null);
     reset([src()]); S.selectIds([S.S.datasets[0].id]); begin(); ask = answer; await start(); assert.notEqual(shown, GONE); assert(state() !== was || saved8, 'without another file it acts: ' + JSON.stringify(answer));
   }
 });
-await atest('Normalize refuses numbers far beyond any real area, thickness or factor, before anything changes', async () => {
-  const [a] = reset([src()]); S.selectIds([a.id]); const n = Y.history.count();
-  for (const [answer, by] of [[{ type: 'resist', A: 1e200, L: 1e-200 }, 'Infinity'], [{ type: 'resist', A: 1e-200, L: 1e200 }, '0.0e\\+0'], [{ type: 'factor', k: 1e308 }, '1.0e\\+308'], [{ type: 'area', A: 1e-70 }, '1.0e-70']]) {
-    const text = await set({ unit: '', ...answer }); assert.match(text, new RegExp('^These numbers would multiply Z by ' + by + ', so nothing was changed\\. Check the factor, the area and the thickness\\.$'));
-    assert.deepEqual([all(a.zr), a.unit, a.norm, a.p.R1, Y.history.count()], [[10, 20, 30], O, null, 100, n]);
+await atest('Correct unit of Z refuses numbers that are not positive or far beyond any real one, before anything changes', async () => {
+  const [a] = reset([src()]); S.selectIds([a.id]); const n = Y.history.count(), same = what => assert.deepEqual([all(a.zr), a.read, a.p.R1, Y.history.count()], [[10, 20, 30], null, 100, n], what);
+  for (const [answer, by] of [[{ unit: 'Ohm.cm', A: 1e-200, L: 1e200, k: 1 }, 'Infinity'], [{ unit: 'Ohm.cm', A: 1e200, L: 1e-200, k: 1 }, '0.0e\\+0'], [{ unit: 'keep', k: 1e308 }, '1.0e\\+308'], [{ unit: 'Ohm.cm2', A: 1e70, k: 1 }, '1.0e-70']]) {
+    assert.match(await set(answer), new RegExp('^These numbers would multiply Z by ' + by + ', so nothing was changed\\. Check the factor, the area and the thickness\\.$')); same(by);
   }
-  await set({ unit: '', type: 'factor', k: 1e12 }); assert.equal(a.zr[0], 1e13);
+  for (const answer of [{ unit: 'keep', k: 0 }, { unit: 'keep', k: -2 }, { unit: 'Ohm.cm2', A: 0, k: 1 }, { unit: 'Ohm.cm', A: 1, L: -1, k: 1 }]) { assert.equal(await set(answer), 'The factor, the area and the thickness must be positive.'); same(JSON.stringify(answer)); }
+  await set({ unit: 'keep', k: 1e12 }); assert.equal(a.zr[0], 1e13);
 });
 await atest('a project whose settings cannot all be used is opened, and the Log names them', async () => {
   reset([src()]); const doc = save(); doc.settings.maxIter = 'many'; begin(); await C.readFiles([file('p.json', JSON.stringify(doc))], 'project');
@@ -1200,16 +1267,30 @@ await atest('Undo when no restore point could be kept', async () => {
   assert.equal(Y.history.why(), 'The last change (delete datasets)' + NO + EARLIER); begin(); C.undo(); assert.equal(shown, 'The last change (delete datasets)' + NO + EARLIER); assert.equal(S.S.datasets.length, 1, 'the change before the deletion stays');
 });
 await atest('projects: any order of the keys, and a damaged file', async () => {
-  reset([src({ unit: A, name: 'mine' })]); const doc = save(), other = JSON.stringify(Object.fromEntries(Object.entries(doc).reverse())); assert(other.indexOf('yappari-js-project') > 400);
-  reset(); begin(); await C.readFiles([file('p.json', other)], 'auto'); assert.deepEqual(S.S.datasets.map(d => d.name + ' ' + d.unit), ['mine Ω·cm²']);
+  reset([src({ name: 'mine' })]); const doc = save(), other = JSON.stringify(Object.fromEntries(Object.entries(doc).reverse())); assert(other.indexOf('yappari-js-project') > 400);
+  reset(); begin(); await C.readFiles([file('p.json', other)], 'auto'); assert.deepEqual(S.S.datasets.map(d => d.name), ['mine']);
   begin(); await C.readFiles([file('p.json', JSON.stringify(doc).slice(0, -40))], 'auto'); assert.deepEqual(lines.map(l => l.text), ['p.json: The project file is incomplete or damaged. Copy it again, or open an earlier one.']);
   for (const text of ['freq/Hz,Zr/Ohm,Zi/Ohm\n1000,10,-5', 'hello', '<definition/>', '7 8']) { begin(); await C.readFiles([file('data.csv', text)], 'project'); assert.equal(shown, 'data.csv: This is not a project file. Read data files with File, Auto: detect the format.', text); }
   for (const text of ['', ' \n', '{', '{"format":"yappari-js-project"']) { begin(); await C.readFiles([file('p.json', text)], 'project'); assert.match(shown, /incomplete or damaged/, text); }
   begin(); await C.readFiles([file('s.json', W.settingsJSON(S.S.settings, {}))], 'project'); assert.equal(shown, 's.json: This is a file of settings, not a project. Open it with Load settings, in Settings.');
-  begin(); doc.version = 1; await C.readFiles([file('old.json', JSON.stringify(doc))], 'project'); assert.match(shown, /^old\.json: It was saved by an older version of the program and names no units, so it cannot be opened\. .* where it is not Ω\.$/); assert.equal(S.S.datasets.length, 1);
+  begin(); doc.version = 4; await C.readFiles([file('new.json', JSON.stringify(doc))], 'project'); assert.equal(shown, 'new.json: It has the project version 4, and this program reads versions 1 to 3. Open it in the version that saved it.'); assert.equal(S.S.datasets.length, 1);
+});
+await atest('projects of earlier versions: what the Log says of their units', async () => {
+  const warned = () => lines.filter(l => l.kind === 'warn').map(l => l.text), open = async doc => { begin(); await C.readFiles([file('old.json', JSON.stringify(doc))], 'project'); };
+  const OLD = 'The project was saved by an older version of the program and names no units, so its Z was taken as Ω. If it is in another unit, set it in Data, Correct unit of Z.', RESET = n => 'The limits of ' + n + ' in the project were set for Z in another unit than Ω, so the default limits are used. Set yours again in Settings.', BACK = n => 'The project had ' + n + '. Z and the parameters were converted back to Ω.';
+  reset(); await open(v1()); assert.deepEqual(warned(), [OLD]); assert.equal(shown, 'Opened a project with 1 dataset, the circuit R1(R2C1) and its settings. Saved 2026-12-19 20:31:00.'); assert.equal(asks.length, 0);
+  await open(v1([{ name: 'x', norm: area }, { name: 'y', norm: area }])); assert.deepEqual(warned(), [OLD, BACK('2 datasets normalized to Ω·cm² or Ω·cm: x, y'), RESET('R1, R2, C1')]); assert.equal(S.S.datasets[0].zr[0], 5);
+  reset([src()]); await open(v2({}, {})); assert.deepEqual(warned(), []); reset([src()]); await open(v2({ unit: 'Ohm.cm2', norm: area }, { R1: { min: 1, max: 2, Z_unit: 'Ohm.cm2' } })); assert.deepEqual(warned(), [BACK('1 dataset normalized to Ω·cm² or Ω·cm: a'), RESET('R1')]); assert.equal(asks.length, 0);
+});
+await atest('a project with datasets read in Ω·cm² asks for the area; Cancel does not open it', async () => {
+  reset([src({ name: 'mine' })]); const doc = v2([{ name: 'x', unit: 'Ohm.cm2', read: { unit: 'kOhm.cm2', k: [1e3, 1e3], hand: false } }, { name: 'y', unit: 'Ohm.cm2', read: { unit: 'kOhm.cm2', k: [1e3, 1e3], hand: false } }, { name: 'z' }]), open = () => C.readFiles([file('p.json', JSON.stringify(doc))], 'project');
+  begin(); ask = null; const n = Y.history.count(); await open(); assert.deepEqual([S.S.datasets.map(d => d.name), Y.history.count()], [['mine'], n]); assert.equal(asked.intro, 'Z of 2 datasets (x, y) is in Ω·cm², and the program works in Ω. Give the electrode area. Cancel does not open the project.');
+  assert.equal(shown, 'The project was not opened: x, y were not converted, as Z is in Ω·cm² and no electrode area was given to convert it to Ω. Open it again to give it.');
+  begin(); ask = { A: 2 }; await open(); assert.deepEqual(S.S.datasets.map(d => [d.name, d.zr[0], d.p.R1]), [['x', 5, 50], ['y', 5, 50], ['z', 10, 100]]); assert.equal(S.unitNote(S.S.datasets[0]), 'Z in Ω; converted from kΩ·cm² with A = 2 cm²'); assert.match(shown, /^Opened a project with 3 datasets/);
+  Y.history.undo(); assert.deepEqual(S.S.datasets.map(d => d.name), ['mine']);
 });
 await atest('Undo of opening a project brings back the mode, the Log and the limits of the views', async () => {
-  reset([src({ unit: A, name: 'theirs' }), src({ unit: A })]); S.setFitMode('global'); assert.equal(store8.get('yappari.fitmode'), '"global"'); kept = [{ t: 't', kind: 'ok', msg: 'theirs' }];
+  reset([src({ name: 'theirs' }), src()]); S.setFitMode('global'); assert.equal(store8.get('yappari.fitmode'), '"global"'); kept = [{ t: 't', kind: 'ok', msg: 'theirs' }];
   const doc = JSON.stringify(save({ fitMode: 'global', log: [{ t: '2026-12-26T10:00:00.000Z', kind: 'ok', msg: 'theirs' }] }));
   for (const other of ['"single"', '"global"']) for (const back of ['undo', 'restore', 'earlier']) {
     S.setFitMode('single'); store8.set('yappari.fitmode', other);            // what another window of the program chose last says nothing about this one
@@ -1228,93 +1309,78 @@ await atest('Undo of opening a project brings back the mode, the Log and the lim
   S.setModel(Y.circuit.parse('R(RC)'), { limits: {}, shared: {}, quiet: true });
 });
 await atest('the views get new limits when the scale of Z changes, also with Undo, and keep them otherwise', async () => {
-  const [a] = reset([src(), src()]); S.selectIds([a.id]); await set({ unit: '', type: 'area', A: 0.01 }); assert.equal(framed, 1); framed = 0; Y.history.undo(); assert.equal(framed, 1, 'undone');
+  const [a] = reset([src(), src()]); S.selectIds([a.id]); await set({ unit: 'Ohm.cm2', A: 0.01, k: 1 }); assert.equal(framed, 1); framed = 0; Y.history.undo(); assert.equal(framed, 1, 'undone');
   framed = 0; Y.history.take('mask'); S.S.datasets[0].mask[0] = 1; Y.history.undo(); assert.equal(framed, 0, 'mask undone');
 });
-await atest('the dialog of the unit keeps different normalizations, and says when they differ', async () => {
-  const make = () => { const l = reset([src({ name: 'a' }), src({ name: 'b' })]); l.forEach((d, i) => { d.read = { unit: '', k: [1, 1], hand: false }; S.normalize(d, { type: 'area', k: 2 + i, A: 2 + i }); }); S.selectIds(l.map(d => d.id)); return l; };
-  let [a, b] = make(); const text = await set({ unit: 'kOhm', type: 'keep', k: 1, A: 1, L: 0.1 }), type = asked.fields.find(f => f.key === 'type');
-  assert.equal(type.value, 'keep'); assert.deepEqual(type.options[0], ['keep', 'Keep that of each dataset (they differ)']); assert.match(asked.intro, /normalized in different ways: one chosen here is applied to all of them\./);
-  assert.equal(text, 'Set the unit of 2 datasets. The values read are in kΩ. Each keeps its normalization. Z in Ω·cm².');
-  close(a.zr[0], 2e4, 'a'); close(b.zr[0], 3e4, 'b'); assert.deepEqual([a.norm.A, b.norm.A], [2, 3]);
-  assert.equal(await set({ unit: 'kOhm', type: 'keep' }), 'The selected datasets are already read in kΩ, so nothing changed.'); assert.equal(await set({ unit: '', type: 'keep' }), 'Neither another unit nor another normalization was chosen, so nothing changed.');
-  assert.match(await set({ unit: 'Ohm.cm2', type: 'keep' }), /^The values read are in Ω·cm², so an electrode area or a thickness cannot be applied to them\. Choose None or a correction factor, or correct the unit of the values read\.$/); close(a.zr[0], 2e4, 'unchanged');
-  await set({ unit: '', type: 'area', A: 5 }); assert.deepEqual([a.norm.A, b.norm.A], [5, 5]); close(b.zr[0], 5e4, 'b'); await set({ unit: '', type: 'area', A: 5 }); assert.equal(asked.fields.find(f => f.key === 'type').value, 'area'); assert.equal(asked.fields.find(f => f.key === 'type').options.length, 4); assert.equal(asked.fields.find(f => f.key === 'A').value, 5);
-  // one of them without a normalization, one with a factor
-  [a, b] = make(); S.normalize(b, null); assert.equal(await set({ unit: 'Ohm.cm2', type: 'keep' }), 'Set the unit of 1 dataset. The values read are in Ω·cm². Each keeps its normalization. Z in Ω·cm². Left out 1 dataset normalized with an area or a thickness, which apply only to values in Ω.');
-  assert.equal(b.unit, A); assert.deepEqual(b.read, { unit: 'Ω·cm²', k: [1, 1], hand: true }); assert.equal(a.read.unit, '');
-  ['k', 'A', 'L'].forEach(k => assert.equal(asked.fields.find(f => f.key === k).positive, true, k));
+await atest('Correct unit of Z: the units offered, and what it says', async () => {
+  const none = { f: '', z: '', phase: '' }; let [a, b] = reset([src({ given: none }), src({ given: none })]); S.selectIds([a.id]); const field = k => asked.fields.find(f => f.key === k);
+  // the values stay the same: no new limits of the views
+  assert.equal(await set({ unit: 'Ohm', k: 1 }), 'Corrected the unit of 1 dataset. Z in Ω; unit set by hand, the values read are in Ω. The values stay the same.'); assert.equal(framed, 0);
+  assert.deepEqual(asked.fields.map(f => f.key), ['unit', 'A', 'L', 'k']); assert.equal(asked.title, 'Correct unit of Z'); assert.equal(field('unit').value, 'keep'); assert.deepEqual(field('unit').options[0], ['keep', 'Ω (no change)']); assert.equal(field('k').value, 1); ['A', 'L', 'k'].forEach(k => assert.equal(field(k).positive, true, k));
+  const units = field('unit').options.slice(1); assert.deepEqual(units.map(u => u[1]), ['Ω', 'kΩ', 'MΩ', 'mΩ', 'μΩ', 'Ω·cm²', 'kΩ·cm²', 'MΩ·cm²', 'mΩ·cm²', 'Ω·m²', 'Ω·cm', 'kΩ·cm', 'MΩ·cm', 'mΩ·cm', 'Ω·m']);
+  // the area and the thickness are asked for with the units that need them
+  units.forEach(([name]) => { const u = U.parse(name), needs = k => field(k).when.split(':')[1].split(',').includes(name); assert(u && u.q === 'z', name); assert.deepEqual([needs('A'), needs('L')], [u.unit !== O, u.unit === L], name); }); assert(!/keep/.test(field('A').when));
+  // a headerless file in kΩ; again the same; and a second time in another unit, which starts from the numbers of the file
+  assert.equal(await set({ unit: 'kOhm', k: 1 }), 'Corrected the unit of 1 dataset. Z in Ω; unit set by hand, the values read are in kΩ. The parameters were converted as well.'); assert.deepEqual([all(a.zr), a.p.R1, framed, b.zr[0]], [[1e4, 2e4, 3e4], 1e5, 1, 10]);
+  assert.equal(await set({ unit: 'kOhm', k: 1 }), 'The selected datasets are already read this way, so nothing changed.'); assert.equal(await set({ unit: 'keep', k: 1 }), shown); assert.deepEqual([a.zr[0], framed], [1e4, 0]); assert.deepEqual(field('unit').options[0], ['keep', 'kΩ (no change)']);
+  await set({ unit: 'mOhm', k: 1 }); close(a.zr[0], 0.01, 'mΩ'); assert.match(shown, /the values read are in mΩ\. The parameters were converted as well\.$/);
+  // a headerless file in Ω·cm² or Ω·cm: with A, and L
+  assert.equal(await set({ unit: 'Ohm.cm2', A: 0.5, k: 1 }), 'Corrected the unit of 1 dataset. Z in Ω; unit set by hand, the values read are in Ω·cm², converted with A = 0.5 cm². The parameters were converted as well.'); close(a.zr[0], 20, 'Ω·cm²'); close(a.p.R1, 200, 'R1');
+  await set({ unit: 'keep', A: 2, k: 1 }); close(a.zr[0], 5, 'another area'); assert.equal(field('A').value, 0.5, 'the area it had'); assert.match(field('A').when, /,keep$/);
+  assert.equal(await set({ unit: 'Ohm.cm', A: 2, L: 0.1, k: 3 }), 'Corrected the unit of 1 dataset. Z in Ω; unit set by hand, the values read are in Ω·cm, converted with A = 2 cm² and L = 0.1 cm; multiplied by the correction factor 3. The parameters were converted as well.'); close(a.zr[0], 1.5, 'Ω·cm × 3');
+  await set({ unit: 'Ohm', k: 1 }); a.zr.forEach((v, i) => close(v, [10, 20, 30][i], 'Ω')); assert.deepEqual(a.read, { unit: O, k: [1, 1], hand: true }); assert.deepEqual([field('A').value, field('L').value, field('k').value], [2, 0.1, 3]);
+  // Undo, without a circuit, and Cancel
+  Y.history.undo(); assert.deepEqual([S.S.datasets[0].read.factor, S.S.datasets[0].read.L], [3, 0.1]); const n = Y.history.count(), was = shown; ask = null; await run('data', 'Correct unit of Z'); assert.equal(shown, ''); assert.equal(Y.history.count(), n);
+  [a] = reset([src()]); S.selectIds([a.id]); S.setModel(null, { quiet: true }); assert.equal(await set({ unit: 'kOhm', k: 1 }), 'Corrected the unit of 1 dataset. Z in Ω; unit set by hand, the values read are in kΩ.'); S.setModel(Y.circuit.parse('R(RC)'), { limits: {}, shared: {}, quiet: true });
 });
-await atest('the dialog of the unit: the units offered, what it says of limits, and a unit alone leaves the zoom', async () => {
-  let [a, b] = reset([src({ given: { f: '', z: '', phase: '' } }), src({ given: { f: '', z: '', phase: '' } })]); S.selectIds([a.id]);
-  assert.equal(await set({ unit: 'Ohm', type: 'none' }), 'Set the unit of 1 dataset. The values read are in Ω. Z in Ω.'); assert.equal(framed, 0); assert.equal(asked.fields.find(f => f.key === 'type').options.length, 4);
-  const units = asked.fields.find(f => f.key === 'unit').options.slice(1); assert.deepEqual(units.map(u => u[1]), ['Ω', 'kΩ', 'MΩ', 'mΩ', 'Ω·cm²', 'kΩ·cm²', 'MΩ·cm²', 'mΩ·cm²', 'Ω·m²', 'Ω·cm', 'kΩ·cm', 'MΩ·cm', 'mΩ·cm', 'Ω·m']);
-  units.forEach(([name, text]) => { const u = U.parse(name); assert(u && u.q === 'z', name); S.normalize(a, null, u); assert.equal(S.readName(a), text); }); S.normalize(a, null, U.parse('Ohm'));
-  assert.match(await set({ unit: 'Ohm.cm2', type: 'none' }), /^Set the unit of 1 dataset\. The values read are in Ω·cm²\. Z in Ω·cm²\. The datasets now have different units of Z: see Units in Help\.$/, 'default limits: nothing to say of them'); assert.equal(framed, 0, 'the numbers are the same');
-  // a limit set for Ω follows its datasets, one set for another unit stays
-  [a, b] = reset([src(), src()]); S.selectIds([a.id, b.id]); S.setLimit('R1', 'max', 500); S.S.model.limits.C1.unit = L; assert.match(await set({ unit: '', type: 'area', A: 2 }), /^Normalized 2 datasets: Z × A with A = 2 cm² \(Ω·cm²\)\. Z in Ω·cm²\. The limits of R1 were converted as well\.$/);
-  assert.deepEqual(S.S.model.limits, { R1: { min: 2e-7, max: 1000, unit: A }, R2: { min: 1e-7, max: 1e10 }, C1: { min: 1e-14, max: 1e5, unit: L } });
-  // back to the values read, and a correction factor: 500 Ω stays 500 Ω, and nothing is said of it
-  assert.equal(await set({ unit: '', type: 'none' }), 'Back to the values read for 2 datasets. Z in Ω. The limits of R1 were converted as well.'); assert.deepEqual(S.S.model.limits.R1, { min: 1e-7, max: 500, unit: O });
-  assert.equal(await set({ unit: '', type: 'factor', k: 2 }), 'Normalized 2 datasets: Z × 2 (correction factor). Z in Ω.'); assert.deepEqual(S.S.model.limits.R1, { min: 1e-7, max: 500, unit: O });
-  assert.equal(await set({ unit: 'kOhm', type: 'none' }), 'Set the unit of 2 datasets. The values read are in kΩ. Z in Ω. Parameters of 2 datasets are now outside their limits: adjust the limits in Settings, or a fit with limits starts those parameters from the limit.'); assert.deepEqual(S.S.model.limits.R1, { min: 1e-7, max: 500, unit: O });
-  // kΩ × 0.1 and Ω × 100 to mΩ·cm² is one factor, although 1/0.1·(0.001/1000) and 1/100·0.001 differ in their last digit
-  [a, b] = reset([src({ given: { f: 'Hz', z: 'kΩ', phase: '' }, scale: [1e3, 1e3], norm: { type: 'factor', k: 0.1 } }), src({ norm: { type: 'factor', k: 100 } })]); S.selectIds([a.id, b.id]); S.setLimit('R1', 'max', 500);
-  assert((await set({ unit: 'mOhm.cm2', type: 'none' })).includes(' The limits of R1 were converted as well.')); close(S.S.model.limits.R1.max, 5e-3, 'R1');
-  // only one of them, or two different areas: the limits stay, and that is said
-  const KEPT = ' The limits of R1 were not converted, as not every dataset changed to the same unit by the same factor.';
-  [a, b] = reset([src(), src()]); S.selectIds([a.id]); S.setLimit('R1', 'max', 500); let said = await set({ unit: '', type: 'area', A: 2 }); assert(said.endsWith(KEPT), said); assert.deepEqual(S.S.model.limits.R1, { min: 1e-7, max: 500, unit: O });
-  S.selectIds([b.id]); said = await set({ unit: '', type: 'area', A: 3 }); assert(said.endsWith(KEPT), said);
-  // all by the same factor, but in two units of Z that both stay: there is nothing to convert and nothing to say
-  [a, b] = reset([src(), src({ unit: A })]); S.selectIds([a.id, b.id]); S.setLimit('R1', 'max', 500); assert.equal(await set({ unit: '', type: 'factor', k: 2 }), 'Normalized 2 datasets: Z × 2 (correction factor). Z in Ω (1), Ω·cm² (1).'); assert.deepEqual(S.S.model.limits.R1, { min: 1e-7, max: 500, unit: O });
-  // the same file, treated in the same way again and again, always meets the same limits
-  for (let i = 0; i < 4; i++) { [a] = reset([src()]); S.selectIds([a.id]); if (!i) S.setLimit('R2', 'max', 5e3); else S.S.model.limits.R2 = { min: 1e-7, max: 5e3, unit: O }; await set({ unit: 'kOhm', type: 'area', A: 0.01 }); assert.equal(S.S.model.limits.R1.max, 1e10); close(S.S.model.limits.R2.max, 5e4, 'R2'); }
+await atest('Correct unit of Z: parameters that leave their limits are told, and the limits stay', async () => {
+  const [a, b] = reset([src(), src()]); S.selectIds([a.id, b.id]); S.setLimit('R1', 'max', 500); assert.equal(await set({ unit: 'kOhm', k: 1 }), 'Corrected the unit of 2 datasets. Z in Ω; unit set by hand, the values read are in kΩ. The parameters were converted as well. Parameters of 2 datasets are now outside their limits: adjust the limits in Settings, or a fit with limits starts those parameters from the limit.');
+  assert.equal(lines[0].kind, 'warn'); assert.deepEqual(S.S.model.limits.R1, { min: 1e-7, max: 500 });
 });
-await atest('the dialog of the unit: a normalized file of Save data, whose numbers are in the unit after the normalization', async () => {
-  const [ds] = reset(R.autoRead(W.dataText([made(A, area)], { sep: 'tab', dec: '.' }, null), 'x.txt', [])); S.selectIds([ds.id]);
-  assert.equal(await set({ unit: '', type: 'none' }), 'Back to the values read for 1 dataset. Z in Ω.'); close(ds.zr[0], 5, 'Ω'); assert.equal(asked.fields.find(f => f.key === 'type').value, 'area');
-  // the unit that the file names is another one than that of the values before the normalization: choosing it is a change
-  assert.match(await set({ unit: 'Ohm.cm2', type: 'none' }), /^Set the unit of 1 dataset\. The values read are in Ω·cm²\. Z in Ω·cm²\./); assert.equal(ds.unit, A); assert.equal(S.unitNote(ds), 'Z in Ω·cm²; unit set by hand, the values read are in Ω·cm²');
-  assert.equal(await set({ unit: 'Ohm.cm2', type: 'none' }), 'The selected datasets are already read in Ω·cm², so nothing changed.');
+await atest('Correct unit of Z: several datasets that were read in different ways', async () => {
+  const make = () => { const l = reset([from('Ω·cm²', 1, { A: 2 }, { name: 'a' }), from('kΩ', 1e3, {}, { name: 'b', zr: [1e4, 2e4, 3e4] }), src({ name: 'c', given: { f: '', z: '', phase: '' }, norm: { type: 'factor', k: 2 } })]); S.selectIds(l.map(d => d.id)); return l; }, field = k => asked.fields.find(f => f.key === k);
+  let [a, b, c] = make(); const zr = () => [a, b, c].map(d => +d.zr[0].toPrecision(12)); assert.deepEqual(zr(), [5, 1e4, 10]);
+  // nothing chosen: every dataset stays as it is
+  assert.equal(await set({ unit: 'keep', how: 'keep' }), 'The selected datasets are already read this way, so nothing changed.'); assert.deepEqual(asked.fields.map(f => f.key), ['unit', 'A', 'L', 'how', 'k']); assert.deepEqual(field('unit').options[0], ['keep', 'Ω·cm², kΩ, Ω (no change)']); assert.equal(field('k').when, 'how:one');
+  // one unit for all, and each keeps its factor; the area that differs is empty
+  assert.equal(field('A').value, null); assert.equal(await set({ unit: 'Ohm', how: 'keep' }), 'Corrected the unit of 3 datasets. The parameters were converted as well.'); assert.deepEqual(zr(), [10, 10, 10]); assert.deepEqual([a, b, c].map(d => d.read.factor), [undefined, undefined, 2]);
+  [a, b, c] = make(); await set({ unit: 'keep', how: 'one', k: 3 }); assert.deepEqual(zr(), [15, 3e4, 15]); assert.equal(S.unitNote(a), 'Z in Ω; converted from Ω·cm² with A = 2 cm²; multiplied by the correction factor 3');
+  // two areas, set to one
+  [a, b] = reset([from('Ω·cm²', 1, { A: 2 }), from('Ω·cm²', 1, { A: 4 })]); S.selectIds([a.id, b.id]); await set({ unit: 'Ohm.cm2', A: 5, k: 1 }); assert.deepEqual([a.zr[0], b.zr[0]], [2, 2]); await set({ unit: 'keep', k: 1, A: 1 }); assert.equal(field('A').value, 5); assert.deepEqual([a.zr[0], b.zr[0]], [10, 10]);
 });
-await atest('the dialog of the unit: datasets in several units', async () => {
-  const l = reset([src(), src({ unit: A }), src({ unit: A })]); S.selectIds(l.map(d => d.id));
-  assert.match(await set({ unit: '', type: 'factor', k: 2 }), /^Normalized 3 datasets: Z × 2 \(correction factor\)\. Z in Ω \(1\), Ω·cm² \(2\)\./);
-  const m = reset([src(), src({ unit: A }), src({ unit: L })]); S.selectIds(m.map(d => d.id)); await set({ unit: '', type: 'area', A: 2 }); assert.match(shown, / Left out 2 datasets whose values are not in Ω\./);
-  await set({ unit: '', type: 'area', A: 2 }); assert.equal(shown, 'The selected datasets are already normalized this way, so nothing changed. Left out 2 datasets whose values are not in Ω.');
-  S.selectIds([m[1].id]); await set({ unit: '', type: 'area', A: 2 }); assert.match(shown, /^The values read are in Ω·cm², so an electrode area .* Choose None or a correction factor/);
+await atest('Correct unit of Z: a file read twice stays the same file', async () => {
+  // read as Ω and corrected, or read in the right unit: the same numbers and the same parameters
+  reset(); ask = { A: 0.5 }; await C.readFiles([file('n.csv', 'freq,Zr,Zi\n' + rows)], 'auto'); const [x] = S.S.datasets; S.selectIds([x.id]); await set({ unit: 'mOhm.cm2', A: 0.5, k: 1 }); ask = { A: 0.5 }; await C.readFiles([file2('n.csv', 'mOhm cm2')], 'auto'); const y = S.S.datasets[0];
+  ['zr', 'zi'].forEach(k => x[k].forEach((v, i) => close(v, y[k][i], k))); assert.notEqual(x, y); assert.deepEqual(x.read.k, y.read.k);
 });
-await atest('average: only of one unit of Z, and what its values are said to be', async () => {
+await atest('average: what its values are said to be', async () => {
   const kOhm = { given: { f: 'Hz', z: 'kΩ', phase: '' }, scale: [1e3, 1e3] };
-  let l = reset([src(), src({ unit: A })]); S.selectIds(l.map(d => d.id)); const why = 'The selected datasets have different units of Z, Ω (1), Ω·cm² (1). Bring them to one unit (Data, Normalize) before averaging them.';
-  assert.equal(C.why('average'), why); await run('data', 'Average'); assert.equal(shown, why); assert.equal(S.S.datasets.length, 2);
-  l = reset([src(kOhm), src(kOhm)]); S.selectIds(l.map(d => d.id)); assert.equal(C.why('average'), ''); await run('data', 'Average'); assert.equal(S.unitNote(S.S.datasets[0]), 'Z in Ω; read from kΩ');
-  l = reset([src(kOhm), src(kOhm)]); l.forEach((d, i) => S.normalize(d, { type: 'area', k: 2 + i, A: 2 + i })); S.selectIds(l.map(d => d.id)); await run('data', 'Average'); const m = S.S.datasets[0];
-  assert.deepEqual([m.name, m.unit, m.norm, m.read, S.unitNote(m), S.readName(m)], ['average', A, null, null, 'Z in Ω·cm²', A]);
+  let l = reset([src(kOhm), src(kOhm)]); S.selectIds(l.map(d => d.id)); assert.equal(C.why('average'), ''); await run('data', 'Average'); assert.equal(S.S.datasets[0].name, 'average'); assert.equal(S.S.datasets.length, 3);
+  // read in different ways: every Z is in Ω, so they can be averaged
+  l = reset([from('Ω·cm²', 1, { A: 2 }), src(kOhm)]); S.selectIds(l.map(d => d.id)); await run('data', 'Average'); const m = S.S.datasets[0]; close(m.zr[0], (5 + 10) / 2, 'mean'); assert.equal(S.unitNote(m), 'Z in Ω');
 });
-await atest('fits: limits set for another unit of Z', async () => {
-  const done = { ok: true, chi2red: 1, chi2w: 1, r2: 1, iter: 3, msg: 'converged' }; let jobs = [];
-  Y.pool = { fitMany: list => { jobs.push(list); return { promise: Promise.resolve(list.map(() => done)), stopped: () => false, cancel() {} }; },
-             globalFit: job => { jobs.push(job); return { global: true, promise: Promise.resolve({ ...done, nShared: 0, nLocal: 6, sets: job.sets.map(s => ({ id: s.id, p: s.p, chi2w: 1, chi2red: 1, r2: 1, se: [], atBound: [] })) }) }; } };
-  const [a, b, c] = reset([src(), src({ unit: A }), src({ unit: A })]), ids = [a, b, c].map(d => d.id); S.selectIds([a.id]); S.setLimit('R1', 'max', 500);
-  const LOG = 'The limits of R1 were set for Z in Ω. The same numbers are used here for Z in Ω·cm² : check them in Settings.'.replace(' :', ':'), END = ' Limits set for another unit of Z: R1 (see Log).';
-  begin(); await C.fitSelected(); assert.equal(lines.length, 1); assert(!shown.includes(END), shown);
-  S.selectIds([b.id]); begin(); await C.fitSelected(); assert.deepEqual(lines[0], { text: LOG, kind: 'warn' }); assert(shown.endsWith(END), shown);
-  S.selectIds(ids); begin(); await C.fitSelected(); assert.equal(lines[0].text, LOG); assert(shown.startsWith('Fitted ') && shown.endsWith(END), shown);
-  S.setSetting('method', 'LM'); begin(); await C.fitSelected(); assert.equal(lines.length, 1, 'LM uses no limits'); S.setSetting('method', 'TRDL');
-  // a global fit: the ticks of the dataset shown count for all
-  mode = 'global'; S.selectIds([b.id, c.id]); S.setFocus(b.id); b.fit.R1 = false; c.fit.R1 = true; begin(); await C.globalFit(); assert(!lines.some(l => /limits of R1/.test(l.text)), JSON.stringify(lines)); assert(shown.startsWith('Global fit of 2 datasets') && !shown.includes(END), shown);
-  b.fit.R1 = c.fit.R1 = true; begin(); await C.globalFit(); assert.equal(lines[0].text, LOG); assert(shown.endsWith(END), shown);
-  // a global fit of datasets in different units: the reason is known before the fit, and goes when the parameters are local
-  S.selectIds(ids); S.setSetting('weight', 'mod2'); assert.match(C.why('fit'), /^The selected datasets have different units of Z, Ω \(1\), Ω·cm² \(2\)\. A shared parameter \(R1, R2, C1\) would have a different unit in each\./);
-  ['R1', 'R2', 'C1'].forEach(n => S.setShared(n, false)); assert.equal(C.why('fit'), ''); S.setSetting('weight', 'unit'); assert.match(C.why('fit'), /With this weight their contributions to χ² cannot be added/); S.setSetting('weight', 'mod2'); mode = 'single'; assert.equal(C.why('fit'), '');
-  ['R1', 'R2', 'C1'].forEach(n => S.setShared(n, true)); assert.equal(C.why('fit'), '');
+await atest('fits: datasets that were read in different units go together', async () => {
+  const done = { ok: true, chi2red: 1, chi2w: 1, r2: 1, iter: 3, msg: 'converged' };
+  Y.pool = { fitMany: list => ({ promise: Promise.resolve(list.map(() => done)), stopped: () => false, cancel() {} }),
+             globalFit: job => ({ global: true, promise: Promise.resolve({ ...done, nShared: 0, nLocal: 6, sets: job.sets.map(s => ({ id: s.id, p: s.p, chi2w: 1, chi2red: 1, r2: 1, se: [], atBound: [] })) }) }) };
+  const l = reset([src(), from('Ω·cm²', 1, { A: 2 })]); S.selectIds(l.map(d => d.id)); S.setLimit('R1', 'max', 500); begin(); await C.fitSelected(); assert.equal(lines.length, 1, JSON.stringify(lines)); assert(shown.startsWith('Fitted '), shown);
+  mode = 'global'; assert.equal(C.why('fit'), ''); begin(); await C.globalFit(); assert(!lines.some(l => l.kind === 'warn' || l.kind === 'err'), JSON.stringify(lines)); assert(shown.startsWith('Global fit of 2 datasets'), shown); mode = 'single';
 });
 await atest('Save data: a text too long for the browser is told', async () => {
   const l = reset([src()]), text = W.dataText; S.selectIds([l[0].id]); ask = { exp: true, calc: false, contrib: false, drt: false, sep: 'tab', decimal: 'point' };
   await run('data', 'Save data'); assert.match(saved8.text, /freq\/Hz\tZr\/Ohm\tZi\/Ohm/); assert.equal(shown, 'Saved the data of 1 dataset, Z in Ω.');
   W.dataText = () => { throw new RangeError('Invalid string length'); }; try { await run('data', 'Save data'); } finally { W.dataText = text; }
   assert.equal(shown, 'The data were not saved: the text is longer than 512 MB, the longest that Chrome and Edge can hold. Save fewer datasets or columns at a time.'); assert.equal(saved8, null);
+});
+
+await atest('manual: every message of the program about units is in the table, and every one of the table is said', async () => {
+  // the limits that the browser kept, at the start; app.js writes what restore gives in the Log
+  store8.set('yappari.model', JSON.stringify({ version: 2, cdc: 'R(RC)', limits: { R1: { min: 1, max: 2, unit: A } }, shared: {} })); told8.add(S.restore()); reset([src()]);
+  const bad = save(); bad.units.Z = 'Ohm.cm2'; await C.readFiles([file('p.json', JSON.stringify(bad))], 'project');
+  assert.deepEqual(byProgram.filter(m => !Array.from(told8).some(t => m.rx.test(t))).map(m => m.text), []);
+  const units = Array.from(told8).filter(t => /Ω|\bunit|\barea\b|normaliz/.test(t) && !messages.some(m => m.rx.test(t)));
+  // these say what was done, or what a reader of a file told, which the test of the readers compares
+  assert.deepEqual(units.filter(t => !/^(Read \d|Undone: |Corrected the unit of|Saved the data of|Opened a project|\d+ messages about|The selected datasets are already read this way)/.test(t) && !Array.from(said).some(s => t.includes(s.replace(/^[^:]*: /, '').slice(0, 60)))), []);
 });
 
 console.log(checks - failed + ' of ' + checks + ' unit checks passed.');

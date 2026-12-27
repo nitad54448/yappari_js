@@ -164,7 +164,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     pg.wait_for_function('!Y.state.S.busy', timeout=60000)
     print('batch fit (%.2f s wall):' % (time.time() - t0), status(pg))
     shot(pg, '2_all_nyq')
-    for tab in ['zr', 'bode', 'modulus', 'perm', 'd3']:
+    for tab in ['zr', 'bode', 'd3']:
         pg.evaluate("Y.app.showTab('%s')" % tab); pg.wait_for_timeout(400); shot(pg, '3_' + tab)
     # Model tab: select R3, add a capacitor in parallel, undo, bad code
     pg.click('[data-tab="model"]'); pg.wait_for_timeout(200)
@@ -225,10 +225,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     print('labels:', status(pg)); shot(pg, 'a_contrib_nyq')
     print('plot Options on the Nyquist plot, contributions on (text, ticked, greyed):', plot_options())
     pg.evaluate("Y.app.showTab('zi')"); pg.wait_for_timeout(300); shot(pg, 'a_contrib_zi')
-    pg.click('[data-view="modulus"]'); pg.wait_for_timeout(300); shot(pg, 'a_contrib_modulus')
-    assert pg.evaluate("[Y.plots._plots.nzi, Y.plots._plots.mim].every(p => p.H > 100 && p.series.length > 1)"), 'the −Zi, M″ view is empty'
-    pg.click('[data-view="perm"]'); pg.wait_for_timeout(300); shot(pg, 'a_perm')
-    assert pg.evaluate("[Y.plots._plots.eps, Y.plots._plots.sig].every(p => p.H > 100 && p.series.length > 1)"), 'the ε′, σ′ view is empty'
+    assert pg.eval_on_selector_all('[data-view]', 'l => l.map(e => e.dataset.view)') == ['nyq', 'zr', 'zi', 'bode', 'd3'], 'the plot views'
     pg.click('[data-tab="model"]'); pg.wait_for_timeout(300); shot(pg, 'a_contrib_model')
     pg.uncheck('#contrib-model')
     print('fit status:', pg.inner_text('#param-stats').replace('\n', ' | '))
@@ -291,7 +288,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
         assert text == line and over == 0, (w, text, line, over)
     print('  text of the Log as wide as its lines: yes, %.0f px in a window of %d px' % (text[1] - text[0], w))
     pg.set_viewport_size({'width': 1440, 'height': 900}); pg.wait_for_timeout(100)
-    # contributions follow the legend; normalization by electrode area and back
+    # contributions follow the legend; the unit of Z corrected to Ω·cm² with an electrode area, and back
     pg.evaluate("Y.cmd.runCommand('select>>^sofc_670C$')"); pg.evaluate("Y.app.showTab('nyq')"); pg.wait_for_timeout(100)
     pg.keyboard.press('F9'); pg.wait_for_timeout(1500)
     contrib(pg, True); pg.evaluate("Y.app.showTab('nyq')"); pg.wait_for_timeout(300)
@@ -301,22 +298,23 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     contrib(pg, False); pg.evaluate("Y.app.showTab('nyq')"); pg.wait_for_timeout(200)
     get = "(() => { const d = Y.state.first(); return [d.zr[5], d.p.R2, d.p.Q1, d.p.Q1_n, d.stats && d.stats.chi2red]; })()"
     before = pg.evaluate(get)
-    pg.click('[data-menu="data"]'); pg.click('text=Normalize, or set the unit of Z'); pg.wait_for_timeout(200)
-    shown = pg.evaluate("[...document.querySelectorAll('dialog [data-when]')].filter(e => !e.hidden).length")
-    pg.select_option('[data-key="type"]', 'area'); pg.fill('[data-key="A"]', '0.5'); pg.wait_for_timeout(100)
-    shown2 = pg.evaluate("[...document.querySelectorAll('dialog [data-when]')].filter(e => !e.hidden).length")
-    pg.click('dialog button:has-text("Apply")'); pg.wait_for_timeout(400)
-    after = pg.evaluate(get)
-    print('normalize dialog: fields shown %d for None, %d for area | %s' % (shown, shown2, status(pg)))
-    print('  ratios after/before (Zr, R2, Q1, n, chi2red):', [round(a / b, 6) for a, b in zip(after, before)])
-    print('  units:', pg.evaluate("[Y.plots._plots.nyq.o.xlabel, document.querySelector('#param-list .prow[data-name=\"R2\"] .pu').textContent, document.querySelector('#param-list .prow[data-name=\"Q1\"] .pu').textContent, document.querySelector('.ds.on .du') && document.querySelector('.ds.on .du').textContent, Y.state.first().stats ? 'stats kept' : 'stats lost']"))
-    rt = pg.evaluate("(() => { const t = Y.writers.dataText([Y.state.first()], { sep: 'tab' }, () => null); const r = Y.readers.headerTable(t, 'x.txt')[0]; return [t.split('\\n')[1], r.norm]; })()")
-    print('  saved and read back:', rt)
-    shot(pg, 'e_norm')
-    pg.click('[data-menu="data"]'); pg.click('text=Normalize, or set the unit of Z'); pg.wait_for_timeout(200)
-    pg.select_option('[data-key="type"]', 'none'); pg.click('dialog button:has-text("Apply")'); pg.wait_for_timeout(300)
-    back = pg.evaluate(get)
-    print('  back to none, relative change from the start:', max(abs(a / b - 1) for a, b in zip(back, before)), '|', status(pg))
+    fields = lambda: pg.evaluate("[...document.querySelectorAll('dialog [data-when] [data-key]')].filter(e => !e.closest('[hidden]')).map(e => e.dataset.key).join()")
+    pg.click('[data-menu="data"]'); pg.click('#menu-pop >> text=Correct unit of Z'); pg.wait_for_timeout(200); shown = [fields()]
+    for unit in ('Ohm.cm', 'Ohm', 'Ohm.cm2'): pg.select_option('[data-key="unit"]', unit); shown.append(fields())
+    pg.fill('[data-key="A"]', '0.5'); pg.fill('[data-key="k"]', '3'); pg.click('dialog button:has-text("Apply")'); pg.wait_for_timeout(400)
+    after = pg.evaluate(get); ratios = [round(a / b, 6) for a, b in zip(after, before)]
+    print('Correct unit of Z: fields shown for no change, Ω·cm, Ω and Ω·cm²: %s | %s' % (shown, status(pg)))
+    print('  ratios after/before (Zr, R2, Q1, n, chi2red):', ratios)
+    assert shown == ['', 'A,L', '', 'A'] and ratios == [6, 6, 0.166667, 1, 1], (shown, ratios)
+    units = pg.evaluate("[Y.plots._plots.nyq.o.xlabel || Y.plots._plots.nyq.o.xname, ...['R2', 'Q1'].map(n => document.querySelector('#param-list .prow[data-name=\"' + n + '\"] .pu').textContent), document.querySelector('.ds.on .du').textContent, Y.state.first().stats ? 'stats kept' : 'stats lost']")
+    print('  units:', units); assert 'Ω' in units[0] and units[1:] == ['Ω', 'F·s^(n−1)', '×3', 'stats kept'], units
+    rt = pg.evaluate("(() => { const t = Y.writers.dataText([Y.state.first()], { sep: 'tab' }, () => null); const r = Y.readers.headerTable(t, 'x.txt')[0]; return [t.split('\\n')[1], r.unit, r.norm]; })()")
+    print('  saved and read back:', rt); assert rt == ['#normalization factor k=3.00000000E+0', 'Ω', {'type': 'factor', 'k': 3}], rt
+    shot(pg, 'e_unit')
+    pg.click('[data-menu="data"]'); pg.click('#menu-pop >> text=Correct unit of Z'); pg.wait_for_timeout(200)
+    pg.select_option('[data-key="unit"]', 'Ohm'); pg.fill('[data-key="k"]', '1'); pg.click('dialog button:has-text("Apply")'); pg.wait_for_timeout(300)
+    back = pg.evaluate(get); change = max(abs(a / b - 1) for a, b in zip(back, before))
+    print('  back to Ω, relative change from the start:', change, '|', status(pg)); assert change < 1e-12, change
     pg.click('#theme-toggle'); pg.wait_for_timeout(200); print('theme after the switch:', pg.evaluate('document.documentElement.dataset.theme'))
     pg.click('[data-tab="drt"]'); pg.wait_for_timeout(500); shot(pg, 'b_drt_dark')
     pg.click('#theme-toggle'); pg.wait_for_timeout(100)
@@ -462,12 +460,12 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
       return [v[0] > full[0] ? v : null, [x('zr'), x('zrRes')]]; }""")
     assert v and near(w[0], v) and near(w[1], v), 'a redraw right after a zoom step undid it'
     # the tooltip under a resting mouse stays through a redraw
-    open_view('perm'); lost = []
+    open_view('zr'); lost = []
     for i in range(2, 38, 5):
-        pg.mouse.move(*point('eps', i)); pg.wait_for_timeout(60); s0 = pg.evaluate('!Y.plots._plots.eps.tip.hidden')
+        pg.mouse.move(*point('zr', i)); pg.wait_for_timeout(60); s0 = pg.evaluate('!Y.plots._plots.zr.tip.hidden')
         pg.evaluate("Y.bus.emit('stats')"); pg.wait_for_timeout(60)
-        if not s0 or pg.evaluate('Y.plots._plots.eps.tip.hidden'): lost.append(i)
-    print('tooltips lost at a redraw of C′:', lost)
+        if not s0 or pg.evaluate('Y.plots._plots.zr.tip.hidden'): lost.append(i)
+    print('tooltips lost at a redraw of Zr:', lost)
     assert not lost, 'the tooltip of a point under the mouse disappeared at a redraw'
     # an outlier masked from the residual plot; a click on the legend of the plot above does not count
     open_view('zr'); q = point('zrRes', 20); box([q[0] + 30, q[1] + 25], [q[0] - 30, q[1] - 8])
@@ -507,23 +505,22 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     pg.evaluate("""() => { const d = JSON.parse(Y.writers.projectJSON(Y.state.S)); d.datasets.forEach(s => ['zr', 'zi'].forEach(k => { s[k] = s[k].map(v => 1e4 * v); })); Y.state.loadProject(d); }"""); pg.wait_for_timeout(200)
     top = pg.evaluate('Y.plots._plots.zr.view.y1'); print('project opened with Autoscale off: %s, Zr up to %.3g' % (not auto()[0], top))
     assert not auto()[0] and top > 1e6, 'a project opened with Autoscale off kept the limits of the earlier data'
-    # ---- Settings and Parameters after Undo: the limits, shared ticks and units in use, and the dataset shown before.
-    #      Three datasets in Ω·cm² with limits of their own; a project of four in Ω is opened, some are selected, then undone
+    # ---- Settings and Parameters after Undo: the limits and shared ticks in use, and the dataset shown before.
+    #      Three datasets with limits of their own; a project of four is opened, some are selected, then undone
     pg = b.new_page(viewport={'width': 1440, 'height': 900}, has_touch=True); watch(pg)
     pg.goto('file://' + os.path.join(ROOT, 'index.html')); pg.wait_for_timeout(300)
     pg.evaluate("""() => { const S = Y.state.S, f = Array.from({ length: 21 }, (_, k) => 10 ** (5 - k / 4)), num = (a, b) => Math.abs(a - b) <= 1e-4 * b;
       const raw = n => ({ name: n, f, zr: f.map(x => 10 + 100 / (1 + (x / 100) ** 2)), zi: f.map(x => -100 * (x / 100) / (1 + (x / 100) ** 2)) });
       const each = v => ({ R1: v, R2: v, C1: v });
-      window.file = { format: 'yappari-js-project', version: 2, units: { f: 'Hz' }, settings: {}, elements: {}, model: { cdc: 'R(RC)', limits: { R1: { min: 7, max: 70 }, R2: { min: 1, max: 1e6 }, C1: { min: 1e-9, max: 1 } }, shared: { R1: true, R2: false, C1: true } }, datasets: ['p1', 'p2', 'p3', 'p4'].map(n => ({ unit: 'Ohm', norm: null, read: null, mask: f.map(() => 0), sr: null, si: null, p: { R1: 10, R2: 100, C1: 1e-3 }, fit: each(true), stats: null, ...raw(n) })) };
-      Y.state.setModel(Y.circuit.parse('R(RC)')); Y.state.addDatasets(['a', 'b', 'c'].map(raw)); S.datasets.forEach(d => Y.state.normalize(d, { type: 'area', k: 2, A: 2 }));
-      Y.state.setLimit('R1', 'min', 2); Y.state.setLimit('R1', 'max', 20); Y.bus.emit('limits'); Y.state.setShared('C1', false);
-      // where the limits table differs from the limits, shared flags and units in use (with none selected, the unit all datasets have in common, or else
-      // the one the limit was set for); its limits of R1 and shared ticks; the dataset shown in Parameters
-      window.seen = () => { const ds = Y.state.first(), all = new Set(S.datasets.map(d => d.unit)), of = L => ds ? ds.unit : all.size === 1 ? [...all][0] : L.unit || 'Ω', rows = [...document.querySelectorAll('#limits tbody tr')], out = [];
+      window.file = { format: 'yappari-js-project', version: 3, units: { f: 'Hz', Z: 'Ohm' }, settings: {}, elements: {}, model: { cdc: 'R(RC)', limits: { R1: { min: 7, max: 70 }, R2: { min: 1, max: 1e6 }, C1: { min: 1e-9, max: 1 } }, shared: { R1: true, R2: false, C1: true } }, datasets: ['p1', 'p2', 'p3', 'p4'].map(n => ({ read: null, mask: f.map(() => 0), sr: null, si: null, p: { R1: 10, R2: 100, C1: 1e-3 }, fit: each(true), stats: null, ...raw(n) })) };
+      Y.state.setModel(Y.circuit.parse('R(RC)')); Y.state.addDatasets(['a', 'b', 'c'].map(raw));
+      Y.state.setLimit('R1', 'min', 2); Y.state.setLimit('R1', 'max', 20); Y.bus.emit('model'); Y.state.setShared('C1', false);
+      // where the limits table differs from the limits, shared flags and units in use; its limits of R1 and shared ticks; the dataset shown in Parameters
+      window.seen = () => { const ds = Y.state.first(), rows = [...document.querySelectorAll('#limits tbody tr')], out = [];
         S.model.prog.params.forEach((q, i) => { const L = S.model.limits[q.name], v = s => rows[i].querySelector(s), u = v('small').textContent;
           if (rows[i].dataset.name !== q.name || !num(+v('[data-lim=min]').value, L.min) || !num(+v('[data-lim=max]').value, L.max)) out.push('limits of ' + q.name);
           if (v('[data-shared]').checked !== !!S.model.shared[q.name]) out.push('shared ' + q.name);
-          if (u !== Y.units.param(q.unit, of(L)) || ds && u !== document.querySelector('#param-list [data-name=' + q.name + '] .pu').textContent) out.push('unit of ' + q.name + ', ' + u); });
+          if (u !== q.unit || ds && u !== document.querySelector('#param-list [data-name=' + q.name + '] .pu').textContent) out.push('unit of ' + q.name + ', ' + u); });
         return [out.join('; '), [...rows[0].querySelectorAll('[data-lim]')].map(e => e.value).join(' to ') + ' ' + rows[0].querySelector('small').textContent + ', shared ' + rows.filter(r => r.querySelector('[data-shared]').checked).map(r => r.dataset.name).join('+'), document.getElementById('param-ds').textContent]; }; }""")
     n = 0
     for how in ('undo', 'restore'):
@@ -533,19 +530,16 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
                   Y.state.selectIds(ids(S.datasets.filter(d => before.includes(d.name)))); if (shown === 'c') document.getElementById('param-next').click();
                   const r = [seen()], id = Y.history.take('opening a project', { settings: true }); Y.state.loadProject(file); r.push(seen());
                   Y.state.selectIds(ids(S.datasets.slice(0, then))); if (how === 'undo') Y.cmd.undo(); else Y.history.restore(id); return r.concat([seen()]); }""", [how, before, shown, then])
-                own = ['', '2 to 20 Ω·cm², shared R1+R2', shown]; n += 1
+                own = ['', '2 to 20 Ω, shared R1+R2', shown]; n += 1
                 assert r == [own, ['', '7 to 70 Ω, shared R1+C1', 'p1'], own], 'Settings or Parameters after %s, %r selected and %r shown before, %d when undone: %s' % (how, before, shown, then, r)
-    # the units follow the dataset shown, also when a normalization leaves the limits as they are, and stay when a limit or a shared tick is changed,
-    # and when the only selected dataset is deleted; with none selected, datasets with different units give the one the limit was set for
-    units = pg.evaluate("""() => { const S = Y.state.S, r = [], pick = l => { Y.state.selectIds(l.map(d => d.id)); r.push(seen()); }, [a, b, c] = S.datasets;
-      pick([]); pick([a]); Y.state.removeDatasets([a.id]); r.push(seen()); S.datasets.unshift(a); Y.bus.emit('datasets'); pick([a]);
-      Y.state.normalize(b, null); Y.bus.emit('data'); r.push(seen()); pick([]); pick([b]); pick([a, b]); document.getElementById('param-next').click(); r.push(seen());
-      Y.state.normalize(b, { type: 'resist', k: 5, A: 1, L: 0.2 }); Y.bus.emit('data'); r.push(seen());
+    # the table stays right when a dataset is deleted, when the unit of Z is corrected (the limits stay), and when a limit or a shared tick is changed
+    table = pg.evaluate("""() => { const S = Y.state.S, r = [], pick = l => { Y.state.selectIds(l.map(d => d.id)); r.push(seen()); }, [a, b, c] = S.datasets;
+      pick([]); pick([a]); Y.state.removeDatasets([a.id]); r.push(seen()); S.datasets.unshift(a); Y.bus.emit('datasets'); pick([a, b]); document.getElementById('param-next').click(); r.push(seen());
+      Y.state.correctReadUnit(b, Y.units.parse('Ohm.cm'), { A: 1, L: 0.2 }); Y.bus.emit('data'); r.push(seen());
       const max = document.querySelector('#limits [data-lim=max]'); max.value = '30'; max.dispatchEvent(new Event('change', { bubbles: true })); r.push(seen());
-      document.querySelector('#limits [data-shared]').click(); r.push(seen()); Y.bus.emit('limits'); r.push(seen()); Y.state.setModel(S.model.tree); r.push(seen()); return r; }""")
-    print('limits table right after %d Undos and restores of an opened project; units with the dataset shown:' % n, [u[1:] for u in units])
-    assert units == [['', '2 to %s' % row, d] for row, d in [('20 %s, shared R1+R2' % u, d) for u, d in (('Ω·cm²', ''), ('Ω·cm²', 'a'), ('Ω·cm²', ''), ('Ω·cm²', 'a'), ('Ω·cm²', 'a'), ('Ω·cm²', ''), ('Ω', 'b'), ('Ω·cm²', 'a'), ('Ω', 'b'), ('Ω·cm', 'b'))]
-                     + [('30 Ω·cm, shared R1+R2', 'b')] + [('30 Ω·cm, shared R2', 'b')] * 3], units
+      document.querySelector('#limits [data-shared]').click(); r.push(seen()); Y.state.setModel(S.model.tree); r.push(seen()); return r; }""")
+    print('limits table right after %d Undos and restores of an opened project; with the dataset shown:' % n, [u[1:] for u in table])
+    assert table == [['', '2 to 20 Ω, shared R1+R2', d] for d in ('', 'a', '', 'a', 'b', 'b')] + [['', '2 to 30 Ω, shared R1+R2', 'b']] + [['', '2 to 30 Ω, shared R2', 'b']] * 2, table
     # without a selected dataset Parameters shows the start values for new datasets: after one is changed, undone, loaded with the settings, or all are reset
     start = pg.evaluate("""() => { const r = [], el = document.querySelector('#ef_R_0_def'), look = () => r.push([+document.querySelector('#param-list [data-name=R1] .pv').value, Y.paramDefault('R', 0).def].join()); Y.state.selectIds([]); look();
       el.value = '123'; el.dispatchEvent(new Event('change', { bubbles: true })); look(); Y.cmd.undo(); look(); Y.elementOverrides = { R: [{ def: 50 }] }; Y.bus.emit('settings', '*'); look(); document.getElementById('elem-reset').click(); return r; }""")
@@ -610,7 +604,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     clicks = []
     for how in ('press', 'long press', 'tap'):
         for case, wrong, sel, v in (('refused', None, '#lim_R1_max', '1'), ('refused for another reason', 'abc', '#lim_R1_min', '1e6'), ('corrected', '1e6', '#lim_R1_min', '210'), ('the other limit accepted', '1e6', '#lim_R1_max', '400')):
-            pg.evaluate("Object.assign(Y.state.S.model.limits.R1, { min: 200, max: 300 }); Y.bus.emit('limits')")
+            pg.evaluate("Object.assign(Y.state.S.model.limits.R1, { min: 200, max: 300 }); Y.bus.emit('model')")
             if wrong: pg.fill('#lim_R1_min', wrong); pg.press('#lim_R1_min', 'Enter')
             pg.fill(sel, v); was = pg.is_checked(tick); box = pg.locator(tick).bounding_box(); x, y = box['x'] + 7, box['y'] + 7
             if how == 'tap': pg.touchscreen.tap(x, y)
@@ -628,70 +622,89 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     assert late == ['field-err true', ''], late
     assert pg.eval_on_selector_all('#param-list .pn', 'l => l.map(e => e.title)') == ['Resistor, R', 'Resistor, R', 'Capacitor, C'], 'tooltips of the parameter names'
     b.close()
-    # ---- units, from the file to the files written: read, told in the Log, shown, corrected in the dialog, saved and read back, kept in a project
+    # ---- units, from the file to the files written: Z always in Ω, with the question about Ω·cm² and Ω·cm, the unit corrected in the dialog, saved and read back, kept in a project
     b = p.chromium.launch(); pg = b.new_page(viewport={'width': 1440, 'height': 900}); watch(pg)
     pg.goto('file://' + os.path.join(ROOT, 'index.html')); pg.wait_for_timeout(300)
-    drop = lambda name, text: pg.evaluate("([n, t]) => Y.cmd.readFiles([new File([t], n)], 'auto')", [name, text])
+    files = "l => { window.reading = Y.cmd.readFiles(l.map(([n, t]) => new File([t], n)), 'auto'); }"
+    done = lambda: pg.evaluate('async () => { await window.reading; }')
+    drop = lambda name, text: pg.evaluate(files, [[name, text]]) or done()
     said = lambda n: pg.evaluate("n => Y.ui.logEntries().slice(-n).map(e => e.kind + ': ' + e.msg)", n)
-    sets = lambda of: pg.evaluate("l => (l === 'selected' ? Y.state.selected() : Y.state.S.datasets).map(d => [d.name, d.unit, +d.zr[0].toPrecision(6), Y.state.unitNote(d)])", of)
+    sets = lambda of: pg.evaluate("l => (l === 'selected' ? Y.state.selected() : Y.state.S.datasets).map(d => [d.name, +d.zr[0].toPrecision(6), Y.state.unitNote(d)])", of)
     first = lambda: sets('selected')
+    def convert(asked, button, fields={}):
+        """The question Convert Z to Ω that a reading asks: check its text and its fields, fill, press a button, and wait for the end of the reading."""
+        pg.wait_for_selector('#dlg[open] .primary'); dlg = pg.locator('#dlg')
+        text = [pg.inner_text('#dlg .intro'), pg.eval_on_selector_all('#dlg [data-key]', 'l => l.filter(e => !e.closest("[hidden]")).map(e => e.dataset.key + "=" + e.value).join(" ")')]; assert text == asked, text
+        for label, v in fields.items(): dlg.get_by_label(label).fill(v)
+        shot(pg, 'units_convert_' + button.lower()); dlg.get_by_role('button', name=button, exact=True).click(); done()
     points = '1000,10,-5\n100,20,-8\n10,30,-2\n'
     drop('plain.csv', 'freq,Zr,Zi\n' + points); r = said(1)
     assert r == ['ok: Read 1 dataset (3 points) from 1 file: plain_0. Z read as Ω and f as Hz, as the file names no usable unit. Format: table with column headers.'], r
-    drop('area.csv', 'freq/Hz,Zr/mOhm.cm2,Zi/mOhm.cm2\n' + points); r = said(2)
-    assert 'Z in Ω·cm² (mΩ·cm² in the file).' in r[0] and r[1].startswith('warn: The datasets now have different units of Z: Ω (1), Ω·cm² (1).'), r
+    # values in Ω·cm²: the area is asked; an empty field is refused in place
+    pg.evaluate(files, [['area.csv', 'freq/Hz,Zr/mOhm.cm2,Zi/mOhm.cm2\n' + points]]); pg.wait_for_selector('#dlg[open] .primary'); pg.click('#dlg .primary')
+    assert pg.inner_text('#dlg .field-err') == 'Enter a number.' and pg.evaluate('document.activeElement.dataset.key') == 'A', pg.inner_text('#dlg')
+    convert(['Z of area_0 is in mΩ·cm², and the program works in Ω. Give the electrode area. Cancel leaves out what is in this unit.', 'A='], 'Convert', {'Electrode area A': '2'}); r = said(1)
+    assert r == ['ok: Read 1 dataset (3 points) from 1 file: area_0. Z in Ω (mΩ·cm² in the file, with A = 2 cm²). Format: table with column headers.'] and status(pg) == r[0][4:], (r, status(pg))
+    # Cancel leaves out the file in Ω·cm, and the one in Ω dropped with it is read
+    pg.evaluate(files, [['rho.csv', 'freq/Hz,Zr/kOhm.cm,Zi/kOhm.cm\n' + points], ['half.csv', 'freq/Hz,Zr/kOhm,Zi\n' + points]])
+    convert(['Z of rho_0 is in kΩ·cm, and the program works in Ω. Give the electrode area and the thickness. Cancel leaves out what is in this unit.', 'A= L='], 'Cancel'); r = said(3); print('question cancelled:', r)
+    assert r[0].startswith('ok: Read 1 dataset (3 points) from 1 file: half_0. ') and r[1:] == ['warn: rho_0 was not read, as Z is in Ω·cm and no electrode area and thickness were given to convert it to Ω. Read the file again to give them.',
+        'warn: half.csv: Only the column "Zr/kOhm" names a unit, kΩ: it was used for the column "Zi" too.'], r
     # the Log has every message, the status bar the last one and their number
-    assert status(pg) == '2 messages about this reading, see Log. The last: ' + r[1][6:], status(pg)
-    drop('half.csv', 'freq/Hz,Zr/kOhm,Zi\n' + points); r = said(1)
-    assert r == ['warn: half.csv: Only the column "Zr/kOhm" names a unit, kΩ: it was used for the column "Zi" too.'], r
+    assert status(pg) == '3 messages about this reading, see Log. The last: ' + r[2][6:], status(pg)
     drop('admittance.csv', 'freq/Hz,Yr/S,Yi/S\n' + points); r = said(1); assert r[0].startswith('err: ') and 'name an admittance' in r[0], r
-    assert pg.evaluate("Y.state.S.datasets.map(d => d.unit + ' ' + d.zr[0])") == ['Ω 10000', 'Ω·cm² 0.01', 'Ω 10'], pg.evaluate("Y.state.S.datasets.map(d => d.unit + ' ' + d.zr[0])")
-    # the list says the unit when it is not Ω, and where it comes from
-    pg.evaluate("Y.app.showSide('datasets')"); rows = pg.eval_on_selector_all('#ds-list [role="option"]', 'l => l.map(e => [e.textContent.trim().replace(/\\s+/g, " "), e.title || (e.querySelector("[title]") || {}).title])'); print('list with units:', rows)
-    assert 'Ω·cm²' in rows[1][0] and 'read from mΩ·cm²' in rows[1][1] and 'Ω' not in rows[2][0] and 'the file names no usable unit' in rows[2][1], rows
+    assert [x[:2] for x in sets('all')] == [['half_0', 10000], ['area_0', 0.005], ['plain_0', 10]], sets('all')
+    # the list says in the tooltip of the name how the values became Ω, and has a mark only for a correction factor
+    pg.evaluate("Y.app.showSide('datasets')"); rows = pg.eval_on_selector_all('#ds-list [role="option"]', 'l => l.map(e => [e.textContent.trim(), e.querySelector(".nm").title])'); print('list with units:', rows)
+    assert rows == [['half_0', 'half_0, 3 points. Z in Ω; converted from kΩ.'], ['area_0', 'area_0, 3 points. Z in Ω; converted from mΩ·cm² with A = 2 cm².'],
+                    ['plain_0', 'plain_0, 3 points. Z in Ω; the file names no usable unit, so the values were read as Ω.']], rows
     shot(pg, 'units_list')
-    def unit_dialog(unit=None, kind=None, fields={}, meanwhile=None):
-        """Data, Normalize, or set the unit of Z: choose, apply, and return the last message."""
-        pg.click('[data-menu="data"]'); pg.locator('#menu-pop button', has_text='Normalize, or set the unit of Z').click(); pg.wait_for_selector('#dlg[open] .primary')
-        lists = pg.locator('#dlg select')
-        if unit: lists.nth(0).select_option(label=unit)
-        if kind: lists.nth(1).select_option(kind)
+    def unit_dialog(unit=None, fields={}, meanwhile=None):
+        """Data, Correct unit of Z: choose, apply, and return the last message."""
+        pg.click('[data-menu="data"]'); pg.locator('#menu-pop button', has_text='Correct unit of Z').click(); pg.wait_for_selector('#dlg[open] .primary')
+        if unit: pg.locator('#dlg').get_by_label('Unit of the values read').select_option(label=unit)
         for label, v in fields.items(): pg.locator('#dlg').get_by_label(label).fill(v)
         if unit and not meanwhile: shot(pg, 'units_dialog')
         if meanwhile: pg.evaluate(meanwhile)
         pg.click('#dlg .primary'); pg.wait_for_timeout(100); return status(pg)
     pg.evaluate("Y.state.setModel(Y.circuit.parse('R(RC)')); Y.state.selectIds([Y.state.S.datasets[2].id]); Y.state.setParam('R1', 7)")
-    # the unit of the values read, corrected, and corrected again: it always refers to the numbers of the file, and the parameters follow
-    seen = []
-    for unit in ('kΩ', 'mΩ·cm²', 'Ω'): unit_dialog(unit); seen.append(first()[0][1:] + [pg.evaluate("+Y.state.first().p.R1.toPrecision(6)")])
-    print('unit set by hand:', seen)
-    assert seen == [['Ω', 10000, 'Z in Ω; unit set by hand, the values read are in kΩ', 7000], ['Ω·cm²', 0.01, 'Z in Ω·cm²; unit set by hand, the values read are in mΩ·cm²', 0.007], ['Ω', 10, 'Z in Ω; unit set by hand, the values read are in Ω', 7]], seen
-    # an area applies to values in Ω only, and nothing changes when the selection changed while the dialog was open
-    unit_dialog(kind='area', fields={'Electrode area A': '2'}); assert first()[0][1:3] == ['Ω·cm²', 20], first()
-    pg.evaluate("Y.state.selectIds([Y.state.S.datasets[1].id])"); r = unit_dialog(kind='area', fields={'Electrode area A': '2'}); assert 'cannot be applied to them' in r and first()[0][1:3] == ['Ω·cm²', 0.01], r
-    r = unit_dialog('kΩ', meanwhile="Y.state.selectAll()"); assert r == 'The selected datasets changed while the dialog was open, so nothing was done. Run the command again.', r
-    assert pg.evaluate("Y.state.S.datasets.map(d => d.unit + ' ' + d.zr[0])") == ['Ω 10000', 'Ω·cm² 0.01', 'Ω·cm² 20'], 'changed after all'
-    # Save data writes a file that names every unit, and the file read back gives the same datasets
+    # the unit of the values read, corrected, and corrected again: it always refers to the numbers of the file, Z stays in Ω, and the parameters follow
+    seen = []; area = {'Electrode area A': '2'}
+    for unit, fields in (('kΩ', {}), ('mΩ·cm²', area), ('Ω·cm', {'Electrode area A': '2', 'Thickness L': '0.1'}), ('Ω', {'Correction factor k': '1.5'}), ('Ω', {'Correction factor k': '1'})):
+        unit_dialog(unit, fields); seen.append(first()[0][1:] + [pg.evaluate("+Y.state.first().p.R1.toPrecision(6)")])
+    print('unit set by hand:', seen); by_hand = 'Z in Ω; unit set by hand, the values read are in '
+    assert seen == [[10000, by_hand + 'kΩ', 7000], [0.005, by_hand + 'mΩ·cm², converted with A = 2 cm²', 0.0035], [0.5, by_hand + 'Ω·cm, converted with A = 2 cm² and L = 0.1 cm', 0.35],
+                    [15, by_hand + 'Ω; multiplied by the correction factor 1.5', 10.5], [10, by_hand + 'Ω', 7]], seen
+    # the area of the file alone can be corrected, and nothing changes when the selection changed while the dialog was open
+    pg.evaluate("Y.state.selectIds([Y.state.S.datasets[1].id])"); r = unit_dialog(fields={'Electrode area A': '4'}); assert first()[0][1:] == [0.0025, 'Z in Ω; converted from mΩ·cm² with A = 4 cm²'], (r, first())
+    was = sets('all'); r = unit_dialog('kΩ', meanwhile="Y.state.selectAll()"); assert r == 'The selected datasets changed while the dialog was open, so nothing was done. Run the command again.' and sets('all') == was, r
+    # Save data writes a file that names every unit, all in Ω, and the file read back gives the same values; a correction factor is in the file, too
+    pg.evaluate("Y.state.selectIds([Y.state.S.datasets[0].id])"); unit_dialog(fields={'Correction factor k': '2'}); pg.evaluate("Y.state.selectAll()"); assert pg.inner_text('.ds .du') == '×2'
     pg.click('[data-menu="data"]'); pg.locator('#menu-pop button', has_text='Save data of selected').click(); pg.wait_for_selector('#dlg[open] .primary')
     with pg.expect_download() as d: pg.click('#dlg .primary')
     text = Path(d.value.path()).read_text(encoding='utf-8'); heads = [l for l in text.splitlines() if l.startswith('freq')]; print('headings saved:', [h[:44] for h in heads])
-    assert len(heads) == 3 and all(('Zr/' + u) in h and ('Zi/' + u) in h for h, u in zip(heads, ('Ohm', 'Ohm.cm2', 'Ohm.cm2'))) and '#normalization area A/cm2=2' in text, heads
-    was = sets('all'); drop('saved.txt', text); back = sets('all'); assert len(back) == 6 and [x[:3] for x in back[:3]] == [x[:3] for x in was] and 'Z × A with A = 2 cm²' in back[2][3], (was, back)
-    # a project keeps the units; a project without them is refused, and nothing changes
+    assert len(heads) == 3 and all('Zr/Ohm\t' in h and 'Zi/Ohm\t' in h for h in heads) and text.count('#normalization') == 1 and '#normalization factor k=2' in text, heads
+    was = sets('all'); drop('saved.txt', text); back = sets('all'); assert len(back) == 6 and [x[:2] for x in back[:3]] == [x[:2] for x in was] and back[0][2] == 'Z in Ω; as named in the file; multiplied by the correction factor 2', (was, back)
+    # a file that Save data of version 1.78 wrote in Ω·cm²: the area it names is in the field, and Enter takes it
+    pg.evaluate("Y.state.clearAll()"); pg.evaluate(files, [['old.txt', '#dataset cell\n#normalization area A/cm2=2.5\nfreq/Hz\tZr/Ohm.cm2\tZi/Ohm.cm2\n' + points.replace(',', '\t')]])
+    convert(['Z of cell is in Ω·cm², and the program works in Ω. Give the electrode area, or keep the one of the file. Cancel leaves out what is in this unit.', 'A=2.5'], 'Convert'); assert sets('all') == [['cell', 4, 'Z in Ω; converted from Ω·cm² with A = 2.5 cm²']], sets('all')
+    drop('saved.txt', text)
+    # a project keeps how the values became Ω; one of version 1, which names no units, opens with its Z taken as Ω, and the Log says so
     pg.click('[data-menu="file"]')
     with pg.expect_download() as d: pg.locator('#menu-pop').get_by_role('menuitem', name='Save project').click()
-    project = Path(d.value.path()).read_text(encoding='utf-8'); was = sets('all')
-    old = project.replace('"version":2', '"version":1', 1); assert old != project; drop('old.json', old); r = status(pg); assert r.startswith('old.json: ') and 'saved by an older version of the program and names no units' in r and sets('all') == was, r
-    pg.evaluate("Y.state.clearAll()"); drop('project.json', project); assert sets('all') == was, (was, sets('all')); r = said(1); print('project:', r); assert 'Z in Ω (2), Ω·cm² (4)' in r[0], r
-    # datasets normalized in different ways: the dialog keeps the area of each while their unit is corrected. With Autoscale off the limits of the
-    # plots follow the values, also when Undo brings back others
-    pg.evaluate("""(() => { const d = Y.state.S.datasets; Y.state.normalize(d[3], { type: 'area', k: 3, A: 3 }); Y.bus.emit('data'); Y.state.selectIds([d[2].id, d[3].id]);
-      Y.app.showTab('zr'); Y.state.setSetting('plotAuto', false); })()"""); pg.wait_for_timeout(200); assert pg.evaluate('Y.state.S.settings.plotAuto') is False
+    project = Path(d.value.path()).read_text(encoding='utf-8'); was = sets('all'); doc = json.loads(project); assert [doc['version']] + [doc['units'][k] for k in ('f', 'Z')] == [3, 'Hz', 'Ohm'], (doc['version'], doc['units'])
+    pg.evaluate("Y.state.clearAll()"); drop('project.json', project); assert sets('all') == was, (was, sets('all')); r = said(1); assert r[0].startswith('ok: Opened a project with 4 datasets, the circuit R1(R2C1)'), r
+    old = dict(doc, version=1, log=[]); del old['units']
+    for x in old['datasets']: del x['read']
+    pg.evaluate("Y.state.clearAll()"); drop('old.json', json.dumps(old)); r = said(2); print('project of version 1:', r); assert [x[1:] for x in sets('all')] == [[x[1], 'Z in Ω'] for x in was], sets('all')
+    assert r[0] == 'warn: The project was saved by an older version of the program and names no units, so its Z was taken as Ω. If it is in another unit, set it in Data, Correct unit of Z.' and r[1].startswith('ok: Opened a project with 4 datasets'), r
+    drop('future.json', json.dumps(dict(doc, version=4))); assert 'has the project version 4, and this program reads versions 1 to 3' in status(pg), status(pg)
+    # with Autoscale off the limits of the plots follow the values when the unit is corrected, also when Undo brings back others
+    pg.evaluate("Y.state.selectAll(); Y.app.showTab('zr'); Y.state.setSetting('plotAuto', false)"); pg.wait_for_timeout(200); assert pg.evaluate('Y.state.S.settings.plotAuto') is False
     top = lambda: pg.wait_for_timeout(200) or pg.evaluate('Y.plots._plots.zr.view.y1')
-    was, tops = first(), [top()]; r = unit_dialog('mΩ'); now = first(); tops.append(top()); print('unit corrected, areas kept:', was, now, r)
-    assert [x[1] for x in now] == ['Ω·cm²'] * 2 and 'A = 2 cm²' in now[0][3] and 'A = 3 cm²' in now[1][3] and [x[2] for x in now] == [0.02, 0.03] and 'Each keeps its normalization.' in r, (was, now, r)
+    was, tops = first(), [top()]; r = unit_dialog('mΩ'); now = first(); tops.append(top()); print('unit of all corrected:', now, r); assert [x[1] for x in now] == [float('%.6g' % (x[1] / 1000)) for x in was], (was, now)
     pg.evaluate('Y.cmd.undo()'); tops.append(top()); print('top of Zr before, in mΩ, and after Undo:', tops)
-    assert first() == was and tops[1] < 1e-5 * tops[0] and abs(tops[2] / tops[0] - 1) < 1e-6, tops
+    assert first() == was and abs(1000 * tops[1] / tops[0] - 1) < 1e-6 and abs(tops[2] / tops[0] - 1) < 1e-6, tops
     # a project of other datasets, with the mode Global and a Log of its own: Undo brings back the mode, the Log and the colours as well
     state = lambda: pg.evaluate("[Y.state.S.datasets.map(d => d.name + ' ' + Y.plots.color(d)), Y.app.fitMode(), Y.ui.logEntries().length]")
     other = json.loads(project); other.update(fitMode='global', log=other['log'][:2], datasets=other['datasets'][:2])
@@ -699,25 +712,15 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     then = state(); pg.evaluate('Y.cmd.undo()'); pg.wait_for_timeout(100); back = state(); print('project undone:', was[1:], then[1:], back[1:])
     assert back[:2] == was[:2] and (was[1], then[1]) == ('single', 'global') and len(then[0]) == 2 and then[2] < was[2] <= back[2], (was, then, back)
     pg.evaluate("Y.state.setSetting('plotAuto', true)")
-    # limits set for another unit of Z: the note under the table names them, and Enter in the field of one that is right gives it the unit shown
-    pg.evaluate("Y.state.clearAll(); Y.state.setModel(Y.circuit.parse('R(RQ)'))"); drop('ohm.csv', 'freq/Hz,Zr/Ohm,Zi/Ohm\n' + points); drop('area.csv', 'freq/Hz,Zr/Ohm.cm2,Zi/Ohm.cm2\n' + points)
-    ids = pg.evaluate("Y.state.S.datasets.map(d => d.id)"); pick = lambda i: pg.evaluate("id => Y.state.selectIds([id])", ids[i]); note = lambda: pg.inner_text('#limits-units'); used = lambda: pg.evaluate("Object.values(Y.state.S.model.limits.R1).join(' ')")
-    MIXED = 'The datasets have different units of Z. A limit is one number for all of them, used in the unit of each.'; pg.click('[data-tab="params"]'); pick(1); assert note() == MIXED, note()
-    pg.fill('#lim_R1_max', '50'); pg.press('#lim_R1_max', 'Enter'); r = [[used(), note(), status(pg)]]; pick(0); r.append([used(), note()]); pg.locator('#limits-units').scroll_into_view_if_needed(); shot(pg, 'units_limits')
-    pg.focus('#lim_R1_min'); pg.press('#lim_R1_min', 'Enter'); r.append([used(), note(), status(pg), pg.evaluate('document.activeElement.id')])
-    pg.press('#lim_R1_min', 'Enter'); r.append([used(), status(pg)]); pg.evaluate('Y.cmd.undo()'); r.append([used(), note()])
-    pg.fill('#lim_R1_max', '50.0'); pg.press('#lim_R1_max', 'Tab'); r.append([used(), note()]); pick(1); r.append([used(), note()]); print('limits set for another unit of Z:', r)
-    said_of = lambda u, v: MIXED + ' The limits of R1 were set for Z in ' + u + ', and the same numbers are used for Z in ' + v + '. Correct them, or press Enter in the field of a limit that is right.'
-    now = 'Limits of R1: 1.0000E-7 to 50 Ω·cm² (set for Ω before).'
-    assert r == [['1e-7 50 Ω', MIXED, 'Limits of R1: 1.0000E-7 to 50 Ω.'], ['1e-7 50 Ω', said_of('Ω', 'Ω·cm²')], ['1e-7 50 Ω·cm²', MIXED, now, 'lim_R1_min'], ['1e-7 50 Ω·cm²', now],
-                 ['1e-7 50 Ω', said_of('Ω', 'Ω·cm²')], ['1e-7 50 Ω·cm²', MIXED], ['1e-7 50 Ω·cm²', said_of('Ω·cm²', 'Ω')]], r
-    # a value given again with Enter, and one outside limits set for another unit of Z, with datasets in both units selected: the messages name the units
-    pg.evaluate("Y.state.selectAll(); Y.app.showTab('nyq'); Y.app.showSide('params'); Y.state.setParam('R1', 12, Y.state.selected())"); field = '#param-list [data-name="R1"] .pv'; r = []
-    if pg.evaluate('Y.state.first().unit') != 'Ω': pg.click('#param-prev')
-    pg.focus(field); pg.press(field, 'Enter'); r.append(status(pg))
-    pg.fill(field, '80'); pg.press(field, 'Enter'); r += [x[6:] for x in said(2)]; print('values with two units selected:', r)
-    assert r == ['R1 is already 12 Ω. Not changed in 1 selected dataset with another unit of Z.', 'R1 kept within its limits, 1.0000E-7 to 50 Ω (see Settings). You set these numbers for Z in Ω·cm².',
-                 'R1 set to 50 Ω. Not changed in 1 selected dataset with another unit of Z.'], r
+    # datasets read in different units go together: one limit and one value for all of them, in Ω, and the messages name it
+    pg.evaluate("Y.state.clearAll(); Y.state.setModel(Y.circuit.parse('R(RQ)'))"); drop('ohm.csv', 'freq/Hz,Zr/Ohm,Zi/Ohm\n' + points)
+    pg.evaluate(files, [['area.csv', 'freq/Hz,Zr/Ohm.cm2,Zi/Ohm.cm2\n' + points]]); pg.wait_for_selector('#dlg[open] .primary'); pg.locator('#dlg').get_by_label('Electrode area A').fill('2'); pg.keyboard.press('Enter'); done()
+    ids = pg.evaluate("Y.state.S.datasets.map(d => d.id)"); assert len(ids) == 2, ids; pick = lambda i: pg.evaluate("id => Y.state.selectIds([id])", ids[i])
+    pg.click('[data-tab="params"]'); pick(1); pg.fill('#lim_R1_max', '50'); pg.press('#lim_R1_max', 'Enter'); r = [status(pg)]; shot(pg, 'units_limits')
+    pg.evaluate("Y.state.selectAll(); Y.app.showTab('nyq'); Y.app.showSide('params'); Y.state.setParam('R1', 12, [Y.state.first()])"); field = '#param-list [data-name="R1"] .pv'
+    pg.focus(field); pg.press(field, 'Enter'); r += [status(pg), pg.evaluate("Y.state.S.datasets.map(d => d.p.R1)")]; pg.fill(field, '80'); pg.press(field, 'Enter'); r += [x[6:] for x in said(2)]; print('a limit and values with two datasets selected:', r)
+    assert r == ['Limits of R1: 1.0000E-7 to 50 Ω.', 'R1 set to 12 Ω.', [12, 12], 'R1 kept within its limits, 1.0000E-7 to 50 Ω (see Settings).', 'R1 set to 50 Ω.'] and pg.evaluate("Y.state.S.datasets.map(d => d.p.R1)") == [50, 50], r
+    assert pg.evaluate("Y.plots._plots.nyq.o.xlabel || Y.plots._plots.nyq.o.xname") == 'Zr /Ω', pg.evaluate("Y.plots._plots.nyq.o.xlabel || Y.plots._plots.nyq.o.xname")
     # Ctrl+S and F9 take what is still being typed: a limit is in the project saved, Max iterations counts for the fit, and the field keeps the focus
     pick(0); pg.click('[data-tab="params"]'); pg.focus('#lim_R2_max'); pg.keyboard.press('Control+a'); pg.keyboard.type('4321')
     with pg.expect_download() as d: pg.keyboard.press('Control+s')
@@ -745,11 +748,9 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
         pg.evaluate('m => Y.state.setFitMode(m)', mode); pg.wait_for_timeout(50)
         seen[mode] = pg.eval_on_selector_all('#param-list .prow', "l => l.map(e => { const u = e.querySelector('.pu'), v = e.querySelector('.pv'); return [u.textContent, u.scrollWidth <= u.clientWidth && u.getBoundingClientRect().height <= e.getBoundingClientRect().height, v.scrollWidth <= v.clientWidth, Math.round(e.getBoundingClientRect().height)]; })")
     print('units in the panel:', seen); shot(pg, 'units_panel')
-    assert all(x[1] and x[2] for l in seen.values() for x in l) and [x[0] for x in seen['single']] == ['Ω·cm²', 'Ω·cm²', 'F·s^(n−1)·cm⁻²', ''] and [len(set(x[3] for l in seen.values() for x in l)), seen['single'][0][3] > 20] == [1, True], seen
-    pg.evaluate("Y.state.setFitMode('single'); Y.state.clearAll(); Y.state.setModel(null); Y.app.showTab('params'); Y.app.showSide('datasets')"); assert note() == '' and pg.inner_text('#limits') == 'No circuit yet.', note()
-    drop('project.json', project)
-    # the plots of datasets in two units say so, and the manual opens at its section on units
-    pg.evaluate("Y.state.selectAll(); Y.app.showTab('nyq')"); pg.wait_for_timeout(200); assert pg.evaluate("Y.plots._plots.nyq.o.xlabel || Y.plots._plots.nyq.o.xname").endswith('(mixed units)'); shot(pg, 'units_mixed')
+    assert all(x[1] and x[2] for l in seen.values() for x in l) and [x[0] for x in seen['single']] == ['Ω', 'Ω', 'F·s^(n−1)', ''] and [len(set(x[3] for l in seen.values() for x in l)), seen['single'][0][3] > 20] == [1, True], seen
+    pg.evaluate("Y.state.setFitMode('single'); Y.state.clearAll(); Y.state.setModel(null); Y.app.showTab('params'); Y.app.showSide('datasets')"); assert pg.inner_text('#limits') == 'No circuit yet.', pg.inner_text('#limits')
+    # the manual opens at its section on units
     pg.goto('file://' + os.path.join(ROOT, 'help.html') + '#units'); pg.wait_for_timeout(200); shot(pg, 'units_help')
     wide = pg.evaluate("[document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll('table')].map(t => t.getBoundingClientRect().right - t.parentElement.getBoundingClientRect().right).filter(x => x > 1)]")
     links = pg.evaluate("[...document.querySelectorAll('a[href^=\"#\"]')].map(a => a.getAttribute('href').slice(1)).filter(h => !document.getElementById(h))"); print('manual: wider than the window %s, links to nowhere %s' % (wide, links))
@@ -791,4 +792,4 @@ montage(['0_custom_dialog', '0_table_nyq', '0_hp_zr', '0_zview_nyq'], 'montage_c
 montage(['a_contrib_nyq', 'a_contrib_zi', 'a_contrib_model', 'a_sigma_zr'], 'montage_d.png')
 montage(['b_drt', 'b_search', 'b_drt_dark', 'c_drt_tau'], 'montage_e.png')
 montage(['6_masked', '5_params', 'd_log', 'a_sigma_zr'], 'montage_f.png')
-montage(['e_norm', 'c_drt_tau'], 'montage_g.png')
+montage(['e_unit', 'c_drt_tau'], 'montage_g.png')

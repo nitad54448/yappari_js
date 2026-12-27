@@ -116,7 +116,7 @@ Y.modelEditor = (function () {
       for (var i = 0; i < E.params.length; i++) {
         var p = E.params[i], v = ds.p[e.k + e.n + p.suffix];
         if (typeof v !== 'number') return null;
-        var t = valueText(v, Y.state.unitFor(p.unit, ds));
+        var t = valueText(v, p.unit);
         lines.push(i ? p.label + ' = ' + t : t);
       }
       return lines;

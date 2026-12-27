@@ -31,7 +31,7 @@
   <section class="stage">
     <div class="ptools" id="ptools">
       <div class="seg views" id="view-seg" role="tablist" aria-label="Plot">
-        <button type="button" role="tab" data-view="nyq">Nyquist</button><button type="button" role="tab" data-view="zr">Zr</button><button type="button" role="tab" data-view="zi">Zi</button><button type="button" role="tab" data-view="bode">|Z|, θ</button><button type="button" role="tab" data-view="modulus" title="−Zi and the imaginary part of the electric modulus, M″ = ωC₀Zr, against frequency">−Zi, M″</button><button type="button" role="tab" data-view="perm" title="Permittivity ε′ and conductivity σ′ against frequency (capacitance C′ and Re(1/Z) unless Z is in Ω·cm)">ε′, σ′</button><button type="button" role="tab" data-view="d3">3D</button>
+        <button type="button" role="tab" data-view="nyq">Nyquist</button><button type="button" role="tab" data-view="zr">Zr</button><button type="button" role="tab" data-view="zi">Zi</button><button type="button" role="tab" data-view="bode">|Z|, θ</button><button type="button" role="tab" data-view="d3">3D</button>
       </div>
       <span class="tool-sep" aria-hidden="true"></span>
       <span class="pt-group" id="plot-scale-controls">
@@ -55,8 +55,6 @@
     <div class="pane plot-pane" id="pane-zr"><div class="plot-host" id="zr-host"></div><div class="plot-host res" id="zr-res"></div></div>
     <div class="pane plot-pane" id="pane-zi"><div class="plot-host" id="zi-host"></div><div class="plot-host res" id="zi-res"></div></div>
     <div class="pane plot-pane" id="pane-bode"><div class="plot-host" id="mod-host"></div><div class="plot-host" id="ph-host"></div></div>
-    <div class="pane plot-pane" id="pane-modulus"><div class="plot-host" id="nzi-host"></div><div class="plot-host" id="mim-host"></div></div>
-    <div class="pane plot-pane" id="pane-perm"><div class="plot-host" id="eps-host"></div><div class="plot-host" id="sig-host"></div></div>
     <div class="pane plot-pane" id="pane-d3"><div class="plot-host" id="d3-host"></div></div>
     <div class="pane plot-pane drt-pane" id="pane-drt">
       <div class="drt-tools">
@@ -96,7 +94,7 @@
         </div>
         <div class="palette" id="palette" role="group" aria-label="Add an element"></div>
         <select id="templates" aria-label="Templates"></select>
-        <label class="chk" title="Each part of the series chain in its own colour: dashed curves on the Nyquist, Zr, Zi, |Z| and M″ plots, coloured in this drawing (also in the plot Options menu)"><input type="checkbox" id="contrib-model"> Show contributions</label>
+        <label class="chk" title="Each part of the series chain in its own colour: dashed curves on the Nyquist, Zr, Zi and |Z| plots, coloured in this drawing (also in the plot Options menu)"><input type="checkbox" id="contrib-model"> Show contributions</label>
         <label class="chk" title="The parameter values of the dataset shown (the focused one, or the first selected) under each element of the drawing"><input type="checkbox" id="values-model"> Show values</label>
         <span class="tool-gap"></span>
         <span class="tool-group" role="group" aria-label="Edit the circuit">
@@ -115,13 +113,12 @@
       <div class="settings" id="settings-form"></div>
       <section class="block">
         <h2>Parameter limits for the current circuit</h2>
-        <p class="hint">Bounded methods keep every parameter between these limits. They are plain numbers, common to all datasets and used in the unit of each. Untick “shared” to give a parameter one value per dataset in a global fit. Parameters that span decades (R, C, L, Q, Aw, B, τ) are varied in relative steps during a fit, which keeps them positive; n, α and β in absolute steps.</p>
+        <p class="hint">Bounded methods keep every parameter between these limits, which are common to all datasets. Untick “shared” to give a parameter one value per dataset in a global fit. Parameters that span decades (R, C, L, Q, Aw, B, τ) are varied in relative steps during a fit, which keeps them positive; n, α and β in absolute steps.</p>
         <div id="limits"></div>
-        <p class="hint" id="limits-units" role="status"></p>
       </section>
       <section class="block">
         <h2>Start values for new elements</h2>
-        <p class="hint">Used when an element is added to the circuit: plain numbers, taken in the unit of Z of each dataset. Stored in this browser. C, Q and L of a dataset with data start from its data instead (the value whose impedance equals the typical |Z| at the middle of the frequency range), unless you change their start value here.</p>
+        <p class="hint">Used when an element is added to the circuit. Stored in this browser. C, Q and L of a dataset with data start from its data instead (the value whose impedance equals the typical |Z| at the middle of the frequency range), unless you change their start value here.</p>
         <div id="elem-defaults"></div>
         <p><button type="button" id="elem-reset">Reset element values</button></p>
       </section>
@@ -140,7 +137,7 @@
         <p>Yet Another Program for Analysis and Research in Impedance. One equivalent circuit is fitted to one or to thousands of impedance spectra. Browser version of <a href="https://nitad54448.github.io/yappari-5-1/" target="_blank" rel="noopener">Yappari 5.1</a> (LabVIEW) by Nita Dragoe, Université Paris-Saclay, ICMMO. All calculations run locally in your browser (in parallel Web Workers when available); nothing is uploaded, and settings and the last circuit are remembered by this browser.</p>
         <h2>Working with it</h2>
         <ol>
-          <li>Drop impedance files on the window, or read them from File (BioLogic <code>.mpt</code>, Gamry <code>.dta</code>, ZView <code>.z</code>, VersaStudio <code>.par</code>, Zurich Instruments MFLI, SP2M <code>hp4192a</code> and <code>Z-MFLI-HT4</code> CSVs, tables with column headers, three columns, or custom XML presets). The units in the file are read (kOhm, Ohm.cm2 …); Z counts as Ω where none is clearly named, and the Log tells it and anything in doubt (Help, “Units”). To try the program right away, choose File, Load the demo (24 simulated SOFC spectra with their circuit; or type <code>demo</code> in the command line at the bottom).</li>
+          <li>Drop impedance files on the window, or read them from File (BioLogic <code>.mpt</code>, Gamry <code>.dta</code>, ZView <code>.z</code>, VersaStudio <code>.par</code>, Zurich Instruments MFLI, SP2M <code>hp4192a</code> and <code>Z-MFLI-HT4</code> CSVs, tables with column headers, three columns, or custom XML presets). The units in the file are read (kOhm, Ohm.cm2 …), and Z is converted to Ω: for Ω·cm² the program asks for the electrode area, for Ω·cm also for the thickness. Z counts as Ω where no unit is clearly named, and the Log tells it and anything in doubt (Help, “Units”). To try the program right away, choose File, Load the demo (24 simulated SOFC spectra with their circuit; or type <code>demo</code> in the command line at the bottom).</li>
           <li>Build the circuit in the Model tab by clicking elements or picking a template, type a circuit code, or run Analysis, Search models on one dataset.</li>
           <li>Select a dataset, set start values (mouse wheel over a parameter), tick the parameters to fit, then click Fit in the top bar (or press <kbd>F9</kbd>). Switch the mode to Global for one fit with shared parameters.</li>
           <li>For many spectra: in Parameters, copy the values to all datasets; select all with <kbd>Ctrl</kbd>+<kbd>A</kbd> in the list; click Fit in the top bar to fit them in parallel.</li>
@@ -152,10 +149,9 @@
         <p>The DRT tab computes the distribution of relaxation times of the selected datasets (Tikhonov with non-negativity or Gold, with a λ search and peak estimates of R and C). For spectra with inductive features, leave the inductive points out of the DRT (turn on Analyses leave out masked points in the Settings tab, then mask them), or use the Kramers–Kronig test. Analysis, Z-HIT rebuilds |Z| from the phase to check stationarity; Analysis, Kramers–Kronig test fits a chain of RC elements (Lin-KK) whose residuals above the noise level point to drift or non-linearity. Analysis, Search models fits a catalogue of circuits (1 to 7 elements, multi-start in parallel workers) to one dataset, groups equivalent topologies and ranks them by Bayesian posterior probability (Laplace evidence and literature priors) or by BIC with an element penalty.</p>
         <h2>Mouse and keys</h2>
         <table class="grid">
-          <tr><td>Plots</td><td>drag to zoom (a thin box: one axis only, or both by the same factor on an equal-scale Nyquist plot), <kbd>Shift</kbd>-drag or right-drag to pan, wheel to zoom, double-click to autoscale and show hidden series; click a legend entry or use Options ▸ Show or hide series… or <kbd>L</kbd> (also on the DRT plots) to hide or show a curve (on both plots of the Zr, Zi, |Z|, θ, −Zi, M″ and ε′, σ′ views); 3D: drag to rotate, wheel to zoom, double-click to reset</td></tr>
+          <tr><td>Plots</td><td>drag to zoom (a thin box: one axis only, or both by the same factor on an equal-scale Nyquist plot), <kbd>Shift</kbd>-drag or right-drag to pan, wheel to zoom, double-click to autoscale and show hidden series; click a legend entry or use Options ▸ Show or hide series… or <kbd>L</kbd> (also on the DRT plots) to hide or show a curve (on both plots of the Zr, Zi and |Z|, θ views); 3D: drag to rotate, wheel to zoom, double-click to reset</td></tr>
           <tr><td>Plot with the focus</td><td>reach with <kbd>Tab</kbd>: arrows pan (<kbd>Shift</kbd> small steps), <kbd>+</kbd> and <kbd>−</kbd> zoom, <kbd>x</kbd> and <kbd>y</kbd> zoom in on one axis (<kbd>X</kbd>, <kbd>Y</kbd> zoom out; both on the Nyquist plot while “Same scale on both Nyquist axes” is on), <kbd>0</kbd> or <kbd>Home</kbd> autoscale and show hidden series, <kbd>L</kbd> lists the series to show or hide; <kbd>.</kbd> and <kbd>,</kbd> step through the points, <kbd>Enter</kbd> labels the point (Nyquist, with “Click labels a point”) or chooses it (DRT λ search), <kbd>Esc</kbd> leaves the points; 3D: arrows rotate (<kbd>Shift</kbd> small steps), <kbd>+</kbd> and <kbd>−</kbd> zoom, <kbd>0</kbd> or <kbd>Home</kbd> reset the view</td></tr>
           <tr><td>Parameter</td><td>mouse wheel or arrow keys change the value; <kbd>Shift</kbd> for larger steps, <kbd>Alt</kbd> or <kbd>Ctrl</kbd> for smaller ones; <kbd>Enter</kbd> applies a typed value (on an unchanged value, it gives the value shown to the other selected datasets), <kbd>Esc</kbd> puts back the value shown before; with the mouse on the row or the focus in it, the plot shows the model at 0.9 and 1.1 times the parameter, with the band between them</td></tr>
-          <tr><td>Table of limits (Settings)</td><td><kbd>Enter</kbd> or <kbd>Tab</kbd> takes the number typed; <kbd>Enter</kbd> on a number that stays keeps it for the unit of Z shown, when it was set for another one</td></tr>
           <tr><td>Parameters panel</td><td><kbd>←</kbd> <kbd>→</kbd> next to the dataset name show the previous or next dataset</td></tr>
           <tr><td>Dataset list</td><td><kbd>↑</kbd> <kbd>↓</kbd> select, <kbd>Home</kbd> <kbd>End</kbd> the first or last, <kbd>Ctrl</kbd>+<kbd>A</kbd> all, <kbd>Shift</kbd>+click or <kbd>Shift</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> (<kbd>Home</kbd> <kbd>End</kbd>) range, <kbd>Ctrl</kbd>+click one more (keys: <kbd>Ctrl</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> (<kbd>Home</kbd> <kbd>End</kbd>) move the cursor, <kbd>Space</kbd> or <kbd>Ctrl</kbd>+<kbd>Space</kbd> adds or removes its row), <kbd>Delete</kbd>, <kbd>F2</kbd> or double-click to rename (<kbd>Enter</kbd> keeps the name, <kbd>Esc</kbd> cancels), drag or <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> to reorder</td></tr>
           <tr><td>Drawing</td><td>click to select, or <kbd>←</kbd> <kbd>→</kbd> next and previous element or group, <kbd>↑</kbd> the group around it, <kbd>↓</kbd> its first part; <kbd>Delete</kbd> or <kbd>Backspace</kbd> to remove, <kbd>Ctrl</kbd>+<kbd>Z</kbd> to undo, <kbd>Esc</kbd> to deselect</td></tr>
@@ -184,8 +180,8 @@
       <div id="param-stats" class="param-stats"></div>
       <div class="clone-bar">
         <span class="sub">Copy these values to</span>
-        <button type="button" id="clone-all" title="Copy the values and fit flags of the dataset shown to every dataset with the same unit of Z">All datasets</button>
-        <button type="button" id="clone-sel" title="Copy the values and fit flags of the dataset shown to the other selected datasets with the same unit of Z">Selected datasets</button>
+        <button type="button" id="clone-all" title="Copy the values and fit flags of the dataset shown to every dataset">All datasets</button>
+        <button type="button" id="clone-sel" title="Copy the values and fit flags of the dataset shown to the other selected datasets">Selected datasets</button>
       </div>
     </section>
     <section class="side-panel fitbar" id="sp-fit" role="tabpanel" aria-label="Fit options">

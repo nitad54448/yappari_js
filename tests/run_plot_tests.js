@@ -19,7 +19,7 @@ const sb = vm.createContext({ console, setTimeout(fn) { timers.set(++lastTimer, 
   document: { createElement: element, querySelectorAll: () => [], getElementById: () => null, querySelector(s) {
     if (!elements.has(s)) {
       elements.set(s, element());
-      if (/^#(zr|zi|mod|ph|nzi|mim|eps|sig)-(host|res)$/.test(s)) elements.get(s).clientWidth = elements.get(s).clientHeight = 0;   // not on screen yet, see show
+      if (/^#(zr|zi|mod|ph)-(host|res)$/.test(s)) elements.get(s).clientWidth = elements.get(s).clientHeight = 0;   // not on screen yet, see show
     }
     return elements.get(s);
   } },
@@ -55,7 +55,7 @@ function automatic(value) {
   flush();
 }
 // the plots of the 2D views, from top to bottom
-const PAIRS = { zr: ['zr', 'zrRes'], zi: ['zi', 'ziRes'], bode: ['mod', 'ph'], modulus: ['nzi', 'mim'], perm: ['eps', 'sig'] };
+const PAIRS = { zr: ['zr', 'zrRes'], zi: ['zi', 'ziRes'], bode: ['mod', 'ph'] };
 const TABS = Object.keys(PAIRS), ALL = ['nyq', ...TABS], pair = tab => (PAIRS[tab] || [tab]).map(k => Y.plots._plots[k]);
 // As in a browser, only the plots of the view shown have a size, and they are told about it (resize) after the redraw
 let hostSize = [600, 400];
@@ -262,97 +262,32 @@ test('the residual plot keeps the x range of Zr and Zi after a resize and after 
     Y.plots.seriesDialog(tab); assert(answer); aligned(m, r, tab + ' after Show or hide series');
   }
 });
-test('the −Zi, M″ view: peaks of an R‖C, units by normalization, contributions that add up, masking in the plot used last', () => {
+test('Zr and Zi: axes in Ω, measured σ as error bars, contributions that add up', () => {
   const R = 1e4, C = 1e-9, f = Array.from({ length: 121 }, (_, i) => Math.pow(10, 2 + i / 20)), w = f.map(v => 2 * Math.PI * v);
   const zr = w.map(v => R / (1 + (v * R * C) ** 2)), zi = w.map(v => -v * R * R * C / (1 + (v * R * C) ** 2));
   Y.state.setModel(Y.circuit.parse('R(RC)'));
   const d = Y.state.addDatasets([{ name: 'rc', f, zr, zi, sr: f.map(() => 2), si: f.map(() => 3) }])[0];
   Y.state.selectIds([d.id]); Object.assign(d.p, { R1: 50, R2: R, C1: C }); Y.state.setSetting('contrib', true); choose('data');
-  show('modulus');
-  const data = p => p.series.find(s => s.scaleRole === 'data'), top = s => { const m = Math.max(...s.y); return [m, s.x[Array.from(s.y).indexOf(m)]]; };
-  const [hz, fz] = top(data(P.nzi)), [hm, fm] = top(data(P.mim));
-  assert(Math.abs(hz / (R / 2) - 1) < 0.01, 'the peak of −Zi is R/2'); assert(Math.abs(hm * 2 * C - 1) < 0.01, 'the peak of ωZr is 1/(2C)');
-  assert.equal(fz, fm); assert.equal(P.mim.o.ylabel, 'M″/C₀ = ωZr /F⁻¹'); assert.equal(P.nzi.o.ylabel, '−Zi /Ω');
-  assert.equal(data(P.nzi).ey[0], 3); assert(Math.abs(data(P.mim).ey[5] / (2 * w[5]) - 1) < 1e-12);
-  for (const p of [P.nzi, P.mim]) {
+  const data = p => p.series.find(s => s.scaleRole === 'data');
+  for (const [tab, p, res, sigma, title] of [['zr', P.zr, P.zrRes, 2, 'Zr /Ω'], ['zi', P.zi, P.ziRes, 3, 'Zi /Ω']]) {
+    show(tab); assert.equal(p.o.ylabel, title); assert.equal(res.o.ylabel, title.replace(' /', ' − calc /')); assert.equal(data(p).ey[0], sigma);
     const parts = p.series.filter(s => String(s.group).startsWith('part')), fit = p.series.find(s => s.group === 'fit');
     assert.equal(parts.length, 2);
     fit.y.forEach((v, k) => assert(Math.abs(parts[0].y[k] + parts[1].y[k] - v) <= 1e-9 * Math.abs(v), 'the parts add up to the fit'));
+    assert(option('Contributions') && !option('Stacked contributions'));
   }
-  assert(option('Contributions') && !option('Stacked contributions'));
-  assert.equal(P.nzi.view.x0, P.mim.view.x0); assert.equal(P.nzi.view.x1, P.mim.view.x1);
-  // masking takes the rectangle of the plot used last
-  assert.equal(Y.plots.viewFor('modulus').kind, 'nzi');
-  P.mim.canvas.events.wheel({ clientX: 200, clientY: 200, deltaY: -100, preventDefault() {} }); flush();
-  const v = Y.plots.viewFor('modulus'); assert.equal(v.kind, 'mim');
-  assert.equal(Y.dataops.inView(d, 'mim', { x0: 0, x1: 1e9, y0: 0.99 * hm, y1: 1.01 * hm }).count > 0, true);
-  assert.equal(Y.dataops.inView(d, 'mim', { x0: 0, x1: 1e9, y0: 1.01 * hm, y1: 2 * hm }).count, 0);
-  automatic(true);
-  // resistivity: M″ = ωε0·Zr, no unit; Ω·cm²: ωZr; datasets of different units are marked
-  Y.state.normalize(d, { type: 'resist', k: 0.5, A: 0.1, L: 0.2 }); Y.bus.emit('data'); flush();
-  assert.equal(P.mim.o.ylabel, 'M″'); assert(Math.abs(top(data(P.mim))[0] / (8.8541878188e-14 * 0.5 / (2 * C)) - 1) < 0.01);
-  assert(/<br>M″ = [\d.e+-]+$/.test(P.mim.o.tooltip(data(P.mim), 5)), P.mim.o.tooltip(data(P.mim), 5));
-  Y.state.normalize(d, { type: 'area', k: 2, A: 2 }); Y.bus.emit('data'); flush();
-  assert.equal(P.mim.o.ylabel, 'M″/C₀ = ωZr /cm²·F⁻¹'); assert(/ωZr = [\d.e+-]+ cm²·F⁻¹$/.test(P.mim.o.tooltip(data(P.mim), 5)));
-  Y.state.addDatasets([{ name: 'plain', f, zr, zi }]); Y.state.selectIds(S.datasets.map(q => q.id)); flush();
-  assert.equal(P.mim.o.ylabel, 'M″ (mixed units)');
   Y.state.setSetting('contrib', false);
 });
-test('the ε′, σ′ view: values and units of an R‖C, propagated σ, points a log axis cannot show, one x range', () => {
-  const R = 1e4, C = 1e-9, f = Array.from({ length: 61 }, (_, i) => Math.pow(10, 2 + i / 10)), w = f.map(v => 2 * Math.PI * v);
-  const zr = w.map(v => R / (1 + (v * R * C) ** 2)), zi = w.map(v => -v * R * R * C / (1 + (v * R * C) ** 2));
-  const near = (a, b, what) => assert(Math.abs(a / b - 1) < 1e-9, what + ': ' + a + ' for ' + b);
-  Y.state.setModel(Y.circuit.parse('(RC)'));
-  const d = Y.state.addDatasets([{ name: 'rc2', f, zr, zi, sr: f.map(() => 2), si: f.map(() => 3) }])[0];
-  Y.state.selectIds([d.id]); Object.assign(d.p, { R1: R, C1: C }); Y.state.setSetting('contrib', true); choose('data'); automatic(true);
-  show('perm');
-  const data = p => p.series.find(s => s.ds && !s.masked), fit = p => p.series.find(s => s.group === 'fit'), note = elements.get('#plot-note');
-  for (const s of [data(P.eps), fit(P.eps)]) s.y.forEach(v => near(v, C, 'C′'));
-  for (const s of [data(P.sig), fit(P.sig)]) s.y.forEach(v => near(v, 1 / R, 'Y′'));
-  assert.equal(P.eps.o.ylabel, 'C′ /F'); assert.equal(P.sig.o.ylabel, 'Y′ /S'); assert.equal(note.textContent, '');
-  // σ against numerical derivatives of the plotted values
-  const k = 25, h = 1e-3;
-  for (const [p, kind] of [[P.eps, 'eps'], [P.sig, 'sig']]) {
-    const at = (a, b) => Y.dataops.coords({ f: [f[k]], zr: [zr[k] + a], zi: [zi[k] + b], unit: 'Ω', norm: null }, 0, kind)[1];
-    const dr = (at(h, 0) - at(-h, 0)) / (2 * h), di = (at(0, h) - at(0, -h)) / (2 * h);
-    assert(Math.abs(data(p).ey[k] / Math.hypot(2 * dr, 3 * di) - 1) < 1e-4, kind + ' σ');
-  }
-  // no contributions here: parts in series do not add in 1/Z
-  assert(!option('Contributions')); assert(![...P.eps.series, ...P.sig.series].some(s => String(s.group).startsWith('part')));
-  // inductive points at the end: left out of C′, counted in the note, and both plots keep the x range of all points
-  for (let i = 51; i < 61; i++) d.zi[i] = 5;
-  Y.bus.emit('data'); flush();
-  assert.equal(note.textContent, '10 points with C′ ≤ 0 not shown (log axis)');
-  const same = what => { assert.equal(P.eps.view.x0, P.sig.view.x0, what); assert.equal(P.eps.view.x1, P.sig.view.x1, what); assert(P.sig.view.x1 > Math.log10(f[60]), what); assert(P.eps.auto && P.sig.auto, what); };
-  same('shown');
-  P.eps.canvas.events.dblclick({ preventDefault() {} }); flush(); same('double-click on C′');
-  P.sig.canvas.events.dblclick({ preventDefault() {} }); flush(); same('double-click on Y′');
-  P.eps.resize(); same('resize');
-  assert.equal(Y.dataops.inView(d, 'eps', P.eps.dataView()).count, 51);
-  show('nyq'); assert.equal(note.textContent, ''); show('perm'); assert(note.textContent);      // the note follows the plot shown
-  // masking takes the plot used last
-  assert.equal(Y.plots.viewFor('perm').kind, 'eps');
-  P.sig.canvas.events.wheel({ clientX: 200, clientY: 200, deltaY: -100, preventDefault() {} }); flush();
-  assert.equal(Y.plots.viewFor('perm').kind, 'sig'); assert.equal(P.eps.view.x0, P.sig.view.x0); automatic(true);
-  // units
-  Y.state.normalize(d, { type: 'resist', k: 0.5, A: 0.1, L: 0.2 }); Y.bus.emit('data'); flush();
-  assert.equal(P.eps.o.ylabel, 'ε′'); assert.equal(P.sig.o.ylabel, 'σ′ /S·cm⁻¹');
-  near(data(P.eps).y[0], C / 0.5 / 8.8541878188e-14, 'ε′'); near(data(P.sig).y[0], 1 / (0.5 * R), 'σ′');
-  assert(/<br>ε′ = [\d.e+-]+$/.test(P.eps.o.tooltip(data(P.eps), 5))); assert(/<br>σ′ = [\d.e+-]+ S·cm⁻¹$/.test(P.sig.o.tooltip(data(P.sig), 5)));
-  Y.state.normalize(d, { type: 'area', k: 2, A: 2 }); Y.bus.emit('data'); flush();
-  assert.equal(P.eps.o.ylabel, 'C′ /F·cm⁻²'); assert.equal(P.sig.o.ylabel, 'Y′ /S·cm⁻²');
-  Y.state.setSetting('contrib', false);
-});
-test('the ε′, σ′ view keeps a zoom or pan through redraws, frames new data when Autoscale is off, and lines up masked points', () => {
+test('the |Z|, θ view keeps a zoom or pan through redraws, frames new data when Autoscale is off; masked points place both plots', () => {
   const f = [1, 10, 100, 1e3, 1e4], zr = [5, 4, 3, 2, 1], zi = [-1, -1, -1, 1, 1];
   const close = (a, b, what) => assert(Math.abs(a - b) < 1e-9, what + ': ' + a + ' for ' + b);
-  const lined = what => { close(P.eps.view.x0, P.sig.view.x0, what); close(P.eps.view.x1, P.sig.view.x1, what); };
+  const lined = what => { close(P.mod.view.x0, P.ph.view.x0, what); close(P.mod.view.x1, P.ph.view.x1, what); };
   Y.state.setModel(null);
   const d = Y.state.addDatasets([{ name: 'part inductive', f, zr, zi }])[0];
-  Y.state.selectIds([d.id]); choose('data'); show('perm');
+  Y.state.selectIds([d.id]); choose('data'); show('bode');
   const press = (p, key) => p.canvas.events.keydown({ key, preventDefault() {} });
   const wheel = p => p.canvas.events.wheel({ clientX: 300, clientY: 200, deltaY: -100, preventDefault() {} });
-  for (const p of [P.sig, P.eps]) for (const [what, act] of [['x key', () => press(p, 'x')], ['pan key', () => press(p, 'ArrowRight')], ['wheel', () => wheel(p)]]) {
+  for (const p of [P.ph, P.mod]) for (const [what, act] of [['x key', () => press(p, 'x')], ['pan key', () => press(p, 'ArrowRight')], ['wheel', () => wheel(p)]]) {
     automatic(true); lined('automatic'); const full = { ...p.view };
     act(); const want = { ...p.view };                       // as the action left it, before the redraw of the next frame
     assert(Math.abs(want.x0 - full.x0) > 0.01, what + ' moves the x axis');
@@ -362,10 +297,10 @@ test('the ε′, σ′ view keeps a zoom or pan through redraws, frames new data
   }
   // Autoscale off and nothing drawn before: both plots start with the range of all points
   automatic(false); Y.state.selectIds([]); flush(); Y.state.selectIds([d.id]); flush();
-  assert.equal(S.settings.plotAuto, false); lined('first view'); assert(P.eps.view.x1 > 4 && P.eps.view.x0 < 0, 'first view spans all points');
+  assert.equal(S.settings.plotAuto, false); lined('first view'); assert(P.mod.view.x1 > 4 && P.mod.view.x0 < 0, 'first view spans all points');
   // every point masked, no circuit: the masked points place both plots
   automatic(true); d.mask.fill(1); Y.bus.emit('data'); flush();
-  lined('all masked'); assert(P.eps.view.x1 > 4 && P.eps.view.x0 < 0, 'the view spans the masked points');
+  lined('all masked'); assert(P.mod.view.x1 > 4 && P.mod.view.x0 < 0, 'the view spans the masked points');
 });
 test('Zr, Zi and their residuals keep a zoom or pan made on either plot through redraws, and when the circuit is removed', () => {
   const f = [1, 10, 100, 1e3, 1e4], close = (a, b, what) => assert(Math.abs(a - b) < 1e-9, what + ': ' + a + ' for ' + b);
@@ -470,10 +405,22 @@ test('without a circuit, a zoom on the empty residual plot counts from its first
     for (const unit of ['rel', 'abs']) { Y.state.setSetting('resid', unit); flush(); assert.deepStrictEqual({ ...low.view }, want, 'empty residual plot, ' + unit); }
   }
 });
+test('a corrected unit of Z changes the numbers in Ω, not the titles, and the frame follows them, also after a zoom', () => {
+  const d = Y.state.addDatasets([{ name: 'arc', f: F, zr: F.map((v, k) => 100 - k), zi: F.map((v, k) => -1 - k), sr: F.map(() => 2), si: F.map(() => 3) }])[0], top = d.zr[0];
+  Y.state.selectIds([d.id]); flush();
+  for (const [unit, o, r] of [['kOhm.cm2', { A: 0.5 }, 2000], ['Ohm', {}, 1]]) for (const tab of ['nyq', 'zi']) {
+    show(tab); automatic(true); wheel(pair(tab)[0]); flush(); const old = views(tab), was = d.zr[0];
+    Y.state.correctReadUnit(d, Y.units.parse(unit), o); Y.plots.reframe(); Y.bus.emit('data'); flush();
+    equal(d.zr[0] / top, r, unit); equal(d.sr[0], 2 * r, unit); assert.equal(pair(tab)[0].o.ylabel, tab === 'nyq' ? '−Zi /Ω' : 'Zi /Ω');
+    if (d.zr[0] !== was) { assert.notDeepStrictEqual(views(tab), old); inFrame(tab, unit); }
+  }
+  const s = P.zi.series.find(q => q.ds && !q.masked), t = P.zi.o.tooltip(s, 5);
+  assert(/<br>Zr = 95 Ω, Zi = -6 Ω<br>\|Z\| = [\d.]+ Ω, θ = /.test(t), t); automatic(true); Y.state.removeDatasets([d.id]);
+});
 test('a plot without points neither widens the frequency range of its view nor undoes a zoom', () => {
   const [d] = Y.state.addDatasets([{ name: 'inductive, 100 kHz to 10 GHz', f: F.map(f => 1e6 * f), zr: F.map(() => 5), zi: F.map((f, k) => 1 + k) }]);
   Y.state.selectIds([d.id]); flush();
-  for (const [tab, i] of [['zr', 0], ['zi', 0], ['perm', 1]]) {                // the plot that has points
+  for (const [tab, i] of [['zr', 0], ['zi', 0]]) {                // the plot that has points
     show(tab); automatic(true); const p = pair(tab)[i]; assert.deepStrictEqual(pair(tab).map(q => q.hasPoints()), [i === 0, i === 1]);
     lined(tab, { x0: 5 - 0.2, x1: 10 + 0.2 }, 'automatic');
     wheel(p); const want = { ...p.view }; flush(); lined(tab, want, 'zoomed'); Y.bus.emit('stats'); flush(); lined(tab, want, 'zoomed, and a redraw');
@@ -482,10 +429,10 @@ test('a plot without points neither widens the frequency range of its view nor u
 // a project as Save project writes it: default limits, start values, nothing masked, and what a test gives for its datasets and for the rest
 function project(cdc, list, more) {
   const params = Y.circuit.compile(Y.circuit.parse(cdc)).params, each = fn => Object.fromEntries(params.map(p => [p.name, fn(Y.paramDefault(p.kind, p.pi))]));
-  return { format: 'yappari-js-project', version: 2, units: { f: 'Hz' }, settings: {}, elements: {}, model: { cdc, limits: each(d => ({ min: d.min, max: d.max })), shared: each(() => true) },
-           datasets: list.map(d => ({ norm: null, read: null, mask: Array.from(d.f, () => 0), sr: null, si: null, p: each(v => v.def), fit: each(v => v.fit), stats: null, ...d })), ...more };
+  return { format: 'yappari-js-project', version: 3, units: { f: 'Hz', Z: 'Ohm' }, settings: {}, elements: {}, model: { cdc, limits: each(d => ({ min: d.min, max: d.max })), shared: each(() => true) },
+           datasets: list.map(d => ({ read: null, mask: Array.from(d.f, () => 0), sr: null, si: null, p: each(v => v.def), fit: each(v => v.fit), stats: null, ...d })), ...more };
 }
-test('a view opens on the data selected: Autoscale turned off in another view, project opened and undone, C′ after inductive data', () => {
+test('a view opens on the data selected: Autoscale turned off in another view, project opened and undone', () => {
   circuit('R(RC)'); const a = add('small'), b = add('large', 1e5);
   Y.state.selectIds([a.id]); flush(); automatic(true); TABS.forEach(show);
   show('nyq'); Y.state.selectIds([b.id]); flush(); wheel(P.nyq); flush(); assert.equal(S.settings.plotAuto, false);
@@ -505,17 +452,13 @@ test('a view opens on the data selected: Autoscale turned off in another view, p
     automatic(true); assert(Math.abs(P.zrRes.view.y1 - old) > 1e6, 'other residuals'); Y.state.setParam('R1', 1e6); flush();
   }
   // every dataset replaced while Autoscale is off, and back
-  const c = add('tiny', 1e-4), doc = project('R(RC)', [{ name: 'from a file', unit: 'Ohm', f: F, zr: Array.from(c.zr), zi: Array.from(c.zi), p: { ...c.p } }], { settings: { plotAuto: false } });
+  const c = add('tiny', 1e-4), doc = project('R(RC)', [{ name: 'from a file', f: F, zr: Array.from(c.zr), zi: Array.from(c.zi), p: { ...c.p } }], { settings: { plotAuto: false } });
   Y.state.removeDatasets([c.id]); Y.state.selectIds([b.id]); flush(); automatic(false); TABS.forEach(show);
   Y.history.take('open project', { settings: true }); Y.state.loadProject(doc); flush();
   assert.equal(S.settings.plotAuto, false); assert.equal(Y.state.first().name, 'from a file');
   for (const tab of TABS) { show(tab); inFrame(tab, 'project opened'); }
   Y.history.undo(); flush(); assert.equal(Y.state.first().name, 'large');
   for (const tab of TABS) { show(tab); inFrame(tab, 'project undone'); }
-  // no point of the first data can be drawn on the log axis of C′
-  circuit(null); const l = add('inductive'); l.zi.forEach((v, k) => { l.zi[k] = -v; });
-  Y.state.selectIds([l.id]); show('perm'); automatic(true); automatic(false); assert(!P.eps.hasPoints());
-  Y.state.selectIds([Y.state.S.datasets.find(q => q.name === 'small').id]); flush(); inFrame('perm', 'after inductive data');
 });
 test('Undo and Restore before bring back the datasets, the selection and the dataset shown together: no event finds the ids of datasets that are gone', () => {
   const file = add('p');
@@ -525,7 +468,7 @@ test('Undo and Restore before bring back the datasets, the selection and the dat
   });
   for (const code of ['R(RC)', 'R(RQ)']) for (const [before, shown] of [[[], ''], [['a'], 'a'], [['a', 'c'], 'a'], [['a', 'c'], 'c']]) for (const then of [0, 1, 4]) for (const how of ['undo', 'restore']) {
     const what = how + ', ' + before.length + ' selected before a project with ' + code + ' was opened (' + (shown || 'none') + ' shown), ' + then + ' when it was undone';
-    const doc = project(code, [1, 2, 3, 4].map(n => ({ name: 'p' + n, unit: 'Ohm', f: F, zr: [...file.zr], zi: [...file.zi] })));      // the same circuit, with other limits, or another one
+    const doc = project(code, [1, 2, 3, 4].map(n => ({ name: 'p' + n, f: F, zr: [...file.zr], zi: [...file.zi] })));      // the same circuit, with other limits, or another one
     Y.state.clearAll(); circuit('R(RC)'); ['c', 'b', 'a'].forEach(n => add(n)); Y.state.setLimit('R1', 'max', 20);
     Y.state.selectIds(S.datasets.filter(d => before.includes(d.name)).map(d => d.id)); assert.equal(names(), before.join());
     if (shown === 'c') Y.state.setFocus(S.datasets[2].id);                       // → in Parameters
@@ -542,7 +485,7 @@ test('Undo and Restore before bring back the datasets, the selection and the dat
 });
 test('Restore before also brings back the settings and the start values that later actions replaced, as repeated Undo does', () => {
   const now = () => [S.settings.method, S.settings.phase, 'R ' + Y.paramDefault('R', 0).def, S.model.cdc, S.datasets.map(d => d.name).join('+')].join(', ');
-  const p = add('p'), doc = project('R(RQ)', [{ name: 'p', unit: 'Ohm', f: F, zr: [...p.zr], zi: [...p.zi] }], { settings: { method: 'NM', phase: 'rad' }, elements: { R: [{ def: 5 }] } });
+  const p = add('p'), doc = project('R(RQ)', [{ name: 'p', f: F, zr: [...p.zr], zi: [...p.zi] }], { settings: { method: 'NM', phase: 'rad' }, elements: { R: [{ def: 5 }] } });
   const own = { settings: JSON.stringify(S.settings), elements: Y.elementOverrides }, was = [], ids = [];
   Y.state.clearAll(); circuit('R(RC)'); add('a'); Y.state.setSetting('method', 'LMB');
   for (const [label, opts, act] of [['noise', {}, () => add('n')], ['start values of R', { elements: true }, () => { Y.elementOverrides = { R: [{ def: 150 }] }; }],
@@ -622,8 +565,8 @@ test('masking takes the rectangle of the plot used last, also that of the residu
     wheel(low, 1); circuit(null); assert.equal(taken(tab)[0], tab, 'no residuals without a circuit'); circuit('R(RC)');
   }
   Y.state.setSetting('resid', 'abs'); flush();
-  for (const tab of ['bode', 'modulus', 'perm']) {
-    const [up, low] = pair(tab), kinds = tab === 'bode' ? ['mod', 'phase'] : PAIRS[tab];
+  {
+    const tab = 'bode', [up, low] = pair(tab), kinds = ['mod', 'phase'];
     show(tab); automatic(true); wheel(low); flush(); assert.equal(taken(tab)[0], kinds[1]);
     const [x, y] = legend(up, 'fit');
     click(up, x, y); flush(); assert(up.hidden.has('fit') && low.hidden.has('fit')); assert.equal(taken(tab)[0], kinds[1], tab + ' after a click on the legend');
@@ -649,7 +592,7 @@ test('the list of the 3D view follows the setting, and an empty view says why', 
   const none = add('emptied'); Y.dataops.removePoints(none, none.f.map(() => 1)); assert.equal(none.f.length, 0);
   Y.state.selectIds([none.id]); flush(); assert(/The selected datasets have no points\. Select other datasets\./.test(label()), label());
   circuit('R(RC)'); for (const tab of ALL) { show(tab); const t = pair(tab)[0].canvas.attrs['aria-label']; assert(/ plot\. The selected datasets have no points\. Select other datasets\. /.test(t), t); }
-  said.length = 0; press(pair('perm')[0], 'l'); assert.deepStrictEqual(said, ['The selected datasets have no points. Select other datasets.'], 'no series to list');
+  said.length = 0; press(pair('bode')[0], 'l'); assert.deepStrictEqual(said, ['The selected datasets have no points. Select other datasets.'], 'no series to list');
   // a dataset with points that "Datasets drawn at most" leaves out
   const left = 'The datasets drawn have no points to show. Raise “Datasets drawn at most” (Settings tab, Plots), or select other datasets.';
   Y.state.selectIds([none.id, d.id]); Y.state.setSetting('maxPlots', 1); flush(); assert.deepStrictEqual([...Y.plots.plotted()].map(q => q.name), ['emptied']);
@@ -712,8 +655,6 @@ test('a view left with Autoscale on, and not zoomed, takes the limits of what it
     Y.state.selectIds([a.id]); flush(); later(tab, other, 'other data, chosen in ' + other, () => Y.state.selectIds([b.id])); inFrame(tab, 'other data, chosen in ' + other);
   }
   for (const tab of ['zr', 'zi']) { Y.state.selectIds([a.id]); flush(); later(tab, 'nyq', 'another model', () => Y.state.setParam('R2', 200)); Y.state.setParam('R2', 100); }
-  // inductive points, masked and with no point in C′, are unmasked: Y′ shows them
-  for (let k = 33; k < 41; k++) { a.zi[k] = 5; a.zr[k] = 1; a.mask[k] = 1; } circuit(null); Y.state.selectIds([a.id]); flush(); later('perm', 'zr', 'inductive points unmasked', () => { a.mask.fill(0); Y.bus.emit('data'); });
   // a scale source chosen in the view, held until then
   circuit('R(RC)'); Y.state.selectIds([b.id]); Y.state.setParam('R2', 1e9); flush();
   for (const tab of ALL) {
@@ -781,15 +722,6 @@ test('a zoom outlasts Autoscale turned on and off again in another view, unless 
     const was = away(tab, 'nyq', () => Y.state.setSetting('resid', 'rel')), [up, low] = pair(tab);
     assert.deepStrictEqual({ ...up.view }, was[0], tab); lined(tab, was[0], 'residuals in %'); fitted(low, tab + ' residuals in %'); Y.state.setSetting('resid', 'abs'); flush();
   }
-  // inductive data have no point in C′: Y′ below it tells whether the data are others, and so do points that C′ gets
-  const l = add('inductive'), sign = () => { l.zi.forEach((v, k) => { l.zi[k] = -v; }); data(); }; circuit(null); sign(); Y.state.selectIds([l.id]); flush();
-  for (const [what, change] of [['nothing changed', () => {}], ['the first points masked', () => { l.mask.fill(1, 0, 8); data(); }]]) { const held = away('perm', 'zr', change); assert(!P.eps.hasPoints()); limitsAre('perm', held, 'inductive data, ' + what); }
-  l.mask.fill(0); data(); flush(); circuit('R(RC)'); const held = away('perm', 'zr', () => Y.state.setParam('R2', 200)); assert(P.eps.hasPoints()); limitsAre('perm', held, 'inductive data, with the model alone in C′'); circuit(null);
-  Y.state.selectIds([a.id]); show('perm'); automatic(true); wheel(P.eps); flush(); const others = views('perm'); Y.state.selectIds([l.id]); flush();
-  show('zr'); automatic(true); automatic(false); show('perm'); assert(!P.eps.hasPoints()); limitsAre('perm', others, 'inductive data chosen after the zoom, seen in Y′');
-  for (const [what, change] of [['the sign of Zi changed', sign], ['the first points deleted', () => { Y.dataops.removePoints(l, F.map((f, k) => k < 8 ? 1 : 0)); data(); }]]) {
-    away('perm', 'zr', change); const v = views('perm'); automatic(true); limitsAre('perm', v, 'inductive data, ' + what); if (P.eps.hasPoints()) sign();
-  }
   circuit('R(RC)');
 });
 test('after an empty selection each view shows the datasets selected next, and keeps its zoom when they are the same', () => {
@@ -851,7 +783,7 @@ test('a click on the legend, and a double-click, set the limits of both plots; w
 });
 test('a redraw, a resize and a click on the legend draw each plot once, and the point under the mouse keeps its tooltip', () => {
   const d = add('hovered'), n = fn => { draws = 0; fn(); return draws; };
-  for (let k = 33; k < 41; k++) d.zi[k] = 5;                                  // inductive at the end: C′ alone spans fewer decades than Y′
+  for (let k = 33; k < 41; k++) d.zi[k] = 5;                                  // inductive at the end
   Y.state.selectIds([d.id]); flush();
   for (const on of [true, false]) for (const tab of TABS) {
     const [up, low] = pair(tab); show(tab); automatic(on);

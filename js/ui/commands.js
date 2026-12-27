@@ -84,14 +84,47 @@ Y.cmd = (function () {
     return list.length > 3 ? s + ' …' : s;
   }
 
-  // "Ω (3), Ω·cm² (14)": the units of Z of these datasets, with their numbers when they differ
-  function unitCount(list) {
-    var n = Y.units.Z.map(function (u) { return { u: u, n: list.filter(function (d) { return Y.state.zUnit(d) === u; }).length }; }).filter(function (x) { return x.n; });
-    return n.map(function (x) { return x.u + (n.length > 1 ? ' (' + x.n + ')' : ''); }).join(', ');
+  // the electrode area and the thickness must be usable numbers, also by how much they multiply Z (1e200, or an area of 1e300, would make
+  // Z or a parameter 0 or infinite). '' or what is wrong
+  function factorProblem(by) {
+    return by > 1e-60 && by < 1e60 ? '' : 'These numbers would multiply Z by ' + by.toExponential(1) + ', so nothing was changed. Check the factor, the area and the thickness.';
+  }
+  // Z of raw datasets (from the readers, or from a project of version 1.78) in Ω·cm² or Ω·cm becomes Ω: one question for all datasets in the same
+  // unit, with the electrode area and the thickness that the file names (norm, in files of Save data of version 1.78). cancel: what Cancel does.
+  // Gives the datasets left as they were, because the question was cancelled.
+  async function toOhm(raws, cancel) {
+    var left = [], groups = [];
+    raws.forEach(function (d) {
+      if (!Y.state.geometry(d.unit).length) return;
+      var own = !!(d.norm && d.norm.A), g = groups.filter(function (x) { return x.unit === d.unit && x.own === own; })[0];
+      if (!g) groups.push(g = { unit: d.unit, own: own, list: [] });
+      g.list.push(d);
+    });
+    for (var i = 0; i < groups.length; i++) {
+      var g = groups[i], list = g.list, n0 = g.own ? list[0].norm : {}, long = g.unit === 'Ω·cm', names = list.map(function (d) { return (d.given && d.given.z) || g.unit; });
+      var name = names.every(function (u) { return u === names[0]; }) ? names[0] : g.unit;      // kΩ·cm² beside Ω·cm²: Ω·cm²
+      var differ = g.own && list.some(function (d) { return d.norm.A !== n0.A || d.norm.L !== n0.L; }), what = long ? 'the electrode area and the thickness' : 'the electrode area';
+      var fields = (differ ? [{ key: 'how', label: 'Area' + (long ? ' and thickness' : ''), type: 'select', value: 'own', options: [['own', 'Those in the file (they differ)'], ['one', 'The same for all']] }] : []).concat(
+        [{ key: 'A', label: 'Electrode area A /cm²', type: 'number', positive: true, value: differ ? '' : n0.A, when: differ ? 'how:one' : '', hint: long ? 'Z in Ω = Z in Ω·cm × L / A' : 'Z in Ω = Z in Ω·cm² / A' }],
+        long ? [{ key: 'L', label: 'Thickness L /cm', type: 'number', positive: true, value: differ ? '' : n0.L, when: differ ? 'how:one' : '', hint: 'Sample thickness between the electrodes' }] : []);
+      var v = await ui.prompt('Convert Z to Ω', fields, 'Convert', 'Z of ' + (list.length > 1 ? plural(list.length, 'dataset') + ' (' + ui.esc(listNames(list)) + ')' : ui.esc(list[0].name)) + ' is in ' + ui.esc(name) +
+        ', and the program works in Ω. Give ' + what + (g.own && !differ ? ', or keep ' + (long ? 'those' : 'the one') + ' of the file' : '') + '. ' + cancel);
+      var geo = v && v.how !== 'own' ? v : null, wrong = '';
+      if (v) list.forEach(function (d) { var o = geo || d.norm; wrong = wrong || factorProblem((long ? o.L : 1) / o.A); });
+      if (wrong) ui.toast(wrong, 'err');
+      if (!v || wrong) left = left.concat(list);
+      else list.forEach(function (d) { Y.state.toOhm(d, geo || d.norm); });
+    }
+    return left;
+  }
+  // "a, b, c were not read, as ..." for the datasets that toOhm left
+  function leftText(list, done) {
+    var long = list.some(function (d) { return d.unit === 'Ω·cm'; }), units = Y.units.Z.filter(function (u) { return list.some(function (d) { return d.unit === u; }); });
+    return listNames(list) + ' ' + (list.length > 1 ? 'were' : 'was') + ' ' + done + ', as Z is in ' + units.join(' and ') + ' and no electrode area' + (long ? ' and thickness were' : ' was') + ' given to convert it to Ω.';
   }
   // What the message about a reading says of the units: that of Z, and of f when it is not Hz, with the unit named in the file when it is
   // another one, or that the file names none that can be used (Z then counts as Ω, f as Hz) and, when only some do not, for which datasets.
-  // list: datasets from the readers (unit, given).
+  // list: datasets from the readers (unit, given), in Ω (toOhm), or, in the preview of a definition, as read.
   function unitsRead(list) {
     var z = [], f = [], noF = list.filter(function (d) { return !d.given.f; }), noP = list.filter(function (d) { return d.degrees; }), rad = list.filter(function (d) { return d.radians; }), why = ', as ' + (list.length > 1 ? 'no usable unit is named' : 'the file names no usable unit');
     function forSome(l, named) {
@@ -107,6 +140,10 @@ Y.cmd = (function () {
       (rad.length ? ' The phase was read in radians, as LabOne writes it' + forSome(rad, true) + '.' : '');
     if (noF.length === list.length && z.length === 1 && !z[0].t)
       return noP.length === list.length ? ' Z read as Ω, f as Hz and the phase in degrees' + why + '.' : ' Z read as Ω and f as Hz' + why + '.' + phase;
+    z.forEach(function (x) {                               // the area and the thickness that made it Ω
+      var geo = x.l.map(function (d) { return Y.state.geoText(d.read); });
+      if (geo[0]) x.t = x.t.replace(/\)$/, ',' + (geo.every(function (t) { return t === geo[0]; }) ? geo[0] : ' each with its own area') + ')');
+    });
     return ' Z ' + z.map(function (x) { return x.t ? x.t + forSome(x.l) : 'read as Ω' + forSome(x.l, true) + why + ' for it'; }).join('; ') + '.' +
       (f.length ? ' f converted from ' + f.join(', ') + '.' : '') + (noF.length ? ' f read as Hz' + forSome(noF, true) + why + ' for it.' : '') + phase;
   }
@@ -123,8 +160,6 @@ Y.cmd = (function () {
     lines.forEach(function (m) { ui.toast(m[0], m[1]); });
     if (lines.length > 1) ui.status(lines.length + ' messages about this reading, see Log. The last: ' + last[0], last[1]);
   }
-  // one: the unit of Z that all datasets had before (null when they differed). Said when datasets with different units first meet.
-  function nowMixed(one) { return one && !Y.state.zUnitOf(S.datasets) ? ' The datasets now have different units of Z: see Units in Help.' : ''; }
 
   // kind: three | table | zview | versa | custom (with def) | project | auto (File, Auto and files dropped on the window).
   // With auto, an XML definition dropped together with data files is used to read them; otherwise the format of each
@@ -163,31 +198,36 @@ Y.cmd = (function () {
       } else if (data.length) await detectionPresets();
       items = data;
     }
-    var all = [], nFiles = 0, skipped = [], warnings = [], formats = [], lines = [];
+    var all = [], reads = [], skipped = [], warnings = [], formats = [], lines = [];
     items.forEach(function (it) {
       try {
         var got = kind === 'custom' ? Y.readers.custom(it.text, it.name, def) : READ[kind](it.text, it.name);
-        if (got.format && formats.indexOf(got.format) < 0) formats.push(got.format);
-        // a custom definition says itself which lines it skipped
-        if (got.skipped && !(got.warnings || []).some(function (w) { return /^Skipped \d/.test(w); })) skipped.push(it.name + ' (' + got.skipped + ')');
-        (got.warnings || []).forEach(function (w) { warnings.push({ file: it.name, text: w }); });
+        reads.push({ name: it.name, got: got });
         got.forEach(function (d) { all.push(d); });
-        nFiles++;
       } catch (e) {                                        // the readers begin with the name of the file, without its extension
         var own = Y.readers.baseName(it.name) + ': ', m = String((e && e.message) || e);
         refuse(it.name, m.indexOf(own) === 0 ? m.slice(own.length) : m);
       }
     });
+    var left = await toOhm(all, 'Cancel leaves out what is in this unit.');
+    all = all.filter(function (d) { return left.indexOf(d) < 0; });
+    reads = reads.filter(function (r) { return r.got.some(function (d) { return left.indexOf(d) < 0; }); });      // nothing is told of a file left out as a whole
+    reads.forEach(function (r) {
+      var got = r.got, w = got.warnings || [];
+      if (got.format && formats.indexOf(got.format) < 0) formats.push(got.format);
+      // a custom definition says itself which lines it skipped
+      if (got.skipped && !w.some(function (t) { return /^Skipped \d/.test(t); })) skipped.push(r.name + ' (' + got.skipped + ')');
+      w.forEach(function (t) { warnings.push({ file: r.name, text: t }); });
+    });
     if (all.length) {
       if (!idle()) return;
-      snapshot('reading ' + plural(nFiles, 'file'));
-      var one = Y.state.zUnitOf(S.datasets);                // null: the datasets already had different units
+      snapshot('reading ' + plural(reads.length, 'file'));
       Y.state.addDatasets(all);
       var pts = all.reduce(function (a, d) { return a + d.f.length; }, 0);
-      lines.push(['Read ' + plural(all.length, 'dataset') + ' (' + plural(pts, 'point') + ') from ' + plural(nFiles, 'file') + ': ' + listNames(all) + '.' + unitsRead(all) +
+      lines.push(['Read ' + plural(all.length, 'dataset') + ' (' + plural(pts, 'point') + ') from ' + plural(reads.length, 'file') + ': ' + listNames(all) + '.' + unitsRead(all) +
         (formats.length ? ' Format: ' + formats.join(', ') + '.' : ''), 'ok']);             // the first message: it takes the Restore before button
-      if (one && !Y.state.zUnitOf(S.datasets)) lines.push(['The datasets now have different units of Z: ' + unitCount(S.datasets) + '. They are drawn together as numbers, but values are not copied or averaged between them, and a global fit cannot share R, C, L, Q or Aw. See Units in Help.', 'warn']);
     }
+    if (left.length) lines.push([leftText(left, 'not read') + ' Read the file again to give ' + (left.some(function (d) { return d.unit === 'Ω·cm'; }) ? 'them' : 'it') + '.', 'warn']);
     if (skipped.length) lines.push(['Rows without a frequency above 0, or with a missing or non-numeric value, were skipped: ' + skipped.join(', ') + '.', 'warn']);
     tell(lines.concat(warningLines(warnings), refused));
   }
@@ -211,18 +251,23 @@ Y.cmd = (function () {
     }
     var pj = Y.state.prepareProject(doc);                 // throws on a bad file; nothing has changed yet
     if (S.datasets.length && !(await ui.confirm('Opening a project replaces the ' + plural(S.datasets.length, 'dataset') + ' in memory, the circuit with its limits, the settings and the start values of new elements.', 'Open project', false, 'Open project'))) return;
+    var left = await toOhm(pj.raws, 'Cancel does not open the project.');
+    if (left.length) { ui.toast('The project was not opened: ' + leftText(left, 'not converted') + ' Open it again to give ' + (left.some(function (d) { return d.unit === 'Ω·cm'; }) ? 'them' : 'it') + '.', 'warn'); return; }
     if (!idle()) return;
     snapshot('opening a project', { settings: true, project: true });
     Y.state.commitProject(pj);
     ui.logLoad(pj.log, 'Log saved with the project, ' + plural(pj.log.length, 'line') + ' (newest first):');
+    if (pj.noUnits) ui.log('The project was saved by an older version of the program and names no units, so its Z was taken as Ω. If it is in another unit, set it in Data, Correct unit of Z.', 'warn');
+    if (pj.normalized.length) ui.log('The project had ' + plural(pj.normalized.length, 'dataset') + ' normalized to Ω·cm² or Ω·cm: ' + listNames(pj.normalized.map(function (n) { return { name: n }; })) + '. Z and the parameters were converted back to Ω.', 'warn');
+    if (pj.reset.length) ui.log('The limits of ' + pj.reset.join(', ') + ' in the project were set for Z in another unit than Ω, so the default limits are used. Set yours again in Settings.', 'warn');
     if (pj.left) ui.log('Settings of the project that were not used, as this program does not know them or their values are not valid: ' + pj.left + '.', 'warn');
-    ui.toast('Opened a project with ' + plural(S.datasets.length, 'dataset') + (S.model.cdc ? ', the circuit ' + S.model.cdc : '') + ' and its settings' + (S.datasets.length ? '. Z in ' + unitCount(S.datasets) : '') +
+    ui.toast('Opened a project with ' + plural(S.datasets.length, 'dataset') + (S.model.cdc ? ', the circuit ' + S.model.cdc : '') + ' and its settings' +
       (pj.saved ? '. Saved ' + pj.saved + (pj.program ? ' by Yappari JS ' + pj.program.split(',')[0] : '') : '') + '.', 'ok');
   }
 
   // the units offered for a column of f or Z, by the name written in definitions; any other unit that Y.units reads is kept when a definition has it
   function unitOptions(names) { return names.map(function (n) { return [n, Y.units.parse(n).name]; }); }
-  var Z_UNITS = ['Ohm', 'kOhm', 'MOhm', 'mOhm', 'Ohm.cm2', 'kOhm.cm2', 'MOhm.cm2', 'mOhm.cm2', 'Ohm.m2', 'Ohm.cm', 'kOhm.cm', 'MOhm.cm', 'mOhm.cm', 'Ohm.m'];
+  var Z_UNITS = ['Ohm', 'kOhm', 'MOhm', 'mOhm', 'uOhm', 'Ohm.cm2', 'kOhm.cm2', 'MOhm.cm2', 'mOhm.cm2', 'Ohm.m2', 'Ohm.cm', 'kOhm.cm', 'MOhm.cm', 'mOhm.cm', 'Ohm.m'];
 
   // Native XML version 3. Keep every supported setting visible and round-trippable.
   var DEF_FIELDS = [
@@ -390,17 +435,6 @@ Y.cmd = (function () {
   }
 
   // ---------------------------------------------------------------- fitting
-  // Limits are plain numbers, used in the unit of each dataset: said when the user set them for another one. fitted(ds, name): the
-  // parameters that this fit changes. Gives the sentence for the message with the result, as a line of the Log is not seen at once.
-  function warnLimitUnits(list, fitted) {
-    if (S.settings.method === 'LM') return '';           // it uses no limits
-    var found = Y.state.foreignLimits(list, fitted), names = [];
-    found.forEach(function (x) {
-      names = names.concat(x.names);
-      ui.log('The limits of ' + x.names.join(', ') + ' were set for Z in ' + x.unit + '. The same numbers are used here for Z in ' + unitCount(x.others) + ': check them in Settings.', 'warn');
-    });
-    return names.length ? ' Limits set for another unit of Z: ' + names.join(', ') + ' (see Log).' : '';
-  }
   async function fitSelected() {
     if (!idle() || !haveModel() || !haveSel()) return;
     var list = sel(), names = Y.state.names();
@@ -409,9 +443,7 @@ Y.cmd = (function () {
     }
     var b = Y.state.bounds(), cdc = S.model.cdc, jobs = list.map(function (ds) { return Y.state.jobFor(ds, b); });
     var nSig = jobs.filter(function (j) { return j.sr; }).length;
-    var ticked = function (ds, n) { return ds.fit[n]; };
-    warnOutside(list, ticked);
-    var otherUnit = warnLimitUnits(list, ticked);
+    warnOutside(list, function (ds, n) { return ds.fit[n]; });
     var snapId = snapshot('fit of ' + plural(list.length, 'dataset'));
     Y.history.takePending();
     var t0 = performance.now(), last = 0, nOk = 0, nMax = 0, nStall = 0, nOther = 0, nBad = 0, nLim = 0, results, job = null;
@@ -448,7 +480,7 @@ Y.cmd = (function () {
       var r = results[0];
       if (r.ok) {
         ui.toast('Fit of ' + list[0].name + ': χ²red ' + fmt(r.chi2red) + Y.state.chiUnit(list[0]) + ', R² ' + (Number.isFinite(r.r2) ? r.r2.toFixed(6) : '—') + ', ' +
-          plural(r.iter, 'iteration') + ', ' + r.msg + (nSig ? ', weights 1/σ² (' + jobs[0].sigma + ')' : '') + '.' + otherUnit, Y.fit.status(r.msg), false, snapId);
+          plural(r.iter, 'iteration') + ', ' + r.msg + (nSig ? ', weights 1/σ² (' + jobs[0].sigma + ')' : '') + '.', Y.fit.status(r.msg), false, snapId);
       } else {
         ui.toast('Fit of ' + list[0].name + ' failed: ' + (r.msg || 'unknown error') + '.', 'err', false, snapId);
       }
@@ -459,7 +491,7 @@ Y.cmd = (function () {
         (nOther ? ', ' + nOther + ' ended otherwise (singular system, or all fitted parameters at their limits)' : '') +
         (nBad ? ', ' + nBad + ' failed' : '') +
         (S.settings.useSigma ? '; measured σ used for ' + nSig + ' of them' : '') + '.' +
-        (stopped && n < list.length ? ' The ' + (list.length - n) + ' not fitted keep their values.' : '') + otherUnit, stopped || nBad || nMax || nStall || nOther || nLim ? 'warn' : 'ok', false, snapId);
+        (stopped && n < list.length ? ' The ' + (list.length - n) + ' not fitted keep their values.' : ''), stopped || nBad || nMax || nStall || nOther || nLim ? 'warn' : 'ok', false, snapId);
     }
   }
 
@@ -470,17 +502,6 @@ Y.cmd = (function () {
     } else running.cancel();                           // fitSelected reports what was fitted before the stop
   }
 
-  // Why these datasets cannot be fitted together ('' when they can). A shared parameter is one value for all, so R, C, L ... need one
-  // unit of Z (n and τ do not); and with the weights 1 and 1/|Z| χ² has a unit of its own, so its terms cannot be added.
-  function globalUnits(list, names, fit, shared) {
-    if (Y.state.zUnitOf(list)) return '';
-    var p = names.filter(function (n, j) { return fit[j] && shared[j] && Y.units.dependsOnZ(Y.state.baseUnit(n)); }), w = S.settings.weight;
-    var why = 'The selected datasets have different units of Z, ' + unitCount(list) + '. ';
-    if (p.length) return why + 'A shared parameter (' + p.join(', ') + ') would have a different unit in each. Bring them to one unit (Data, Normalize), or make every such parameter local.';
-    if (w !== 'mod2' && !list.every(function (ds) { return Y.state.fitData(ds).sr; })) return why + 'With this weight their contributions to χ² cannot be added. Choose the weight 1/|Z|² in Fit options, or bring them to one unit (Data, Normalize).';
-    return '';
-  }
-
   async function globalFit() {
     if (!idle() || !haveModel() || !haveSel(2)) return;
     // the dataset shown in the Parameters panel gives the fit ticks and the start values of the shared parameters
@@ -488,8 +509,6 @@ Y.cmd = (function () {
     var fit = Uint8Array.from(names, function (n) { return first.fit[n] ? 1 : 0; });
     var shared = Uint8Array.from(names, function (n) { return S.model.shared[n] ? 1 : 0; });
     if (!fit.some(function (v) { return v; })) { ui.toast('Tick "fit" next to at least one parameter of ' + first.name + '.', 'warn'); return; }
-    var why = globalUnits(list, names, fit, shared);
-    if (why) { ui.toast(why, 'err'); return; }
     // the global fit fits the parameters ticked in the first dataset: say so when the others disagree
     var mixed = names.filter(function (n) { return list.some(function (ds) { return !!ds.fit[n] !== !!first.fit[n]; }); });
     if (mixed.length) {
@@ -501,8 +520,6 @@ Y.cmd = (function () {
       fit = Uint8Array.from(names, function (n) { return first.fit[n] ? 1 : 0; });
       shared = Uint8Array.from(names, function (n) { return S.model.shared[n] ? 1 : 0; });
       if (!fit.some(function (v) { return v; })) { ui.toast('Tick "fit" next to at least one parameter of ' + first.name + '.', 'warn'); return; }
-      why = globalUnits(list, names, fit, shared);
-      if (why) { ui.toast(why, 'err'); return; }
     }
     var sets = list.map(function (ds) { return Object.assign({ id: ds.id, p: Y.state.vector(ds) }, Y.state.unmasked(ds)); });
     // One χ² for all datasets: measured σ are used only when every dataset has them. With some datasets weighted by
@@ -512,9 +529,7 @@ Y.cmd = (function () {
     var job = { cdc: S.model.cdc, fit: fit, shared: shared, lo: b.lo, hi: b.hi, weight: S.settings.weight,
                 method: S.settings.method === 'LM' ? 'LM' : 'LMB', maxIter: S.settings.maxIter, tol: S.settings.tol,
                 sets: sets };
-    var ticked = function (ds, n) { return first.fit[n]; };                          // those of the dataset shown, for all
-    warnOutside(list, ticked);
-    var otherUnit = warnLimitUnits(list, ticked);
+    warnOutside(list, function (ds, n) { return first.fit[n]; });                    // those of the dataset shown, for all
     Y.state.setBusy(true);
     ui.progress(0, -1);
     ui.toast('Global fit of ' + plural(list.length, 'dataset') + (S.settings.method !== job.method ? ' (with ' + job.method + ')' : '') + ' running…', 'info');
@@ -547,7 +562,7 @@ Y.cmd = (function () {
     Y.bus.emit('stats'); Y.bus.emit('params', {});
     ui.toast('Global fit of ' + plural(list.length, 'dataset') + ': ' + res.nShared + ' shared and ' + res.nLocal + ' local parameters, χ²red ' +
       fmt(res.chi2red) + Y.state.chiUnit(first) + ', ' + plural(res.iter, 'iteration') + ', ' + res.msg + (atLimit.length ? Y.fit.LIMIT_NOTE + atLimit.join(', ') : '') + '. Fit flags of ' + first.name + ' used for all.' +
-      (mixedSigma ? ' Measured σ were not used: only ' + nSig + ' of the ' + sets.length + ' datasets have them, so the weight of Settings applied to all.' : '') + otherUnit,
+      (mixedSigma ? ' Measured σ were not used: only ' + nSig + ' of the ' + sets.length + ' datasets have them, so the weight of Settings applied to all.' : ''),
       mixedSigma || atLimit.length ? 'warn' : Y.fit.status(res.msg));
   }
 
@@ -555,18 +570,9 @@ Y.cmd = (function () {
     if (!idle() || !haveModel() || !haveSel()) return;
     var from = Y.state.first(), others = (all ? S.datasets : sel()).filter(function (ds) { return ds !== from; });
     if (!others.length) { ui.toast('There is no other ' + (all ? '' : 'selected ') + 'dataset to copy the parameters of ' + from.name + ' to.', 'warn'); return; }
-    // values in Ω·cm² would be wrong in a dataset in Ω: datasets with another unit of Z are left out
-    var u0 = Y.state.zUnit(from), same = others.filter(function (d) { return Y.state.zUnit(d) === u0; });
-    var left = others.filter(function (d) { return same.indexOf(d) < 0; });
-    if (!same.length) {
-      ui.toast('The parameters of ' + from.name + ' were not copied: Z is in ' + u0 + ' there and in ' + unitCount(left) + ' in the other datasets. Bring them to one unit (Data, Normalize) first.', 'err');
-      return;
-    }
     snapshot('clone parameters');
-    Y.state.copyParams(from, [from].concat(same));
-    ui.toast('Copied the parameters of ' + from.name + ' to ' + plural(same.length, 'other dataset') + '.' +
-      (left.length ? ' Left out ' + plural(left.length, 'dataset') + ' with another unit of Z than ' + u0 + ': ' +
-        left.slice(0, 5).map(function (d) { return d.name; }).join(', ') + (left.length > 5 ? ', …' : '') + '.' : ''), left.length ? 'warn' : 'ok');
+    Y.state.copyParams(from, [from].concat(others));
+    ui.toast('Copied the parameters of ' + from.name + ' to ' + plural(others.length, 'other dataset') + '.', 'ok');
   }
 
   // ---------------------------------------------------------------- points and datasets
@@ -717,71 +723,45 @@ Y.cmd = (function () {
     return v;
   }
 
-  // Unit and normalization of Z, per dataset. The unit in which the numbers of the file count can be corrected, any number of times (a
-  // file that names none is read as Ω); then none, a correction factor or, for values in Ω, the electrode area (Ω·cm²) or the resistivity (Ω·cm).
-  // Datasets that are normalized in different ways can keep that, so their unit is corrected without a loss of their areas.
-  async function correction() {
+  // The unit of Z, per dataset. Z is in Ω whatever is chosen here: this is the unit in which the numbers of the file count (a file that names none is
+  // read as Ω), with the electrode area and the thickness when that is Ω·cm² or Ω·cm, and a correction factor. It can be done any number of times, as
+  // ds.read remembers how the values were read. A part in which the datasets differ can stay as it is in each.
+  async function correctUnit() {
     if (!idle() || !haveSel()) return;
-    function key() { return sel().map(function (d) { return [d.id, Y.state.zUnit(d), JSON.stringify(d.norm)].join(); }).join('|'); }
-    function same(a, b) { return !a && !b || !!a && !!b && a.type === b.type && a.k === b.k && a.A === b.A && a.L === b.L; }
-    var list = sel(), was = key(), reads = list.map(Y.state.readName).filter(function (u, i, a) { return a.indexOf(u) === i; });
-    var differ = !list.every(function (d) { return same(d.norm, list[0].norm); }), n0 = differ ? { type: 'keep' } : list[0].norm || { type: 'none' };
-    var v = await ui.prompt('Unit and normalization of Z', [
-      { key: 'unit', label: 'Unit of the values read', type: 'select', value: '', options: [['', (reads.length > 3 ? reads.slice(0, 3).join(', ') + ' …' : reads.join(', ')) + ' (no change)']].concat(unitOptions(Z_UNITS)),
-        hint: 'The unit in which the numbers stand in the file, before any normalization. Change it only when it is wrong or was missing (a file that names no unit is read as Ω).' },
-      { key: 'type', label: 'Normalization', type: 'select', value: n0.type,
-        options: (differ ? [['keep', 'Keep that of each dataset (they differ)']] : []).concat([['none', 'None: the values as read'], ['factor', 'Correction factor (same unit)'], ['area', 'Electrode area: Z × A (Ω·cm²)'], ['resist', 'Resistivity: Z × A / L (Ω·cm)']]) },
-      { key: 'k', label: 'Factor k', type: 'number', positive: true, value: n0.type === 'factor' ? n0.k : 1, when: 'type:factor', hint: 'Z = value read × k' },
-      { key: 'A', label: 'Electrode area A /cm²', type: 'number', positive: true, value: n0.A || 1, when: 'type:area,resist', hint: 'For values read in Ω' },
-      { key: 'L', label: 'Thickness L /cm', type: 'number', positive: true, value: n0.L || 0.1, when: 'type:resist', hint: 'Sample thickness between the electrodes' }],
-      'Apply', 'For the ' + plural(list.length, 'selected dataset') + (differ ? ', which are normalized in different ways: one chosen here is applied to all of them' : '') +
-        '. An earlier normalization is undone first, and the parameters are converted so the fit still matches: R in Ω·cm², C and Q per cm², and so on.');
+    function key() { return sel().map(function (d) { return d.id + ' ' + JSON.stringify(d.read); }).join('|'); }
+    var list = sel(), was = key(), reads = list.map(function (d) { return (d.read && d.read.unit) || 'Ω'; }).filter(function (u, i, a) { return a.indexOf(u) === i; });
+    // what all these datasets have in common, null when they differ
+    function common(k, none) { var v = list.map(function (d) { return (d.read && d.read[k]) || none; }); return v.every(function (x) { return x === v[0]; }) ? v[0] : null; }
+    function units(needs) { return Z_UNITS.filter(function (n) { return Y.state.geometry(Y.units.parse(n).unit).indexOf(needs) >= 0; }).join(); }
+    var A = common('A', ''), L = common('L', ''), k = common('factor', 1), differ = k == null;
+    var v = await ui.prompt('Correct unit of Z', [
+      { key: 'unit', label: 'Unit of the values read', type: 'select', value: 'keep', options: [['keep', (reads.length > 3 ? reads.slice(0, 3).join(', ') + ' …' : reads.join(', ')) + ' (no change)']].concat(unitOptions(Z_UNITS)),
+        hint: 'The unit in which the numbers stand in the file. Change it only when it is wrong or was missing (a file that names no unit is read as Ω).' },
+      { key: 'A', label: 'Electrode area A /cm²', type: 'number', positive: true, value: A, when: 'unit:' + units('A') + (A ? ',keep' : ''), hint: 'Z in Ω = Z in Ω·cm² / A, or Z in Ω·cm × L / A' },
+      { key: 'L', label: 'Thickness L /cm', type: 'number', positive: true, value: L, when: 'unit:' + units('L') + (L ? ',keep' : ''), hint: 'Sample thickness between the electrodes' }].concat(
+      differ ? [{ key: 'how', label: 'Correction factor', type: 'select', value: 'keep', options: [['keep', 'Keep that of each dataset (they differ)'], ['one', 'The same for all']] }] : [],
+      [{ key: 'k', label: differ ? 'Factor k' : 'Correction factor k', type: 'number', positive: true, value: k || 1, when: differ ? 'how:one' : '', hint: 'Z = value in Ω × k. 1: no correction' }]),
+      'Apply', 'For the ' + plural(list.length, 'selected dataset') + '. Z is converted to Ω again from the values read, and the parameters follow, so the fit still matches.');
     if (!v || !idle() || !haveSel()) return;
     if (key() !== was) { ui.toast(CHANGED, 'warn'); return; }
-    if ((v.type === 'factor' && !(v.k > 0 && isFinite(v.k))) || (v.type === 'area' && !(v.A > 0 && isFinite(v.A))) ||
-        (v.type === 'resist' && (!(v.A > 0 && isFinite(v.A)) || !(v.L > 0 && isFinite(v.L))))) {
-      ui.toast('The factor, the area and the thickness must be positive.', 'err'); return;
+    if ([v.A, v.L, v.k].some(function (x) { return x !== undefined && !(x > 0 && isFinite(x)); })) { ui.toast('The factor, the area and the thickness must be positive.', 'err'); return; }
+    var as = v.unit === 'keep' ? null : Y.units.parse(v.unit), o = { A: v.A, L: v.L, factor: v.k };
+    var to = list.map(function (d) { return Y.state.readAs(d, as, o); }), by = list.map(function (d, i) { return Y.state.ratio(d, to[i]); });
+    function flat(r) { return ['unit', 'A', 'L', 'factor'].map(function (x) { return r && r[x]; }).join('|'); }
+    var moved = by.some(function (r) { return r[0] !== 1 || r[1] !== 1; });              // some values change
+    if (!moved && list.every(function (d, i) { return flat(d.read) === flat(to[i]); })) {
+      ui.toast('The selected datasets are already read this way, so nothing changed.', 'info'); return;
     }
-    var keep = v.type === 'keep', norm = v.type === 'factor' ? { type: 'factor', k: v.k } : v.type === 'area' ? { type: 'area', k: v.A, A: v.A } :
-      v.type === 'resist' ? { type: 'resist', k: v.A / v.L, A: v.A, L: v.L } : null;
-    function normOf(ds) { return keep ? ds.norm : norm; }
-    var as = v.unit ? Y.units.parse(v.unit) : null, all = sel();
-    // an area or a thickness applies to values in Ω: datasets read in another unit are left out
-    list = all.filter(function (ds) { var n = normOf(ds); return !n || n.type === 'factor' || (as ? as.unit : Y.state.readUnit(ds)) === 'Ω'; });
-    var skipped = all.length - list.length, left = !skipped ? '' : ' Left out ' + plural(skipped, 'dataset') +
-      (keep ? ' normalized with an area or a thickness, which apply only to values in Ω.' : ' whose values are not in Ω.');
-    if (!list.length) {
-      ui.toast('The values read are in ' + (as ? as.name : reads.join(', ')) + ', so an electrode area or a thickness cannot be applied to them. Choose None or a correction factor, or correct the unit of the values read.', 'err');
-      return;
-    }
-    // whether the values of ds already count in the unit chosen
-    var known = function (ds) { var g = ds.read; return !as || !!g && g.unit !== '' && Y.state.readName(ds) === as.name && g.k[0] === as.k && g.k[1] === as.k; };
-    if (list.every(function (ds) { return same(ds.norm, normOf(ds)) && known(ds); })) {
-      ui.toast((keep && !as ? 'Neither another unit nor another normalization was chosen, so nothing changed.' : 'The selected datasets are already ' + (as ? 'read in ' + as.name : '') + (as && norm ? ' and ' : '') +
-        (norm ? 'normalized this way' : as ? '' : 'as read') + ', so nothing changed.') + left, 'info'); return;
-    }
-    // The limits that the user set for the unit that Z leaves are converted with the parameters when every dataset goes to the same unit by the
-    // same factor. Otherwise they stay, and that is said. The other limits are plain numbers and stay in any case.
-    var by = list.map(function (d) { return Y.state.factors(d, normOf(d), as); }), r0 = by[0][0], own = list.map(Y.state.zUnit), one = Y.state.zUnitOf(S.datasets);
-    var moved = by.some(function (k) { return k[0] !== 1 || k[1] !== 1; });              // some values change
-    // a factor far beyond any real one (1e200, or an area of 1e300) would make Z or a parameter 0 or infinite
-    var wild = by.reduce(function (a, k) { return a.concat(k); }, []).filter(function (k) { return !(k > 1e-60 && k < 1e60); });
-    if (wild.length) { ui.toast('These numbers would multiply Z by ' + wild[0].toExponential(1) + ', so nothing was changed. Check the factor, the area and the thickness.', 'err'); return; }
-    snapshot('normalization');
-    list.forEach(function (ds) { Y.state.normalize(ds, normOf(ds), as); });
-    var alike = by.every(function (k) { return Math.abs(k[0] / r0 - 1) < 1e-9 && Math.abs(k[1] / r0 - 1) < 1e-9; });      // 0.1 × 3 is not exactly 0.3
-    var unit = list.length === S.datasets.length && alike ? Y.state.zUnitOf(list) : null;
-    var scaled = unit ? Y.state.scaleLimits(r0, unit, own) : [], kept = unit ? [] : Y.state.names().filter(function (n) {
-      var L = S.model.limits[n]; return !!L.unit && list.some(function (d, i) { return own[i] === L.unit && Y.state.zUnit(d) !== L.unit; }); });
+    var wrong = by.reduce(function (a, r) { return a.concat(r); }, []).map(factorProblem).filter(Boolean)[0];
+    if (wrong) { ui.toast(wrong, 'err'); return; }
+    snapshot('correcting the unit of Z');
+    list.forEach(function (ds) { Y.state.correctReadUnit(ds, as, o); });
     if (moved) Y.plots.reframe();
     Y.bus.emit('data'); Y.bus.emit('params', {}); Y.bus.emit('stats');
-    var out = list.filter(function (ds) { return Y.state.names().some(function (n) {
-      var L = S.model.limits[n]; return L && (ds.p[n] < L.min || ds.p[n] > L.max); }); }).length;
-    ui.toast((norm ? 'Normalized ' + plural(list.length, 'dataset') + ': ' + Y.state.normText(norm) : as ? 'Set the unit of ' + plural(list.length, 'dataset') : 'Back to the values read for ' + plural(list.length, 'dataset')) + '.' +
-      (as ? ' The values read are in ' + as.name + '.' : '') + (keep ? ' Each keeps its normalization.' : '') + ' Z in ' + unitCount(list) + '.' + left + nowMixed(one) +
-      (scaled.length ? ' The limits of ' + scaled.join(', ') + ' were converted as well.' : '') +
-      (kept.length ? ' The limits of ' + kept.join(', ') + ' were not converted, as not every dataset changed to the same unit by the same factor.' : '') +
-      (out ? ' Parameters of ' + plural(out, 'dataset') + ' are now outside their limits: adjust the limits in Settings, or a fit with limits starts those parameters from the limit.' : ''), out || skipped ? 'warn' : 'ok');
+    var out = list.filter(function (ds) { return outsideLimits([ds], function () { return true; }); }).length, note = Y.state.unitNote(list[0]);
+    ui.toast('Corrected the unit of ' + plural(list.length, 'dataset') + '.' + (list.every(function (d) { return Y.state.unitNote(d) === note; }) ? ' ' + note + '.' : '') +
+      (!moved ? ' The values stay the same.' : S.model.prog ? ' The parameters were converted as well.' : '') +
+      (out ? ' Parameters of ' + plural(out, 'dataset') + ' are now outside their limits: adjust the limits in Settings, or a fit with limits starts those parameters from the limit.' : ''), out ? 'warn' : 'ok');
   }
 
   function simulate() {
@@ -796,12 +776,11 @@ Y.cmd = (function () {
       }
     }
     snapshot('simulate');
-    var one = Y.state.zUnitOf(S.datasets);
     S.simCount++;
-    Y.state.addDatasets([Object.assign({ name: 'sim_' + S.simCount, f: f, zr: z.re, zi: z.im,
-                           p: src ? Object.assign({}, src.p) : undefined, fit: src ? Object.assign({}, src.fit) : undefined }, src ? { unit: src.unit, norm: src.norm } : {})]);
+    Y.state.addDatasets([{ name: 'sim_' + S.simCount, f: f, zr: z.re, zi: z.im,
+                           p: src ? Object.assign({}, src.p) : undefined, fit: src ? Object.assign({}, src.fit) : undefined }]);
     ui.toast('Simulated sim_' + S.simCount + ': ' + f.length + ' points from ' + Y.plots.fmtF(st.simStart) + ' to ' + Y.plots.fmtF(st.simEnd) +
-      (src ? ', parameters of ' + src.name : ', default parameters') + ', Z in ' + Y.state.zUnit(src) + '.' + nowMixed(one), 'ok');
+      (src ? ', parameters of ' + src.name : ', default parameters') + '.', 'ok');
   }
 
   // ---------------------------------------------------------------- data operations
@@ -838,7 +817,7 @@ Y.cmd = (function () {
     try {
       sel().forEach(function (ds) {
         var r = fn(Y.state.analysisData(ds));
-        out.push(Object.assign({ name: prefix + ds.name, f: r.f, zr: r.zr, zi: r.zi, p: Object.assign({}, ds.p), fit: Object.assign({}, ds.fit) }, Y.state.unitsOf(ds)));
+        out.push({ name: prefix + ds.name, f: r.f, zr: r.zr, zi: r.zi, p: Object.assign({}, ds.p), fit: Object.assign({}, ds.fit), read: ds.read });
       });
     } catch (e) { ui.toast(ui.sentence(e.message), 'err'); return; }
     snapshot(label);
@@ -870,20 +849,16 @@ Y.cmd = (function () {
       { key: 'deg', label: 'Polynomial degree', type: 'number', value: 2 }], 'Create datasets', 'Assumes log-spaced frequencies.');
     if (v) smoothN(v.side, v.deg);
   }
-  function averageUnits(list) {                            // why they cannot be averaged, '' when they can
-    return Y.state.zUnitOf(list) ? '' : 'The selected datasets have different units of Z, ' + unitCount(list) + '. Bring them to one unit (Data, Normalize) before averaging them.';
-  }
   function average() {
     if (!idle() || !haveSel(2)) return;
-    var list = sel(), mixed = averageUnits(list);
-    if (mixed) { ui.toast(mixed, 'err'); return; }
+    var list = sel(), read = JSON.stringify(list[0].read);
     try {
-      // samples of different area can be averaged in Ω·cm²; the average then has no area of its own, and its values were not read in a unit
-      var alike = function (key) { var t = JSON.stringify(list[0][key]); return list.every(function (d) { return JSON.stringify(d[key]) === t; }); }, norm = alike('norm');
+      // the average keeps the record of how its values were read only when it is the same for all
+      var alike = list.every(function (d) { return JSON.stringify(d.read) === read; });
       var r = Y.dataops.average(list, S.settings.analysisMasked);
       snapshot('average');
-      Y.state.addDatasets([{ name: 'average', f: r.f, zr: r.zr, zi: r.zi, p: Object.assign({}, list[0].p), fit: Object.assign({}, list[0].fit), unit: list[0].unit, norm: norm ? list[0].norm : null, read: norm && alike('read') ? list[0].read : null }]);
-      ui.toast('Averaged ' + plural(list.length, 'dataset') + ' into "average", Z in ' + list[0].unit + '.', 'ok');
+      Y.state.addDatasets([{ name: 'average', f: r.f, zr: r.zr, zi: r.zi, p: Object.assign({}, list[0].p), fit: Object.assign({}, list[0].fit), read: alike ? list[0].read : null }]);
+      ui.toast('Averaged ' + plural(list.length, 'dataset') + ' into "average".', 'ok');
     } catch (e) { ui.toast(ui.sentence(e.message), 'err'); }
   }
 
@@ -894,7 +869,7 @@ Y.cmd = (function () {
     Y.state.names().forEach(function (n) { units[n] = Y.state.baseUnit(n); });
     var txt = Y.writers.paramsText(sel(), Y.state.names(), Object.assign({ cdc: S.model.cdc, units: units, dec: Y.writers.decimalMark(S.settings.decimal) }, Y.state.fitSummary(sel())));
     Y.writers.download('yappari_parameters_' + Y.writers.fileStamp() + '.txt', txt);
-    ui.toast('Saved the parameters of ' + plural(S.sel.size, 'dataset') + ', with their units (Z in ' + unitCount(sel()) + ').', 'ok');
+    ui.toast('Saved the parameters of ' + plural(S.sel.size, 'dataset') + ', with their units (Z in Ω).', 'ok');
   }
   async function saveData() {
     if (!haveSel()) return;
@@ -911,7 +886,7 @@ Y.cmd = (function () {
       { key: 'decimal', label: 'Decimal mark', type: 'select', value: S.settings.decimal,
         options: [['local', 'Local (' + (Y.writers.decimalMark('local') === ',' ? 'comma' : 'point') + ')'], ['point', 'Point'], ['comma', 'Comma']],
         hint: 'Excel reads numbers written with the decimal mark of your computer. A comma separator always gets points.' }
-    ], 'Save', 'One block per dataset, with the unit of Z in the column headings. File, Auto reads the file back.');
+    ], 'Save', 'One block per dataset, with Z in Ω. File, Auto reads the file back.');
     if (!v) return;
     if (!v.exp && !(v.calc && S.model.prog)) { ui.toast('Nothing to save: tick the measured or the model values (a model needs a circuit).', 'warn'); return; }
     if (v.contrib && !S.model.prog) { ui.toast('Contributions need a circuit; saved without them.', 'warn'); v.contrib = false; }
@@ -933,7 +908,7 @@ Y.cmd = (function () {
       ui.toast('The data were not saved: ' + (e instanceof RangeError ? 'the text is longer than 512 MB, the longest that Chrome and Edge can hold. Save fewer datasets or columns at a time.' : ui.sentence(e.message)), 'err');
       return;
     }
-    ui.toast('Saved the data of ' + plural(list.length, 'dataset') + ', Z in ' + unitCount(list) + (v.contrib ? ', with contributions' : '') +
+    ui.toast('Saved the data of ' + plural(list.length, 'dataset') + ', Z in Ω' + (v.contrib ? ', with contributions' : '') +
       (drtCount ? ', with DRT' + (drtBad ? ' (' + drtBad + ' skipped, see Log)' : '') : (v.drt && drtBad ? ' (DRT failed, see Log)' : '')) + '.', drtBad ? 'warn' : 'ok');
   }
   function saveProject() {
@@ -979,11 +954,10 @@ Y.cmd = (function () {
       raws.push(d);
     }
     snapshot('demo spectra');                           // before the circuit is set: undo removes it again
-    var one = Y.state.zUnitOf(S.datasets);
     if (S.model.cdc !== prog.cdc) Y.state.setModel(tree);
     Y.state.addDatasets(raws);                          // at the top of the list, 650 °C first and selected
-    ui.toast('Added 24 simulated spectra of an anode-supported SOFC from 650 to 880 °C, Z in ' + Y.state.zUnit(Y.state.first()) + ', with the circuit ' + prog.cdc +
-      ' and the values that made them. Fit them to see how well the values come back, or open the DRT tab to see the four processes.' + nowMixed(one), 'ok');
+    ui.toast('Added 24 simulated spectra of an anode-supported SOFC from 650 to 880 °C, with the circuit ' + prog.cdc +
+      ' and the values that made them. Fit them to see how well the values come back, or open the DRT tab to see the four processes.', 'ok');
   }
 
   // ---------------------------------------------------------------- history (js/history.js)
@@ -1044,11 +1018,11 @@ Y.cmd = (function () {
         var r = Y.drt.zhit(Y.state.analysisData(ds));
         var idx = [];
         for (var k = 0; k < r.f.length; k++) if (isFinite(r.dev[k])) idx.push(k);
-        out.push(Object.assign({ name: 'zh_' + ds.name,
+        out.push({ name: 'zh_' + ds.name,
           f: Float64Array.from(idx, function (j) { return r.f[j]; }),
           zr: Float64Array.from(idx, function (j) { return r.zr[j]; }),
           zi: Float64Array.from(idx, function (j) { return r.zi[j]; }),
-          p: Object.assign({}, ds.p), fit: Object.assign({}, ds.fit) }, Y.state.unitsOf(ds)));
+          p: Object.assign({}, ds.p), fit: Object.assign({}, ds.fit), read: ds.read });
         lines.push(ds.name + ': ' + (100 * r.rms).toFixed(2) + ' % rms, at most ' + (100 * r.max).toFixed(1) + ' % at ' + Y.plots.fmtF(r.fmax, 3) +
           ', ' + r.checked + ' of ' + r.f.length + ' distinct-frequency points checked' +
           (r.gap ? ', gaps split the data into ' + r.ranges + ' independently normalized ranges' : ''));
@@ -1124,7 +1098,7 @@ Y.cmd = (function () {
           var ds = src[i++];
           try {
             var r = Y.kk.run(Y.state.analysisData(ds), o);
-            out.push(Object.assign({ name: 'kk_' + ds.name, f: r.f, zr: r.zr, zi: r.zi, p: Object.assign({}, ds.p), fit: Object.assign({}, ds.fit) }, Y.state.unitsOf(ds)));
+            out.push({ name: 'kk_' + ds.name, f: r.f, zr: r.zr, zi: r.zi, p: Object.assign({}, ds.p), fit: Object.assign({}, ds.fit), read: ds.read });
             lines.push(ds.name + ': ' + plural(r.M, 'RC element') + (r.auto ? '' : ' (fixed)') + ', residuals Zr ' +
               (100 * r.rmsRe).toFixed(2) + ' %, Zi ' + (100 * r.rmsIm).toFixed(2) + ' % rms, at most ' + (100 * r.max).toFixed(1) + ' % of |Z| at ' +
               Y.plots.fmtF(r.fmax, 3) + ', ' + r.n + ' distinct-frequency points');
@@ -1164,8 +1138,7 @@ Y.cmd = (function () {
     if (g && list.length < 2) return 'A global fit needs at least two selected datasets.';
     var ticked = g ? names.some(function (n) { return Y.state.first().fit[n]; })
                    : list.some(function (ds) { return names.some(function (n) { return ds.fit[n]; }); });
-    if (!ticked) return 'Tick “fit” next to at least one parameter (Parameters tab).';
-    return g ? globalUnits(list, names, names.map(function (n) { return Y.state.first().fit[n]; }), names.map(function (n) { return S.model.shared[n]; })) : '';
+    return ticked ? '' : 'Tick “fit” next to at least one parameter (Parameters tab).';
   }
   var WHY = {
     searchModels: function () { return Y.modelSearch.why(); },
@@ -1178,7 +1151,7 @@ Y.cmd = (function () {
     inView: function () { return inViewWhy(false); },                         // mask: unmasked points in view
     deleteInView: function () { return inViewWhy(true); },                    // delete: any point in view
     unmask: function () { return idleSel() || (anyMasked(sel()) ? '' : 'No masked points in the selected datasets.'); },
-    average: function () { return S.busy ? busyWhy() : !S.datasets.length ? NO_DATA : S.sel.size < 2 ? 'Select at least two datasets.' : averageUnits(sel()); },
+    average: function () { return S.busy ? busyWhy() : !S.datasets.length ? NO_DATA : S.sel.size < 2 ? 'Select at least two datasets.' : ''; },
     simulate: function () { return S.busy ? busyWhy() : S.model.prog ? '' : NO_MODEL; },
     unlabel: function () { return idleSel() || (anyLabels(sel()) ? '' : 'No frequency labels on the selected datasets.'); },
     fit: fitWhy,
@@ -1212,12 +1185,12 @@ Y.cmd = (function () {
     ['negate_zi', 'change the sign of Zi'],
     ['spline>>n', 'new datasets on n log-spaced frequencies'],
     ['smooth>>s&d', 'Savitzky–Golay, s points on each side, degree d'],
-    ['average', 'mean of the selected datasets, which must have one unit of Z'],
+    ['average', 'mean of the selected datasets'],
     ['fit, globalfit', 'fit the selected datasets one by one, or together'],
-    ['clone_all, clone_active', 'copy the parameters of the dataset shown in Parameters to all, or to the selected datasets (not to datasets with another unit of Z)'],
+    ['clone_all, clone_active', 'copy the parameters of the dataset shown in Parameters to all, or to the selected datasets'],
     ['mask, unmask', 'mask the points of the selected datasets inside the current plot view, also of datasets hidden in the legend, or show them all again'],
     ['mask>>f1&f2', 'mask the points from frequency f1 to f2 (Hz; 1k, 2.5M, 10m allowed), whatever the plot shows'],
-    ['simulate', 'new dataset from the circuit and the parameters of the dataset shown, in its unit of Z'],
+    ['simulate', 'new dataset from the circuit and the parameters of the dataset shown'],
     ['select>>text', 'select the datasets whose name contains text (regular expressions work)'],
     ['demo', 'add 24 simulated SOFC spectra (650 to 880 °C) with their circuit and values'],
     ['undo', 'go back one step, repeat to go further; the Log has a Restore before button on each action still kept'],
@@ -1319,7 +1292,7 @@ Y.cmd = (function () {
       data: [['Undo the last command', undo, 'undo'], null,
              ['Mask points in the current view', function () { inView(false); }, 'inView'], ['Unmask selected datasets', unmask, 'unmask'],
              ['Delete points in the current view…', function () { inView(true); }, 'deleteInView'], ['Delete selected datasets', deleteDatasets, 'edit'], null,
-             ['Normalize, or set the unit of Z…', correction, 'edit'], ['Negate Zi', negateZi, 'edit'], null,
+             ['Correct unit of Z…', correctUnit, 'edit'], ['Negate Zi', negateZi, 'edit'], null,
              ['Add random noise…', noise, 'edit'], ['Spline to a log frequency grid…', spline, 'edit'],
              ['Smooth (Savitzky–Golay)…', smooth, 'edit'], ['Average selected datasets', average, 'average'], null,
              ['Save parameters of selected', saveParams, 'withModel'], ['Save data of selected…', saveData, 'selection'], null,

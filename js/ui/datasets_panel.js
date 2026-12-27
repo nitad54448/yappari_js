@@ -11,10 +11,10 @@ Y.datasetsPanel = (function () {
   function $(s) { return document.querySelector(s); }
   function fmt(v) { return (typeof v === 'number' && isFinite(v)) ? v.toExponential(3) : '—'; }
   function nameTip(d) { return d.name + ', ' + d.f.length + (d.f.length === 1 ? ' point' : ' points') + '. ' + Y.state.unitNote(d) + '.'; }
-  // the mark after the name: the unit of Z when it is not Ω, and a correction factor
-  function unitMark(d) {
-    var u = Y.state.zUnit(d), t = (u === 'Ω' ? '' : u) + (d.norm && d.norm.type === 'factor' ? ' ×' + (+d.norm.k.toPrecision(4)) : '');
-    return t ? '<small class="du" title="' + esc(Y.state.unitNote(d)) + '">' + esc(t.trim()) + '</small>' : '';
+  // the mark after the name: the correction factor by which Z was multiplied (Data, Correct unit of Z)
+  function factorMark(d) {
+    var k = d.read && d.read.factor;
+    return k ? '<small class="du" title="' + esc(Y.state.unitNote(d)) + '">×' + (+k.toPrecision(4)) + '</small>' : '';
   }
 
   function statusInfo(d) {
@@ -28,7 +28,7 @@ Y.datasetsPanel = (function () {
     var on = S.sel.has(d.id), s = statusInfo(d);
     return '<div class="ds' + (on ? ' on' : '') + '" id="ds-row-' + d.id + '" data-id="' + d.id + '" draggable="true" role="option" aria-selected="' + on + '">' +
       '<i class="sw" style="--dataset-color:' + Y.plots.colorVar(d) + '"></i><span class="nm" title="' + esc(nameTip(d)) + '">' + esc(d.name) + '</span>' +
-      unitMark(d) +
+      factorMark(d) +
       '<span class="st ' + s.cls + '" role="img" aria-label="' + esc(s.tip) + '" title="' + esc(s.tip) + '"></span></div>';
   }
   function render() {

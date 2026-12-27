@@ -44,7 +44,8 @@ For Cartesian data, replace the columns section with:
 ```
 
 Use `sign="-Zi"` when the input column contains the negative of the imaginary component. Real and imaginary units must match. Polar magnitude must be nonnegative. The data are
-converted to Hz and to Ω, Ω·cm² or Ω·cm, the unit of Z of the dataset, with the measured imaginary sign, before import.
+converted to Hz and Ω, with the measured imaginary sign, before import. For a unit with an area or a length (`Ohm.cm2`, `Ohm.cm`) the program asks
+for the electrode area, and the thickness, after reading.
 
 **Units.** The definition decides: its units count, and Hz, Ω and degrees when it gives none. When the headings, a line of units or the text above
 the numbers say otherwise, the file is read as the definition says, and a message in the Log tells the difference (also when the
@@ -97,7 +98,7 @@ Reader values:
 
 - `mfliCsv`: MFLI/MFIA LabOne CSV, one row per quantity and chunk, including frequency/grid and realz/imagz or absz/phasez (radians). Units fixed by the format: Hz, Ω, radians (a unit behind the name of the phase counts before: `phasez (deg)`). A LabOne table whose line of headings begins with `chunk` and has one column per quantity is read by its headings, with their units; for any other table use `columnHeaders`. Points still `nan` are skipped and reported. Incomplete exports without frequency and impedance cannot be read.
 - `zview`: MFLI ZView text / ZView .z: f, Zr and Zi in columns 1, 5 and 6, each block of numbers a dataset. Hz and Ω, unless the headings or a line of units name another unit. A file that ZView did not write is read as *Auto* reads it, except a table without headings and with six columns or more.
-- `yappariJS`: Save data exports. Add `source="auto"`, `source="measured"` or `source="model"` on the root. Auto prefers measured per dataset, falling back to model only when measured headings are absent. Explicit choices require the selected pair in every dataset. All four Save data delimiters are supported. Every heading must name the unit of Z (`Zr/Ohm.cm2`), as Save data writes it.
+- `yappariJS`: Save data exports. Add `source="auto"`, `source="measured"` or `source="model"` on the root. Auto prefers measured per dataset, falling back to model only when measured headings are absent. Explicit choices require the selected pair in every dataset. All four Save data delimiters are supported. Every heading must name the unit of Z (`Zr/Ohm`; `Zr/Ohm.cm2` or `Zr/Ohm.cm` in files of version 1.78), as Save data writes it.
 - `gamryDTA` (v3): Gamry DTA, every `ZCURVE TABLE` section, columns found by heading, units from the units row.
 - `biologicMPT` (v3): BioLogic EC-Lab ASCII `.mpt`, split by cycle number, units from the headings (`freq/Hz`, `Re(Z)/Ohm`).
 - `versaPar` (v3): VersaStudio `.par`, each `<Segment>` with impedance (or E and I) columns; Hz and Ω, fixed by the format.
@@ -111,7 +112,7 @@ Reader values:
 </impedanceFormat>
 ```
 
-The Yappari JS reader restores names, units, normalization and masks, retains uncertainties for measured data,
+The Yappari JS reader restores names, units, the correction factor and masks, retains uncertainties for measured data,
 and excludes DRT sections. Its heading-based selection handles optional sigma columns and model-only exports.
 
 ### Grouping rows by a column (`columnHeaders`)

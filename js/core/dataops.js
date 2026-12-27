@@ -169,17 +169,9 @@ Y.dataops = (function () {
     return { f: Float64Array.from(f0), zr: zr, zi: zi };
   }
 
-  // The imaginary part of the electric modulus M = jωC0·Z is M″ = ωC0·Zr: this is 2πC0, its factor of f·Zr. For Z in Ω·cm (a
-  // resistivity) C0 becomes ε0 and M″ has no unit; otherwise C0 is not known, and M″/C0 = ωZr is used, in 1/F
-  // (cm²/F for Ω·cm²). An ideal R‖C has its maximum ε0/(2C), or 1/(2C), at ωRC = 1.
-  // The permittivity is ε = 1/M: ε′ = -Zi/(ωC0|Z|²), or the capacitance C′ = -Zi/(ω|Z|²) in F (F/cm²) when C0 is not known.
-  var EPS0 = 8.8541878188e-14;                              // F/cm
-  function modulusFactor(ds) { return 2 * Math.PI * (ds.unit === 'Ω·cm' ? EPS0 : 1); }
-
   // value of a point in the coordinates of a plot: 'nyq' x=Zr y=-Zi | 'zr' x=f y=Zr | 'zi' x=f y=Zi | 'mod' x=f y=|Z| |
-  // 'phase' x=f y=phase (deg) | 'nzi' x=f y=-Zi | 'mim' x=f y=M″ | 'eps' x=f y=ε′ or C′ (see modulusFactor) |
-  // 'sig' x=f y=Re(1/Z), the conductivity σ′ for Z in Ω·cm | 'zrRes', 'ziRes' x=f y=residual of Zr or Zi, 'zrRel', 'ziRel'
-  // the same in % of |Z|: these need calc, the model at the points of the dataset ({ re, im }, Y.state.calcFor)
+  // 'phase' x=f y=phase (deg) | 'zrRes', 'ziRes' x=f y=residual of Zr or Zi, 'zrRel', 'ziRel' the same in % of |Z|: these need
+  // calc, the model at the points of the dataset ({ re, im }, Y.state.calcFor)
   function coords(ds, k, kind, calc) {
     var f = ds.f[k], zr = ds.zr[k], zi = ds.zi[k];
     switch (kind) {
@@ -188,10 +180,6 @@ Y.dataops = (function () {
       case 'zi': return [f, zi];
       case 'mod': return [f, Math.hypot(zr, zi)];
       case 'phase': return [f, Math.atan2(zi, zr) * 180 / Math.PI];
-      case 'nzi': return [f, -zi];
-      case 'mim': return [f, modulusFactor(ds) * f * zr];
-      case 'eps': return [f, -zi / (modulusFactor(ds) * f * (zr * zr + zi * zi))];
-      case 'sig': return [f, zr / (zr * zr + zi * zi)];
       case 'zrRes': case 'ziRes': case 'zrRel': case 'ziRel':
         if (!calc) break;
         var d = kind.charAt(1) === 'r' ? zr - calc.re[k] : zi - calc.im[k];
@@ -227,5 +215,5 @@ Y.dataops = (function () {
   }
 
   return { NEAR: NEAR, logspace: logspace, addNoise: addNoise, negateZi: negateZi, scaleZ: scaleZ, cleanSorted: cleanSorted,
-           spline: spline, smooth: smooth, splineY2: splineY2, splineAt: splineAt, average: average, modulusFactor: modulusFactor, coords: coords, inView: inView, removePoints: removePoints };
+           spline: spline, smooth: smooth, splineY2: splineY2, splineAt: splineAt, average: average, coords: coords, inView: inView, removePoints: removePoints };
 })();

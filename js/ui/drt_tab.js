@@ -65,13 +65,13 @@ Y.drtTab = (function () {
   }
   function tipZ(s, i) {
     var f = s.fq ? s.fq[i] : s.x[i];
-    return esc(s.name || '') + '<br>f = ' + Y.plots.fmtF(f, 4) + ', τ = 1/(2πf) = ' + fmt(1 / (2 * Math.PI * f)) + ' s<br>' + fmt(s.y[i]) + ' ' + (s.unit || Y.state.zUnit(current));
+    return esc(s.name || '') + '<br>f = ' + Y.plots.fmtF(f, 4) + ', τ = 1/(2πf) = ' + fmt(1 / (2 * Math.PI * f)) + ' s<br>' + fmt(s.y[i]) + ' ' + (s.unit || 'Ω');
   }
   // the three plots share one axis: frequency (g placed at f = 1/(2πτ)) or time constant (spectra at τ = 1/(2πf))
   function xLabel() { return S.settings.drtX === 'tau' ? 'τ /s' : 'f /Hz'; }
 
   function init() {
-    P.res = new Y.Plot2D($('#drt-res'), { xlog: true, xlabel: 'f /Hz', ylabel: residLabel('Ω'), legendMax: 3, tooltip: tipZ });
+    P.res = new Y.Plot2D($('#drt-res'), { xlog: true, xlabel: 'f /Hz', ylabel: residLabel(), legendMax: 3, tooltip: tipZ });
     // g is normalised to an area of 1 over ln τ (Y.drt); Rpol, in the summary line, gives its scale
     P.g = new Y.Plot2D($('#drt-g'), { xlog: true, xlabel: 'f /Hz', ylabel: 'g, area 1', legend: false, legendMax: 12, tooltip: tipG, empty: 'Select a dataset.' });
     P.z = new Y.Plot2D($('#drt-z'), { xlog: true, xlabel: 'f /Hz', ylabel: 'Zr, −Zi /Ω', legendMax: 4, tooltip: tipZ });
@@ -117,9 +117,9 @@ Y.drtTab = (function () {
     syncControls();
   }
 
-  // the residual axis: absolute in the unit of Z, or % of |Z| (Settings, Residuals)
+  // the residual axis: absolute in Ω, or % of |Z| (Settings, Residuals)
   function rel() { return S.settings.resid === 'rel'; }
-  function residLabel(u) { return 'Z − Z drt /' + (rel() ? '%|Z|' : u); }
+  function residLabel() { return 'Z − Z drt /' + (rel() ? '%|Z|' : 'Ω'); }
   function residual(exp, drt, zr, zi) {
     return Float64Array.from(exp, function (v, k) { var d = v - drt[k]; return rel() ? 100 * d / Math.hypot(zr[k], zi[k]) : d; });
   }
@@ -153,16 +153,16 @@ Y.drtTab = (function () {
     if (!ds) { current = null; lastId = null; clear('Select one or more datasets to see their distribution of relaxation times.'); return; }
     var o = opts(), rest = sel.filter(function (d) { return d !== ds; });
     var isGold = o.method === 'gold', list = isGold ? [ds] : [ds].concat(rest).slice(0, Math.min(MAX_OVERLAY, sel.length)), all = [], none = [], t0 = performance.now(), i = 1;
-    try { ds.drt = calc(ds, o); all.push({ ds: ds, r: ds.drt, unit: ds.unit }); }
+    try { ds.drt = calc(ds, o); all.push({ ds: ds, r: ds.drt }); }
     catch (e) { current = null; lastId = null; clear(ds.name + ': ' + Y.ui.sentence(e.message)); return; }
     var key = list.map(function (d) { return d.id + ' ' + Y.state.scaleKey(d); }).join(','), fresh = key !== lastId;   // same datasets on the same scale: keep the zoom
     lastId = key;
     function show() {
-      // the values, units and counts written with the plots are kept as they were for this result: the page stays live.
-      // r and unit (of Z): the data of ds may have changed while the others were computed, and ds.drt is null then.
+      // the values and counts written with the plots are kept as they were for this result: the page stays live.
+      // r: the data of ds may have changed while the others were computed, and ds.drt is null then.
       // gold: its method; n: the number of datasets selected; most: the number drawn at most, when more are selected (0
       // until all of these are computed); none: those without a DRT, and why
-      current = { ds: ds, r: all[0].r, unit: all[0].unit, gold: isGold, n: n, all: all.slice(), most: i >= list.length && list.length < n ? list.length : 0, none: none.slice(), ms: performance.now() - t0 };
+      current = { ds: ds, r: all[0].r, gold: isGold, n: n, all: all.slice(), most: i >= list.length && list.length < n ? list.length : 0, none: none.slice(), ms: performance.now() - t0 };
       render(fresh);
     }
     if (list.length > 1) show();
@@ -176,11 +176,9 @@ Y.drtTab = (function () {
       if (i < list.length) setTimeout(more, 0); else show();
     })();
   }
-  // the axis titles with the unit of Z: that of the result drawn, or on empty plots that of the dataset shown
-  function units(u) { P.res.o.ylabel = residLabel(u); P.z.o.ylabel = 'Zr, −Zi /' + u; }
   // msg: why nothing is shown (no selection, or the error of the DRT), also written on the empty plots
   function clear(msg) {
-    units(Y.state.zUnit(Y.state.first()));
+    P.res.o.ylabel = residLabel();
     P.g.notes = [];                                       // no peak markers of a distribution no longer shown
     [P.res, P.g, P.z].forEach(function (p) { p.o.xlabel = xLabel(); p.o.empty = S.datasets.length ? msg : NO_DATA; p.setSeries([]); });
     $('#drt-peaks').innerHTML = '<p class="hint">' + esc(msg) + '</p>';
@@ -201,8 +199,7 @@ Y.drtTab = (function () {
     if (!current) return;
     var r = current.r, xf = S.settings.drtX !== 'tau', multi = current.all.length > 1, name = current.ds.name, C = Y.theme.get().drt;
     var xs = xf ? r.f : Float64Array.from(r.f, function (f) { return 1 / (2 * Math.PI * f); });
-    var u = Y.state.zUnit(current);
-    units(u);
+    P.res.o.ylabel = residLabel();
     // Also update after project/settings loads, not just dropdown changes.
     [P.res, P.g, P.z].forEach(function (p) {
       if (p.o.xlabel !== xLabel()) auto = true;  // a saved zoom uses the old units too
@@ -220,7 +217,7 @@ Y.drtTab = (function () {
       { group: 'zr', x: xs, fq: r.f, y: r.zr, color: C.zr, mode: 'lines' },
       { name: '−Zi, ' + name, group: 'zi', x: xs, fq: r.f, y: neg(r.ziExp), color: C.zi, mode: 'markers', hover: true, legend: true },
       { group: 'zi', x: xs, fq: r.f, y: neg(r.zi), color: C.zi, mode: 'lines' }], !auto);
-    var ru = rel() ? '%' : u;
+    var ru = rel() ? '%' : 'Ω';
     P.res.setSeries([
       { name: 'Zr − Zr drt', group: 'r', x: xs, fq: r.f, y: residual(r.zrExp, r.zr, r.zrExp, r.ziExp), color: C.zr, mode: 'markers', hover: true, legend: true, size: 3, unit: ru },
       { name: 'Zi − Zi drt', group: 'i', x: xs, fq: r.f, y: residual(r.ziExp, r.zi, r.zrExp, r.ziExp), color: C.zi, mode: 'markers', hover: true, legend: true, size: 3, unit: ru }], !auto);
@@ -232,9 +229,9 @@ Y.drtTab = (function () {
       (current.most || none.length ? current.all.length + ' of them' : 'all ' + current.all.length) + (current.most ? ' (at most ' + current.most + ' are drawn at once).' : '.') :
       current.gold ? (n > 1 ? ' Gold is slow: only ' + name + ', the dataset shown in Parameters, is computed.' : '') :
       current.most ? ' g shows only ' + name + ', one of ' + n + ' selected datasets (at most ' + current.most + (current.most === 1 ? ' is' : ' are') + ' drawn at once).' : '';
-    summary(name + ': misfit ' + (100 * r.err).toFixed(2) + ' % rms, R∞ = ' + fmt(r.rinf) + ' ' + u + ', Rpol = ' + fmt(r.rpol) + ' ' + u + ', ' +
+    summary(name + ': misfit ' + (100 * r.err).toFixed(2) + ' % rms, R∞ = ' + fmt(r.rinf) + ' Ω, Rpol = ' + fmt(r.rpol) + ' Ω, ' +
       (np ? np + (np === 1 ? ' peak.' : ' peaks.') : 'no peak.') + others + without(none), r.inductive ? name + ': ' + inductiveNote(r) : '');
-    $('#drt-peaks').innerHTML = '<table class="grid compact"><thead><tr><th>Peaks of ' + esc(name) + '</th><th>1/(2πτ) /Hz</th><th>τ /s</th><th>R /' + u + '</th><th>C = τ/R /' + Y.state.unitFor('F', current) + '</th><th>of Rpol</th></tr></thead><tbody>' +
+    $('#drt-peaks').innerHTML = '<table class="grid compact"><thead><tr><th>Peaks of ' + esc(name) + '</th><th>1/(2πτ) /Hz</th><th>τ /s</th><th>R /Ω</th><th>C = τ/R /F</th><th>of Rpol</th></tr></thead><tbody>' +
       (rows || '<tr><td colspan="6">No peak</td></tr>') + '</tbody></table><p class="hint">R∞ ' +
       (r.source === 'im' ? 'is the mean of what remains of Zr' : 'is fitted with g') + ', Rpol is the area of the distribution before it is normalised to 1. ' + r.f.length + ' points, ' + r.tau.length + ' τ values, ' +
       Math.round(current.ms) + ' ms. R and C of each peak are estimates, useful as start values.</p>';
@@ -288,7 +285,7 @@ Y.drtTab = (function () {
         var t = performance.now();
         while (i < list.length && performance.now() - t < 40) {
           try {
-            list[i].drt = calc(list[i], o); items.push({ name: list[i].name, r: list[i].drt, unit: list[i].unit });
+            list[i].drt = calc(list[i], o); items.push({ name: list[i].name, r: list[i].drt });
             if (list[i].drt.inductive) Y.ui.log(list[i].name + ' (DRT): ' + inductiveNote(list[i].drt), 'warn');
           }
           catch (e) { bad++; Y.ui.log(list[i].name + ': ' + e.message, 'warn'); }

@@ -1,4 +1,4 @@
-/*  History of restore points. Before every command or action that changes datasets, the datasets (data, unit and normalization of Z,
+/*  History of restore points. Before every command or action that changes datasets, the datasets (data, the unit in which they were read,
  *  masks, standard deviations, labels, parameters, fit results), the selection (with the dataset shown in Parameters) and the
  *  circuit (with its limits and shared flags) are kept; before one that replaces the settings or the start values of new
  *  elements, these too, and before a project is opened also the mode (Individual or Global) and the lines of the Log. Restore points are incremental: the data arrays of a dataset (f, Zr, Zi, mask, σ) are copied
@@ -32,7 +32,7 @@ Y.history = (function () {
   // a record never shares an array with the live dataset (that one can be changed in place); it shares the copy of the
   // newest kept record of the same dataset when the content is the same
   function record(d) {
-    var prev = latest.get(d.id), r = { id: d.id, name: d.name, unit: d.unit, read: d.read, look: d.look, notes: (d.notes || []).slice(), norm: d.norm ? Object.assign({}, d.norm) : null,
+    var prev = latest.get(d.id), r = { id: d.id, name: d.name, read: d.read, look: d.look, notes: (d.notes || []).slice(),
       p: Object.assign({}, d.p), fit: Object.assign({}, d.fit), mem: d.mem ? Object.assign({}, d.mem) : null, stats: d.stats };
     DATA.forEach(function (k) {
       var a = d[k];

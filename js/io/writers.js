@@ -1,9 +1,9 @@
 /*  Writers: text builders are DOM-free; download() uses the browser.
- *  Every file names the units of what it holds, in ASCII (Y.units.file): Ohm, Ohm.cm2 or Ohm.cm for Z. Data export layout
+ *  Every file names the units of what it holds, in ASCII (Y.units.ascii); Z is always in Ohm. Data export layout
  *  (read back by File, Auto and "Yappari JS Save data", units included):
  *    #dataset <name>
- *    #normalization area A/cm2=<A> | resistivity A/cm2=<A> L/cm=<L> | factor k=<k>      (normalized datasets only)
- *    freq/Hz <sep> Zr/<unit> <sep> Zi/<unit> [<sep> sigma_Zr/<unit> <sep> sigma_Zi/<unit>] [<sep> Zr_calc/<unit> <sep> Zi_calc/<unit>] [<sep> masked]
+ *    #normalization factor k=<k>      (only when Z was multiplied by a correction factor)
+ *    freq/Hz <sep> Zr/Ohm <sep> Zi/Ohm [<sep> sigma_Zr/Ohm <sep> sigma_Zi/Ohm] [<sep> Zr_calc/Ohm <sep> Zi_calc/Ohm] [<sep> masked]
  *    rows ...   (every point; masked ones have 1 in the masked column, which reading restores)
  *  The numbers of the columns are written with a decimal point or comma (decimalMark); "#" lines keep the point.
  */
@@ -11,12 +11,6 @@ Y.writers = (function () {
   'use strict';
   var SEP = { tab: '\t', comma: ',', semicolon: ';', space: ' ', auto: '\t' };
 
-  // units in text files: of Z of a dataset, and of a parameter whose unit is u with Z in ohms
-  function zu(ds) { return Y.units.file(ds && ds.unit); }
-  function pu(u, ds) { return Y.units.ascii(Y.units.param(u, ds && ds.unit)); }
-  function normText(norm) {
-    return !norm ? '' : norm.type === 'area' ? 'area A/cm2=' + e(norm.A) : norm.type === 'resist' ? 'resistivity A/cm2=' + e(norm.A) + ' L/cm=' + e(norm.L) : 'factor k=' + e(norm.k);
-  }
   // numbers of the text files: 9 significant digits, so data and parameters read back almost unchanged
   function e(v) { return (typeof v === 'number' && isFinite(v)) ? v.toExponential(8).toUpperCase() : 'NaN'; }
   // choice: the decimal setting ('local', 'point' or 'comma'). 'local' is what the browser's language writes.
@@ -52,16 +46,16 @@ Y.writers = (function () {
     list.forEach(function (ds) {
       var calc = opts.calc ? calcFor(ds) : null, sig = anySig && ds.sr && ds.si;
       out.push('#dataset ' + ds.name);
-      if (ds.norm) out.push('#normalization ' + normText(ds.norm));
-      var head = ['freq/Hz'], u = '/' + zu(ds);
-      if (exp) head.push('Zr' + u, 'Zi' + u);
+      if (ds.read && ds.read.factor) out.push('#normalization factor k=' + e(ds.read.factor));
+      var head = ['freq/Hz'];
+      if (exp) head.push('Zr/Ohm', 'Zi/Ohm');
       // one token per column name, so a space-separated file reads back with the same columns
-      if (anySig) head.push('sigma_Zr' + u, 'sigma_Zi' + u);
-      if (calc) head.push('Zr_calc' + u, 'Zi_calc' + u);
+      if (anySig) head.push('sigma_Zr/Ohm', 'sigma_Zi/Ohm');
+      if (calc) head.push('Zr_calc/Ohm', 'Zi_calc/Ohm');
       if (anyMask) head.push('masked');
       var parts = opts.contrib && partsFor ? partsFor(ds).map(cleanPart) : [];
       if (parts.length) out.push('#contributions ' + parts.map(function (p, j) { return 'part' + (j + 1) + '=' + p.label.replace(/\s+/g, ''); }).join(' '));
-      parts.forEach(function (p, j) { head.push('part' + (j + 1) + '_Zr' + u, 'part' + (j + 1) + '_Zi' + u); });
+      parts.forEach(function (p, j) { head.push('part' + (j + 1) + '_Zr/Ohm', 'part' + (j + 1) + '_Zi/Ohm'); });
       out.push(head.join(s));
       for (var k = 0; k < ds.f.length; k++) {
         var row = [num(ds.f[k])];
@@ -76,8 +70,8 @@ Y.writers = (function () {
       if (opts.drt && ds.drt) {
         var r = ds.drt;
         out.push('#drt ' + ds.name + ': ' + r.method + (r.method === 'gold' ? ', ' + r.iterations + (r.iterations === 1 ? ' iteration' : ' iterations') : ', lambda ' + e(r.lambda)) +
-                 ', data ' + r.source + ', Rinf ' + e(r.rinf) + ' ' + zu(ds) + ', Rpol ' + e(r.rpol) + ' ' + zu(ds));
-        out.push(['tau/s', 'f_tau/Hz', 'g(tau)', 'freq/Hz', 'drt_Zr' + u, 'drt_Zi' + u].join(s));
+                 ', data ' + r.source + ', Rinf ' + e(r.rinf) + ' Ohm, Rpol ' + e(r.rpol) + ' Ohm');
+        out.push(['tau/s', 'f_tau/Hz', 'g(tau)', 'freq/Hz', 'drt_Zr/Ohm', 'drt_Zi/Ohm'].join(s));
         var nt = r.tau.length, nf = r.f.length;
         for (var j = 0; j < Math.max(nt, nf); j++) {
           out.push([j < nt ? num(r.tau[j]) : '', j < nt ? num(1 / (2 * Math.PI * r.tau[j])) : '', j < nt ? num(r.g[j]) : '',
@@ -95,25 +89,19 @@ Y.writers = (function () {
     return s === ' ' ? name.replace(/\s+/g, '_') : name.indexOf(s) >= 0 || name.charAt(0) === '"' ? '"' + name.replace(/"/g, '""') + '"' : name;
   }
 
-  // One line per dataset: name, unit of Z, normalization (when there is one), R^2 (coefficient of determination; not "R2",
-  // which can be a parameter), chi2_w, chi2_red, then value and SE% of every parameter. info.units: the unit of each parameter
-  // with Z in ohms. The headings give the units (R1/Ohm.cm2) when all datasets have Z in one unit; otherwise a line per unit of Z does.
+  // One line per dataset: name, R^2 (coefficient of determination; not "R2", which can be a parameter), chi2_w, chi2_red, then value and SE% of
+  // every parameter. info.units: the unit of each parameter, for the headings (R1/Ohm)
   function paramsText(list, names, info) {
     var num = numberText(info.dec), units = info.units || {};
     var out = ['Yappari JS - parameters saved : ' + stamp(),
                '# circuit: ' + info.cdc + '   method: ' + info.method + '   weight: ' + info.weight +
                (info.iter ? '   iterations, tolerance: ' + info.iter : '') + '   SE in % of the value' +
-               '   chi2 without unit, but in the unit of Z with the weight 1/|Z| and in its square with the weight 1'];
-    var firsts = Y.units.Z.map(function (u) { return list.filter(function (d) { return zu(d) === Y.units.file(u); })[0]; }).filter(Boolean), one = firsts.length < 2;
-    function unit(n, ds) { return pu(units[n], ds); }
-    if (!one) firsts.forEach(function (ds) {
-      out.push('# units of the parameters with Z in ' + zu(ds) + ': ' + names.map(function (n) { return n + ' ' + (unit(n, ds) || '1'); }).join(', '));
-    });
-    var norms = list.some(function (d) { return d.norm; }), head = ['Dataset', 'Z unit'].concat(norms ? ['normalization'] : [], ['R^2', 'chi2_w', 'chi2_red']);
-    names.forEach(function (n) { var u = one ? unit(n, list[0]) : ''; head.push(n + (u ? '/' + u : ''), 'SE%_' + n); });
+               '   chi2 without unit, but in Ohm with the weight 1/|Z| and in Ohm^2 with the weight 1'];
+    var head = ['Dataset', 'R^2', 'chi2_w', 'chi2_red'];
+    names.forEach(function (n) { var u = Y.units.ascii(units[n]); head.push(n + (u ? '/' + u : ''), 'SE%_' + n); });
     out.push(head.join('\t'));
     list.forEach(function (ds) {
-      var st = ds.stats, row = [nameField(ds.name, '\t'), zu(ds)].concat(norms ? [normText(ds.norm)] : [], [st ? num(st.r2) : '', st ? num(st.chi2w) : '', st ? num(st.chi2red) : '']);
+      var st = ds.stats, row = [nameField(ds.name, '\t'), st ? num(st.r2) : '', st ? num(st.chi2w) : '', st ? num(st.chi2red) : ''];
       names.forEach(function (n) {
         row.push(num(ds.p[n]));
         var se = st && st.se ? st.se[n] : undefined;
@@ -126,16 +114,19 @@ Y.writers = (function () {
 
   function arr(a) { return Array.prototype.slice.call(a); }
 
-  // units of the start values and limits of new elements, in the files of settings and projects
-  var ELEMENTS = 'plain numbers, used in the unit of Z of each dataset: R in Ohm, Ohm.cm2 or Ohm.cm';
+  // units of the start values and limits of new elements, in the files of settings and projects: { R: 'Ohm', Q: 'F.s^(n-1)', Q_n: '', ... }
+  function elementUnits() {
+    var o = {};
+    Y.elementKinds.forEach(function (kind) { Y.elements[kind].params.forEach(function (p) { o[kind + p.suffix] = Y.units.ascii(p.unit); }); });
+    return o;
+  }
   // the file of settings. format comes first: the readers recognise the file by it
   function settingsJSON(settings, elements) {
-    return JSON.stringify({ format: 'yappari-js-settings', version: 1, units: { f: 'Hz', elements: ELEMENTS }, settings: settings, elements: elements }, null, 2);
+    return JSON.stringify({ format: 'yappari-js-settings', version: 1, units: { f: 'Hz', elements: elementUnits() }, settings: settings, elements: elements }, null, 2);
   }
 
-  // The project: everything needed to go on in another browser. Version 2 names the units: f in Hz, the unit of Z of each
-  // dataset (which its standard deviations and parameters share), the unit of Z for which the user set a limit and, for other programs that
-  // read the file, the unit of each parameter for every unit of Z present. more.log: the lines of the Log kept for the project ({ t, kind, msg }, Y.ui.logEntries), without
+  // The project: everything needed to go on in another browser. units names, also for other programs that read the file, those of f and Z (Hz and
+  // Ohm, always) and of each parameter; read of a dataset tells how the values of its file became Ohm. more.log: the lines of the Log kept for the project ({ t, kind, msg }, Y.ui.logEntries), without
   // Restore buttons; more.fitMode: 'single' or 'global'
   function projectJSON(state, more) {
     more = more || {};
@@ -165,29 +156,23 @@ Y.writers = (function () {
       return out;
     }
     var params = {};
-    Y.units.Z.forEach(function (z) {
-      if (!state.datasets.some(function (ds) { return zu(ds) === Y.units.file(z); })) return;
-      var o = params[Y.units.file(z)] = {};
-      (m.prog ? m.prog.params : []).forEach(function (pp) { o[pp.name] = pu(pp.unit, { unit: z }); });
-      // the values of removed elements that a dataset keeps (mem) are in the file, too
-      state.datasets.forEach(function (ds) { Object.keys(ds.mem || {}).forEach(function (n) { if (!(n in o)) o[n] = pu(Y.state.baseUnit(n), { unit: z }); }); });
-    });
-    var limits = {};
-    Object.keys(m.limits).forEach(function (n) { var L = m.limits[n]; limits[n] = L.unit ? { min: L.min, max: L.max, Z_unit: Y.units.file(L.unit) } : { min: L.min, max: L.max }; });
+    function addUnit(n) { params[n] = Y.units.ascii(Y.state.baseUnit(n)); }
+    (m.prog ? m.prog.names : []).forEach(addUnit);
+    state.datasets.forEach(function (ds) { Object.keys(ds.mem || {}).forEach(addUnit); });      // values of removed elements that a dataset keeps
     // positions of the datasets with these ids
     function places(ids) { return ids.filter(function (id) { return at.has(id); }).map(function (id) { return at.get(id); }); }
     var doc = {
-      format: 'yappari-js-project', version: 2, program: Y.version, saved: stamp(),
-      units: { f: 'Hz', parameters: params, elements: ELEMENTS },
+      format: 'yappari-js-project', version: 3, program: Y.version, saved: stamp(),
+      units: { f: 'Hz', Z: 'Ohm', parameters: params, elements: elementUnits() },
       settings: state.settings,
       elements: Y.elementOverrides || {},
-      model: { cdc: m.prog ? m.prog.cdc : '', limits: limits, shared: m.shared },
+      model: { cdc: m.prog ? m.prog.cdc : '', limits: m.limits, shared: m.shared },
       fitMode: more.fitMode === 'global' ? 'global' : 'single',
       datasets: state.datasets.map(function (ds) {
         // values of parameters that left the circuit: those of the circuit are in p
         var mem = {};
         Object.keys(ds.mem || {}).forEach(function (n) { if (!(n in ds.p) && ds.mem[n] && isFinite(ds.mem[n][0])) mem[n] = [ds.mem[n][0], !!ds.mem[n][1]]; });
-        return { name: ds.name, unit: zu(ds), norm: ds.norm || null, read: ds.read ? { unit: Y.units.ascii(ds.read.unit), k: ds.read.k, hand: ds.read.hand, from: ds.read.from } : null,
+        return { name: ds.name, read: ds.read ? Object.assign({}, ds.read, { unit: ds.read.unit == null ? null : Y.units.ascii(ds.read.unit) }) : null,
                  f: arr(ds.f), zr: arr(ds.zr), zi: arr(ds.zi), mask: arr(ds.mask),
                  sr: ds.sr ? arr(ds.sr) : null, si: ds.si ? arr(ds.si) : null, notes: ds.notes || [],
                  p: ds.p, fit: ds.fit, mem: mem, stats: statsOf(ds), look: ds.look };
@@ -204,28 +189,26 @@ Y.writers = (function () {
 
   // DRT of several datasets: a summary line per dataset (peaks side by side; one token per heading and value, so the columns also agree with
   // the separator Space), then for each dataset the
-  // distribution g(tau), the spectrum rebuilt from it and its peaks. items: [{ name, r, unit }]
+  // distribution g(tau), the spectrum rebuilt from it and its peaks. items: [{ name, r }]
   function drtText(items, sep, how, dec) {
     var num = numberText(dec);
-    var s = SEP[sep] || '\t', out = ['Yappari JS - DRT saved : ' + stamp(), '# ' + how + '; Rinf fitted with g (with Zi alone: mean of what remains of Zr); g(tau) has no unit, its area over ln tau is 1, and Rpol x g is the distribution in the unit of Z; peak R = Rpol x area of the peak, C = tau/R; misfit_rms is relative to |Z| (0.01 = 1 %)'], most = 0;
+    var s = SEP[sep] || '\t', out = ['Yappari JS - DRT saved : ' + stamp(), '# ' + how + '; Rinf fitted with g (with Zi alone: mean of what remains of Zr); g(tau) has no unit, its area over ln tau is 1, and Rpol x g is the distribution in Ohm; peak R = Rpol x area of the peak, C = tau/R; misfit_rms is relative to |Z| (0.01 = 1 %)'], most = 0;
     items.forEach(function (it) { most = Math.max(most, it.r.peaks.length); });
-    var u0 = zu(items[0]), same = items.every(function (it) { return zu(it) === u0; }), ru = same ? '/' + u0 : '', fu = same ? '/' + pu('F', items[0]) : '';
-    if (!same) out.push('# Rinf, Rpol and R in the unit of Z of the dataset; C in F for Z in Ohm, F.cm-2 for Ohm.cm2, F.cm-1 for Ohm.cm');
-    var head = ['Dataset', 'Z_unit', 'Rinf' + ru, 'Rpol' + ru, 'misfit_rms', 'peaks'];
-    for (var q = 1; q <= most; q++) head.push('f' + q + '/Hz', 'R' + q + ru, 'C' + q + fu);
+    var head = ['Dataset', 'Rinf/Ohm', 'Rpol/Ohm', 'misfit_rms', 'peaks'];
+    for (var q = 1; q <= most; q++) head.push('f' + q + '/Hz', 'R' + q + '/Ohm', 'C' + q + '/F');
     out.push('', '#summary', head.join(s));
     items.forEach(function (it) {
-      var r = it.r, row = [nameField(it.name, s), zu(it), num(r.rinf), num(r.rpol), num(r.err), String(r.peaks.length)];
+      var r = it.r, row = [nameField(it.name, s), num(r.rinf), num(r.rpol), num(r.err), String(r.peaks.length)];
       r.peaks.forEach(function (p) { row.push(num(p.f), num(p.R), num(p.C)); });
       out.push(row.join(s));
     });
     items.forEach(function (it) {
-      var r = it.r, j, u = '/' + zu(it);
+      var r = it.r, j;
       out.push('', '#drt ' + it.name, ['tau/s', 'f_tau/Hz', 'g(tau)'].join(s));
       for (j = 0; j < r.tau.length; j++) out.push([num(r.tau[j]), num(1 / (2 * Math.PI * r.tau[j])), num(r.g[j])].join(s));
-      out.push('', '#drt spectrum ' + it.name, ['freq/Hz', 'Zr' + u, 'Zi' + u, 'drt_Zr' + u, 'drt_Zi' + u].join(s));
+      out.push('', '#drt spectrum ' + it.name, ['freq/Hz', 'Zr/Ohm', 'Zi/Ohm', 'drt_Zr/Ohm', 'drt_Zi/Ohm'].join(s));
       for (j = 0; j < r.f.length; j++) out.push([num(r.f[j]), num(r.zrExp[j]), num(r.ziExp[j]), num(r.zr[j]), num(r.zi[j])].join(s));
-      out.push('', '#drt peaks ' + it.name, ['f/Hz', 'tau/s', 'R' + u, 'C/' + pu('F', it), 'share_of_Rpol'].join(s));
+      out.push('', '#drt peaks ' + it.name, ['f/Hz', 'tau/s', 'R/Ohm', 'C/F', 'share_of_Rpol'].join(s));
       r.peaks.forEach(function (p) { out.push([num(p.f), num(p.tau), num(p.R), num(p.C), num(p.share)].join(s)); });
     });
     return out.join('\n') + '\n';

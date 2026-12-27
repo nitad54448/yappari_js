@@ -4,7 +4,8 @@
  *             by which the numbers of the file were multiplied to give zr and zi (none: as in the file); from: what fixed the units when the file
  *             does not name them, "format" or "definition"; degrees, radians: a phase without a unit was read so (radians: LabOne)
  *    sr, si   the standard deviations of zr and zi, and mask (Uint8Array), when the file has them
- *    norm     how Z was normalized, in files written by Save data
+ *    norm     how Z was multiplied or normalized before, in files written by Save data
+ *  Z in Ω·cm² or Ω·cm is given as such: Y.state.toOhm converts it to Ω with the area and the thickness, which the program asks for.
  *  The array also carries skipped (the number of rows left out), warnings (sentences about what is unclear in the file, its
  *  units above all) and format (automatic reading).
  *  Every reader takes the units from Y.units, so all follow one set of rules (help.html, "Units"). Decimal commas are
@@ -416,7 +417,7 @@ Y.readers = (function () {
     if (!n && ab.misfit) {
       var z = ab.units ? null : unitIn([ab.misfit], OHM_RX, function (u) { return u.q === 'z' && !(u.unit === 'Ω' && u.k === 1); }), f = ab.units ? null : unitIn([ab.misfit], HZ_RX, function (u) { return u.q === 'w' || u.k !== 1; });
       t.doubts.push('The headings ' + quote(ab.misfit) + ' do not fit the columns below, so columns ' + columns + ' were read as f, Zr and Zi' +
-        (ab.units ? '' : ', without the units of these headings') + '. Check the plots.' + (z ? ' If Z is in ' + z.name + ', set this unit in Data, Normalize.' : '') +
+        (ab.units ? '' : ', without the units of these headings') + '. Check the plots.' + (z ? ' If Z is in ' + z.name + ', set this unit in Data, Correct unit of Z.' : '') +
         (f ? ' If f is in ' + f.name + ', write one heading for each column and read the file again.' : ''));
     }
     tell(t.doubts, mention(ab.text, t));
@@ -456,7 +457,7 @@ Y.readers = (function () {
       if (f && f.name !== def.f) out.push(f.said + def.f + ', which was used.');
       return out;
     }
-    if (z) out.push(z.said + (t.z ? 'Z in ' + t.z + ', which was used.' : 'Z no unit, so Z was read as Ω.') + ' If the values are in ' + z.name + ', set the unit in Data, Normalize.');
+    if (z) out.push(z.said + (t.z ? 'Z in ' + t.z + ', which was used.' : 'Z no unit, so Z was read as Ω.') + ' If the values are in ' + z.name + ', set the unit in Data, Correct unit of Z.');
     if (f) out.push(f.said + 'f no unit, so f was read as Hz. If the values are in ' + f.name + ', write this unit in the heading of f and read the file again.');
     return out;
   }
@@ -480,7 +481,7 @@ Y.readers = (function () {
           else if (remark(ab)) { if (interrupted(f, v[0] * (now.kf / t.kf))) tell(t.doubts, p.doubts); }
           else {
             now = p; tell(t.doubts, now.doubts);
-            // the choice of another unit in Normalize refers to the numbers of the first table
+            // the choice of another unit in Correct unit of Z refers to the numbers of the first table
             if (now.unit !== t.unit || now.ka !== t.ka || now.kb !== t.kb)
               tell(t.doubts, 'The tables of the file give Z in ' + (t.z || t.unit) + ' and in ' + (now.z || now.unit) + ', but File, 3 columns reads one dataset: Z was read as ' + t.unit + '. Read the file with File, Auto.');
           }
@@ -833,8 +834,8 @@ Y.readers = (function () {
   // a line that opens another section of a file written by Yappari JS ends the dataset above it
   function sectionLine(t) { return /^#\s*(dataset|normali[sz]ation|drt|summary)\b/i.test(t); }
 
-  // "#normalization area A/cm2=2", "#normalization resistivity A/cm2=2 L/cm=0.1" or "#normalization factor k=1.5", written by Save data under
-  // "#dataset name": how Z, in the unit of the headings, was obtained from the measured values (norm, missing when it cannot be read). null: not such a line.
+  // "#normalization factor k=1.5", written by Save data under "#dataset name", or, in files of version 1.78 or before, "#normalization area A/cm2=2"
+  // or "#normalization resistivity A/cm2=2 L/cm=0.1": how Z, in the unit of the headings, was obtained from the measured values (norm, missing when it cannot be read). null: not such a line.
   function normLine(t) {
     var m = /^#\s*normali[sz]ation\b\s*(\w*)(.*)$/i.exec(t);
     if (!m) return null;
@@ -988,7 +989,7 @@ Y.readers = (function () {
         // a normalization holds only with the unit it leads to
         var norm = pendingNorm && pendingNorm.norm && h.t.z && (NORM_UNIT[pendingNorm.norm.type] || h.t.unit) === h.t.unit ? pendingNorm.norm : null;
         if (pendingNorm && !norm) h.t.doubts.push('The line ' + quote(pendingNorm.line, 120) + (pendingName ? ' of the dataset ' + pendingName : '') + ' was not used: ' + (!pendingNorm.norm ? 'it cannot be read' : h.t.z ? 'Z is in ' + h.t.unit : 'the headings name no unit of Z') + '.' +
-          (h.t.z ? '' : ' Z was read as Ω. If it is in another unit, set the unit in Data, Normalize.'));
+          (h.t.z ? '' : ' Z was read as Ω. If it is in another unit, set the unit in Data, Correct unit of Z.'));
         tell(doubts, h.t.doubts);
         var groups = [], byKey = Object.create(null);
         rows.forEach(function (r) {
@@ -1054,7 +1055,7 @@ Y.readers = (function () {
     if (h.cz < 0) return;
     var name = quote(h.raw[h.cz]), u = h.uz;
     if (u && !h.t.z && (u.unit !== 'Ω' || u.k !== 1)) {
-      h.t.doubts.push('The column ' + name + ' is in ' + u.name + ', but the columns of Zr and Zi name no unit, so Z was read as Ω. If it is in ' + u.name + ' too, set the unit in Data, Normalize.');
+      h.t.doubts.push('The column ' + name + ' is in ' + u.name + ', but the columns of Zr and Zi name no unit, so Z was read as Ω. If it is in ' + u.name + ' too, set the unit in Data, Correct unit of Z.');
       return;
     }
     if (u && u.unit !== h.t.unit) return;                    // Z in Ω·cm² beside |Z| in Ω

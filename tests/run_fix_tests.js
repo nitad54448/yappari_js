@@ -109,7 +109,7 @@ module.exports = function (Y, ok, close) {
     ok(t[0].f.length === 2 && !t.skipped, 'trailing separators are fine');
   }
 
-  // ---------- 4. normalization keeps remembered parameter values
+  // ---------- 4. a correction of the unit of Z keeps remembered parameter values
   {
     reset('R(RC)');
     const ds = S.datasets[0];
@@ -117,7 +117,7 @@ module.exports = function (Y, ok, close) {
     ds.p[C] = 2e-6; ds.fit[C] = false;
     Y.state.setModel(Y.circuit.parse('R(RR)'), { quiet: true });
     const memBefore = ds.mem[C];
-    Y.state.normalize(ds, { type: 'factor', k: 2 });
+    Y.state.correctReadUnit(ds, null, { factor: 2 });
     ok(memBefore[0] === 2e-6, 'the old remembered pair (shared with undo records) is not modified');
     Y.state.setModel(Y.circuit.parse('R(RC)'), { quiet: true });
     close(ds.p[C], 1e-6, 1e-12, 'remembered capacitance scaled by 1/k');
@@ -127,7 +127,7 @@ module.exports = function (Y, ok, close) {
   // ---------- 6. every export separator reads back with its standard deviations
   {
     const ds = { name: 'sig', f: Float64Array.from([1000, 100, 10]), zr: Float64Array.from([10, 20, 30]), zi: Float64Array.from([-1, -2, -3]),
-                 sr: Float64Array.from([0.1, 0.2, 0.3]), si: Float64Array.from([0.4, 0.5, 0.6]), mask: new Uint8Array(3), norm: null };
+                 sr: Float64Array.from([0.1, 0.2, 0.3]), si: Float64Array.from([0.4, 0.5, 0.6]), mask: new Uint8Array(3) };
     const calc = () => ({ re: Float64Array.from([11, 21, 31]), im: Float64Array.from([-1, -2, -3]) });
     for (const sep of ['tab', 'comma', 'semicolon', 'space']) {
       const d = Y.readers.headerTable(Y.writers.dataText([ds], { sep, calc: true }, calc), 'x.txt');
@@ -391,12 +391,12 @@ module.exports = function (Y, ok, close) {
     reset('R(RC)');
     const good = JSON.parse(Y.writers.projectJSON(S));
     // (only fields the file leaves out can come from a prototype: the ones written are own keys and shadow it)
-    const each = v => JSON.stringify(Object.fromEntries(S.model.prog.names.map(n => [n, v]))), evil = '"mask":[7,7,7,7,7],"p":{"R1":1e300},"notes":"abc","look":-1,"sr":[1],"si":["q"],"norm":{"type":"bogus","k":5}';
-    const parts = '"name":"x","unit":"Ohm","norm":null,"read":null,"f":[1000,100,10],"zr":[10,20,30],"zi":[-1,-2,-3],"mask":[0,0,0],"sr":null,"si":null,"stats":null,"fit":' + each(true);
+    const each = v => JSON.stringify(Object.fromEntries(S.model.prog.names.map(n => [n, v]))), evil = '"mask":[7,7,7,7,7],"p":{"R1":1e300},"notes":"abc","look":-1,"sr":[1],"si":["q"],"read":{"unit":"bogus","k":5}';
+    const parts = '"name":"x","read":null,"f":[1000,100,10],"zr":[10,20,30],"zi":[-1,-2,-3],"mask":[0,0,0],"sr":null,"si":null,"stats":null,"fit":' + each(true);
     const load = own => Y.state.loadProject(JSON.parse(JSON.stringify(Object.assign({}, good, { datasets: [] })).replace('"datasets":[]', '"datasets":[{' + own + ',"__proto__":{' + evil + '}}]')));
     load(parts + ',"p":' + each(3));
     const ds = S.datasets[0];
-    ok(S.datasets.length === 1 && ds.mask.length === 3 && Array.isArray(ds.notes) && ds.sr === null && ds.norm === null && ds.p.R1 === 3 && ds.look > 0,
+    ok(S.datasets.length === 1 && ds.mask.length === 3 && Array.isArray(ds.notes) && ds.sr === null && ds.read === null && ds.p.R1 === 3 && ds.look > 0,
        'a "__proto__" key in a project dataset brings in no unchecked values');
     let why = '';
     try { load(parts); } catch (e) { why = e.message; }
@@ -512,7 +512,7 @@ module.exports = function (Y, ok, close) {
     ok(one(savedText).length === 1 && R.headerTable(savedText, 'x.txt').length === 1, 'a Save data block with a repeated frequency stays one dataset');
 
     const each = v => Object.fromEntries(Y.state.names().map(n => [n, v]));
-    const ds = { name: 'a', unit: 'Ohm', norm: null, read: null, f: [100, 10], zr: [1, 2], zi: [-1, -2], mask: [0, 2], sr: null, si: null, p: each(1), fit: each(true), stats: null }, pj = Object.assign(JSON.parse(Y.writers.projectJSON(S)), { datasets: [ds] });
+    const ds = { name: 'a', read: null, f: [100, 10], zr: [1, 2], zi: [-1, -2], mask: [0, 2], sr: null, si: null, p: each(1), fit: each(true), stats: null }, pj = Object.assign(JSON.parse(Y.writers.projectJSON(S)), { datasets: [ds] });
     let err = '';
     try { Y.state.prepareProject(pj); } catch (e) { err = e.message; }
     ok(/mask value 2 is not 0 or 1/.test(err), 'project with a mask value of 2 is refused (' + err + ')');

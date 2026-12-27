@@ -1,10 +1,11 @@
-/*  Units: reads the units named in data files (column headings, a line of units, definitions) and names them in the files
- *  Yappari JS writes. Every reader asks this module, so all of them follow the rules below (help.html, "Units").
+/*  Units: reads the units named in data files (column headings, a line of units, definitions) and writes a unit in plain ASCII for
+ *  the files of Yappari JS. Every reader asks this module, so all of them follow the rules below (help.html, "Units").
  *
- *  In the program f is in Hz, the phase in radians and Z in one of three units, Y.units.Z:
+ *  In the program f is in Hz, the phase in radians and Z in Ω. A file can give Z in one of three units, Y.units.Z:
  *    'Ω'       an impedance                                         in files: Ohm
  *    'Ω·cm²'   an impedance times an area (normalized to 1 cm²)     in files: Ohm.cm2
  *    'Ω·cm'    a resistivity                                        in files: Ohm.cm
+ *  The last two become Ω before a dataset is made of them, with the area and the thickness that the user gives (Y.state.toOhm).
  *
  *  A unit is a base unit with an SI prefix or none:
  *    - Z: ohm, ohms, Ω or the word Omega, alone or times an area (cm², m², mm² ...) or a length (cm, m, mm ...) in any usual spelling:
@@ -20,26 +21,12 @@ Y.units = (function () {
   var Z = ['Ω', 'Ω·cm²', 'Ω·cm'], FILE = { 'Ω': 'Ohm', 'Ω·cm²': 'Ohm.cm2', 'Ω·cm': 'Ohm.cm' };
 
   // ---------------------------------------------------------------- names in files
-  function isZ(u) { return Z.indexOf(u) >= 0; }
-  // the unit of Z in a file written by Yappari JS (Ohm.cm2), and back (null for any other text)
-  function file(u) { return FILE[u] || 'Ohm'; }
+  // the unit of Z that a file of Yappari JS names (Ohm; Ohm.cm2 and Ohm.cm in files of version 1.78), null for any other text
   function fromFile(name) { return Z.filter(function (u) { return FILE[u] === name; })[0] || null; }
-  // any unit of the program in plain ASCII: kΩ·cm² is kOhm.cm2, Ω·s^−½ is Ohm.s^-0.5, F·s^(n−1)·cm⁻² is F.s^(n-1).cm-2
+  // a unit in plain ASCII: kΩ·cm² is kOhm.cm2, Ω·s^−½ is Ohm.s^-0.5, F·s^(n−1) is F.s^(n-1)
   function ascii(u) {
     return String(u || '').replace(/Ω/g, 'Ohm').replace(/·/g, '.').replace(/½/g, '0.5').replace(/[−⁻]/g, '-').replace(/²/g, '2').replace(/¹/g, '1').replace(/μ/g, 'u');
   }
-
-  // ---------------------------------------------------------------- units of the parameters
-  // the unit of a parameter, as listed in elements.js (Ω·s^−½, F, H ...), when Z is in the unit z: per area or per length too
-  function param(u, z) {
-    var d = z === 'Ω·cm²' ? 'cm²' : z === 'Ω·cm' ? 'cm' : '';
-    if (!d || !u) return u || '';
-    if (/Ω/.test(u)) return u.replace('Ω', 'Ω·' + d);
-    if (/^H/.test(u)) return u.replace(/^H/, 'H·' + d);
-    return /^F/.test(u) ? u + '·' + (d === 'cm²' ? 'cm⁻²' : 'cm⁻¹') : u;
-  }
-  // whether the value of a parameter with this unit depends on the unit of Z (R, C, L ..., not n or τ)
-  function dependsOnZ(u) { return /Ω|^[HF]/.test(u || ''); }
 
   // ---------------------------------------------------------------- reading a unit
   // One spelling for the characters that have several: superscripts, ohm and micro signs, minus signs, dots, primes;
@@ -413,5 +400,5 @@ Y.units = (function () {
     return r;
   }
 
-  return { Z: Z, isZ: isZ, file: file, fromFile: fromFile, ascii: ascii, param: param, dependsOnZ: dependsOnZ, clean: clean, parse: parse, split: split, isLine: isLine, quote: quote, unitOf: unitOfColumn, column: column, table: table };
+  return { Z: Z, fromFile: fromFile, ascii: ascii, clean: clean, parse: parse, split: split, isLine: isLine, quote: quote, unitOf: unitOfColumn, column: column, table: table };
 })();

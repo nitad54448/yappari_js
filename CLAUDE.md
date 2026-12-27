@@ -27,7 +27,7 @@ python tests/browser_test.py          # needs Python Playwright + Chromium (see 
 
 The Node tests run only parts of `js/ui/commands.js`, `js/ui/datasets_panel.js` and `js/app.js`:
 `run_plot_tests.js` runs the mask, unmask, delete and global fit commands with the real plots,
-`run_units_tests.js` (section 8) reads files and runs Normalize, the project commands, Undo and the fits with stubs of the page, and
+`run_units_tests.js` (section 8) reads files and runs Correct unit of Z, the project commands, Undo and the fits with stubs of the page, and
 `run_review11_tests.js` runs parts of all three files with stubs. Add the test of a change there where it fits. For the
 rest, use the browser test, or a throwaway `vm` sandbox with a stub DOM and stubs for `Y.ui`, `Y.plots` and `Y.history`.
 The setup in `tests/run_plot_tests.js` is the model to copy. If a change could not be run, say so.
@@ -42,10 +42,13 @@ The setup in `tests/run_plot_tests.js` is the model to copy. If a change could n
   its `Y` argument and standard JS globals (see `js/core/namespace.js`). The others (units, dataops, drt, kk, modelrank)
   run on the main thread only and are plain `Y.foo = (function () { ... })();` modules; a module that a worker
   comes to need must move to `Y.defineCore` and follow its rule.
-- **Units.** Z is in memory in `Ω`, `Ω·cm²` or `Ω·cm` (`ds.unit`), f in Hz. A reader never parses or converts a unit itself: it gives the
-  headings and the line of units to `Y.units.table`, uses the factors it returns, and adds its `doubts` to `warnings`. No unit clearly
-  named means Ω; whatever is missing, contradictory or unreadable is a warning, never a guess. Every file the program writes names the
-  unit of each value (`Y.units.file`, `Y.units.param`), and a project without units is refused.
+- **Units.** Z is in memory in Ω, f in Hz, and a parameter in the unit of its element (`Y.state.baseUnit`); no dataset has a unit of its own.
+  A reader never parses or converts a unit itself: it gives the headings and the line of units to `Y.units.table`, uses the factors it
+  returns, and adds its `doubts` to `warnings`. A raw dataset can be in `Ω·cm²` or `Ω·cm` (`raw.unit`): the commands ask for the area and the
+  thickness and call `Y.state.toOhm` before `addDatasets` or `commitProject`, which refuse any other unit than Ω. `ds.read` remembers how the
+  values became Ω, for *Correct unit of Z*. No unit clearly named means Ω; whatever is missing, contradictory or unreadable is a warning,
+  never a guess. Every file the program writes names the unit of each value (`Y.units.ascii`). Projects of versions 1 and 2 are read too,
+  and become Ω.
 - Colours, fonts and sizes live in `style.css` custom properties and are read through `Y.theme`. Do not
   hard-code colours in JS.
 - `Y.bus` events are synchronous.

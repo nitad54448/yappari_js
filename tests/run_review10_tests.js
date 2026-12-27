@@ -53,9 +53,9 @@ function job(prog, ds, p, over) { const lo = [], hi = []; prog.params.forEach(pp
   const d = Y.state.makeDataset({ name: 'a', f: ds.f, zr: ds.zr, zi: ds.zi }); assert(d.p.L1 > 0.05 && d.p.L1 < 50 && d.p.C1 > 1e-6 && d.p.C1 < 1e-3 && d.p.R1 === 100, JSON.stringify(d.p));
   Y.elementOverrides = { L: [{ def: 2e-6 }] }; const e = Y.state.makeDataset({ name: 'b', f: ds.f, zr: ds.zr, zi: ds.zi }); assert(e.p.L1 === 2e-6 && e.p.C1 === d.p.C1); Y.elementOverrides = {};
   const empty = Y.state.makeDataset({ name: 'c', f: [], zr: [], zi: [] }); assert(empty.p.L1 === 1e-6 && empty.p.C1 === 1e-9);
-  // 7 limits that the user set follow a normalization to another unit of Z; the default ones stay
-  const M = Y.state.S.model.limits; ['R1', 'L1', 'C1'].forEach(function (n) { M[n].unit = 'Ω'; }); const L0 = JSON.parse(JSON.stringify(M)); assert.deepStrictEqual(Y.state.scaleLimits(0.5, 'Ω·cm²', ['Ω']).sort(), ['C1', 'L1', 'R1']);
-  const L1 = Y.state.S.model.limits; assert(L1.R1.max === L0.R1.max * 0.5 && L1.L1.min === L0.L1.min * 0.5 && L1.C1.max === L0.C1.max * 2 && L1.C1.min < L1.C1.max && L1.R2.max === L0.R2.max);
+  // 7 a correction of the unit of Z converts the parameters; the limits, in Ω, H and F for all datasets, stay
+  const L0 = JSON.stringify(Y.state.S.model.limits), p0 = { ...e.p }; Y.state.correctReadUnit(e, Y.units.parse('mOhm'), {}); assert.strictEqual(JSON.stringify(Y.state.S.model.limits), L0);
+  const near = (n, k) => Math.abs(e.p[n] / p0[n] / k - 1) < 1e-12; assert(near('R1', 1e-3) && near('L1', 1e-3) && near('C1', 1e3) && Math.abs(e.zr[3] / ds.zr[3] / 1e-3 - 1) < 1e-12);
   console.log('ok 1, 5, 7: starts', JSON.stringify(d.p)); }
 // 18 inductive flag; 21 lambda suggestion
 { const a = Y.drt.compute(mk('R1(C1R2)(L1R3)', [10, 2e-5, 200, 300, 100], 1e5, 1e-2, 71).ds, { method: 'tikhonov', source: 'both', lambda: 1e-3 });

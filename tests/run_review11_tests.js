@@ -348,15 +348,15 @@ process.exitCode = 1;
   assert(undoOffers.length === 1 && undoOffers[0].snap != null && /1 dataset/.test(undoOffers[0].what), 'deleteDatasets offers Undo: ' + JSON.stringify(undoOffers));
   Y.state.selectIds([dsA.id, dsB.id]);
 
-  // Fix 5: correction rejects negative A & L (invoked via Data menu)
+  // Fix 5: Correct unit of Z rejects negative A & L (invoked via Data menu)
   Y.cmd.init();
   Y.state.selectIds([dsA.id]);
-  promptReply = { type: 'resist', A: -2, L: -1 };
+  promptReply = { unit: 'Ohm.cm', A: -2, L: -1, k: 1 };
   toasts.length = 0;
   dataMenuBtn.dispatchEvent({ type: 'click' });
-  const normItem = dataMenuBtn._lastMenu.find(x => x && /Normalize/.test(x.label));
+  const normItem = dataMenuBtn._lastMenu.find(x => x && /Correct unit of Z/.test(x.label));
   await normItem.act();
-  assert(toasts.some(t => t.kind === 'err'), 'correction must reject negative A and L');
+  assert(toasts.some(t => t.kind === 'err'), 'Correct unit of Z must reject negative A and L');
 
   // 1.77: the file dialog of every File entry shows the types of data files, not all files; Auto adds the definitions and
   // the projects it reads, too, and Open project shows projects only
@@ -455,25 +455,25 @@ process.exitCode = 1;
   assert(dsB.drt && dsA.drt, 'drtTab.update must compute first() (dsB) and remaining selected (dsA)');
 
   // the data of the dataset shown change while the others are computed, and the user is in another tab by then: the
-  // result computed before is drawn, in its own unit (drt is null then). Back in the tab, it is computed again
+  // result computed before is drawn (drt is null then). Back in the tab, it is computed again
   {
     const compute = Y.drt.compute, resistance = () => /: misfit .* R∞ = (\S+) ([^,]+), Rpol = (\S+) ([^,]+),/.exec(document.querySelector('#drt-sum').children.slice(-2)[0].textContent).slice(1);
     const peaks = () => /<th>R \/([^<]+)<\/th><th>C = τ\/R \/([^<]+)<\/th>/.exec(document.querySelector('#drt-peaks').innerHTML).slice(1).join();
     const tip = () => Y.drtTab.plots()[2].o.tooltip({ name: 'Zr', x: [1], y: [10] }, 0).split('<br>').pop();
     let n = 0; const errors = [], failed = e => { errors.push(e); }; process.on('uncaughtException', failed);
-    Y.drt.compute = (...a) => { const r = compute(...a); if (++n === 2) Y.state.normalize(dsB, { type: 'area', k: 4, A: 4 }); return r; };
+    Y.drt.compute = (...a) => { const r = compute(...a); if (++n === 2) Y.state.correctReadUnit(dsB, null, { factor: 4 }); return r; };
     try { Y.drtTab.show(); await new Promise(r => setTimeout(r, 40)); } finally { Y.drt.compute = compute; process.removeListener('uncaughtException', failed); }
     assert.deepStrictEqual(errors, [], 'the DRT tab stopped with an error when the data changed');
-    assert(n === 2 && dsB.drt === null && dsB.norm.k === 4, 'the data changed between the two results');
+    assert(n === 2 && dsB.drt === null && dsB.read.factor === 4, 'the data changed between the two results');
     const old = resistance(); assert.deepStrictEqual([old[1], old[3], peaks(), tip()], ['Ω', 'Ω', 'Ω,F', '10 Ω']);
     Y.drtTab.show(); await new Promise(r => setTimeout(r, 40));
-    const now = resistance(); assert.deepStrictEqual([now[1], now[3], peaks(), tip()], ['Ω·cm²', 'Ω·cm²', 'Ω·cm²,F·cm⁻²', '10 Ω·cm²']);
-    assert(Math.abs(now[2] / old[2] / 4 - 1) < 1e-2, 'Rpol ' + old[2] + ' Ω, then ' + now[2] + ' Ω·cm²');
-    Y.state.normalize(dsB, null);
+    const now = resistance(); assert.deepStrictEqual([now[1], now[3], peaks(), tip()], ['Ω', 'Ω', 'Ω,F', '10 Ω']);
+    assert(Math.abs(now[2] / old[2] / 4 - 1) < 1e-2, 'Rpol ' + old[2] + ' Ω, then ' + now[2] + ' Ω');
+    Y.state.correctReadUnit(dsB, null, { factor: 1 }); assert.strictEqual(dsB.read, null);
   }
 
   // the line under the toolbar says how many distributions are drawn, and names those of the datasets computed that have
-  // none, with the reason; the axis titles of empty plots have the unit of the dataset shown and the x axis chosen
+  // none, with the reason; the axis titles of empty plots have the x axis chosen
   {
     const compute = Y.drt.compute, plotted = Y.plots.plotted, made = (name, n, falls) => ({ name, f: raw.f.slice(0, n), zr: raw.zr.slice(0, n).map((v, k) => falls ? 20 - k : v), zi: raw.zi.slice(0, n) });
     const few = [1, 2, 3, 4].map(k => made('few' + k, 5)), good = Array.from({ length: 12 }, (_, k) => made('good' + k, 10)), [a, b, c, d, flat, ...rest] = Y.state.addDatasets([...few, made('flat', 10, true), ...good]);
@@ -507,12 +507,12 @@ process.exitCode = 1;
       method('tikhonov'); Y.bus.emit('theme'); assert.strictEqual(last(), GOLD, 'the method changed');
       assert.strictEqual(await line([dsA, dsB]), both); method('gold'); Y.state.selectIds([]); Y.bus.emit('theme'); assert.strictEqual(last(), both, 'the method and the selection changed'); method('tikhonov');
       const titles = () => Y.drtTab.plots().map(q => q.o.xlabel + ' ' + q.o.ylabel).concat(Y.drtTab.plots().map(q => q.series.length)).join();
-      Y.state.normalize(dsB, { type: 'area', k: 4, A: 4 }); await line([dsB]); assert(titles().startsWith('f /Hz Z − Z drt /Ω·cm²,f /Hz g, area 1,f /Hz Zr, −Zi /Ω·cm²,'), titles());
-      Y.state.S.settings.drtX = 'tau'; const empty = u => 'τ /s Z − Z drt /' + u + ',τ /s g, area 1,τ /s Zr, −Zi /' + u + ',0,0,0', shown = Y.state.selectIds;
-      await line([a]); assert.strictEqual(titles(), empty('Ω'), 'no DRT, after one in Ω·cm²'); Y.state.normalize(a, { type: 'resist', k: 2, A: 2, L: 1 }); await line([a]); assert.strictEqual(titles(), empty('Ω·cm'));
-      shown([]); Y.drtTab.show(); await new Promise(r => setTimeout(r, 40)); assert.strictEqual(titles(), empty('Ω'), 'nothing selected');
+      await line([dsB]); assert(titles().startsWith('f /Hz Z − Z drt /Ω,f /Hz g, area 1,f /Hz Zr, −Zi /Ω,'), titles());
+      Y.state.S.settings.drtX = 'tau'; const empty = 'τ /s Z − Z drt /Ω,τ /s g, area 1,τ /s Zr, −Zi /Ω,0,0,0', shown = Y.state.selectIds;
+      await line([a]); assert.strictEqual(titles(), empty, 'no DRT');
+      shown([]); Y.drtTab.show(); await new Promise(r => setTimeout(r, 40)); assert.strictEqual(titles(), empty, 'nothing selected');
     } finally { Y.drt.compute = compute; Y.plots.plotted = plotted; Y.state.S.settings.drtX = 'f'; Y.state.S.settings.drtMethod = 'tikhonov'; }
-    Y.state.normalize(dsB, null); Y.state.removeDatasets([a, b, c, d, flat, ...rest].map(q => q.id));
+    Y.state.removeDatasets([a, b, c, d, flat, ...rest].map(q => q.id));
   }
 
   // Fix 9 & Fix 13 (model_search defaults, idempotent stop retaining results once, and apply emitting stats)
@@ -655,7 +655,7 @@ process.exitCode = 1;
   // Fix 13 (plots.js legendMax sync)
   {
     const plotsSrc = fs.readFileSync(path.join(root, 'js/ui/plots.js'), 'utf8');
-    assert(/\[P\.zr,\s*P\.zi,\s*P\.mod,\s*P\.nzi,\s*P\.eps\]\.forEach\(function \(p\) \{ p\.setOptions\(\{ legendMax: S\.settings\.legendMax \}\); \}\)/.test(plotsSrc));
+    assert(/\[P\.zr,\s*P\.zi,\s*P\.mod\]\.forEach\(function \(p\) \{ p\.setOptions\(\{ legendMax: S\.settings\.legendMax \}\); \}\)/.test(plotsSrc));
   }
 
   console.log('ok UI & commands checks');

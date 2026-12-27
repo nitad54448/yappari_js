@@ -3,10 +3,10 @@
   'use strict';
   var S = Y.state.S;
   function $(s) { return document.querySelector(s); }
-  var VIEWS = { nyq: 1, zr: 1, zi: 1, bode: 1, modulus: 1, perm: 1, d3: 1 };      // plot views inside the EIS tab
+  var VIEWS = { nyq: 1, zr: 1, zi: 1, bode: 1, d3: 1 };      // plot views inside the EIS tab
   var lastView = 'nyq', curTab = 'nyq';
 
-  // tab: a plot view (nyq, zr, zi, bode, modulus, perm, d3), 'eis' (the last plot view), or a workspace (model, drt, params, log, about)
+  // tab: a plot view (nyq, zr, zi, bode, d3), 'eis' (the last plot view), or a workspace (model, drt, params, log, about)
   function showTab(tab) {
     if (tab === 'eis') tab = lastView;
     if (!document.getElementById('pane-' + tab)) tab = 'nyq';
@@ -264,7 +264,7 @@
     });
 
     document.addEventListener('keydown', function (e) {
-      // not under an open dialog: a fit started there would run while the dialog's action (normalize, delete points,
+      // not under an open dialog: a fit started there would run while the dialog's action (correct the unit of Z, delete points,
       // open project ...) changes the datasets being fitted
       if (e.key === 'F9') { e.preventDefault(); if (!$('#dlg').open) runFit(); }
       else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); endEdit(); Y.cmd.saveProject(); }

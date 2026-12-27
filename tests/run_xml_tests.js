@@ -63,7 +63,7 @@ test('groupBy validation',()=>{
 });
 const mf='chunk;timestamp;size;fieldname;v1;v2\n0;0;2;frequency;100;10\n0;0;2;realz;20;30\n0;0;2;imagz;-2;-3\n';
 test('Auto picks MFLI CSV',()=>{const d=R.autoRead(mf,'m.csv',presets);assert.equal(d.format,defs['MFLI_csv.xml'].description);assert.equal(d[0].zr[1],30);});
-const sample={name:'my cell',f:[100,10],zr:[20,30],zi:[-2,-3],sr:[1,2],si:[3,4],mask:[0,1],unit:'Ω·cm²',norm:{type:'area',k:2,A:2}};
+const sample={name:'my cell',f:[100,10],zr:[20,30],zi:[-2,-3],sr:[1,2],si:[3,4],mask:[0,1],read:{unit:'Ω',k:[2,2],hand:false,factor:2}};
 const calc=()=>({re:[40,60],im:[-4,-6]});
 test('Auto picks Yappari JS Save data, all delimiters',()=>{for(const sep of ['tab','space','comma','semicolon']){const d=R.autoRead(W.dataText([sample],{sep,calc:true},calc),'s.txt',presets);assert.equal(d.format,defs['Yappari_JS.xml'].description,sep);assert.equal(d[0].zr[0],20);}});
 const gamry='EXPLAIN\nTAG\tEISPOT\nZCURVE\tTABLE\n\tPt\tTime\tFreq\tZreal\tZimag\tZsig\n\t#\ts\tHz\tohm\tohm\tV\n\t0\t1\t100000\t10\t-2\t1\n\t1\t2\t1000\t15\t-4\t1\n';
@@ -96,11 +96,11 @@ test('unknown attributes, version and malformed XML rejected',()=>{const xml=W.d
 test('mixed representations and invalid columns rejected',()=>{assert.throws(()=>R.normalizeModern({...base,column_zr:1}));assert.throws(()=>R.parseDefinition(W.definitionXML(base).replace('</columns>','<phase column="4"/></columns>')));});
 
 test('MFLI CSV profile preserves former reader output',()=>{const text='chunk;timestamp;size;fieldname;v1;v2\n0;0;2;frequency;100;10\n0;0;2;realz;20;30\n0;0;2;imagz;-2;-3\n';assert.deepStrictEqual(R.custom(text,'mfli.txt',defs['MFLI_csv.xml']),R.mfliCsv(text,'mfli.txt'));});
-for(const sep of ['tab','space','comma','semicolon'])test('Yappari measured/model with optional sigma, masks, normalization; '+sep,()=>{
+for(const sep of ['tab','space','comma','semicolon'])test('Yappari measured/model with optional sigma, masks, correction factor; '+sep,()=>{
   const text=W.dataText([sample],{sep,calc:true},calc),def=defs['Yappari_JS.xml'];
   const measured=R.custom(text,'data', {...def,data_source:'measured'})[0],model=R.custom(text,'data',{...def,data_source:'model'})[0];
   assert.equal(measured.zr[0],20);assert.equal(model.zr[0],40);assert.equal(model.zi[1],-6);assert.equal(measured.sr[1],2);assert(!model.sr);
-  assert.equal(model.mask[1],1);assert.equal(model.norm.type,'area');assert.equal(model.name,'my cell');
+  assert.equal(model.mask[1],1);assert.deepEqual({...model.norm},{type:'factor',k:2});assert.equal(model.name,'my cell');
 });
 test('Yappari source missing rejects instead of silently substituting',()=>{
   const def=defs['Yappari_JS.xml'];
@@ -120,14 +120,14 @@ test('Save data with contributions reads back unchanged (Yappari JS, table, Auto
     const text=W.dataText([sample,{...sample,name:'second'}],{sep,calc:true,contrib:true},calc,parts),def=defs['Yappari_JS.xml'];
     assert(/#contributions part1=R part2=\(RQ\)/.test(text),sep);
     const lines=text.split('\n'),h=lines.findIndex(l=>l.startsWith('freq/Hz')),cols=lines[h].split({tab:'\t',space:' ',comma:',',semicolon:';'}[sep]);
-    assert.deepStrictEqual(cols.slice(-4),['part1_Zr/Ohm.cm2','part1_Zi/Ohm.cm2','part2_Zr/Ohm.cm2','part2_Zi/Ohm.cm2']);
+    assert.deepStrictEqual(cols.slice(-4),['part1_Zr/Ohm','part1_Zi/Ohm','part2_Zr/Ohm','part2_Zi/Ohm']);
     const row=lines[h+1].split({tab:'\t',space:' ',comma:',',semicolon:';'}[sep]).slice(-4).map(Number);
     assert.deepStrictEqual(row,[50,0,80,-30]);
     const row2=lines[h+2].split({tab:'\t',space:' ',comma:',',semicolon:';'}[sep]).slice(-4).map(Number);
     assert.deepStrictEqual(row2,[50,0,0,-2e-3]);
     for(const got of [R.custom(text,'d',def),R.custom(text,'d',{...def,data_source:'measured'}),R.headerTable(text,'d'),R.autoRead(text,'d.txt',presets)]){
       assert.equal(got.length,2,sep);assert.deepStrictEqual(Array.from(got[0].zr),[20,30]);assert.deepStrictEqual(Array.from(got[0].zi),[-2,-3]);
-      assert.equal(got[0].name,'my cell');assert.equal(got[0].mask[1],1);assert.equal(got[0].norm.type,'area');}
+      assert.equal(got[0].name,'my cell');assert.equal(got[0].mask[1],1);assert.equal(got[0].norm.type,'factor');assert.equal(got[0].unit,'Ω');}
     const model=R.custom(text,'d',{...def,data_source:'model'});assert.deepStrictEqual(Array.from(model[1].zr),[40,60]);
     const onlyModel=W.dataText([sample],{sep,exp:false,calc:true,contrib:true},calc,parts);
     assert.deepStrictEqual(Array.from(R.headerTable(onlyModel,'d')[0].zi),[-4,-6]);assert.deepStrictEqual(Array.from(R.custom(onlyModel,'d',def)[0].zr),[40,60]);

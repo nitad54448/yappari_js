@@ -14,24 +14,23 @@ Y.report = (function () {
   function iterations(n) { return esc(n) + (n === 1 ? ' iteration' : ' iterations'); }
 
   function head(list) {
-    var fs = Y.state.fitSummary(list), names = Y.state.names(), one = Y.state.zUnitOf(list);     // one: the unit of Z of all datasets, or null
+    var fs = Y.state.fitSummary(list), names = Y.state.names();
     var lim = names.map(function (n) {
       var L = S.model.limits[n];
-      return '<tr><td>' + n + (one ? ' ' + esc(Y.state.paramUnit(n, list[0])) : '') + '</td><td>' + fmt(L.min) + '</td><td>' + fmt(L.max) + '</td><td>' + (S.model.shared[n] ? 'shared' : 'local') + '</td></tr>';
+      return '<tr><td>' + n + ' ' + esc(Y.state.baseUnit(n)) + '</td><td>' + fmt(L.min) + '</td><td>' + fmt(L.max) + '</td><td>' + (S.model.shared[n] ? 'shared' : 'local') + '</td></tr>';
     }).join('');
     return '<h1>Yappari report</h1><p class="muted">' + Y.writers.stamp() + ', Yappari JS ' + esc(Y.version) + ', ' + list.length + ' dataset' + (list.length === 1 ? '' : 's') + '</p>' +
       '<h2>Circuit</h2><p><code>' + esc(S.model.cdc) + '</code></p>' + Y.schematic.svgString(S.model.tree) +
       '<table><tr><th>Method</th><td>' + esc(fs.method) + '</td></tr><tr><th>Weight</th><td>' + esc(fs.weight) +
       '</td></tr><tr><th>Iterations, tolerance</th><td>' + esc(fs.iter) + '</td></tr><tr><th>Standard errors</th><td>% of the value, from s²(JᵀJ)⁻¹ with s² = χ²red, DOF = 2N − p</td></tr></table>' +
-      '<table><tr><th>Parameter</th><th>Min</th><th>Max</th><th>Global fit</th></tr>' + lim + '</table>' +
-      (one ? '' : '<p class="muted">The datasets have different units of Z: the limits are the same numbers in the unit of each.</p>');
+      '<table><tr><th>Parameter</th><th>Min</th><th>Max</th><th>Global fit</th></tr>' + lim + '</table>';
   }
 
   function section(ds) {
     var st = ds.stats, names = Y.state.names(), img = Y.plots.imagesFor(ds, 560, 360);
     var rows = names.map(function (n) {
       var se = st && st.se ? st.se[n] : null, b = st && st.bound && st.bound[n];
-      return '<tr><td>' + n + '</td><td>' + fmt(ds.p[n]) + ' ' + esc(Y.state.paramUnit(n, ds)) + '</td><td>' + (ds.fit[n] ? (b ? 'at its limit' : (Number.isFinite(se) ? '± ' + (+se.toPrecision(3)) + ' %' : '')) : 'fixed') + '</td></tr>';
+      return '<tr><td>' + n + '</td><td>' + fmt(ds.p[n]) + ' ' + esc(Y.state.baseUnit(n)) + '</td><td>' + (ds.fit[n] ? (b ? 'at its limit' : (Number.isFinite(se) ? '± ' + (+se.toPrecision(3)) + ' %' : '')) : 'fixed') + '</td></tr>';
     }).join('');
     var stats = st && st.ok !== false && st.chi2w != null && isFinite(st.chi2w) ?
       '<table><tr><th>χ²w</th><td>' + fmt(st.chi2w) + esc(Y.state.chiUnit(ds)) + '</td><th>χ²red</th><td>' + fmt(st.chi2red) + esc(Y.state.chiUnit(ds)) + '</td><th>R²</th><td>' +
