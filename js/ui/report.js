@@ -14,16 +14,17 @@ Y.report = (function () {
   function iterations(n) { return esc(n) + (n === 1 ? ' iteration' : ' iterations'); }
 
   function head(list) {
-    var fs = Y.state.fitSummary(list), names = Y.state.names();
+    var fs = Y.state.fitSummary(list), names = Y.state.names(), one = Y.state.zUnitOf(list);     // one: the unit of Z of all datasets, or null
     var lim = names.map(function (n) {
       var L = S.model.limits[n];
-      return '<tr><td>' + n + '</td><td>' + fmt(L.min) + '</td><td>' + fmt(L.max) + '</td><td>' + (S.model.shared[n] ? 'shared' : 'local') + '</td></tr>';
+      return '<tr><td>' + n + (one ? ' ' + esc(Y.state.paramUnit(n, list[0])) : '') + '</td><td>' + fmt(L.min) + '</td><td>' + fmt(L.max) + '</td><td>' + (S.model.shared[n] ? 'shared' : 'local') + '</td></tr>';
     }).join('');
     return '<h1>Yappari report</h1><p class="muted">' + Y.writers.stamp() + ', Yappari JS ' + esc(Y.version) + ', ' + list.length + ' dataset' + (list.length === 1 ? '' : 's') + '</p>' +
       '<h2>Circuit</h2><p><code>' + esc(S.model.cdc) + '</code></p>' + Y.schematic.svgString(S.model.tree) +
       '<table><tr><th>Method</th><td>' + esc(fs.method) + '</td></tr><tr><th>Weight</th><td>' + esc(fs.weight) +
       '</td></tr><tr><th>Iterations, tolerance</th><td>' + esc(fs.iter) + '</td></tr><tr><th>Standard errors</th><td>% of the value, from s²(JᵀJ)⁻¹ with s² = χ²red, DOF = 2N − p</td></tr></table>' +
-      '<table><tr><th>Parameter</th><th>Min</th><th>Max</th><th>Global fit</th></tr>' + lim + '</table>';
+      '<table><tr><th>Parameter</th><th>Min</th><th>Max</th><th>Global fit</th></tr>' + lim + '</table>' +
+      (one ? '' : '<p class="muted">The datasets have different units of Z: the limits are the same numbers in the unit of each.</p>');
   }
 
   function section(ds) {
@@ -33,7 +34,7 @@ Y.report = (function () {
       return '<tr><td>' + n + '</td><td>' + fmt(ds.p[n]) + ' ' + esc(Y.state.paramUnit(n, ds)) + '</td><td>' + (ds.fit[n] ? (b ? 'at its limit' : (Number.isFinite(se) ? '± ' + (+se.toPrecision(3)) + ' %' : '')) : 'fixed') + '</td></tr>';
     }).join('');
     var stats = st && st.ok !== false && st.chi2w != null && isFinite(st.chi2w) ?
-      '<table><tr><th>χ²w</th><td>' + fmt(st.chi2w) + '</td><th>χ²red</th><td>' + fmt(st.chi2red) + '</td><th>R²</th><td>' +
+      '<table><tr><th>χ²w</th><td>' + fmt(st.chi2w) + esc(Y.state.chiUnit(ds)) + '</td><th>χ²red</th><td>' + fmt(st.chi2red) + esc(Y.state.chiUnit(ds)) + '</td><th>R²</th><td>' +
       (Number.isFinite(st.r2) ? st.r2.toFixed(6) : '—') + '</td><th>Points</th><td>' + esc(st.n || '') + '</td></tr></table><p class="muted">' +
       (st.global ? 'Global fit. ' : '') + (st.method ? esc(Y.fit.methods[st.method] || st.method) + (st.maxIter != null ? ', at most ' + iterations(st.maxIter) + ', tolerance ' + esc(st.tol) : '') + '. ' : '') + (st.weight === 'sigma' ? 'Weights 1/σ², ' + esc(st.sigma || 'measured') + '. ' : '') + esc(st.msg || '') + (st.iter != null ? ', ' + iterations(st.iter) : '') + '.</p>' :
       '<p class="muted">' + (st && st.ok === false ? 'Fit failed: ' + esc(st.msg || '') + '.' : 'No fit result for these values and points.') + '</p>';
@@ -44,7 +45,7 @@ Y.report = (function () {
       .map(function (k) {
         return '<img' + (k === 'nyq' && S.settings.nyqSquare ? ' class="sq"' : '') + ' alt="' + esc(alt[k] + ' of ' + ds.name + (k !== 'res' && Y.state.curveFor(ds) ? ', with the model curve' : '')) + '" src="' + img[k] + '">';
       }).join('');
-    return '<section><h2>' + esc(ds.name) + '</h2>' + (ds.norm ? '<p class="muted">Normalized: ' + esc(Y.state.normText(ds.norm)) + '.</p>' : '') + stats + '<table><tr><th>Parameter</th><th>Value</th><th>Standard error</th></tr>' + rows +
+    return '<section><h2>' + esc(ds.name) + '</h2>' + '<p class="muted">' + esc(Y.state.unitNote(ds)) + '.</p>' + stats + '<table><tr><th>Parameter</th><th>Value</th><th>Standard error</th></tr>' + rows +
       '</table><div class="imgs">' + pics + '</div></section>';
   }
 
@@ -54,7 +55,11 @@ Y.report = (function () {
   }
 
   function save(list) {
-    Y.writers.download('yappari_report_' + Y.writers.fileStamp() + '.html', build(list), 'text/html');
+    try { Y.writers.download('yappari_report_' + Y.writers.fileStamp() + '.html', build(list), 'text/html'); }
+    catch (e) {                                            // a RangeError: longer than the longest text of the browser
+      Y.ui.toast('The report was not saved: ' + (e instanceof RangeError ? 'it is longer than 512 MB, the longest text that Chrome and Edge can hold. Select fewer datasets.' : Y.ui.sentence((e && e.message) || String(e))), 'err');
+      return;
+    }
     Y.ui.toast('Report of ' + list.length + ' dataset' + (list.length === 1 ? '' : 's') + ' saved.', 'ok');
   }
 

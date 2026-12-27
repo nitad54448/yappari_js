@@ -30,7 +30,7 @@ const sb = vm.createContext({ console, setTimeout(fn) { timers.set(++lastTimer, 
 });
 function load(f) { vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8'), sb, { filename: f }); }
 load('core/namespace'); sb.Y = sb.window.Y;
-['core/elements', 'core/circuit', 'core/linalg', 'core/fit', 'core/dataops', 'state', 'history'].forEach(load);
+['core/units', 'core/elements', 'core/circuit', 'core/linalg', 'core/fit', 'core/dataops', 'state', 'history'].forEach(load);
 const Y = sb.Y, S = Y.state.S;
 Y.theme = { get: () => theme, ramp: n => Array(n).fill('#888') };
 Y.drtTab = { plots: () => [] };
@@ -313,7 +313,7 @@ test('the ε′, σ′ view: values and units of an R‖C, propagated σ, points
   // σ against numerical derivatives of the plotted values
   const k = 25, h = 1e-3;
   for (const [p, kind] of [[P.eps, 'eps'], [P.sig, 'sig']]) {
-    const at = (a, b) => Y.dataops.coords({ f: [f[k]], zr: [zr[k] + a], zi: [zi[k] + b], norm: null }, 0, kind)[1];
+    const at = (a, b) => Y.dataops.coords({ f: [f[k]], zr: [zr[k] + a], zi: [zi[k] + b], unit: 'Ω', norm: null }, 0, kind)[1];
     const dr = (at(h, 0) - at(-h, 0)) / (2 * h), di = (at(0, h) - at(0, -h)) / (2 * h);
     assert(Math.abs(data(p).ey[k] / Math.hypot(2 * dr, 3 * di) - 1) < 1e-4, kind + ' σ');
   }
@@ -479,6 +479,12 @@ test('a plot without points neither widens the frequency range of its view nor u
     wheel(p); const want = { ...p.view }; flush(); lined(tab, want, 'zoomed'); Y.bus.emit('stats'); flush(); lined(tab, want, 'zoomed, and a redraw');
   }
 });
+// a project as Save project writes it: default limits, start values, nothing masked, and what a test gives for its datasets and for the rest
+function project(cdc, list, more) {
+  const params = Y.circuit.compile(Y.circuit.parse(cdc)).params, each = fn => Object.fromEntries(params.map(p => [p.name, fn(Y.paramDefault(p.kind, p.pi))]));
+  return { format: 'yappari-js-project', version: 2, units: { f: 'Hz' }, settings: {}, elements: {}, model: { cdc, limits: each(d => ({ min: d.min, max: d.max })), shared: each(() => true) },
+           datasets: list.map(d => ({ norm: null, read: null, mask: Array.from(d.f, () => 0), sr: null, si: null, p: each(v => v.def), fit: each(v => v.fit), stats: null, ...d })), ...more };
+}
 test('a view opens on the data selected: Autoscale turned off in another view, project opened and undone, C′ after inductive data', () => {
   circuit('R(RC)'); const a = add('small'), b = add('large', 1e5);
   Y.state.selectIds([a.id]); flush(); automatic(true); TABS.forEach(show);
@@ -499,8 +505,7 @@ test('a view opens on the data selected: Autoscale turned off in another view, p
     automatic(true); assert(Math.abs(P.zrRes.view.y1 - old) > 1e6, 'other residuals'); Y.state.setParam('R1', 1e6); flush();
   }
   // every dataset replaced while Autoscale is off, and back
-  const c = add('tiny', 1e-4), doc = { format: 'yappari-js-project', settings: { plotAuto: false }, model: { cdc: 'R(RC)' },
-    datasets: [{ name: 'from a file', f: F, zr: Array.from(c.zr), zi: Array.from(c.zi), p: { ...c.p } }] };
+  const c = add('tiny', 1e-4), doc = project('R(RC)', [{ name: 'from a file', unit: 'Ohm', f: F, zr: Array.from(c.zr), zi: Array.from(c.zi), p: { ...c.p } }], { settings: { plotAuto: false } });
   Y.state.removeDatasets([c.id]); Y.state.selectIds([b.id]); flush(); automatic(false); TABS.forEach(show);
   Y.history.take('open project', { settings: true }); Y.state.loadProject(doc); flush();
   assert.equal(S.settings.plotAuto, false); assert.equal(Y.state.first().name, 'from a file');
@@ -513,14 +518,14 @@ test('a view opens on the data selected: Autoscale turned off in another view, p
   Y.state.selectIds([Y.state.S.datasets.find(q => q.name === 'small').id]); flush(); inFrame('perm', 'after inductive data');
 });
 test('Undo and Restore before bring back the datasets, the selection and the dataset shown together: no event finds the ids of datasets that are gone', () => {
-  const file = add('p'), doc = { format: 'yappari-js-project', model: {}, datasets: [1, 2, 3, 4].map(n => ({ name: 'p' + n, f: F, zr: [...file.zr], zi: [...file.zi] })) };
+  const file = add('p');
   const names = () => Y.state.selected().map(d => d.name).join(); let steps = null;
   for (const ev of ['settings', 'elements', 'model', 'datasets', 'selection', 'data', 'params', 'stats']) Y.bus.on(ev, () => {
     if (steps) steps.push({ ev, gone: [...S.sel].filter(id => !Y.state.byId(id)).length, sel: names(), shown: (Y.state.first() || {}).name || '', r1: (S.model.limits.R1 || {}).max });
   });
   for (const code of ['R(RC)', 'R(RQ)']) for (const [before, shown] of [[[], ''], [['a'], 'a'], [['a', 'c'], 'a'], [['a', 'c'], 'c']]) for (const then of [0, 1, 4]) for (const how of ['undo', 'restore']) {
     const what = how + ', ' + before.length + ' selected before a project with ' + code + ' was opened (' + (shown || 'none') + ' shown), ' + then + ' when it was undone';
-    doc.model.cdc = code;                                                        // the same circuit, with other limits, or another one
+    const doc = project(code, [1, 2, 3, 4].map(n => ({ name: 'p' + n, unit: 'Ohm', f: F, zr: [...file.zr], zi: [...file.zi] })));      // the same circuit, with other limits, or another one
     Y.state.clearAll(); circuit('R(RC)'); ['c', 'b', 'a'].forEach(n => add(n)); Y.state.setLimit('R1', 'max', 20);
     Y.state.selectIds(S.datasets.filter(d => before.includes(d.name)).map(d => d.id)); assert.equal(names(), before.join());
     if (shown === 'c') Y.state.setFocus(S.datasets[2].id);                       // → in Parameters
@@ -537,7 +542,7 @@ test('Undo and Restore before bring back the datasets, the selection and the dat
 });
 test('Restore before also brings back the settings and the start values that later actions replaced, as repeated Undo does', () => {
   const now = () => [S.settings.method, S.settings.phase, 'R ' + Y.paramDefault('R', 0).def, S.model.cdc, S.datasets.map(d => d.name).join('+')].join(', ');
-  const p = add('p'), doc = { format: 'yappari-js-project', settings: { method: 'NM', phase: 'rad' }, elements: { R: [{ def: 5 }] }, model: { cdc: 'R(RQ)' }, datasets: [{ name: 'p', f: F, zr: [...p.zr], zi: [...p.zi] }] };
+  const p = add('p'), doc = project('R(RQ)', [{ name: 'p', unit: 'Ohm', f: F, zr: [...p.zr], zi: [...p.zi] }], { settings: { method: 'NM', phase: 'rad' }, elements: { R: [{ def: 5 }] } });
   const own = { settings: JSON.stringify(S.settings), elements: Y.elementOverrides }, was = [], ids = [];
   Y.state.clearAll(); circuit('R(RC)'); add('a'); Y.state.setSetting('method', 'LMB');
   for (const [label, opts, act] of [['noise', {}, () => add('n')], ['start values of R', { elements: true }, () => { Y.elementOverrides = { R: [{ def: 150 }] }; }],
@@ -669,6 +674,16 @@ test('the text of an empty plot is wrapped to a narrow plot, also in the 3D view
     [p.host.clientWidth, p.host.clientHeight] = size; p.resize();
   }
   delete ctx.measureText; delete ctx.fillText;
+});
+test('markers that are not squares are drawn in paths of at most 200, each point once', () => {
+  // one path with all points of a long spectrum took many times longer, and closed the browser tab for the longest ones
+  const a = add('long'); Y.state.selectIds([a.id]); show('nyq');
+  for (const shape of [1, 2, 3, 4]) for (const [n, paths] of [[0, [0]], [1, [1]], [200, [200]], [201, [200, 1]], [450, [200, 200, 50]]]) {
+    const got = []; let open = 0;
+    const c = { beginPath() { open = 0; }, moveTo() { open++; }, lineTo() {}, arc() {}, closePath() {}, fill() { got.push(open); } };
+    const at = Array.from({ length: n + 1 }, (_, i) => i ? 50 + i / 10 : NaN);        // the first point has no place in the plot
+    P.nyq._marks(c, { x: at, y: at }, shape, 3, 'fill'); assert.deepStrictEqual(got, paths, 'shape ' + shape + ', ' + n + ' points');
+  }
 });
 test('curves hidden in the legend stay hidden until the selection or the circuit changes', () => {
   circuit('R(RC)'); const a = add('a'), b = add('b', 10); Y.state.selectIds([a.id, b.id]); show('nyq'); automatic(true);
@@ -953,10 +968,11 @@ process.exitCode = 1;
   assert.deepStrictEqual(doc.globalFits, [[0, 1], [2, 3]]); assert.deepStrictEqual(doc.datasets.map(d => d.stats && [d.stats.globalFit, d.stats.globalIds]), [[0, undefined], [0, undefined], [1, undefined], null]);
   assert.equal(await open(doc, of1), '0011', 'a project opened'); assert.equal(await open(doc, of4), '0100', 'the other fit'); assert.equal(await open(save(), of1), '0000', 'saved and opened once more');
   Y.state.loadProject(doc); Y.state.removeDatasets([S.datasets[2].id]); assert.deepStrictEqual(save().globalFits, [[0, 1]], 'no result left of the fit of H1 and H2'); Y.state.loadProject(before); Y.state.removeDatasets([S.datasets[2].id]); assert.deepStrictEqual(save().globalFits, [[0, 1], [2]], 'H2 deleted');
-  // a file saved before 1.75 does not list the datasets of a fit: results with the same χ² of the whole fit belong to one. Nor does a damaged one
-  const old = change => { const o = JSON.parse(JSON.stringify(before)); delete o.globalFits; o.datasets.forEach(d => { delete d.stats.globalFit; }); change(o); return o; };
-  assert.equal(await open(old(() => {}), of1), '0011', 'an old project'); assert.equal(await open(old(() => {}), of4), '1100', 'an old project, the other fit');
-  for (const [list, want] of [['x', '0011'], [{ 0: [0] }, '0011'], [[7], '0111'], [[['0', 9, -1, 0.5, null, 3, 2]], '0000']]) assert.equal(await open(old(o => { o.globalFits = list; o.datasets.forEach(d => { d.stats.globalFit = 0; }); }), of1), want, JSON.stringify(list));
+  // a damaged file whose result of a global fit does not say which datasets were fitted together is refused; entries that name no dataset are left out
+  const other = change => { const o = JSON.parse(JSON.stringify(before)); change(o); return o; }, kept0 = S.datasets.map(d => d.id).join();
+  for (const list of [undefined, 'x', { 0: [0] }, [[7]], [['0', 9, -1, 0.5, null, 3, 2]], [[0, 1]]]) assert.throws(() => Y.state.loadProject(other(o => { o.globalFits = list; })), /invalid project: dataset \d: the datasets of its global fit/, JSON.stringify(list));
+  assert.throws(() => Y.state.loadProject(other(o => { delete o.datasets[2].stats.globalFit; })), /dataset 3: the datasets of its global fit/); assert.equal(S.datasets.map(d => d.id).join(), kept0, 'nothing was opened');
+  assert.equal(await open(other(o => { o.globalFits = [[0, 1, '0', 9, -1, 0.5, null], [2, 3]]; }), of1), '0011', 'entries that name no dataset');
   assert.deepStrictEqual({ ...Y.state.cleanStats({ globalFit: 'x', globalIds: [1] }) }, {}); Y.state.loadProject(before); S.datasets.forEach((d, i) => { assert(!('globalFit' in d.stats)); assert.deepStrictEqual([...d.stats.globalIds], S.datasets.slice(i < 2 ? 0 : 2, i < 2 ? 2 : 4).map(e => e.id)); });
   checks++; console.log('PASS mask, unmask and delete clear the fit results of the datasets whose points change, and of the others selected of the same global fit');
 

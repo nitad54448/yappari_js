@@ -59,7 +59,7 @@
   // Fit mode; the controls in the Fit options tab share the Settings form binding.
   function fitMode() {
     if (S.datasets && S.datasets.length <= 1) return 'single';
-    return Y.state.load('fitmode') === 'global' ? 'global' : 'single';
+    return S.fitMode;
   }
   function syncFitbar() {
     var multi = S.datasets.length > 1;
@@ -166,13 +166,19 @@
     open(Y.state.load('drtsec') || 'g');
   }
 
+  // F9 and Ctrl+S take what is still being typed in a field (a value, a limit, a fit option), as leaving the field does
+  function endEdit() {
+    var a = document.activeElement;
+    Y.paramsPanel.commitEditing();                       // the value of a parameter
+    if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && !a.classList.contains('pv')) { a.blur(); a.focus(); }
+  }
   function runFit() {
-    if (Y.paramsPanel.commitEditing) Y.paramsPanel.commitEditing();   // F9 while typing a value: fit from that value
+    endEdit();
     if (fitMode() === 'global') Y.cmd.globalFit(); else Y.cmd.fitSelected();
   }
 
   function init() {
-    Y.state.restore();
+    var lost = Y.state.restore();
     Y.plots.init();
     Y.drtTab.init();
     Y.datasetsPanel.init();
@@ -194,10 +200,11 @@
 
     $('#btn-fit').addEventListener('click', runFit);
     document.querySelectorAll('[data-fitmode]').forEach(function (b) {
-      b.addEventListener('click', function () { Y.state.store('fitmode', b.getAttribute('data-fitmode')); syncFitbar(); syncTarget(); Y.cmd.syncButtons(); Y.bus.emit('fitmode'); });
+      b.addEventListener('click', function () { Y.state.setFitMode(b.getAttribute('data-fitmode')); });
     });
+    Y.bus.on('fitmode', function () { syncFitbar(); syncTarget(); Y.cmd.syncButtons(); });      // also after a project was opened
     Y.bus.on('selection', syncTarget); Y.bus.on('datasets', syncTarget); Y.bus.on('datasets', syncFitbar); Y.bus.on('model', syncTarget);
-    Y.bus.on('params', syncTarget); Y.bus.on('busy', syncTarget);
+    Y.bus.on('params', syncTarget); Y.bus.on('busy', syncTarget); Y.bus.on('shared', syncTarget); Y.bus.on('settings', syncTarget);
     var sideTabs = Array.prototype.slice.call(document.querySelectorAll('[data-side]'));
     sideTabs.forEach(function (b) { b.addEventListener('click', function () { showSide(b.getAttribute('data-side')); }); });
     $('.side-tabs').addEventListener('keydown', function (e) {
@@ -260,7 +267,7 @@
       // not under an open dialog: a fit started there would run while the dialog's action (normalize, delete points,
       // open project ...) changes the datasets being fitted
       if (e.key === 'F9') { e.preventDefault(); if (!$('#dlg').open) runFit(); }
-      else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); Y.cmd.saveProject(); }
+      else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); endEdit(); Y.cmd.saveProject(); }
     });
     window.addEventListener('beforeunload', function (e) { if (S.datasets.length) { e.preventDefault(); e.returnValue = ''; } });
 
@@ -292,6 +299,7 @@
     showSide(Y.state.load('side') || 'datasets');
     showTab(Y.state.load('tab') || 'nyq');
     Y.bus.emit('model'); Y.bus.emit('datasets'); Y.bus.emit('selection'); Y.bus.emit('settings', '*');
+    if (lost) Y.ui.log(lost, 'warn');
     var w = Y.pool.usingWorkers();
     Y.ui.toast('Ready. ' + (w ? 'Fits run in ' + Y.pool.size() + ' parallel workers.' : 'Web Workers are unavailable, fits run in this window.'), 'info');
   }

@@ -823,14 +823,27 @@ Y.Plot2D = (function () {
     var shape = s.shape || 0;
     if (s.hollow) {                                          // masked points: hollow and pale
       c.strokeStyle = s.color; c.lineWidth = 1; c.globalAlpha = s.alpha != null ? s.alpha : T.masked;
-      if (shape) { c.beginPath(); for (i = 0; i < s.x.length; i++) { p = this._xy(s, i); if (p) markPath(c, shape, p[0], p[1], h + 0.5); } c.stroke(); }
+      if (shape) this._marks(c, s, shape, h + 0.5, 'stroke');
       else for (i = 0; i < s.x.length; i++) { p = this._xy(s, i); if (p) c.strokeRect(p[0] - h - 0.5, p[1] - h - 0.5, sz + 1, sz + 1); }
       c.globalAlpha = 1;
       return;
     }
     c.fillStyle = s.color;
-    if (shape) { c.beginPath(); for (i = 0; i < s.x.length; i++) { p = this._xy(s, i); if (p) markPath(c, shape, p[0], p[1], h); } c.fill(); return; }
+    if (shape) { this._marks(c, s, shape, h, 'fill'); return; }
     for (i = 0; i < s.x.length; i++) { p = this._xy(s, i); if (p) c.fillRect(p[0] - h, p[1] - h, sz, sz); }
+  };
+  // The markers of a series that are not squares, in paths of 200: the time to fill one path with all of them grows much faster than their number
+  // (10 s instead of a fraction of a second for 60 spectra of 10 000 points).
+  P._marks = function (c, s, shape, h, draw) {
+    var i, p, n = 0;
+    c.beginPath();
+    for (i = 0; i < s.x.length; i++) {
+      p = this._xy(s, i);
+      if (!p) continue;
+      if (n === 200) { c[draw](); c.beginPath(); n = 0; }
+      markPath(c, shape, p[0], p[1], h); n++;
+    }
+    c[draw]();
   };
   // one marker added to the current path; h: half the side of the square marker, the other shapes have about its area
   function markPath(c, shape, x, y, h) {

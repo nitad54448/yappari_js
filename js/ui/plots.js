@@ -24,8 +24,8 @@ Y.plots = (function () {
 
   function $(s) { return document.querySelector(s); }
   // dataset colours, in turn, from --series-1, --series-2 ... of style.css; colorVar gives the CSS form for HTML
-  function color(ds, theme) { var p = Y.theme.get(theme).series; return p[(ds.id - 1) % p.length]; }
-  function colorVar(ds) { return Y.theme.seriesVar(ds.id - 1); }
+  function color(ds, theme) { var p = Y.theme.get(theme).series; return p[(ds.look - 1) % p.length]; }
+  function colorVar(ds) { return Y.theme.seriesVar(ds.look - 1); }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
   function fmtF(f, digits) {
@@ -51,7 +51,7 @@ Y.plots = (function () {
     var th = Math.atan2(zi, zr) * 180 / Math.PI * phaseScale();
     var h = '<b>' + esc(ds.name) + '</b>' + (s.masked ? ' <i>masked</i>' : '') + '<br>f = ' + fmtF(ds.f[k]) + '<br>Zr = ' + fmtZ(zr) + ' ' + u + ', Zi = ' + fmtZ(zi) + ' ' + u +
             '<br>|Z| = ' + fmtZ(Math.hypot(zr, zi)) + ' ' + u + ', θ = ' + (+th.toPrecision(4)) + (S.settings.phase === 'rad' ? ' rad' : '°');
-    if (c) h += '<br><span class="muted">model: Zr = ' + fmtZ(c.re[k]) + ', Zi = ' + fmtZ(c.im[k]) + '</span>';
+    if (c) h += '<br><span class="muted">model: Zr = ' + fmtZ(c.re[k]) + ' ' + u + ', Zi = ' + fmtZ(c.im[k]) + ' ' + u + '</span>';
     return h;
   }
   // the same with the value plotted, for a quantity the tooltip does not show; label: its axis title for a unit of Z
@@ -120,7 +120,7 @@ Y.plots = (function () {
       }
       // marker shape, in turn like the colours (5 shapes, 12 colours: 60 distinct pairs), so that datasets can be told
       // apart without relying on colour; report images hold one dataset and keep the square
-      var shape = opts.report ? 0 : (ds.id - 1) % 5;
+      var shape = opts.report ? 0 : (ds.look - 1) % 5;
       main.push({ name: ds.name, group: ds.id, x: X, y: Yv, color: col, mode: 'markers', scaleRole: 'data', hover: true,
                   legend: n < lmax, ds: ds, idx: idx, size: opts.size, ex: ex, ey: ey, shape: shape });
       var midx = [];                                         // masked points stay visible, hollow and pale
@@ -442,6 +442,10 @@ Y.plots = (function () {
     render(current);
   }
 
+  // Z was converted by a factor, or its unit corrected (Normalize): limits held for the earlier numbers, also those of a
+  // zoom, say nothing about the new ones, so every view takes them from its points once more
+  function reframe() { due = everyView(); zoomed = {}; }
+
   // the setting that gives the y axis of a plot its unit, where one does, and what it was when the plot was drawn
   function unitOf(k) { return k === 'ph' ? S.settings.phase : k === 'zrRes' || k === 'ziRes' ? S.settings.resid : ''; }
   var drawnUnit = {};
@@ -651,7 +655,7 @@ Y.plots = (function () {
     if (Y.drtTab) Y.drtTab.plots().forEach(function (p) { p.draw(); });
   }
 
-  return { init: init, show: show, refresh: refresh, viewFor: viewFor, color: color, plotted: plotted, redrawAll: redrawAll, _plots: P,
+  return { init: init, show: show, refresh: refresh, reframe: reframe, viewFor: viewFor, color: color, plotted: plotted, redrawAll: redrawAll, _plots: P,
            colorVar: colorVar, nearestPoint: nearestPoint,
            imagesFor: imagesFor, seriesDialog: seriesDialog, ghost: setGhost, current: function () { return current; }, fmtF: fmtF, fmtZ: fmtZ };
 })();

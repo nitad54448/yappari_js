@@ -12,6 +12,7 @@ Run from the project root. All are plain Node scripts with no dependencies:
 
 ```sh
 node tests/run_core_tests.js          # core, IO, DRT, Z-HIT, fix tests (also runs run_fix_tests.js and run_io_tests.js)
+node tests/run_units_tests.js         # units of files and projects, the commands on units; compares the section Units of help.html with the program
 node tests/run_xml_tests.js
 node tests/run_plot_tests.js
 node tests/run_modelrank_tests.js
@@ -25,7 +26,8 @@ python tests/browser_test.py          # needs Python Playwright + Chromium (see 
 ```
 
 The Node tests run only parts of `js/ui/commands.js`, `js/ui/datasets_panel.js` and `js/app.js`:
-`run_plot_tests.js` runs the mask, unmask, delete and global fit commands with the real plots, and
+`run_plot_tests.js` runs the mask, unmask, delete and global fit commands with the real plots,
+`run_units_tests.js` (section 8) reads files and runs Normalize, the project commands, Undo and the fits with stubs of the page, and
 `run_review11_tests.js` runs parts of all three files with stubs. Add the test of a change there where it fits. For the
 rest, use the browser test, or a throwaway `vm` sandbox with a stub DOM and stubs for `Y.ui`, `Y.plots` and `Y.history`.
 The setup in `tests/run_plot_tests.js` is the model to copy. If a change could not be run, say so.
@@ -37,9 +39,13 @@ The setup in `tests/run_plot_tests.js` is the model to copy. If a change could n
   `js/` (tests may use them).
 - Core modules (`js/core/*`) are DOM-free. The ones the fit workers need (elements, circuit, linalg, fit,
   globalfit) register through `Y.defineCore`: their source is rebuilt inside Web Workers, so a factory may use only
-  its `Y` argument and standard JS globals (see `js/core/namespace.js`). The others (dataops, drt, kk, modelrank)
+  its `Y` argument and standard JS globals (see `js/core/namespace.js`). The others (units, dataops, drt, kk, modelrank)
   run on the main thread only and are plain `Y.foo = (function () { ... })();` modules; a module that a worker
   comes to need must move to `Y.defineCore` and follow its rule.
+- **Units.** Z is in memory in `Ω`, `Ω·cm²` or `Ω·cm` (`ds.unit`), f in Hz. A reader never parses or converts a unit itself: it gives the
+  headings and the line of units to `Y.units.table`, uses the factors it returns, and adds its `doubts` to `warnings`. No unit clearly
+  named means Ω; whatever is missing, contradictory or unreadable is a warning, never a guess. Every file the program writes names the
+  unit of each value (`Y.units.file`, `Y.units.param`), and a project without units is refused.
 - Colours, fonts and sizes live in `style.css` custom properties and are read through `Y.theme`. Do not
   hard-code colours in JS.
 - `Y.bus` events are synchronous.
@@ -74,9 +80,12 @@ A change to a command, key or menu item must reach every copy of its description
 
 - `README.md` (command and key tables)
 - `help.html` (manual, "Mouse and keys")
+- `config/definitions/README.md` (when a reader or an XML definition changes)
 - `index.html` (the About dialog, "Mouse and keys")
 - the `HELP` list in `js/ui/commands.js` (the `help` command)
 - the header comment of the module (for example the key list at the top of `js/ui/plot2d.js`)
+
+A message about units needs its row in the table “Messages about units” of `help.html`; `run_units_tests.js` checks it.
 
 UI messages are plain English in full sentences ending with a period. A message that refuses an action says why
 and what to do instead.

@@ -320,7 +320,7 @@ Y.modelSearch = (function () {
   }
   async function open() {
     var reason = why(); if (reason) { Y.ui.toast(reason, 'warn'); return; }
-    var setup = document.createElement('div'), seed0 = Math.floor(Math.random() * 1e9);
+    var ds = Y.state.selected()[0], setup = document.createElement('div'), seed0 = Math.floor(Math.random() * 1e9);
     var DEFAULT_KINDS = { R: 1, C: 1, L: 1, Q: 1, W: 1 };
     setup.innerHTML = '<label>Maximum elements <select class="search-max">' + Array.from({ length: 7 }, function (_, i) {
       return '<option' + (i === 4 ? ' selected' : '') + '>' + (i + 1) + '</option>'; }).join('') + '</select></label><p>Allowed circuit elements</p><div class="search-kinds">' + kinds.map(function (k) {
@@ -353,7 +353,8 @@ Y.modelSearch = (function () {
         if (!(mx > 0 && isFinite(mx))) return fail('The standard-error limit must be a positive number.');
       } }] });
     if (!ok) return;
-    reason = why();                                       // the page stayed live while the setup was open
+    // the page stayed live while the setup was open: a file that finished reading may have selected its dataset
+    reason = why() || (Y.state.selected()[0] !== ds ? 'Another dataset is selected now. Start the search again.' : '');
     if (reason) { Y.ui.toast('The search did not start: things changed while its settings were open. ' + reason, 'warn'); return; }
     var max = Number(setup.querySelector('.search-max').value), allowed = {};
     setup.querySelectorAll('.search-kinds input[type=checkbox]:checked').forEach(function (e) { allowed[e.value] = true; });
@@ -362,7 +363,7 @@ Y.modelSearch = (function () {
     var nStarts = Number(setup.querySelector('.search-starts').value), seed = Number(setup.querySelector('.search-seed').value.trim()) >>> 0;
     var filters = { bounds: setup.querySelector('.search-drop-bounds').checked, se: setup.querySelector('.search-drop-se').checked,
                     maxSE: num(setup.querySelector('.search-maxse').value) };
-    var ds = Y.state.selected()[0], data = Y.state.fitData(ds), st = Y.state.S.settings;
+    var data = Y.state.fitData(ds), st = Y.state.S.settings;
     if (!data.f.length || Array.from(data.f).some(function (f) { return !(f > 0) || !isFinite(f); })) {
       Y.ui.toast('Model search needs unmasked points with positive, finite frequencies. Unmask points (Data, Unmask) or select another dataset.', 'warn'); return;
     }
@@ -634,7 +635,7 @@ Y.modelSearch = (function () {
           var mine = (Y.state.S.model && Y.state.S.model.limits) || {};
           prog.names.forEach(function (name, j) {
             var U = mine[name], v = chosen.result.p[j];
-            if (U && isFinite(U.min) && isFinite(U.max) && U.min < U.max && v >= U.min && v <= U.max) lims[name] = { min: U.min, max: U.max };
+            if (U && isFinite(U.min) && isFinite(U.max) && U.min < U.max && v >= U.min && v <= U.max) lims[name] = U;
             else if (chosen.lo && chosen.hi) lims[name] = { min: chosen.lo[j], max: chosen.hi[j] };
           });
           Y.history.take('apply searched circuit');

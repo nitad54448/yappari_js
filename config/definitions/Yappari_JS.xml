@@ -3,6 +3,6 @@
   <description>Yappari JS Save data (measured if present, otherwise model)</description>
   <detect priority="20">
     <matches>^#dataset\s</matches>
-    <matches>^freq/Hz(\s|,|;)</matches>
+    <matches>^freq/Hz[\t,; ].*\bZr(_calc)?/Ohm</matches>
   </detect>
 </impedanceFormat>

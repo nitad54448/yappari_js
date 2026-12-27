@@ -32,8 +32,9 @@ Y.dataops = (function () {
   }
 
   function negateZi(ds) { for (var k = 0; k < ds.zi.length; k++) ds.zi[k] = -ds.zi[k]; }
-  function scaleZ(ds, factor) {
-    for (var k = 0; k < ds.zr.length; k++) { ds.zr[k] *= factor; ds.zi[k] *= factor; if (ds.sr) ds.sr[k] *= Math.abs(factor); if (ds.si) ds.si[k] *= Math.abs(factor); }
+  // Zr × r and Zi × i (both positive), with their standard deviations
+  function scaleZ(ds, r, i) {
+    for (var k = 0; k < ds.zr.length; k++) { ds.zr[k] *= r; ds.zi[k] *= i; if (ds.sr) ds.sr[k] *= r; if (ds.si) ds.si[k] *= i; }
   }
 
   // points sorted by ascending frequency, duplicate frequencies averaged; masked points included (masks are for fits)
@@ -168,12 +169,12 @@ Y.dataops = (function () {
     return { f: Float64Array.from(f0), zr: zr, zi: zi };
   }
 
-  // The imaginary part of the electric modulus M = jωC0·Z is M″ = ωC0·Zr: this is 2πC0, its factor of f·Zr. For Z normalized
-  // to a resistivity (Ω·cm) C0 becomes ε0 and M″ has no unit; otherwise C0 is not known, and M″/C0 = ωZr is used, in 1/F
+  // The imaginary part of the electric modulus M = jωC0·Z is M″ = ωC0·Zr: this is 2πC0, its factor of f·Zr. For Z in Ω·cm (a
+  // resistivity) C0 becomes ε0 and M″ has no unit; otherwise C0 is not known, and M″/C0 = ωZr is used, in 1/F
   // (cm²/F for Ω·cm²). An ideal R‖C has its maximum ε0/(2C), or 1/(2C), at ωRC = 1.
   // The permittivity is ε = 1/M: ε′ = -Zi/(ωC0|Z|²), or the capacitance C′ = -Zi/(ω|Z|²) in F (F/cm²) when C0 is not known.
   var EPS0 = 8.8541878188e-14;                              // F/cm
-  function modulusFactor(ds) { return 2 * Math.PI * (ds.norm && ds.norm.type === 'resist' ? EPS0 : 1); }
+  function modulusFactor(ds) { return 2 * Math.PI * (ds.unit === 'Ω·cm' ? EPS0 : 1); }
 
   // value of a point in the coordinates of a plot: 'nyq' x=Zr y=-Zi | 'zr' x=f y=Zr | 'zi' x=f y=Zi | 'mod' x=f y=|Z| |
   // 'phase' x=f y=phase (deg) | 'nzi' x=f y=-Zi | 'mim' x=f y=M″ | 'eps' x=f y=ε′ or C′ (see modulusFactor) |

@@ -8,13 +8,13 @@
  *  is kept so that workers.js can rebuild the same code inside Web Workers (Blob URL), which
  *  keeps the program runnable from file:// without a web server.
  *  Rule for core factories: use only their argument `Y` and standard JS globals (Math, typed arrays).
- *  The other modules of js/core (dataops, drt, kk, modelrank) are DOM-free too but run on the main thread only, so
+ *  The other modules of js/core (units, dataops, drt, kk, modelrank) are DOM-free too but run on the main thread only, so
  *  they are plain modules, not rebuilt in workers.
  */
 (function (root) {
   'use strict';
   var Y = root.Y || (root.Y = {});
-  Y.version = '1.77, 26 dec 2026';
+  Y.version = '1.78, 27 dec 2026';
   Y.coreSources = Y.coreSources || [];
   Y.defineCore = function (name, factory) {
     Y.coreSources.push('/* ' + name + ' */\n(' + factory.toString() + ')(Y);');

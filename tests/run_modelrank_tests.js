@@ -2,7 +2,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
 function load(f) { vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8'), { filename: f }); }
-['core/namespace', 'core/elements', 'core/circuit', 'core/linalg', 'core/fit', 'core/dataops', 'core/modelrank', 'ui/model_search'].forEach(load);
+['core/namespace', 'core/units', 'core/elements', 'core/circuit', 'core/linalg', 'core/fit', 'core/dataops', 'core/modelrank', 'ui/model_search'].forEach(load);
 const Y = globalThis.Y, R = Y.modelRank, M = Y.modelSearch;
 let checks = 0;
 function test(name, fn) { fn(); checks++; console.log('PASS ' + name); }

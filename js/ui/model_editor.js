@@ -134,7 +134,7 @@ Y.modelEditor = (function () {
   function syncButtons() {
     var busy = S.busy ? Y.state.busyText() : '';
     Y.ui.able($('#node-del'), busy || (selKey != null ? '' : 'Click an element or a group in the drawing first.'));
-    Y.ui.able($('#node-undo'), busy || (Y.history.count() ? '' : 'Nothing to undo.'));
+    Y.ui.able($('#node-undo'), busy || Y.history.why());
     Y.ui.able($('#node-clear'), busy || (S.model.tree ? '' : 'No circuit to clear.'));
   }
   function sync() {
@@ -193,9 +193,9 @@ Y.modelEditor = (function () {
   }
   function undo() {
     if (!guard()) return;
-    if (!Y.history.count()) { Y.ui.toast('Nothing to undo.', 'info'); return; }
-    Y.history.undo();
-    msg('Undone.', '');
+    var no = Y.history.why();
+    Y.history.undo();                                      // says so when it cannot
+    if (!no) msg('Undone.', '');
   }
   function clear() {
     if (!guard() || !S.model.tree) return;

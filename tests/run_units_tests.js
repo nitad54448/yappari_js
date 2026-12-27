@@ -1,0 +1,1322 @@
+/* Run with: node tests/run_units_tests.js. The units of data files and projects (js/core/units.js, the readers, the writers and the project):
+ * every spelling of a unit, the units of the columns of a table, what is told when a unit is missing or in doubt, that the files
+ * written by Yappari JS are read back with the same units, that the manual says what the program does, and the commands on units. */
+'use strict';
+const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
+require('./xml_shim.js');
+function load(f) { vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8'), { filename: f }); }
+['core/namespace', 'core/units', 'core/elements', 'core/circuit', 'core/linalg', 'core/fit', 'core/globalfit', 'core/dataops', 'core/kk', 'core/drt', 'io/readers', 'io/writers', 'state'].forEach(load);
+const Y = globalThis.Y, U = Y.units, R = Y.readers, W = Y.writers;
+// every warning and error of the readers in these tests, compared with the manual in section 7
+const said = new Set();
+['gamryDTA', 'biologicMPT', 'threeColumns', 'headerTable', 'mfliCsv', 'zview', 'versa', 'custom', 'numericBlocks', 'auto', 'autoRead'].forEach(k => {
+  const fn = R[k];
+  R[k] = function () { try { const out = fn.apply(R, arguments); out.warnings.forEach(w => said.add(w)); return out; } catch (e) { said.add(e.message); throw e; } };
+});
+let checks = 0, failed = 0;
+function test(name, fn) {
+  checks++;
+  try { fn(); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + String(e.message).split('\n').join('\n     ').slice(0, 1200)); }
+}
+const near = (a, b) => a === b || Math.abs(a - b) <= 1e-4 * Math.max(Math.abs(a), Math.abs(b)) || (Math.abs(a) < 1e-9 && Math.abs(b) < 1e-9);
+const show = v => Array.from(v || [], x => Number(x.toPrecision(6))).join(',');
+
+// Reads a text as File, Auto does and compares: f, zr, zi, sr, si (the first values, or fewer), unit, given (the units named in the file), format,
+// sets (the number of datasets, 1 without it) and doubt: a pattern that one warning has to match, null for no warning at all.
+function reads(name, text, want, read) {
+  test(name + ': ' + JSON.stringify(text.slice(0, 90)), () => {
+    let d;
+    try { d = (read || (t => R.autoRead(t, 'x.txt', [])))(text); }
+    catch (e) { if (want.error) { assert.match(e.message, want.error); return; } throw e; }
+    assert(!want.error, 'read, but it should be refused: f ' + show(d[0].f) + '; Zr ' + show(d[0].zr) + '; Zi ' + show(d[0].zi));
+    const got = 'f ' + show(d[0].f) + '; Zr ' + show(d[0].zr) + '; Zi ' + show(d[0].zi) + (d[0].sr ? '; σ ' + show(d[0].sr) + ' | ' + show(d[0].si) : '') + '; ' + d[0].unit +
+      ' (' + JSON.stringify(d[0].given) + '); ' + d.format + '\n' + d.warnings.join('\n');
+    ['f', 'zr', 'zi', 'sr', 'si'].forEach(k => { if (want[k]) assert(d[0][k] && want[k].every((v, i) => Number.isNaN(v) ? Number.isNaN(d[0][k][i]) : near(d[0][k][i], v)), k + ' should be ' + want[k] + '; got ' + got); });
+    if (want.sr === null) assert(!d[0].sr, 'no standard deviations expected; got ' + got);
+    assert.equal(d[0].unit, want.unit || 'Ω', 'unit; got ' + got);
+    assert.equal(d.length, want.sets || 1, 'datasets; got ' + got);
+    if (want.given) assert.deepEqual(d[0].given, want.given, got);
+    if (want.from !== undefined) assert.equal(d[0].from || null, want.from, 'origin of the unit; got ' + got);
+    if (want.degrees !== undefined) assert.equal(!!d[0].degrees, want.degrees, 'phase read in degrees without a unit; got ' + got);
+    if (want.format) assert.match(d.format, want.format, got);
+    if (want.doubt === null) assert.deepEqual(d.warnings, [], got);
+    else if (want.doubt) [].concat(want.doubt).forEach(rx => assert(d.warnings.some(w => rx.test(w)), 'no warning matches ' + rx + '; got ' + got));
+    d.warnings.forEach(w => assert(/^[A-Z"].*\.$/s.test(w), 'a warning is a full sentence: ' + w));
+  });
+}
+module.exports = { reads, test };
+
+// ---------------------------------------------------------------- 1. tables with column headings
+// two rows that most cases use: f 1000 and 100, Zr 10 and 20, Zi -5 and -8, all in the units of the headings
+const rows = '1000,10,-5\n100,20,-8\n', kRows = '1,10,-5\n0.1,20,-8\n';
+const F = [1000, 100], ZR = [10, 20], ZI = [-5, -8], K = v => v.map(x => x * 1000);
+const plain = (o) => Object.assign({ f: F, zr: ZR, zi: ZI }, o), kilo = o => Object.assign({ f: F, zr: K(ZR), zi: K(ZI) }, o);
+const tab = s => s.replace(/,/g, '\t');
+
+// headings and columns
+reads('comment mark alone, spaces, 5 columns', '# freq(Hz) Zr(kOhm) Zi(kOhm) Zmod(kOhm) phase(deg)\n1000 10 -5 11.18 -26.57\n100 20 -8 21.54 -21.8\n', kilo({ doubt: null }));
+reads('comment mark alone, spaces, 4 columns', '# freq(Hz) Zr(kOhm) Zi(kOhm) T(K)\n1000 10 -5 300\n100 20 -8 300\n', kilo({ doubt: null }));
+reads('comment mark %', '% freq Zr Zi err1 err2\n1000 10 -5 1 1\n100 20 -8 1 1\n', plain());
+reads('comment mark, |Z| and phase', '# freq(Hz) |Z|(kOhm) phase(deg) T(K)\n1000 10 -40 300\n100 20 -75 300\n', { f: F, zr: [7660.44, 5176.38], zi: [-6427.88, -19318.5], doubt: null });
+reads('units after a space count as columns', "Freq Hz Z' kOhm Z'' kOhm |Z| kOhm Phase deg\n1000 10 -5 11.18 -26.57\n100 20 -8 21.54 -21.8\n", kilo());
+reads('units with a space after a slash', "Freq/Hz Z'/kOhm cm2 Z''/kOhm cm2 T/K\n1000 10 -5 300\n100 20 -8 300\n", kilo({ unit: 'Ω·cm²' }));
+reads('headings padded with an empty column', 'freq (Hz)\t\tZr (kOhm)\tZi (kOhm)\tT (K)\n1000\t10\t-5\t300\n100\t20\t-8\t300\n', kilo({ doubt: /^The line of the headings has empty fields, 1 in all, and the rows have a value for each of the other 4 headings, so the empty fields were left out\. Check the plots\.$/ }));
+reads('row names without a heading (write.table of R)', 'freq Zr Zi\n1 1000 10 -5\n2 100 20 -8\n', plain());
+reads('real and imaginary part of E before Z', 'freq (Hz),E Real (V),E Imag (V),Z Real (kOhm),Z Imag (kOhm)\n1000,0.01,0.002,10,-5\n100,0.01,0.003,20,-8\n', kilo({ doubt: null }));
+reads('real and imaginary part of eps before Z', 'freq (Hz),eps real,eps imag,Z Real (kOhm),Z Imag (kOhm)\n1000,0.01,0.002,10,-5\n100,0.01,0.003,20,-8\n', kilo());
+reads('imaginary part of Y between', 'freq (Hz),Zreal (kOhm),Y imag (S),Zimag (kOhm),x\n1000,10,0.002,-5,1\n100,20,0.003,-8,1\n', kilo());
+reads('Real Time is no Zr', "Real Time (s)\tFrequency (Hz)\tZ' (kOhm)\tZ'' (kOhm)\n12.5\t1000\t10\t-5\n13.5\t100\t20\t-8\n", kilo({ doubt: null }));
+reads('T real is no Zr', 'T set (K),T real (K),freq (Hz),Zr (kOhm),Zi (kOhm)\n300,299.8,1000,10,-5\n300,299.9,100,20,-8\n', kilo());
+reads('areal capacitance is no Zr', 'freq (Hz),areal capacitance (F/cm2),Zr (kOhm),Zi (kOhm)\n1000,0.1,10,-5\n100,0.1,20,-8\n', kilo());
+reads('image is no Zi', 'freq (Hz),image,Zr (kOhm),Zi (kOhm)\n1000,1,10,-5\n100,2,20,-8\n', kilo());
+reads('Zref is no Zr', 'freq (Hz),Zref (Ohm),Zr (kOhm),Zi (kOhm)\n1000,50,10,-5\n100,50,20,-8\n', kilo());
+reads('Zimp is no Zi', 'freq (Hz),Zimp (kOhm),Zr (kOhm),Zi (kOhm)\n1000,11.18,10,-5\n100,21.54,20,-8\n', kilo());
+reads('|Z| and phase beside Y', 'freq (Hz),|Z| (kOhm),phase (deg),Y real (mS),Y imag (mS)\n1000,10,-30,0.0866,0.05\n100,20,-60,0.025,0.0433\n', { f: F, zr: [8660.25, 10000], zi: [-5000, -17320.5] });
+['Zr: kOhm', 'Zr in kOhm', 'Zr kOhm', 'Zr = kOhm', 'Zreal: kOhm', 'Re: kOhm', "Z' in kOhm"].forEach(h => reads('a unit without a bracket or a slash', 'f in Hz\t' + h + '\t' + h.replace(/^Zreal/, 'Zimag').replace(/^Zr/, 'Zi').replace(/^Re/, 'Im').replace("Z'", "Z''") + '\n' + tab(rows), kilo({ doubt: null, format: /headers/ })));
+reads('|Z| and phase, units without a bracket', 'f in kHz\t|Z| in kOhm\tphase: deg\n1\t10\t-30\n0.1\t20\t-60\n', { f: F, zr: [8660.25, 10000], zi: [-5000, -17320.5], doubt: null });
+reads('Zr in two units, written in two ways', 'freq/Hz,Re(Z)/kOhm,Im(Z)/kOhm,Zr/kOhm.cm2,Zi/kOhm.cm2\n1000,10,-5,1,-0.5\n100,20,-8,2,-0.8\n', kilo({ doubt: /^Zr is in the columns "Re\(Z\)\/kOhm" and "Zr\/kOhm\.cm2": "Re\(Z\)\/kOhm" was read\.$/ }));
+reads('the same heading twice', 'freq/Hz,Zr/kOhm,Zi/kOhm,Zr/kOhm\n1000,10,-5,1\n100,20,-8,2\n', kilo({ doubt: /^The heading "Zr\/kOhm" occurs 2 times: the first of these columns was read\.$/ }));
+reads('the impedance of two electrodes', 'freq/Hz,Re(Z)/Ohm,-Im(Z)/Ohm,Re(Zce)/Ohm,-Im(Zce)/Ohm\n1000,10,5,1,0.5\n100,20,8,2,0.8\n', plain({ doubt: null }));
+reads('more values than headings', 'freq/Hz,Zr/kOhm,Zi/kOhm\n1000,10,-5,1\n100,20,-8,2\n', kilo({ doubt: /^There are 3 headings but 4 values in a row\./ }));
+reads('headings that do not fit the rows', 'a\tfreq/Hz\tZr (kOhm)\tZi (kOhm)\tT\tU\n' + tab(rows), plain({ doubt: [/^The headings "a\tfreq.*" do not fit the columns below, so columns 1, 2 and 3 were read as f, Zr and Zi, without the units of these headings\. Check the plots\. If Z is in kΩ, set this unit in Data, Normalize\.$/] }));
+reads('headings that do not fit the rows, f in kHz and Z in Ω', 'a\tf (kHz)\tZr (Ohm)\tZi (Ohm)\tT\tU\n' + tab(kRows), { f: [1, 0.1], zr: ZR, zi: ZI, doubt: /Check the plots\. If f is in kHz, write one heading for each column and read the file again\.$/ });
+reads('headings of two words with one space between the columns', 'Frequency Z real (kOhm) Z imag (kOhm)\n1000 10 -5\n100 20 -8\n', plain({ doubt: /^The headings "Frequency Z real \(kOhm\) Z imag \(kOhm\)" do not fit .* If Z is in kΩ, set this unit in Data, Normalize\.$/ }));
+test('the units of headings that do not fit are told once', () => assert.equal(R.autoRead('Frequency Z real (kOhm) Z imag (kOhm)\n1000 10 -5\n100 20 -8\n', 'x.txt', []).warnings.length, 1));
+test('headings of several words with two spaces or more between them are counted against the values of a row', () => {
+  const lines = (h, more, tail) => [h].concat([1000, 100, 10].map((f, i) => (more ? more + ' ' : '') + f + '  ' + (i + 1) + '   ' + (-i - 1) + (tail ? '  ' + tail : ''))).join('\n') + '\n';
+  const good = (t, unit, k, f1) => ['autoRead', 'headerTable', 'threeColumns'].forEach(e => {
+    const by3 = e === 'threeColumns'; if (by3 && !/^\W*Freq/.test(t)) return;
+    const d = by3 ? [].concat(R.threeColumns(t, 'x.txt', 'auto')) : e === 'autoRead' ? R.autoRead(t, 'x.txt', []) : R.headerTable(t, 'x.txt'), w = by3 ? d[0].warnings || [] : d.warnings;
+    assert.deepEqual([d[0].f[0], d[0].zr[0], d[0].zi[2], d[0].unit].map(v => typeof v === 'number' ? Number(v.toPrecision(9)) : v), [f1 || 1000, k, -3 * k, unit], e + ': ' + t); assert.deepEqual(w || [], [], e + ': ' + t);
+  });
+  good(lines('Frequency (Hz)  Z real (kOhm)  Z imag (kOhm)'), 'Ω', 1000);
+  good(lines('# Frequency (Hz)   Z real (Ohm cm2)   Z imag (Ohm cm2)'), 'Ω·cm²', 1);
+  good(lines('Freq <kHz>  Zr <kOhm>  Zi <kOhm>'), 'Ω', 1000, 1e6);
+  good(lines('Freq <rad s-1>  Zr <mOhm cm2>  Zi <mOhm cm2>'), 'Ω·cm²', 1e-3, Number((1000 / 2 / Math.PI).toPrecision(9)));
+  good(lines('Point no  Frequency (Hz)  Z real (kOhm)  Z imag (kOhm)  Range', '7', '5'), 'Ω', 1000);
+  good(lines('Start Freq   f   Z re   Impedance imaginary part   Remark', '5', 'x'), 'Ω', 1); good(lines('Start Freq   Freq   Zr   Zi', '5'), 'Ω', 1); good(lines('Real time  Freq Hz  Zr Ohm  Zi Ohm  I DC', '5', '0'), 'Ω', 1);
+  good(lines('Sample name  Freq  Z real  Z imag  Bias', 'A1', '0'), 'Ω', 1); good(lines('Sample  ν <Hz>  Zre <kOhm>  Zim <kOhm>  Range  pO2 <bar>', 'LSCF', '3 0.21'), 'Ω', 1000);
+  good('Frequency  Z real  Z imag\nkHz   kOhm cm2   kOhm cm2\n1000  1  -1\n100  2  -2\n10  3  -3\n', 'Ω·cm²', 1000, 1e6);
+});
+test('headings that do not fit are told also when the rows begin with a text', () => {
+  const d = R.autoRead('Sample name f Zr Zi Range\nA1 1000 10 -1 3\nA1 100 20 -2 3\nA1 10 30 -3 3\n', 'x.txt', []);
+  assert(d.warnings.some(w => /^There are 6 headings but 5 values in a row\. The columns were counted from the left: check the plots\.$/.test(w)), String(d.warnings));
+  const good = R.autoRead('Sample\tf\tZr\tZi\tRemark\nA1\t1000\t10\t-1\nA1\t100\t20\t-2\n', 'x.txt', []); assert.equal(good[0].f[0], 1000); assert.deepEqual(good.warnings, []);
+});
+reads('admittance only', 'freq (Hz),Yreal (S),Yimag (S)\n1000,0.08,0.04\n100,0.043,0.017\n', { error: /admittance/ });
+['E Real (V),E Imag (V)', 'Epsilon real,Epsilon imag', 'Permittivity (real),Permittivity (imag)', 'M real,M imag', 'Creal (F),Cimag (F)', 'I Real (A),I Imag (A)'].forEach(h =>
+  reads('another quantity', 'freq (Hz),' + h + '\n' + rows, { error: /no f, Zr and Zi .*were found/ }));
+reads('two tables, the second in S', "Freq (Hz)\tZ' (kOhm)\tZ'' (kOhm)\n1000\t10\t-5\n100\t20\t-8\n\nFreq (Hz)\tY' (S)\tY'' (S)\n1000\t0.08\t0.04\n100\t0.043\t0.017\n", kilo({ doubt: /Y'/ }));
+reads('two tables, the second without f', "Freq (Hz)\tZ' (kOhm)\tZ'' (kOhm)\n1000\t10\t-5\n100\t20\t-8\n\ntau (s)\tg (Ohm)\terr\n0.001\t3\t0.1\n0.01\t4\t0.1\n", kilo({ doubt: /tau/ }));
+
+// spellings of the unit of Z in both headings
+function both(u, want, note) { reads('unit ' + (note || u), 'freq (Hz),Zr (' + u + '),Zi (' + u + ')\n' + rows, want); }
+both('Ohm cm2', plain({ unit: 'Ω·cm²', doubt: null }));
+both('Ohm m2', { f: F, zr: [1e5, 2e5], zi: [-5e4, -8e4], unit: 'Ω·cm²', doubt: null });
+both('Ohm.m', { f: F, zr: [1000, 2000], zi: [-500, -800], unit: 'Ω·cm', doubt: null });
+['kOhm-cm2', 'kOhm_cm2', 'kOhm×cm2', 'kOhm•cm2', 'kOhm∙cm2', 'kOhm–cm2', 'kOhm cm^{2}', 'kOhm cm**2', 'kOhm cm 2', 'kOhm cm ^2', 'kΩ·cm²', 'cm²·kΩ', 'cm2 kOhm'].forEach(u => both(u, kilo({ unit: 'Ω·cm²', doubt: null })));
+both('kΩ·mm²', { f: F, zr: [100, 200], zi: [-50, -80], unit: 'Ω·cm²', doubt: null });
+both('kΩ·mm', { f: F, zr: [1000, 2000], zi: [-500, -800], unit: 'Ω·cm', doubt: null });
+reads('area outside the brackets', 'freq (Hz),Zr (kOhm) cm2,Zi (kOhm) cm2\n' + rows, kilo({ unit: 'Ω·cm²' }));
+reads('names with underscores', 'freq_hz,z_re_kohm_cm2,z_im_kohm_cm2\n' + rows, kilo({ unit: 'Ω·cm²', doubt: null }));
+reads('names with underscores, a length', 'freq_hz,z_re_kohm_cm,z_im_kohm_cm\n' + rows, kilo({ unit: 'Ω·cm', doubt: null }));
+both('megohm', { f: F, zr: [1e7, 2e7], zi: [-5e6, -8e6], doubt: null });
+['kilohm', 'kilohms', 'kilo-ohm', 'k-ohm', 'k.ohm', 'k·Ω', 'V/mA', 'kV/A'].forEach(u => both(u, kilo()));
+['10^3 Ohm', '1e3 Ohm', 'x1000 Ohm', '10³ Ω', '1000 Ohm', 'Ohm x 10^3'].forEach(u => reads('power of ten', 'freq (Hz),Zr (' + u + '),Zi (' + u + ')\n' + rows, { f: F, zi: ZI.map(v => v), doubt: /power of ten|cannot|could not|can read/ }));
+['(kOhm) raw', '(kOhm):', '(kOhm)*', '(kOhm) #1', '(kOhm)_1', '(kOhm, raw)', '(kOhm) [avg]', '((kOhm))', ':kOhm', '-kOhm', '.kOhm', '=kOhm', ' {kOhm}'].forEach(u =>
+  reads('unit not at the end', "Freq (Hz)\tZreal" + (/^[(]/.test(u) ? ' ' : '') + u + "\tZimag" + (/^[(]/.test(u) ? ' ' : '') + u + '\n' + tab(rows), kilo()));
+reads('names changed by MATLAB', 'freq_kHz_,Zr_kOhm_,Zi_kOhm_\n' + kRows, kilo());
+reads('names changed by R', '"freq..kHz.","Zreal..kOhm.","Zimag..kOhm."\n' + kRows, kilo());
+["k\\Omega", '$k\\Omega$', 'k\\g(W)', 'k\\g(W)', '㏀'].forEach(u => both(u, kilo()));
+both('kΩ·cm\\+(2)', kilo({ unit: 'Ω·cm²' }));
+both('k&Omega;', kilo({ doubt: null }));
+['kW', '欧姆'].forEach(u => reads('unit that cannot be read', 'freq (Hz),Zr (' + u + '),Zi (' + u + ')\n' + rows, { f: F, doubt: /Zr/ }));
+['mS', 'S', 'S/cm', 'V', 'mV', 'A', 'F', 'nF', 's', 'dB', '%', 'a.u.', 'mho', 'Ohm^-1', '1/kOhm', 'Ohm/sq'].forEach(u => reads('not a unit of Z', 'freq (Hz),Zr (' + u + '),Zi (' + u + ')\n' + rows, plain({ doubt: /not (a|one)/ })));
+reads('1/kOhm on the line of units', 'freq,Zr,Zi\nkHz,1/kOhm,1/kOhm\n' + kRows, plain({ doubt: /1\/kOhm/ }));
+
+// a unit for one part, two units, capitals
+reads('unit for Zr only', 'freq (Hz),Zr (kOhm),Zi\n' + rows, kilo({ doubt: /Only the column "Zr \(kOhm\)" names a unit/ }));
+reads('unit for Zi only', 'freq (Hz),Zr,Zi (kOhm)\n' + rows, kilo({ doubt: /Only the column "Zi \(kOhm\)" names a unit/ }));
+reads('two quantities', 'freq (Hz),Zr (kOhm cm2),Zi (Ohm)\n' + rows, { f: F, zr: K(ZR), zi: ZI, doubt: /two quantities/ });
+reads('Zi in S', 'freq (Hz),Zr (kOhm),Zi (S)\n' + rows, kilo({ doubt: [/"S"/, /Only the column/] }));
+reads('two quantities, line of units', 'freq,Zr,Zi\nHz,Ohm.cm2,Ohm\n' + rows, plain({ doubt: /two quantities/ }));
+reads('two prefixes of one unit', 'freq (Hz),Zr (kOhm),Zi (Ohm)\n' + rows, { f: F, zr: K(ZR), zi: ZI, doubt: null });
+reads('small letters: milli', 'freq (mhz),zreal (mohm),zimag (mohm)\n10,10,-5\n1,20,-8\n', { f: [0.01, 0.001], zr: [0.01, 0.02], zi: [-0.005, -0.008], doubt: /mhz/ });
+reads('capitals: mega', 'FREQ (HZ),ZREAL (MOHM),ZIMAG (MOHM)\n' + rows, { f: F, zr: [1e7, 2e7], zi: [-5e6, -8e6], doubt: /MOHM/ });
+["Z'(ω)\tZ''(ω)", "Z'(ω) kOhm\tZ''(ω)"].forEach((h, k) => reads('ω is no unit of Z', 'freq (Hz)\t' + h + '\n' + (k ? '\tkOhm\t\n' : '') + tab(rows), k ? kilo() : plain()));
+reads('a value in the heading', 'freq (Hz),Zreal (Rs = 5 kOhm),Zimag (Rs = 5 kOhm)\n' + rows, plain());
+reads('unit of |Z| only', 'freq (Hz),Zr,Zi,|Z| (kOhm)\n1000,10,-5,11.18\n100,20,-8,21.54\n', plain({ doubt: /\|Z\|/ }));
+
+// the line of units
+reads('commented line of units', '#freq\tZr\tZi\n#kHz\tkOhm\tkOhm\n' + tab(kRows), kilo({ doubt: null }));
+reads('commented line of units, %', '% freq,Zr,Zi\n% kHz,kOhm,kOhm\n' + kRows, kilo({ doubt: null }));
+reads('commented headings and units with spaces (numpy)', '# freq Zr Zi\n# kHz kOhm kOhm\n1 10 -5\n0.1 20 -8\n', kilo({ doubt: null }));
+reads('Gamry in kHz and kohm', 'ZCURVE\tTABLE\n\tPt\tTime\tFreq\tZreal\tZimag\tZsig\n\t#\ts\tkHz\tkohm\tkohm\tV\n\t0\t1\t1\t10\t-5\t1\n\t1\t2\t0.1\t20\t-8\t1\n', kilo({ doubt: null }));
+['1/K', '10^3 s', '1e-6 F', 'microfarad per cm2', 'degrees centigrade'].forEach(u => reads('unit of another column', 'freq,Zr,Zi,X\nkHz,kOhm,kOhm,' + u + '\n1,10,-5,3.3\n0.1,20,-8,3.3\n', kilo({ doubt: null })));
+reads('line of units with a tab more', 'freq\tZr\tZi\nkHz\tkOhm\tkOhm\t\n' + tab(kRows), kilo({ doubt: null }));
+reads('headings with a comma more', 'freq,Zr,Zi,T,\nkHz,kOhm,kOhm,K\n1,10,-5,300,\n0.1,20,-8,300,\n', kilo({ doubt: null }));
+reads('line of units one field short', 'No\tfreq\tZr\tZi\nkHz\tkOhm\tkOhm\n1\t1\t10\t-5\n2\t0.1\t20\t-8\n', { zi: ZI, doubt: /kHz/ });
+reads('line of units with another separator', "Frequency, Z', Z''\nkHz\tkOhm\tkOhm\n" + tab(kRows), kilo());
+reads('line of units with another separator (semicolons)', 'freq,Zr,Zi\nkHz;kOhm;kOhm\n' + kRows, kilo());
+reads('line of units with spaces in the units', "Freq Z' Z''\n(kHz) (kOhm cm2) (kOhm cm2)\n1 10 -5\n0.1 20 -8\n", kilo({ unit: 'Ω·cm²', doubt: null }));
+reads('1/s on the line of units', 'freq,Zr,Zi\n1/s,kOhm,kOhm\n' + rows, kilo({ doubt: null }));
+reads('comments of Origin above the units', "Frequency\tZ'\tZ''\nsample A\tsample A\tsample A\nkHz\tkOhm\tkOhm\n" + tab(kRows), kilo({ doubt: null }));
+reads('a rule above the units', "Frequency\tZ'\tZ''\n---\t---\t---\nkHz\tkOhm\tkOhm\n" + tab(kRows), kilo({ doubt: null }));
+reads('words that are no unit', 'freq,Zr (kOhm),Zi (kOhm)\nHz,n/a,n/a\n' + rows, kilo());
+reads('words that are no unit, f', 'freq (kHz),Zr (kOhm),Zi (kOhm)\nn/a,Ohm,Ohm\n' + kRows, plain());
+reads('in Hz, in Ohm', 'freq,Zr (kOhm),Zi (kOhm)\nin Hz,in Ohm,in Ohm\n' + rows, plain({ doubt: /kΩ/ }));
+reads('/Hz, /Ohm', 'freq,Zr (kOhm),Zi (kOhm)\n/Hz,/Ohm,/Ohm\n' + rows, plain({ doubt: /kΩ/ }));
+reads('% for one part, line', 'freq,Zr,Zi\nHz,kOhm,%\n' + rows, kilo({ doubt: /"%"/ }));
+reads('% for one part, headings', 'freq (Hz),Zr (kOhm),Zi (%)\n' + rows, kilo({ doubt: /%/ }));
+reads('heading and line of units disagree', 'freq (kHz),Zr (kOhm),Zi (kOhm)\nHz,MOhm,MOhm\n' + rows, { f: F, zr: [1e7, 2e7], zi: [-5e6, -8e6], doubt: [/kHz/, /kΩ/] });
+reads('two lines of headings', "Frequency (kHz)\tZreal (kOhm)\tZimag (kOhm)\nf\tZ'\tZ''\n" + tab(kRows), kilo());
+reads('two lines of headings with the units between', 'Frequency\tReal\tImaginary\nkHz\tkOhm\tkOhm\nf\tZr\tZi\n' + tab(kRows), kilo());
+reads('units in a comment', '# f in kHz, Z in kOhm cm2\nfreq\tZr\tZi\n' + tab(kRows), { f: [1, 0.1], zr: ZR, zi: ZI, doubt: /kΩ·cm²/ });
+reads('units in a comment, one for each column', '# units: kHz, kOhm, kOhm\nfreq\tZr\tZi\n' + tab(kRows), kilo({ doubt: null }));
+reads('units above the headings', 'kHz\tkOhm\tkOhm\nfreq\tZr\tZi\n' + tab(kRows), kilo({ doubt: null }));
+
+// names of f; columns read by their position
+['f kHz', 'f, kHz', 'f in kHz', '# f (kHz)', 'ν (kHz)', 'nu (kHz)', 'Fréquence (kHz)', 'Frequenz (kHz)'].forEach(h => reads('names of f', h + "\tZ' kOhm\tZ'' kOhm\n" + tab(kRows), kilo()));
+['w (rad/s)', 'Pulsation (rad/s)', '# omega (rad/s)', 'Kreisfrequenz (1/s)', 'Kreisfrequenz', 'circular frequency (1/s)', 'ang. freq. (s-1)', 'Frequency ω', 'omega (s-1)', 'ω'].forEach(h =>
+  reads('names of ω', h + '\tZr (Ohm)\tZi (Ohm)\n' + tab(rows), { f: [159.155, 15.9155], zr: ZR, zi: ZI }));
+reads('#f/kHz', '#f/kHz;Zr/kOhm;Zi/kOhm\n1;10;-5\n0.1;20;-8\n', kilo({ doubt: null }));
+reads('only a line of units', 'kHz\tkOhm\tkOhm\n' + tab(kRows), kilo());
+reads('X Y Z', 'X (kHz)\tY (kOhm)\tZ (kOhm)\n' + tab(kRows), kilo({ doubt: /headings/ }));
+reads('Name after a semicolon', 'Freq /kHz, Zr /kOhm, Zi /kOhm ; Name: sim_\n' + tab(kRows), kilo({ doubt: null }));
+reads('a name after a comma', "Freq (kHz) Z' (kOhm) Z'' (kOhm), sample A\n1 10 -5\n0.1 20 -8\n", kilo());
+reads('numpy heading with spaces', '# freq(kHz) Zr(kOhm) Zi(kOhm)\n1 10 -5\n0.1 20 -8\n', kilo({ doubt: null }));
+["Freq kHz\tZr kOhm\tZi kOhm", 'Freq, kHz\tZr, kOhm\tZi, kOhm', 'freq {kHz}\tZr {kOhm}\tZi {kOhm}', 'freq (kHz)\tRe (kOhm)\tIm (kOhm)', 'freq (kHz)\tR (kOhm)\tX (kOhm)', 'freq (kHz)\tZ1 (kOhm)\tZ2 (kOhm)',
+ 'freq (kHz)\tZ´ (kOhm)\tZ´´ (kOhm)', 'freq (kHz)\tZ` (kOhm)\tZ`` (kOhm)', 'freq (kHz)\tZ’ (kOhm)\tZ” (kOhm)'].forEach(h => reads('other names of Zr and Zi', h + '\n' + tab(kRows), kilo()));
+reads('headings that do not fit the columns', "Freq Hz Z' Ohm Z'' Ohm\n1000 10 -5\n100 20 -8\n", plain());
+
+// f and ω
+reads('krad/s', 'freq (krad/s),Zr (Ohm),Zi (Ohm)\n' + rows, { f: [159155, 15915.5], zr: ZR, doubt: null });
+['rad·s⁻¹', 'rad·s-1', 'rad.s-1', 'rad s⁻¹', 'radian/s', 'radians/s', 'rads/s'].forEach(u => reads('spellings of rad/s', 'freq (' + u + '),Zr (Ohm),Zi (Ohm)\n' + rows, { f: [159.155, 15.9155], zr: ZR, doubt: null }));
+['radians per minute', 'rad', 'rad/ms', 'deg/s'].forEach(u => reads('unit of f in doubt', 'freq (' + u + '),Zr (Ohm),Zi (Ohm)\n' + rows, { zr: ZR, doubt: /freq/ }));
+['s-1', 's^-1', 's⁻¹', 'rad s-1', 'rad·s-1', 'rad·s⁻¹', 'radian/s', 'rad/s', ''].forEach(u => reads('ω on the line of units', 'omega,Zr,Zi\n' + u + ',Ohm,Ohm\n' + rows, { f: [159.155, 15.9155], zr: ZR, doubt: null }));
+reads('omega (Hz)', 'omega (Hz),Zr (Ohm),Zi (Ohm)\n' + rows, plain({ doubt: /angular/ }));
+reads('omega, Hz on the line', 'omega,Zr,Zi\nHz,Ohm,Ohm\n' + rows, plain({ doubt: /angular/ }));
+['ω/2π (Hz)', 'omega/2pi (Hz)', 'ω/(2π) (Hz)', 'omega/(2*pi) (Hz)'].forEach(h => reads('ω/2π is f', h + ',Zr (Ohm),Zi (Ohm)\n' + rows, plain()));
+reads('log(freq) beside freq', 'log(freq),freq (Hz),Zr (Ohm),Zi (Ohm)\n3,1000,10,-5\n2,100,20,-8\n', plain({ doubt: null }));
+reads('Frequency index beside Frequency', 'Frequency index,Frequency (Hz),Zr (Ohm),Zi (Ohm)\n1,1000,10,-5\n2,100,20,-8\n', plain({ doubt: null }));
+reads('log(freq) alone', 'log(freq),Zr (Ohm),Zi (Ohm)\n3,10,-5\n2,20,-8\n0,30,-9\n-1,40,-9\n', { error: /log/ });
+['1/ms', 'kcps', 'kc/s'].forEach(u => reads('other units of f', 'freq (' + u + '),Zr (Ohm),Zi (Ohm)\n' + rows, { f: K(F), zr: ZR, doubt: null }));
+['rpm', 's'].forEach(u => reads('other units of f', 'freq (' + u + '),Zr (Ohm),Zi (Ohm)\n' + rows, plain({ doubt: /freq/ })));
+
+// phase and |Z|
+const pol = o => Object.assign({ f: F, zr: [7.66044, 5.17638], zi: [-6.42788, -19.3185] }, o), pRows = '1000,10,-40\n100,20,-75\n';
+reads('phase in Grad', 'freq (Hz),|Z| (Ohm),Phase (Grad)\n' + pRows, pol());
+reads('phase in Grad, line of units', 'freq,|Z|,Phase\nHz,Ohm,Grad\n' + pRows, pol());
+reads('phase in mrad', 'freq (Hz),|Z| (Ohm),Phase (mrad)\n1000,10,-700\n100,20,-1300\n', { f: F, zr: [7.64842, 5.34998], zi: [-6.44218, -19.2712], doubt: null });
+['Phase Z', 'PhaseZ', 'Phase_Z', 'Phase(Z)', 'Phase Z (deg)', 'Phase'].forEach(h => reads('phase in degrees', 'freq (Hz),|Z| (Ohm),' + h + '\n' + pRows, pol({ degrees: !/deg/.test(h) })));
+reads('a phase without a unit that looks like radians', 'freq (Hz),|Z| (Ohm),Phase\n1000,10,-0.7\n100,20,-1.3\n', { f: F, zr: [9.99925, 19.9949], doubt: /radians/ });
+['dBOhm', 'dB', 'log Ohm'].forEach(u => reads('|Z| in dB', 'freq (Hz),|Z| (' + u + '),Phase (deg)\n' + pRows, pol({ doubt: /\|Z\|/ })));
+reads('mod(Y)', 'freq (Hz),mod(Y) (S),phase (deg)\n1000,0.1,40\n100,0.05,75\n', { error: /mod\(Y\)/ });
+reads('phase of E and I before that of Z', 'freq (Hz),Phase E (deg),Phase I (deg),|Z| (Ohm),Phase Z (deg)\n1000,10,50,10,-40\n100,10,85,20,-75\n', pol({ doubt: null }));
+reads('phase of Y before that of Z', 'freq (Hz),Phase Y (deg),|Z| (Ohm),Phase Z (deg)\n1000,40,10,-40\n100,75,20,-75\n', pol({ doubt: null }));
+
+// standard deviations
+const sRows = '1000,10,-5,1,2\n100,20,-8,1,2\n';
+reads('σ without a unit is in the unit of Z', 'freq (Hz),Zr (kOhm),Zi (kOhm),Zr std,Zi std\n' + sRows, kilo({ sr: [1000, 1000], si: [2000, 2000], doubt: /^The standard deviations in the columns "Zr std" and "Zi std" have no unit: they were read in that of Z, kΩ\.$/ }));
+reads('σ without a unit beside Ω', 'freq (Hz),Zr (Ohm),Zi (Ohm),Zr std,Zi std\n' + sRows, plain({ sr: [1, 1], si: [2, 2], doubt: null }));
+reads('σ with a unit beside Z without one', 'freq (Hz),Zr,Zi,sigma_Zr (mOhm),sigma_Zi (mOhm)\n' + sRows, plain({ sr: [0.001], si: [0.002], doubt: /^The column "sigma_Zr \(mOhm\)" is in mΩ, but the columns of Zr and Zi name no unit, so Z was read as Ω\. If Z is in mΩ too, write this unit in the headings of Zr and Zi and read the file again\.$/ }));
+reads('σ without a unit, line of units', 'freq,Zr,Zi,Zr std,Zi std\nHz,kOhm,kOhm,,\n' + sRows, kilo({ sr: [1000], si: [2000], doubt: /have no unit: they were read in that of Z, kΩ/ }));
+reads('one σ with a unit', 'freq (Hz),Zr (kOhm),Zi (kOhm),Zr std (kOhm),Zi std\n' + sRows, kilo({ sr: [1000], si: [2000] }));
+reads('one σ with a unit, line', 'freq,Zr,Zi,Zr std,Zi std\nHz,kOhm,kOhm,kOhm,\n' + sRows, kilo({ sr: [1000], si: [2000] }));
+reads('σ with a suffix after the unit', 'freq_hz,z_re_kohm,z_im_kohm,u_z_re_kohm_k2,u_z_im_kohm_k2\n' + sRows, kilo({ sr: [500], si: [1000], doubt: null }));
+['sd', 'std'].forEach(s => reads('σ with _' + s, 'freq_hz,z_re_kohm,z_im_kohm,z_re_kohm_' + s + ',z_im_kohm_' + s + '\n' + sRows, kilo({ sr: [1000], si: [2000], doubt: null })));
+reads('conductivity is no σ', 'freq (Hz),Sigma real (S/cm),Sigma imag (S/cm),Z real (Ohm),Z imag (Ohm)\n1000,0.001,0.002,10,-5\n100,0.001,0.002,20,-8\n', plain({ sr: null }));
+['V', 'S', 'ppm', 'rel.', 'fraction', 'Ohm^2'].forEach(u => reads('σ in another unit', 'freq (Hz),Zr (Ohm),Zi (Ohm),Zr std (' + u + '),Zi std (' + u + ')\n' + sRows, plain({ sr: null, doubt: /standard deviation|Zr std/ })));
+reads('σ in Ω beside Z in Ω·cm²', 'freq (Hz),Zr (Ohm cm2),Zi (Ohm cm2),Zr std (Ohm),Zi std (Ohm)\n' + sRows, plain({ unit: 'Ω·cm²', sr: null, doubt: /left out/ }));
+reads('σ in %', 'freq (Hz),Zr (Ohm),Zi (Ohm),Zr std (%),Zi std (%)\n' + sRows, plain({ sr: null, doubt: /%/ }));
+reads('expanded uncertainty of |Z|', 'freq_hz,z_re_ohm,z_im_ohm,u_z_abs_ohm_k2\n1000,10,-5,2\n100,20,-8,2\n', plain({ sr: [1, 1], si: [1, 1] }));
+
+// ---------------------------------------------------------------- 2. the spellings of a unit, one by one
+// [text, quantity or unit of Z, factor]; null: not a unit that can be read
+const O = 'Ω', A = 'Ω·cm²', L = 'Ω·cm', deg = Math.PI / 180;
+[['Ohm', O, 1], ['ohms', O, 1], ['OHM', O, 1], ['Ω', O, 1], ['\u2126', O, 1], ['kOhm', O, 1e3], ['KOhm', O, 1e3], ['KOHM', O, 1e3], ['kΩ', O, 1e3], ['k Ω', O, 1e3], ['MOhm', O, 1e6], ['Mohm', O, 1e6], ['mOhm', O, 1e-3], ['mohm', O, 1e-3],
+ ['µΩ', O, 1e-6], ['μΩ', O, 1e-6], ['uOhm', O, 1e-6], ['nOhm', O, 1e-9], ['pΩ', O, 1e-12], ['GOhm', O, 1e9], ['TΩ', O, 1e12], ['megohm', O, 1e6], ['MegaOhm', O, 1e6], ['kilohm', O, 1e3], ['kiloohm', O, 1e3], ['kilo-ohm', O, 1e3], ['microhm', O, 1e-6], ['milliohms', O, 1e-3], ['㏀', O, 1e3], ['㏁', O, 1e6],
+ ['Ohm cm2', A, 1], ['Ohm.cm2', A, 1], ['Ohm*cm2', A, 1], ['Ohm*cm^2', A, 1], ['Ohm·cm²', A, 1], ['Ω·cm²', A, 1], ['Ω cm²', A, 1], ['Ωcm²', A, 1], ['Ωcm2', A, 1], ['ohm-cm2', A, 1], ['ohm_cm2', A, 1], ['OHM CM2', A, 1], ['kOhm cm2', A, 1e3], ['mΩ cm²', A, 1e-3], ['MΩ.cm2', A, 1e6],
+ ['Ohm m2', A, 1e4], ['Ω·m²', A, 1e4], ['Ohm.mm2', A, 0.01], ['Ω·µm²', A, 1e-8], ['cm2 Ohm', A, 1], ['cm² Ω', A, 1], ['cm2.kOhm', A, 1e3], ['Ohm x cm2', A, 1], ['Ohm cm**2', A, 1], ['Ohm.cm^(2)', A, 1],
+ ['Ohm cm', L, 1], ['Ω·cm', L, 1], ['ohm-cm', L, 1], ['Ohm.m', L, 100], ['Ω·m', L, 100], ['ohmm', L, 100], ['Ohm-m', L, 100], ['kOhm.cm', L, 1e3], ['Ω mm', L, 0.1], ['cm Ω', L, 1], ['m Ω', O, 1e-3],
+ ['V/A', O, 1], ['mV/mA', O, 1], ['V/mA', O, 1e3], ['mV/A', O, 1e-3], ['\\g(W)', O, 1], ['k\\g(W)', O, 1e3], ['\\g(W) cm\\+(2)', A, 1], ['$\\Omega$', O, 1], ['k$\\Omega$ cm$^2$', A, 1e3], ['\\Omega\\cdot cm^{2}', A, 1],
+ ['m-ohm', null], ['Ohm/cm2', null], ['Ω/cm²', null], ['Ohm/sq', null], ['Ohm per cm2', null], ['Ohm.cm-2', null], ['Ohm cm3', null], ['Ohm**1', null], ['Zr', null], ['Z', null], ['a', null], ['b', null], ['', null], ['-', null], ['1', null], ['measured', null],
+ ['Hz', 'f', 1], ['hz', 'f', 1], ['HZ', 'f', 1], ['kHz', 'f', 1e3], ['KHz', 'f', 1e3], ['khz', 'f', 1e3], ['KHZ', 'f', 1e3], ['MHz', 'f', 1e6], ['mHz', 'f', 1e-3], ['µHz', 'f', 1e-6], ['GHz', 'f', 1e9], ['Hertz', 'f', 1], ['kilohertz', 'f', 1e3], ['cps', 'f', 1], ['c/s', 'f', 1], ['cycles/s', 'f', 1],
+ ['1/s', 'f', 1], ['s-1', 'f', 1], ['s^-1', 'f', 1], ['s⁻¹', 'f', 1], ['1/ms', 'f', 1e3], ['㎑', 'f', 1e3], ['rad/s', 'w', 1], ['rad/sec', 'w', 1], ['rad s-1', 'w', 1], ['rad·s⁻¹', 'w', 1], ['krad/s', 'w', 1e3], ['Rad/s', 'w', 1],
+ ['deg', 'phase', deg], ['°', 'phase', deg], ['degrees', 'phase', deg], ['mdeg', 'phase', deg / 1e3], ['Grad', 'phase', deg], ['rad', 'phase', 1], ['mrad', 'phase', 1e-3], ['radians', 'phase', 1],
+ ['S', 'y'], ['mS', 'y'], ['S/cm', 'y'], ['S cm-1', 'y'], ['1/Ohm', 'y'], ['Ohm-1', 'y'], ['Ω⁻¹', 'y'], ['Siemens', 'y'], ['mho', 'y'],
+ ['V', 'V', 1], ['mA', 'A', 1e-3], ['F', 'other'], ['µF', 'other'], ['W', 'other'], ['kW', 'other'], ['a.u.', 'other'], ['%', 'other'], ['dB', 'other'], ['s', 'other'], ['°C', 'other'], ['K', 'other'], ['F/cm2', 'other'], ['mA/cm2', 'other']
+].forEach(([text, want, k]) => test('the unit ' + JSON.stringify(text), () => {
+  const u = U.parse(text);
+  if (want == null) { assert.equal(u && u.name, null); return; }
+  assert(u, 'not read');
+  assert.equal(u.unit || u.q, want);
+  if (k) assert(Math.abs(u.k / k - 1) < 1e-12, 'factor ' + u.k + ' instead of ' + k);
+}));
+
+// [heading, name of the unit ('?...': a text that seems to be a unit but cannot be read, '-': none), the heading without it]
+[['Freq (kHz)', 'kHz', 'Freq'], ['freq/Hz', 'Hz', 'freq'], ['Re(Z)/Ohm', 'Ω', 'Re(Z)'], ['-Im(Z)/Ohm', 'Ω', '-Im(Z)'], ['|Z|/Ohm', 'Ω', '|Z|'], ['Phase(Z)/deg', 'deg', 'Phase(Z)'], ["Z' / Ohm", 'Ω', "Z'"], ["-Z'' (Ω)", 'Ω', "-Z''"], ['−Z″ (kΩ·cm²)', 'kΩ·cm²', "-Z''"], ["Z' [kOhm cm^2]", 'kΩ·cm²', "Z'"],
+ ['Zreal, Ohm', 'Ω', 'Zreal'], ['Zreal: kOhm', 'kΩ'], ['Zreal = kOhm', 'kΩ'], ['Frequency Hz', 'Hz', 'Frequency'], ['Zreal Ohm cm2', 'Ω·cm²', 'Zreal'], ['Zreal in kOhm', 'kΩ', 'Zreal'], ['z_re_ohm', 'Ω', 'z_re'], ['z_re_ohm_cm2', 'Ω·cm²', 'z_re'], ['f_Hz', 'Hz', 'f'], ['phase_deg', 'deg', 'phase'],
+ ['Freq..Hz.', 'Hz', 'Freq'], ['Z.real..Ohm.', 'Ω', 'Z.real'], ['FrequencyHz', 'Hz', 'Frequency'], ['ZrealOhm', 'Ω', 'Zreal'], ['ω (rad/s)', 'rad/s', 'ω'], ['omega/rad/s', 'rad/s', 'omega'], ['f/1/s', '1/s', 'f'], ['Zr V/A', 'V/A', 'Zr'], ['Zreal (Ohm) vs Ag/AgCl', 'Ω'], ['Zr (Ohm, corrected)', 'Ω'], ['Zr (in kOhm)', 'kΩ'], ["Z'/Ohm corrected", 'Ω'],
+ ['Zr (kOhm) cm2', 'kΩ·cm²'], ['"Z\' (Ohm)"', 'Ω'], ['-Z" (Ohm)', 'Ω'], ['Z\\g(W)', 'Ω'], ["Z' (k\\g(W) cm\\+(2))", 'kΩ·cm²'], ['sigma_Zr/Ohm.cm2', 'Ω·cm²', 'sigma_Zr'], ['Zr_calc/Ohm.cm', 'Ω·cm', 'Zr_calc'], ['part1_Zr/Ohm', 'Ω', 'part1_Zr'], ['Phase/°', 'deg'], ['Rs (Ohm)', 'Ω'],
+ ["Z'(a)", '-', "Z'(a)"], ["Z''(b)", '-'], ['Zr', '-', 'Zr'], ['Re(Z)', '-', 'Re(Z)'], ['Z(real)', '-'], ['Zr (sample 1)', '-'], ['Z_real', '-'], ['Zr_msd', '-'], ['theta(Z)', '-'], ['Zr/1000', '-'],
+ ["Z' (Ohm/cm2)", '?Ohm/cm2'], ["Z' (k?)", '?k?'], ["Z' (k\ufffd)", '?k\ufffd'], ["Z'/Ohm per cm2", '?Ohm per cm2'], ["Z' Ohm/cm2", '?Ohm/cm2'], ["Z' (kW)", 'kW'], ["Z' (a.u.)", 'a.u.'], ['Zreal (S)', 'S']
+].forEach(([text, want, name]) => test('the unit of the heading ' + JSON.stringify(text), () => {
+  const s = U.split(text);
+  assert.equal(s.unit ? s.unit.name : s.odd ? '?' + s.odd : '-', want);
+  if (name != null) assert.equal(s.name, name);
+}));
+
+test('a heading is taken apart once: its result is remembered, and nobody can change it', () => {
+  const s = U.split('Zr (kOhm)'); assert(s === U.split('Zr (kOhm)')); assert(Object.isFrozen(s) && Object.isFrozen(s.unit));
+  for (let i = 0; i < 2500; i++) U.split('Zr ' + i + ' (kOhm)'); assert.deepEqual(U.split('Zr (kOhm)'), s);
+});
+
+// the names in files, and the units of the parameters
+test('names of the units in files', () => {
+  assert.deepEqual(Array.from(U.Z), [O, A, L]);
+  assert.deepEqual(U.Z.map(U.file), ['Ohm', 'Ohm.cm2', 'Ohm.cm']);
+  assert.deepEqual(U.Z.map(u => U.fromFile(U.file(u))), [O, A, L]);
+  ['', null, undefined, 'ohm', 'kOhm', 'Ohm cm2', 'S', 'Ω'].forEach(x => assert.equal(U.fromFile(x), null));
+  assert.equal(U.ascii('kΩ·cm²'), 'kOhm.cm2'); assert.equal(U.ascii('F·s^(n−1)·cm⁻²'), 'F.s^(n-1).cm-2'); assert.equal(U.ascii(''), '');
+  // every unit of a parameter, in every unit of Z, is plain ASCII in files
+  Y.elementKinds.forEach(kind => Y.elements[kind].params.forEach(p => U.Z.forEach(z => assert(/^[\x20-\x7e]*$/.test(U.ascii(U.param(p.unit, z))), kind + ' ' + p.unit + ' ' + z))));
+});
+test('units of the parameters', () => {
+  [['Ω', 'Ω·cm²', 'Ω·cm'], ['F', 'F·cm⁻²', 'F·cm⁻¹'], ['H', 'H·cm²', 'H·cm'], ['s', 's', 's'], ['', '', '']].forEach(w => assert.deepEqual(U.Z.map(z => U.param(w[0], z)), w));
+  assert.equal(U.param('Ω·s^−½', A), 'Ω·cm²·s^−½');
+  ['Ω', 'F', 'H', 'Ω·s^−½', 'F·s^(n−1)'].forEach(u => assert(U.dependsOnZ(u), u)); ['', 's', null].forEach(u => assert(!U.dependsOnZ(u), String(u)));
+});
+
+reads('a factor in the heading', 'freq (Hz),Zr/1000,Zi/1000\n' + rows, plain({ doubt: /seems to give a factor, "\/1000", which was not used/ }));
+// a title of as many words as there are columns is no line of units, above or under the headings, in the table or by position
+['Range: kOhm range', 'Impedance in kOhm', 'All in Ohm.cm2', 'Frequency in kHz', 'MHz sweep data'].forEach(t => {
+  const told = t === 'All in Ohm.cm2' ? 'Ω·cm²' : /kOhm/.exec(t) ? 'kΩ' : /[kM]Hz/.exec(t)[0], quoted = new RegExp('^The text above the numbers names the unit ' + told + ' \\("' + t + '"\\), but the column headings give (Z|f) no unit');
+  [R.autoRead, R.threeColumns, R.headerTable].forEach((read, k) => {
+    [t + '\nf,Zr,Zi\n' + rows, 'f,Zr,Zi\n' + t + '\n' + rows].concat(k < 2 ? [t + '\n' + rows] : []).forEach((text, i) => {
+      reads('a title is no line of units: ' + t + ', ' + ['Auto', '3 columns', 'table'][k] + ' ' + i, text, plain({ doubt: k !== 1 && i === 1 ? new RegExp('^The line "' + t + '" under the headings seems to give units, but Yappari JS cannot read one for each column, so it was not used\\.$') : quoted }), x => k === 1 ? R.threeColumns(x, 'x.txt', 'auto') : k ? R.headerTable(x, 'x.txt') : R.autoRead(x, 'x.txt', []));
+    });
+  });
+});
+['Sample A, kOhm', 'MHz sweep data'].forEach(t => reads('a title above headings that have units: ' + t, t + '\nf/Hz,Zr/Ohm,Zi/Ohm\n' + rows, plain({ doubt: null })));
+const ONLY = /^Only the column "Zr" names a unit, kΩ: it was used for the column "Zi" too\.$/;
+[['Hz,kOhm,kOhm', null], ['cycles per second,kOhm,kOhm', null], ['oscillations,kOhm,kOhm', null], ['Hz,kOhm,neg', ONLY], ['-,kOhm,-', ONLY]].forEach(([line, doubt]) => reads('a line of units: ' + line, 'f,Zr,Zi\n' + line + '\n1000,0.01,-0.005\n100,0.02,-0.008\n10,0.03,-0.009\n', plain({ doubt })));
+// a text above that names another kind of unit than the headings; not another prefix, nor Ω beside Ω·cm²
+reads('a text above against the headings', '# Impedance times the area, in Ohm cm2\nf/Hz,Zr/Ohm,Zi/Ohm\n' + rows, plain({ doubt: /^The text above the numbers names the unit Ω·cm² \("Impedance times the area, in Ohm cm2"\), but the column headings give Z in Ω, which was used\. If the values are in Ω·cm², set the unit in Data, Normalize\.$/ }));
+reads('a text above with another prefix', '# values in kOhm\nf/Hz,Zr/Ohm,Zi/Ohm\n' + rows, plain({ doubt: null }));
+reads('a text above in Ω and headings in Ω·cm²', '# resistances in Ohm\nf/Hz,Zr/Ohm.cm2,Zi/Ohm.cm2\n' + rows, plain({ unit: A, doubt: null }));
+// a unit times something that is not read is told, in brackets and after a slash; the area in brackets of its own is read
+['Ohm in2', 'Ohm in^2', 'Ohm inch', 'Ohm ft2', 'Ohm g', 'Ohm mol', 'Ohm s', 'Ohm K', 'Ohm F'].forEach(u => ['Zr (' + u + ')', 'Zr/' + u].forEach(h => test('not read, but told: ' + h, () => { const s = U.split(h); assert.equal(s.unit, null); assert.equal(s.odd, u.replace('^', '^')); })));
+['Zr/Ohm (cm2)', 'Zr/Ohm (cm²)', 'Zr (Ohm) (cm2)', 'Zr/Ohm [cm^2]'].forEach(h => test('an area in brackets: ' + h, () => assert.equal(U.split(h).unit.name, A)));
+['Zr/Ohm (m)', 'Zr (Ohm in air)', 'Zr/Ohm corrected', 'Zr/Ohm (sample 2)'].forEach(h => test('other words behind the unit: ' + h, () => assert.equal(U.split(h).unit.name, O)));
+[['f/rpm', 'rpm'], ['phase/gon', 'gon'], ['Zr/cm2', 'cm2'], ["Z'/Z0", ''], ['f/f0', '']].forEach(([h, odd]) => test('after a slash: ' + h, () => assert.equal(U.split(h).odd, odd)));
+test('VersaStudio, Z = E/I: each of E and I has its own unit, and one that is not of V or A is told', () => {
+  const par = (a, b, c, d, row) => R.versa('<Segment1>\nDefinition=Frequency (Hz), E Real (' + a + '), E Imag (' + b + '), I Real (' + c + '), I Imag (' + d + ')\n' + row + '\n</Segment1>\n', 'x.par');
+  [['V', 'V', 'A', 'A', '1000,1,1,.1,.05'], ['mV', 'V', 'mA', 'mA', '1000,1000,1,100,50'], ['mV', 'mV', 'A', 'mA', '1000,1000,1000,.1,50']].forEach(x => { const d = par(...x); assert(near(d[0].zr[0], 12) && near(d[0].zi[0], 4), d[0].zr[0] + ' ' + d[0].zi[0]); assert.deepEqual(d.warnings, []); });
+  assert.deepEqual(par('V', 'V', 'A/cm2', 'A', '1000,1,1,.1,.05').warnings, ['The unit "A/cm2" of the column "I Real (A/cm2)" is not a unit of current, so it was not used.']);
+});
+// a prefix written against the name, in any of its spellings; an m only behind a name that is complete without it
+[['freqKHz', 'kHz'], ['freqGHz', 'GHz'], ['ZrealKOhm', 'kΩ'], ['ZrealGOhm', 'GΩ'], ['ZrealuOhm', 'μΩ'], ['ZrealµOhm', 'μΩ'], ["Z'KΩ", 'kΩ'], ["Z'TΩ", 'TΩ'], ["Z'KOhm.cm2", 'kΩ·cm²'], ['ZremOhm', 'mΩ'], ['ZimmOhm', 'mΩ'], ['ZimOhm', 'Ω'], ['Zim Ohm', 'Ω'], ['freqmHz', 'mHz'], ["Z'mOhm", 'mΩ']]
+  .forEach(([h, name]) => test('a unit against the name: ' + h, () => assert.equal(U.split(h).unit.name, name)));
+reads('units against the names', 'freqKHz\tZrealKOhm\tZimagKOhm\n' + tab(kRows), kilo({ doubt: null, given: { f: 'kHz', z: 'kΩ', phase: '' } }));
+// V/A in its other spellings, and seconds, hertz, ohms and angles as words, also in other languages
+[['V mA⁻¹', 'V/mA', 1e3, O], ['mV A-1', 'mV/A', 1e-3, O], ['mV·A^-1', 'mV/A', 1e-3, O], ['V cm² A⁻¹', 'V/A·cm²', 1, A], ['V A⁻¹ cm²', 'V/A·cm²', 1, A], ['V cm2/A', 'V/A·cm²', 1, A], ['mV cm² mA⁻¹', 'mV/mA·cm²', 1, A], ['mV/(mA/cm²)', 'mV/mA·cm²', 1, A],
+ ['V/(A cm⁻²)', 'V/A·cm²', 1, A], ['V m A⁻¹', 'V/A·m', 100, L], ['ohmios', O, 1, O], ['kiloohmios', 'kΩ', 1e3, O]].forEach(([u, name, k, unit]) => ["Z' (" + u + ')', "Z' / " + u].forEach(h => test('volts over amperes and words: ' + h, () => {
+  const s = U.split(h); assert(s.unit, 'not read: ' + JSON.stringify(s)); assert.deepEqual([s.unit.name, s.unit.unit, s.name], [name, unit, "Z'"]); assert(near(s.unit.k, k), String(s.unit.k));
+})));
+[['radians per second', 'rad/s'], ['rad per s', 'rad/s'], ['radians/second', 'rad/s'], ['cycles per second', 'Hz'], ['kHerz', 'kHz'], ['kilohercios', 'kHz']].forEach(([u, name]) => ['Frequency (' + u + ')', 'Frequency / ' + u, 'Frequency, ' + u, 'Frequency <' + u + '>'].forEach(h => test('a unit of f in words: ' + h, () => assert.equal(U.split(h).unit.name, name))));
+[['degrés', 'deg'], ['gradi', 'deg'], ['grados', 'deg'], ['graus', 'deg'], ['radianti', 'rad'], ['radianes', 'rad'], ['Radiant', 'rad'], ['radianos', 'rad']].forEach(([u, name]) => test('a unit of a phase in other languages: ' + u, () => assert.equal(U.split('Fase (' + u + ')').unit.name, name)));
+reads('a phase in radians, in Italian', 'f/Hz\t|Z|/Ohm\tFase (radianti)\n1000\t2\t-0.5\n100\t3\t-1.2\n', { f: F, zr: [1.755165, 1.087073], zi: [-0.958851, -2.796117], doubt: null, given: { f: 'Hz', z: 'Ω', phase: 'rad' } });
+['Frequency / radians per minute', 'Frequency, radians per minute', 'Frequency <radians per minute>'].forEach(h => test('radians that are not per second are told: ' + h, () => { const s = U.split(h); assert.equal(s.unit, null); assert.equal(s.odd, 'radians per minute'); }));
+["Z' (Ohm km)", "Z'/Ohm km^-1", "Z' (Ohm in)"].forEach(h => test('a length that is not read is told: ' + h, () => { const s = U.split(h); assert.equal(s.unit, null); assert(s.odd, JSON.stringify(s)); }));
+// brackets: < >, square ones for the area, a slash in front of them
+["Z' <mOhm.cm2>", "Z' [mΩ] [cm²]", "Z' (mΩ) [cm²]", "Z' [mΩ](cm²)"].forEach(h => test('brackets of other kinds: ' + h, () => { const s = U.split(h); assert.deepEqual([s.unit.name, s.name], ['mΩ·cm²', "Z'"]); }));
+['R / (Ω)', 'R/(Ω)', 'R / [Ω]'].forEach(h => test('a slash in front of the brackets: ' + h, () => assert.equal(U.split(h).name, 'R')));
+[['f (Hz)\tR / (Ω)\tX / (Ω)\n' + tab(rows), plain], ['f / (Hz)\tRe / (kΩ)\tIm / (kΩ)\n' + tab(rows), kilo]].forEach(([text, of]) => [R.autoRead, R.threeColumns, R.headerTable].forEach((read, k) => reads('R / (Ω), reader ' + k, text, of({ doubt: null }), t => read(t, 'x.txt', k ? 'auto' : []))));
+// powers of ten, wherever they stand; a number that belongs to something else is none
+["Z' (10⁻³) (Ohm)", "Z' × 10⁻³ (Ohm)", "Z' (Ohm) (10^3)", "Z' (1000) (Ohm)", "Z' (Ohm) .10^3", "Z' (Ohm).10^-3", "Z' × 0.001 (Ohm)", "Z' (Ohm) (×10³)", "Z' (Ohm) 10^3"].forEach(h => test('a factor is told: ' + h, () => { const s = U.split(h); assert.equal(s.unit.name, O); assert(s.factor, JSON.stringify(s)); }));
+["Z' Pt(100) (Ohm)", "Z' (Ohm) (1000 rpm)", "Z' (Ohm) (1000 h)", "Z'.100 (Ohm)", "Z' (0.01 M) (Ohm)", "Z' 10 (Ohm)"].forEach(h => test('no factor: ' + h, () => { const s = U.split(h); assert.deepEqual([s.unit.name, s.factor], [O, '']); }));
+// the column of f: not 1/f, a root or 2πf, and the one named frequency before others with this word
+reads('two frequencies, none with just this name', 'Applied frequency (kHz),Measured frequency (Hz),Zr (Ohm),Zi (Ohm)\n1,1001,10,-5\n0.1,101,20,-8\n', plain({ doubt: /^The frequency is in the columns "Applied frequency \(kHz\)" and "Measured frequency \(Hz\)": "Applied frequency \(kHz\)" was read\.$/ }));
+reads('the settings of the sweep are no frequency of a point (Digatron)', 'StartFreq;EndFreq;SetFreq;Zreal1;Zimg1;ActFreq\n10;1000;900;10;-5;1000\n10;1000;90;20;-8;100\n', plain({ doubt: /^The frequency is in the columns "StartFreq", "EndFreq", "SetFreq" and "ActFreq": "ActFreq" was read\.$/ }));
+reads('Ω and cm² as numbers of HTML', 'f (Hz),Zr (k&#937;&#xB7;cm&#178;),Zi (k&#x3a9;&middot;cm&sup2;)\n1000,10,-5\n100,20,-8\n', kilo({ unit: A }));
+['k', 'MEG', 'kilo', 'µ'].forEach(p => reads('a prefix alone, ' + p, 'f (Hz),Zr (' + p + '),Zi (' + p + ')\n1000,10,-5\n100,20,-8\n', plain({ doubt: /^The unit "(k|MEG|kilo|[µμ])" of the column "Zr \((k|MEG|kilo|[µμ])\)" is not one that Yappari JS can read, so it was not used\.$/ })));
+['Zi/-Ohm', 'Zi (-Ohm)'].forEach(h => reads('a minus sign in front of the unit, ' + h, 'f/Hz,Zr/Ohm,' + h + '\n1000,10,-5\n100,20,-8\n', plain({ doubt: /^The unit "-Ohm" of the column "Zi.*" is not one that Yappari JS can read, so it was not used\.$/ })));
+reads('|Z| in two units', 'f (Hz),|Z| (Ohm),|Z| (Ohm.cm2),Phase (deg)\n1000,10,50,0\n100,20,100,0\n', { f: F, zr: ZR, zi: [0, 0], doubt: /^The modulus is in the columns "\|Z\| \(Ohm\)" and "\|Z\| \(Ohm\.cm2\)": "\|Z\| \(Ohm\)" was read\.$/ });
+reads('f is the same in every row', 'StartFreq (Hz),Zr (Ohm),Zi (Ohm)\n50,10,-5\n50,20,-8\n50,30,-9\n', { f: [50, 50], zr: ZR, zi: ZI, doubt: /^The frequency is the same in every row: the column may not hold the frequency of each point\. Check it in the file\.$/ });
+reads('two frequencies, one with just this name', 'Applied frequency (kHz),f (Hz),Zr (Ohm),Zi (Ohm)\n9,1000,10,-5\n8,100,20,-8\n', plain());
+[['1/Frequency\tFrequency (Hz)', '0.001,0.01'], ['1/sqrt(Frequency)\tFrequency (Hz)', '0.0316,0.1'], ['Frequency^-0.5\tFrequency (Hz)', '0.0316,0.1'], ['Sampling frequency (kHz)\tFrequency (Hz)', '250,250'], ['Rotation frequency (rpm)\tFrequency (Hz)', '1600,1600'], ['Freq. nr\tFrequency (Hz)', '1,2'], ['2*pi*Frequency\tFrequency (Hz)', '6283,628.3']]
+  .forEach(([heads, first]) => [t => R.autoRead(t, 'x.txt', []), t => R.headerTable(t, 'x.txt')].forEach(read => reads('the column of f', heads + "\tZ' (Ohm)\tZ'' (Ohm)\n" + first.split(',').map((x, k) => [x, F[k], ZR[k], ZI[k]].join('\t')).join('\n') + '\n', plain({ doubt: null }), read)));
+['1/Frequency', 'sqrt(Frequency)', '2*pi*Frequency', '1/f', 'Freq. nr', '√f', 'f^-0.5', '1/ω'].forEach(h => {
+  const text = h + "\tZ' (Ohm)\tZ'' (Ohm)\n" + tab(rows);
+  [undefined, t => R.zview(t, 'x.txt')].forEach(read => reads('no column of f, refused: ' + h, text, { error: /[Tt]he heading ".*" does not name the frequency itself, and Yappari JS reads frequencies\. Write the frequencies in this column, with the heading f, and read the file again\.$/ }, read));
+  reads('no column of f, by position: ' + h, text, plain({ doubt: /^Columns 1, 2 and 3 were read as f, Zr and Zi, but their headings are/ }), t => R.threeColumns(t, 'x.txt', 'auto'));
+});
+['Frequency (s^-1)', 'Frequency (10^3 Hz)', 'ω/2π (Hz)', 'Ang. frequency (2πf)'].forEach(h => test('a column of f: ' + h, () => assert(R.parseHeader(h + "\tZ' (Ohm)\tZ'' (Ohm)"), h)));
+// a unit on the line of units for only one of Zr and Zi holds for both, unless the headings name two units: told
+const rule = [['Zr,Zi (Ohm)', 'kOhm,', 1e3, 1e3, /^The line of units gives kΩ only for the column "Zr": it was used for the column "Zi \(Ohm\)" too, whose heading gives Ω\.$/], ['Zr (Ohm),Zi (Ohm)', ',kOhm', 1e3, 1e3, [/^The heading "Zi \(Ohm\)" gives Ω and the line of units gives kΩ: the line of units was used\.$/, /^The line of units gives kΩ only for the column "Zi \(Ohm\)": it was used for the column "Zr \(Ohm\)" too, whose heading gives Ω\.$/]],
+  ['Zr,Zi', 'kOhm,', 1e3, 1e3, ONLY], ['Zr,Zi (kOhm)', 'kOhm,', 1e3, 1e3, null], ['Zr (kOhm),Zi', 'kOhm,', 1e3, 1e3, /^Only the column "Zr \(kOhm\)" names a unit, kΩ: it was used for the column "Zi" too\.$/], ['Zr (Ohm),Zi (kOhm)', 'Ohm,', 1, 1e3, null]];
+rule.forEach(([heads, line, a, b, doubt]) => [R.autoRead, R.threeColumns, R.headerTable].forEach((read, k) => reads('one unit on the line of units, reader ' + k, 'f (Hz),' + heads + '\nHz,' + line + '\n' + rows, { f: F, zr: ZR.map(x => x * a), zi: ZI.map(x => x * b), doubt }, t => read(t, 'x.txt', k ? 'auto' : []))));
+// commas between the units above numbers with spaces between them
+['Hz, Ohm cm2, Ohm cm2', 'units: Hz, Ohm cm2, Ohm cm2'].forEach(line => [R.autoRead, R.threeColumns].forEach((read, k) => {
+  reads('units with commas above spaces, reader ' + k, '# ' + line + '\n1000 10 -5\n100 20 -8\n10 30 -9\n', plain({ unit: A, doubt: null }), t => read(t, 'x.txt', k ? 'auto' : []));
+  reads('units with commas above spaces, under headings, reader ' + k, '# frequency, Z_real, Z_imag\n# ' + line + '\n1000 10 -5\n100 20 -8\n10 30 -9\n', plain({ unit: A, doubt: null }), t => read(t, 'x.txt', k ? 'auto' : []));
+}));
+reads('a heading line with commas above spaces stays one', 'f/Hz Zr/kOhm Zi/kOhm, cell 4, run 2\n1000 10 -5\n100 20 -8\n', kilo());
+reads('a factor beside the unit', 'freq (Hz),Zr x 1000 (Ohm),Zi x 1000 (Ohm)\n' + rows, plain({ doubt: /seems to give a factor/ }));
+
+// ---------------------------------------------------------------- 3. the other readers
+const three = t => R.threeColumns(t, 'x.txt', 'auto'), table = t => R.headerTable(t, 'x.txt');
+const nums = '1000 10 -5\n100 20 -8\n';
+// File, 3 columns and Auto without column headings: by position, with the units and the sign of the headings above
+reads('3 columns, numbers alone', nums, plain({ doubt: null, given: { f: '', z: '', phase: '' } }), three);
+reads('3 columns, headings with units', 'f/kHz Zr/kOhm.cm2 Zi/kOhm.cm2\n1 10 -5\n0.1 20 -8\n', kilo({ unit: A, doubt: null, given: { f: 'kHz', z: 'kΩ·cm²', phase: '' } }), three);
+reads('3 columns, line of units', 'Freq\tA\tB\nkHz\tkOhm\tkOhm\n' + tab(kRows), kilo({ doubt: /Columns 1, 2 and 3 were read as f, Zr and Zi, but their headings are "Freq", "A" and "B"/ }), three);
+reads('3 columns, -Zi', "freq (Hz)\tZ' (Ohm)\t-Z'' (Ohm)\n1000\t10\t5\n100\t20\t8\n", plain({ doubt: null }), three);
+[["Frequency\tZ'\t-Z''\nHz\tkΩ\tkΩ\ncell A\tcell A\tcell A\n", 'with a line of units'], ["Frequency (Hz)\tZ' (kΩ)\t-Z'' (kΩ)\nrun 1\trun 1\trun 1\n", 'units in the headings'], ["Frequency (Hz)\tZ' (kΩ)\t-Z'' (kΩ)\nfloat\tfloat\tfloat\n", 'types']].forEach(([heads, what]) =>
+  [three, table, t => R.autoRead(t, 'x.txt', [])].forEach((read, k) => reads('a line of comments under the headings, ' + what + ', reader ' + k, heads + '1000\t10\t5\n100\t20\t8\n10\t30\t9\n', kilo(k ? {} : { doubt: null }), read)));
+const LABONE = 'chunk;timestamp;size;fieldname;;;\n0;1;3;frequency;1000;100;10\n0;1;3;realz;10;20;30\n0;1;3;imagz;-5;-8;';
+reads('3 columns with a LabOne file', LABONE + '-9\n', plain({ doubt: null, from: 'format', given: { f: 'Hz', z: 'Ω', phase: '' } }), three);
+test('LabOne: the points left out are counted', () => { [['nan', 1], ['-9', 0]].forEach(([last, n]) => { const d = R.autoRead(LABONE + last + '\n', 'x.csv', []); assert.equal(d.skipped, n); assert.equal(d[0].f.length, 3 - n); }); });
+reads('3 columns under headings of |Z| and phase', 'freq (Hz),|Z| (kOhm),phase (deg)\n' + rows, { f: F, zr: K(ZR), doubt: [/Columns 1, 2 and 3 were read as f, Zr and Zi, but/, /"deg" of the column "phase \(deg\)" is not a unit of impedance/] }, three);
+reads('3 columns under log f', 'log(f),Zr (Ohm),Zi (Ohm)\n3,10,-5\n2,20,-8\n', { f: [3, 2], zr: ZR, zi: ZI, doubt: /Columns 1, 2 and 3/ }, three);
+reads('3 columns, units only in the text above', '# Impedance times the electrode area, Ohm cm2\n' + nums, plain({ doubt: /The text above the numbers names the unit Ω·cm² \("Impedance times the electrode area, Ohm cm2"\).*set the unit in Data, Normalize\./ }), three);
+reads('Auto, units only in the text above', '# Impedance times the electrode area, Ohm cm2\n' + nums, plain({ doubt: /The text above the numbers names the unit Ω·cm²/ }));
+reads('Auto, numbers alone', nums + '10 30 -9\n', plain({ doubt: null, format: /numeric columns/, given: { f: '', z: '', phase: '' } }));
+reads('Auto, headings by position', 'A (kHz)\tB (kOhm)\tC (kOhm)\n' + tab(kRows), kilo({ format: /numeric columns/, doubt: /Columns 1, 2 and 3 were read as f, Zr and Zi, but their headings are/ }));
+reads('Auto refuses an admittance by position', "f (Hz)\tY' (S)\tY'' (S)\n" + tab(rows), { error: /name an admittance, and Yappari JS reads impedances\. Convert the values \(Z = 1\/Y\) and read the file again\./ });
+reads('Zi is 0 in every row', 'freq (Hz),Zr (Ohm),Zi (Ohm)\n1000,10,0\n100,20,0\n10,30,0\n', { f: F, zr: ZR, doubt: /^Zi is 0 in every row: the columns may not hold an impedance\. Check them in the file\.$/ });
+reads('a resistance in the text above is no unit of Z', '# Series resistor 50 kOhm removed\nfreq,Zr,Zi\n' + rows, plain({ doubt: null }));
+reads('|Z| column that does not agree', 'freq (Hz),Zr (Ohm),Zi (Ohm),|Z| (Ohm)\n1000,10,-5,22.3607\n100,20,-8,43.0813\n10,30,-9,62.6418\n', plain({ doubt: /The column "\|Z\| \(Ohm\)" is 2 times the modulus of Zr and Zi in every row/ }));
+
+// bytes: UTF-8 with and without a mark, UTF-16, and the one-byte code of older Windows programs
+test('units of files in other text codes', () => {
+  const cp = t => Uint8Array.from(t, c => c.charCodeAt(0));
+  [[cp("f (Hz)\tZ' (kOhm\xb7cm\xb2)\tZ'' (kOhm\xb7cm\xb2)\n" + tab(rows)), A, 1e3], [cp("f (Hz)\tZ' (\xb5Ohm)\tZ'' (\xb5Ohm)\n" + tab(rows)), O, 1e-6],
+   [new TextEncoder().encode("\ufefff (Hz)\tZ' (kΩ·cm²)\tZ'' (kΩ·cm²)\n" + tab(rows)), A, 1e3], [Uint8Array.from(Buffer.from("\ufefff (Hz)\tZ' (kΩ·cm²)\tZ'' (kΩ·cm²)\n" + tab(rows), 'utf16le')), A, 1e3]].forEach(([bytes, unit, k]) => {
+    const d = R.autoRead(R.decode(bytes), 'x.txt', []);
+    assert.equal(d[0].unit, unit); assert(near(d[0].zr[0], 10 * k), String(d[0].zr[0])); assert.deepEqual(d.warnings, []);
+  });
+});
+
+// custom definitions: the definition decides; a file whose headings say otherwise is told
+const def = o => Object.assign({ format_version: 3, reader: 'table', mode: 'single', separator: 'auto', frequency_unit: 'Hz', impedance_unit: 'Ohm' }, o), by = o => t => R.custom(t, 'x.txt', def(o));
+reads('definition, ohms by default', rows, plain({ doubt: null, given: { f: 'Hz', z: 'Ω', phase: '' }, from: 'definition' }), by({}));
+reads('definition in kHz and kΩ·cm²', kRows, kilo({ unit: A, doubt: null }), by({ frequency_unit: 'kHz', impedance_unit: 'kOhm cm2' }));
+reads('definition in rad/s and Ω·m', rows, { f: [159.155, 15.9155], zr: [1000, 2000], zi: [-500, -800], unit: L, doubt: null }, by({ frequency_unit: 'rad/s', impedance_unit: 'Ohm.m' }));
+[['f (1/s),Zr (Ohm),Zi (Ohm)', {}], ['f (Hz),Zr (V/A),Zi (V/A)', {}], ['f (Hz),Zr (mV/mA),Zi (mV/mA)', {}], ['f (Hz),Zr (mV/A),Zi (mV/A)', { impedance_unit: 'mOhm' }]].forEach(([h, o]) => reads('definition, the same unit under another name', h + '\n' + rows, { f: F, doubt: /^Skipped 1 invalid/ }, by(o)));
+test('definition, the same unit under another name is no contradiction', () => assert.equal(R.custom('f (1/s),Zr (V/A),Zi (V/A)\n' + rows, 'x.txt', def({})).warnings.length, 1));
+reads('definition, ω in 1/s against Hz', 'omega (1/s),Zr (Ohm),Zi (Ohm)\n' + rows, plain({ doubt: /^The file gives f in 1\/s, but the definition says Hz, which was used\.$/ }), by({}));
+const polar = { representation: 'polar', phase_unit: 'deg' };
+reads('definition, |Z| and -phase', 'f (Hz),|Z| (Ohm),-phase (deg)\n1000,10,30\n100,20,60\n', { f: F, zr: [8.660254, 10], zi: [5, 17.320508], doubt: /^The column of the phase is headed "-phase \(deg\)", but a definition cannot reverse a phase, so the sign of Zi is wrong\. Read the file with File, Table with column headers\.$/ }, by(polar));
+test('definition, |Z| and phase: nothing on the sign', () => assert.equal(R.custom('f (Hz),|Z| (Ohm),phase (deg)\n1000,10,-30\n100,20,-60\n', 'x.txt', def(polar)).warnings.length, 1));
+reads('definition, a unit in the headings that cannot be read', 'f (Hz),Zr (x1000 Ohm),Zi (x1000 Ohm)\n' + rows, plain({ doubt: /^The unit "x1000 Ohm" of the column "Zr \(x1000 Ohm\)" is not one that Yappari JS can read, so it was not used\.$/ }), by({}));
+reads('definition, another unit in the text above', '# Z in mOhm cm2, f in kHz\nf,Zr,Zi\n' + rows, plain({ doubt: [/^Skipped 2 invalid row\(s\); first line numbers: 1, 2\.$/, /^The text above the numbers names the unit mΩ·cm² \(".*"\), but the definition says Ω, which was used\.$/, /^The text above the numbers names the unit kHz \(".*"\), but the definition says Hz, which was used\.$/] }), by({}));
+reads('definition, the same unit in the text above', '# Z in mOhm cm2\n' + rows, { f: F, zr: [0.01, 0.02], zi: [-0.005, -0.008], unit: A, doubt: /^Skipped 1 invalid/, from: 'definition' }, by({ impedance_unit: 'mOhm.cm2' }));
+test('definition: the message about skipped lines comes first', () => { const d = by({})('f/kHz Zr/mOhm Zi/mOhm\n1000 10 -5\n100 20 -8\n'); assert.equal(d.warnings.length, 3); assert.match(d.warnings[0], /^Skipped 1 invalid row/); });
+[['f;Zr;Zi\n100.000;12,5;-3,5\n10.000;13,5;-4,5\n', { f: [1e5, 1e4], zr: [12.5, 13.5] }], ['f;Zr;Zi\n1000;12.5;-3.5\n100;13.5;-4.5\n', { f: F, zr: [12.5, 13.5] }]].forEach(([t, want]) => ['auto', ','].forEach(sign => reads('definition, decimal separator ' + sign, t, want, by({ decimal_separator: sign }))));
+reads('definition, polar', '1000,10,-0.7\n100,20,-1.3\n', { f: F, zr: [7.64842, 5.34998], zi: [-6.44218, -19.2712], doubt: null, given: { f: 'Hz', z: 'Ω', phase: 'rad' } }, by({ representation: 'polar', phase_unit: 'rad' }));
+reads('definition against the headings', "f (kHz),Z' (kOhm),-Z'' (kOhm)\n" + rows, plain({ doubt: [/^The file gives f in kHz, but the definition says Hz, which was used\.$/, /^The file gives Z in kΩ, but the definition says Ω, which was used\.$/, /^The column of Zi is headed "-Z'' \(kOhm\)", but the definition reads it as Zi\. Check the sign\.$/] }), by({}));
+test('units a definition may name', () => {
+  ['Hz', 'mHz', 'kHz', 'MHz', 'rad/s', '1/s'].forEach(u => assert.equal(R.normalizeModern(def({ frequency_unit: u })).frequency_unit, u));
+  [['ohm', 'Ohm'], ['kohm', 'kOhm'], ['Mohm', 'MOhm'], ['kΩ·cm²', 'kOhm.cm2'], ['ohm cm', 'Ohm.cm']].forEach(([a, b]) => assert.equal(R.normalizeModern(def({ impedance_unit: a })).impedance_unit, b));
+  [['frequency_unit', 'Ohm'], ['frequency_unit', 'x'], ['impedance_unit', 'S'], ['impedance_unit', ''], ['impedance_unit', 'Hz'], ['phase_unit', 'Hz']].forEach(([k, v]) => assert.throws(() => R.normalizeModern(def({ [k]: v })), new RegExp('Unsupported ' + k)));
+});
+
+// ZView: ohms and hertz by the format; a unit in the headings counts before it
+const zv = (h, first) => (first || 'ZPLOT2 ASCII') + '\n' + h + '\nEnd Comments\n1000\t5\t0\t1\t10\t-5\t0\t0\t0\n100\t5\t0\t2\t20\t-8\t0\t0\t0\n';
+["Freq(Hz)\tAmpl\tBias\tTime(Sec)\tZ'(a)\tZ''(b)\tGD\tErr\tRange", 'no headings'].forEach(h => ['ZPLOT2 ASCII', '"ZPLOTW Data File: Version 3.2c"', 'Z60W Data File: Version 3.1'].forEach(first =>
+  reads('ZView', zv(h, first), plain({ doubt: null, format: /ZView/, given: { f: 'Hz', z: 'Ω', phase: '' }, from: 'format' }))));
+reads('ZView with units in the headings', zv("Freq(Hz)\tAmpl\tBias\tTime(Sec)\tZ' (kOhm.cm2)\tZ'' (kOhm.cm2)\tGD\tErr\tRange"), kilo({ unit: A, doubt: null, given: { f: 'Hz', z: 'kΩ·cm²', phase: '' }, from: null }));
+const zentry = t => R.zview(t, 'x.txt'), cell = (above, below) => 'ZPLOT2 ASCII\n' + above + 'Freq,Ampl,Bias,Time,Zr,Zi,GD,Err,Range\n' + below + 'End Comments\n1,10,0,0,10,-5,0,0,1\n0.1,10,0,1,20,-8,0,0,1\n', zu = 'kHz,mV,V,s,kOhm,kOhm,,,\n';
+[undefined, three, zentry].forEach(read => {
+  reads('ZView, a line of units under the headings', cell('', zu), kilo({ doubt: null }), read);
+  reads('ZView, a line of units above the headings', cell(zu, ''), kilo({ doubt: null }), read);
+  reads('ZView, a line of units that is not complete', cell('', 'kHz,kOhm,kOhm\n'), { f: [1, 0.1], zr: ZR, from: 'format', doubt: /^The line "kHz,kOhm,kOhm" under the headings seems to give units, but Yappari JS cannot read one for each column, so it was not used\.$/ }, read);
+  reads('ZView, the same headings for two sweeps', zv("Freq(Hz)\tAmpl\tBias\tTime(Sec)\tZ'(a)\tZ''(b)\tGD\tErr\tRange") + 'sweep 2\n1000\t5\t0\t1\t11\t-5\t0\t0\t0\n100\t5\t0\t2\t21\t-8\t0\t0\t0\n', plain({ sets: 2, doubt: null, from: 'format' }), read);
+});
+// the entry ZView on a file that ZView did not write: the rules of Auto, but for the layout of six columns or more
+reads('ZView entry, a table', 'freq,Zr,Zi\nkHz,kOhm,kOhm\n' + kRows, kilo({ doubt: null, from: null }), zentry);
+reads('ZView entry, an admittance', 'freq (Hz),G (S),B (S)\n' + rows, { error: /name an admittance/ }, zentry);
+reads('ZView entry, log f', 'log(f/Hz),Zr (Ohm),Zi (Ohm)\n3,10,-5\n2,20,-8\n', { error: /names a logarithm/ }, zentry);
+reads('ZView entry, a unit in the text above', '# Z in kOhm cm2\nfreq,Zr,Zi\n' + rows, plain({ doubt: /The text above the numbers names the unit kΩ·cm²/ }), zentry);
+reads('ZView entry, numbers that can be read in two ways', 'freq Zr Zi\n1,000 10 -5\n1,100 20 -8\n', { f: [1, 1.1], doubt: /can be read in two ways/ }, zentry);
+reads('ZView entry, numbers in the layout of ZView', '1000 5 0 0 10 -5 0 0 1\n100 5 0 1 20 -8 0 0 1\n', plain({ doubt: null, given: { f: '', z: '', phase: '' }, from: null }), zentry);
+reads('ZView entry, other names in that layout', 'freq (Hz),a,b,c,d,e\n1000,5,0,0,10,-5\n100,5,0,1,20,-8\n', plain({ doubt: /^Columns 1, 5 and 6 were read as f, Zr and Zi, but their headings are "freq \(Hz\)", "d" and "e"\./ }), zentry);
+reads('ZView entry, S in that layout', 'freq (Hz),a,b,c,G (S),B (S)\n1000,5,0,0,10,-5\n100,5,0,1,20,-8\n', { error: /The headings "G \(S\)" and "B \(S\)" name an admittance|the headings "G \(S\)" and "B \(S\)" name an admittance/ }, zentry);
+
+// VersaStudio: Z from E and I in V and A, or as given
+const par = (d, r) => '<Application>\n</Application>\n<Segment1>\nType=2\nDefinition=' + d + '\n' + r + '</Segment1>\n';
+reads('VersaStudio, E and I', par('Segment #, Frequency(Hz), E Real, E Imag, I Real, I Imag', '0,1000,1,-0.5,0.1,0\n0,100,2,-0.8,0.1,0\n'), plain({ doubt: null, format: /VersaStudio/, given: { f: 'Hz', z: 'Ω', phase: '' }, from: 'format' }));
+reads('VersaStudio, E in mV and I in mA', par('Segment #, Frequency(Hz), E Real(mV), E Imag(mV), I Real(mA), I Imag(mA)', '0,1000,1,-0.5,0.1,0\n0,100,2,-0.8,0.1,0\n'), plain({ doubt: null }));
+reads('VersaStudio, Zreal and Zimag', par('Segment #, Frequency(Hz), Zreal, Zimag, x', '0,1000,10,-5,0\n0,100,20,-8,0\n'), plain({ doubt: null }));
+
+// LabOne: no units in the file, ohms and hertz by the format, the phase in radians
+const lab = l => 'chunk;timestamp;size;fieldname;;\n' + l.map(x => '0;1;2;' + x).join('\n') + '\n';
+reads('LabOne', lab(['frequency;1000;100', 'realz;10;20', 'imagz;-5;-8']), plain({ doubt: null, format: /MFLI CSV/, given: { f: 'Hz', z: 'Ω', phase: '' }, from: 'format' }));
+reads('LabOne, |Z| and phase', lab(['frequency;1000;100', 'absz;10;20', 'phasez;-0.7;-1.3']), { f: F, zr: [7.64842, 5.34998], doubt: null, given: { f: 'Hz', z: 'Ω', phase: 'rad' } });
+reads('LabOne, a phase that cannot be in radians', lab(['frequency;1000;100', 'absz;10;20', 'phasez;-40;-75']), { f: F, doubt: /The phase was read in radians but reaches 75\.0, so it may be in degrees/ });
+['phasez (deg)', 'phasez/deg', 'Phasez [°]'].forEach(n => reads('LabOne, a unit written behind phasez', lab(['frequency;1000;100', 'absz;10;20', n + ';-40;-75']), { f: F, zr: [7.66044, 5.17638], zi: [-6.42788, -19.3185], doubt: null, degrees: false, given: { f: 'Hz', z: 'Ω', phase: 'deg' } }));
+test('LabOne: whether the phase named a unit', () => [['phasez;-0.7;-1.3', true], ['phasez (deg);-40;-75', false], ['phasez (rad);-0.7;-1.3', false]].forEach(([l, want]) => [t => R.autoRead(t, 'x.csv', []), R.mfliCsv].forEach(read => assert.equal(!!read(lab(['frequency;1000;100', 'absz;10;20', l]), 'x.csv')[0].radians, want, l))));
+reads('LabOne, grid only', lab(['grid;1000;100', 'realz;10;20', 'imagz;-5;-8']), plain({ doubt: /no line "frequency"/ }));
+reads('LabOne, one column per field', 'chunk;frequency;absz;phasez\n0;1000;10;-0.7\n0;100;20;-1.3\n', { f: F, zr: [7.64842, 5.34998], doubt: null });
+
+// Gamry: the line of units; BioLogic: the headings
+const dta = u => 'EXPLAIN\nTAG\tEISPOT\nZCURVE\tTABLE\n\tPt\tTime\tFreq\tZreal\tZimag\tZsig\tZmod\tZphz\n\t' + u + '\n\t0\t1\t1000\t10\t-5\t1\t11.18\t-26.57\n\t1\t2\t100\t20\t-8\t1\t21.54\t-21.8\n';
+reads('Gamry', dta('#\ts\tHz\tohm\tohm\tV\tohm\t°'), plain({ doubt: null, format: /Gamry/, given: { f: 'Hz', z: 'Ω', phase: '' }, from: null }));
+reads('Gamry, kohm', dta('#\ts\tHz\tkohm\tkohm\tV\tkohm\t°'), kilo({ doubt: null }));
+const mpt = h => 'EC-Lab ASCII FILE\nNb header lines : 4\n\n' + h + '\tcycle number\n1000\t10\t5\t1\n100\t20\t8\t1\n';
+reads('BioLogic', mpt('freq/Hz\tRe(Z)/Ohm\t-Im(Z)/Ohm'), plain({ doubt: null, format: /BioLogic/ }));
+reads('BioLogic, Ohm.cm2', mpt('freq/Hz\tRe(Z)/Ohm.cm2\t-Im(Z)/Ohm.cm2'), plain({ unit: A, doubt: null }));
+reads('BioLogic, no impedance', 'EC-Lab ASCII FILE\nNb header lines : 4\n\ntime/s\tEwe/V\tI/mA\n1\t2\t3\n', { error: /holds no impedance/ });
+
+// what the text of a file may look like: read in the same way by Auto, 3 columns and Table with column headers
+const every = (name, text, want) => [undefined, three, table].forEach((read, k) => reads(name + [' (Auto)', ' (3 columns)', ' (Table)'][k], text, want, read));
+const F3 = [1000, 100, 10], z3 = (o) => Object.assign({ f: F3, zr: [10, 20, 30], zi: [-1, -2, -3], doubt: null }, o);
+
+// units in Russian letters; an Ω that the program that wrote the file had no letter for
+// the same words in other languages: f, Zr, Zi and f, |Z|, phase
+[['Fréquence', 'Partie réelle', 'Partie imaginaire'], ['Frequenz', 'Realteil', 'Imaginärteil'], ['Frecuencia', 'Parte real', 'Parte imaginaria'], ['Frequenza', 'Parte reale', 'Parte immaginaria'], ['Frequência', 'Parte real', 'Parte imaginária']].forEach(([f, a, b]) =>
+  reads('words, ' + f, f + ' (kHz);' + a + ' (kOhm);' + b + ' (kOhm);T (K)\n1;10;-5;300\n0,1;20;-8;300\n', kilo({ doubt: null })));
+[['Fréquence', "Module de l'impédance", 'Phase'], ['Frequenz', 'Betrag', 'Winkel'], ['Frecuencia', 'Módulo', 'Ángulo'], ['Frequenza', 'Modulo', 'Angolo'], ['Frequenz', 'Impedanz', 'Phasenwinkel'], ['Frequenza', "Modulo dell'impedenza", 'Fase'], ['Frequency', 'Modulus of Z', 'Phase of Z'], ['Frecuencia', 'Impedancia', 'Fase']].forEach(([f, a, b]) =>
+  reads('words, ' + f + ' and ' + a, f + ' (Hz);' + a + ' (kOhm);' + b + ' (°)\n1000;10;-90\n100;20;0\n', { f: F, zr: [0, 2e4], zi: [-1e4, 0], doubt: null }));
+[['кОм', O, 1e3], ['кОм·см²', A, 1e3], ['Ом*см2', A, 1], ['МОм', O, 1e6], ['Ом·м', L, 100]].forEach(([u, unit, k]) => reads('Russian unit ' + u, 'f (кГц);Zr (' + u + ');Zi (' + u + ')\n1;10;-5\n0,1;20;-8\n', { f: F, zr: ZR.map(v => v * k), zi: ZI.map(v => v * k), unit: unit, doubt: null }));
+['?', 'k?', 'm?.cm2', '\ufffd', 'k\ufffd', 'kO', '½'].forEach(u => reads('a lost Ω: ' + u, "f (Hz)\tZ'/" + u + "\tZ''/" + u + '\n' + tab(rows), plain({ doubt: /is not one that Yappari JS can read, so it was not used/ })));
+["Z'/kΩ*\tZ''/kΩ*", "Z'/kΩ¹\tZ''/kΩ²", "Z' (kΩ) (A)\tZ'' (kΩ) (A)", "Z' (ohm meter)\tZ'' (ohm meter)"].forEach((h, k) => reads('signs and names behind a unit', 'f (Hz)\t' + h + '\n' + tab(rows), k < 3 ? kilo({ doubt: null }) : { f: F, zr: [1000, 2000], unit: L, doubt: null }));
+
+// headings with other words around the names
+[["Z'*(-1)", "Z''*(-1)"], ["Z'", "Z''*(-1)"], ["Z'", "Z'' x(-1)"], ["Z'", '-1*Zim'], ["Z'", 'Zim (neg)'], ["Z'", 'negZim'], ["Z'", '-Im_Z'], ["Z'", "Neg. Z''"]].slice(1).forEach(h => [undefined, three].forEach(read =>
+  reads('the sign of Zi: ' + h[1], 'f (Hz)\t' + h.map(x => x + ' (Ohm)').join('\t') + '\n1000\t10\t5\n100\t20\t8\n', plain({ doubt: null }), read)));
+['re_z,im_z', 'z_prime,z_double_prime', 'Resistance,Reactance', 'Re[Z],Im[Z]', 'impedance_re,impedance_im', 'Z(Re),Z(Im)', 'Z_real exp,Z_imag exp', 'ZrOhm,ZiOhm'].forEach(p =>
+  reads('names of Zr and Zi', 'No.,Frequency (Hz),' + p + '\n0,1000,10,-5\n1,100,20,-8\n', plain({ doubt: null, format: /column headers/ })));
+['f/Hz,|Z|/Ohm,Z-phase/deg', 'freq,Z_mod,Z_phase', 'Frequency,ModulusOfImpedance,PhaseAngle', 'freq,|Z|,Z_phz', 'Frequenz/Hz,Impedanz/Ohm,Phase/deg', 'Frequenz/Hz,Betrag/Ohm,Phasenwinkel/deg', 'Frecuencia (Hz),|Z| (Ohm),Fase (deg)', 'Fréquence (Hz),|Z| (Ohm),Phase (deg)',
+ 'Frequency (Hz),Trace 1: Impedance: Magnitude (Ω),Trace 1: Impedance: Phase (°)'].forEach(h => reads('names of |Z| and phase', h + '\n' + pRows, pol({ format: /column headers/ })));
+reads('the modulus beside Zr and Zi is no Zr', 'freq_hz,z_prime_ohm,z_double_prime_ohm,z_mod_ohm,phase_deg\n1000,10,-5,11.18,-26.57\n100,20,-8,21.54,-21.8\n', plain({ doubt: null }));
+['Z_ref (Ohm)', 'Z_err (Ohm)'].forEach(h => reads('no |Z|: ' + h, 'Freq (Hz),' + h + ',|Z| (Ohm),Phase (deg)\n1000,50,10,-40\n100,50,20,-75\n', pol({ doubt: null })));
+['freq_log10', 'Frequency (log)', 'freq log', 'f [log Hz]', 'log(f/Hz)'].forEach(h => reads('a logarithm', h + '\tZr (Ohm)\tZi (Ohm)\n3\t10\t-5\n2\t20\t-8\n', { error: /names a logarithm, and Yappari JS reads frequencies\./ }));
+reads('the values of a model before the measured ones', "f (Hz)\tZ' model (Ohm)\tZ'' model (Ohm)\tZ' (Ohm)\tZ'' (Ohm)\n1000\t11\t-6\t10\t-5\n100\t21\t-9\t20\t-8\n", plain({ doubt: null }));
+reads('a pair of one unit', 'Frequency/Hz;ZRe/Ohm;x;Zre (kOhm·cm2);Zim (kOhm·cm2)\n1000;5;1;10;-5\n100;10;1;20;-8\n', kilo({ unit: A, doubt: /^Zr is in the columns/ }));
+reads('two samples side by side', "Freq (Hz)\tZ' A (Ohm)\tZ'' A (Ohm)\tZ' B (Ohm)\tZ'' B (Ohm)\n1000\t10\t-5\t11\t-6\n100\t20\t-8\t21\t-9\n", plain({ doubt: /^Zr is in the columns "Z' A \(Ohm\)" and "Z' B \(Ohm\)": "Z' A \(Ohm\)" was read\.$/ }));
+reads('one heading for each of 5000 columns', Array.from({ length: 5000 }, (_, i) => 'x' + i).join() + ',f (kHz),Zr (kOhm),Zi (kOhm)\n' + [[1, 10, -5], [0.1, 20, -8]].map(r => '0,'.repeat(5000) + r).join('\n'), kilo({ doubt: null }));
+
+// σ: which part, and in which unit
+[['3σ Zr (kOhm),3σ Zi (kOhm)', 3], ['2 sigma Zr (kOhm),2 sigma Zi (kOhm)', 2]].forEach(([h, k]) => reads('several σ', 'f (Hz),Zr (kOhm),Zi (kOhm),' + h + '\n' + sRows, kilo({ sr: [1000 / k], si: [2000 / k], doubt: null })));
+// an expanded uncertainty is divided by its coverage factor, however it is written
+['u_Zr_k2/Ohm,u_Zi_k2/Ohm', 'sigma_Zr_k2/Ohm,sigma_Zi_k2/Ohm', 'sigma_Zr_ohm_k2,sigma_Zi_ohm_k2', 'SD Zr k2,SD Zi k2', 'u_z_re_ohm_k2,u_z_im_ohm_k2', '2σ Zr (Ohm),2σ Zi (Ohm)', 'sigma Zr (Ohm) (k=2),sigma Zi (Ohm) (k=2)', 'σ Zr (k = 2) (Ohm),σ Zi (k = 2) (Ohm)'].forEach(h =>
+  reads('σ with a coverage factor: ' + h, 'f (Hz),Zr (Ohm),Zi (Ohm),' + h + '\n1000,10,-5,0.1,0.2\n100,20,-8,0.3,0.4\n', plain({ sr: [0.05, 0.15], si: [0.1, 0.2], doubt: null })));
+reads('σ with the coverage factor 3', 'f (Hz),Zr (Ohm),Zi (Ohm),sigma_Zr_k3,sigma_Zi_k3\n1000,10,-5,0.3,0.6\n100,20,-8,0.3,0.6\n', plain({ sr: [0.1, 0.1], si: [0.2, 0.2] }));
+['Zr std %,Zi std %', 'Zr_std_pct,Zi_std_pct', '% std Zr,% std Zi', 'Zr_std_%,Zi_std_%'].forEach(h => reads('σ in %, without brackets', 'f (Hz),Zr (kOhm),Zi (kOhm),' + h + '\n' + sRows, kilo({ sr: null, doubt: /^The standard deviations in the columns .* were left out: they are not given in the unit of Z, Ω\.$/ })));
+reads('two σ without a part', 'f (Hz),Zr (kOhm),Zi (kOhm),stddev,sigma_2\n' + sRows, kilo({ sr: null, doubt: /^The columns "stddev" and "sigma_2" were not used: their headings do not say whether they belong to Zr or to Zi\.$/ }));
+reads('one σ without a part', 'f (Hz),Zr (kOhm),Zi (kOhm),σ,x\n' + sRows, kilo({ sr: null, doubt: /^The column "σ" was not used: its heading does not say whether it belongs to Zr or to Zi\.$/ }));
+
+['SD Zr,SD Zi', 'SD(Zr),SD(Zi)', 'Zr SD,Zi SD', 'sigma(Re),sigma(Im)', 'σ(Re Z),σ(Im Z)', 'Stdev(Re(Z)),Stdev(Im(Z))', 'Std err Zr,Std err Zi', 'Standard error Zr,Standard error Zi', 'Standard deviation of Re(Z) (Ohm),Standard deviation of Im(Z) (Ohm)', "Std Z',Std Z''", 'std(re),std(im)'].forEach(h =>
+  reads('names of σ', 'f (Hz),Zr (Ohm),Zi (Ohm),' + h + '\n' + sRows, plain({ sr: [1, 1], si: [2, 2], doubt: null })));
+['Std of Z,x', 'σ_Z,x', 'SD,SD'].forEach(h => reads('σ without a part', 'f (Hz),Zr (Ohm),Zi (Ohm),' + h + '\n' + sRows, plain({ sr: null, doubt: /not say whether (it|they) belongs? to Zr or to Zi/ })));
+['Std phase (deg),Std E (V)', 'Std time,Std T', "σ' (S/cm),σ'' (S/cm)", 'Zr error,Zi error', 'Deviation Zr,Deviation Zi'].forEach(h => reads('no σ of Z', 'f (Hz),Zr (Ohm),Zi (Ohm),' + h + '\n' + sRows, plain({ sr: null, doubt: null })));
+
+// the decimal sign is one for the whole table, told by its rows alone
+every('decimal commas in quotes', 'f (Hz),Zr (Ohm),Zi (Ohm)\n1000,"10,125","-1,5"\n100,"20,250","-2,25"\n10,"30,500","-3,125"\n', z3({ zr: [10.125, 20.25, 30.5], zi: [-1.5, -2.25, -3.125] }));
+every('thousands in quotes', 'f (Hz)\tZr (Ohm)\tZi (Ohm)\n"1,000"\t10.25\t-1.5\n100\t20.5\t-2.25\n10\t"1,250"\t-3.125\n', z3({ zr: [10.25, 20.5, 1250], zi: [-1.5, -2.25, -3.125] }));
+every('points that group thousands', 'f (Hz);Zr (Ohm);Zi (Ohm)\n1.000;10,25;-1,5\n100;20,5;-2,25\n10;1.250;-3,125\n', z3({ zr: [10.25, 20.5, 1250], zi: [-1.5, -2.25, -3.125] }));
+every('spaces that group thousands', 'f (Hz);Zr (Ohm);Zi (Ohm)\n1 000;10,25;-1,5\n100;20,5;-2,25\n10;1 250;-3,125\n', z3({ zr: [10.25, 20.5, 1250], zi: [-1.5, -2.25, -3.125] }));
+every('the minus sign of printed text', 'f (Hz)\tZr (Ohm)\tZi (Ohm)\n1000\t10\t−1\n100\t20\t−2\n10\t30\t–3\n', z3());
+every('all fields in quotes', '"f (Hz)","Zr (Ohm)","Zi (Ohm)"\n"1000","10","-1"\n"100","20","-2"\n"10","30","-3"\n', z3());
+reads('numbers that can be read in two ways, tabs', 'f\tZr\tZi\n"1,000"\t"10,125"\t"-1,500"\n"1,100"\t"20,250"\t"-2,250"\n', { f: [1, 1.1], zr: [10.125, 20.25], doubt: /^Numbers such as "1,000" can be read in two ways\. The comma was read as a decimal comma: 1\. If this is wrong, write the numbers without it \(1000\) and read the file again\.$/ });
+reads('numbers that can be read in two ways, commas', 'f,Zr,Zi\n"1,000","10,125","-1,500"\n"1,100","20,250","-2,250"\n', { f: [1000, 1100], zr: [10125, 20250], doubt: /^Numbers such as "1,000" can be read in two ways\. The comma was read as a sign that groups thousands: 1000\. If this is wrong, write the numbers with a decimal point \(1\.000\) and read the file again\.$/ });
+every('a text above that begins with a number', '1. Messung\nf (Hz) Zr (Ohm) Zi (Ohm)\n1000 12,601 -7,658\n100 35,34 -69,001\n', { f: F, zr: [12.601, 35.34], zi: [-7.658, -69.001], doubt: null });
+every('a bias with a decimal comma above decimal points', '0,5 V Bias\nf (Hz) Zr (Ohm) Zi (Ohm)\n1000 12.601 -7.658\n100 35.346 -69.001\n', { f: F, zr: [12.601, 35.346], zi: [-7.658, -69.001], doubt: null });
+
+// rows and lines around the numbers
+every('a first row that cannot be used', 'f/kHz\tZr/kOhm\tZi/kOhm\n0\t10\t-5\n' + tab(kRows), kilo({ doubt: null }));
+every('a date under the headings', 'f/kHz\tZr/kOhm\tZi/kOhm\n2026-12-26\n' + tab(kRows), kilo({ doubt: null }));
+every('headings broken over two lines', '"Frequency\n(kHz)","Z\'\n(kOhm)","Z\'\'\n(kOhm)"\n' + kRows, kilo({ doubt: null }));
+every('a line of units above the headings', 'kHz\tkOhm\tkOhm\nFrequency\tZreal\tZimag\n' + tab(kRows), kilo({ doubt: null }));
+every('a line of units above headings with units', "Hz\tkOhm\tkOhm\nf (kHz)\tZ' (Ohm)\tZ'' (Ohm)\n" + tab(rows), kilo({ doubt: [/^The heading "f \(kHz\)" gives kHz and the line of units gives Hz/, /gives Ω and the line of units gives kΩ/] }));
+every('names of samples under headings with units', "f (kHz)\tZ' (kOhm)\tZ'' (kOhm)\n\tC\tC\n" + tab(kRows), kilo({ doubt: null }));
+every('names of samples under a line of units', "f\tZ'\tZ''\nkHz\tkOhm\tkOhm\n\tC\tC\n" + tab(kRows), kilo({ doubt: null }));
+every('a row that numbers the columns', "f (kHz)\tZ' (kOhm)\tZ'' (kOhm)\n1\t2\t3\n" + tab(kRows), kilo({ doubt: /^The row "1\t2\t3" under the headings numbers the columns, so it was not read\.$/ }));
+reads('a row that numbers the columns, names unknown', 'x (kHz)\ty (kOhm)\tz (kOhm)\n1\t2\t3\n' + tab(kRows), kilo({ doubt: /numbers the columns, so it was not read/ }));
+every('1 2 3 and 4 5 6 are values', 'f,Zr,Zi\n1,2,3\n4,5,6\n7,8,9\n', { f: [1, 4, 7], zr: [2, 5, 8], zi: [3, 6, 9], doubt: null });
+reads('rows from 1 Hz up, one value more than headings', 'freq,Zr,Zi\n1,10,-5,0.2\n2,9,-4,0.2\n5,8,-3,0.1\n', { f: [1, 2, 5], zr: [10, 9, 8], doubt: /^There are 3 headings but 4 values in a row\./ });
+reads('numbers of the rows', 'freq Zr Zi\n1 1000 10 -5\n2 100 20 -8\n3 10 30 -9\n', { f: F3, zr: [10, 20, 30], doubt: /^The rows have one value more than the headings, so their first value was taken for the number of the row\.$/ });
+reads('a name in front of each row', 'sample,f (kHz),Zr (kOhm),Zi (kOhm)\nR 100 ohm,1,10,-5\nR 100 ohm,0.1,20,-8\n', kilo({ doubt: null }));
+reads('a remark with a unit after a number', '# measured at 10 Hz\nfreq\tZr\tZi\nremark at 10 Hz\n' + tab(rows), plain({ doubt: null }));
+reads('the unit of f only in the text above', '# f in kHz\n1 10 -5\n0.1 20 -8\n', { f: [1, 0.1], zr: ZR, doubt: /^The text above the numbers names the unit kHz \("f in kHz"\), but the column headings give f no unit, so f was read as Hz\. If the values are in kHz, write this unit in the heading of f and read the file again\.$/ });
+
+every('the area of the sample on the line of units', 'freq  Z_real  Z_imag  Area\nkHz  kΩ  kΩ  cm2\n1  10  -5  0.785\n0.1  20  -8  0.785\n', kilo({ doubt: null }));
+every('an area that belongs to the unit', 'freq  Z_real  Z_imag\nkHz  kΩ cm2  kΩ cm2\n1  10  -5\n0.1  20  -8\n', kilo({ unit: A, doubt: null }));
+every('a line of units in brackets', "Freq  Z'  Z''\n(kHz)  (kOhm)  (kOhm)\n1  10  -5\n0.1  20  -8\n", kilo({ doubt: null }));
+every('headings and units in quotes behind #', '# "f","Zr","Zi"\n# "kHz","kOhm","kOhm"\n' + kRows, kilo({ doubt: null }));
+every('the word Units in front', 'f,Zr,Zi\n# Units: kHz, kOhm, kOhm\n' + kRows, kilo({ doubt: null }));
+reads('the word Units in a column of its own', 'Pt\tf\tZr\tZi\nUnits:\tkHz\tkOhm\tkOhm\n1\t1\t10\t-5\n2\t0.1\t20\t-8\n', kilo({ doubt: null }));
+every('the word Units in front, behind a tab', 'f\tZr\tZi\nUnits:\tkHz\tkOhm\tkOhm\n' + tab(kRows), kilo({ doubt: null }));
+
+// names of columns: the clear ones first; the parts of other quantities, errors, residuals and calculated values are never Zr and Zi
+[['pH,f (Hz),|Z| (Ohm),Phase (deg)', '7'], ['Angle (°),f (Hz),|Z| (Ohm),Phase (deg)', '30'], ['z,f (Hz),|Z| (Ohm),Phase (deg)', '0.1'], ['z (mm),f (Hz),|Z| (Ohm),Phase (deg)', '0.1'], ['Magnitude (dB),f (Hz),|Z| (Ohm),Phase (deg)', '40'], ['Magnitude (dB),f (Hz),Z (Ohm),Phase (deg)', '40']].forEach(([h, v]) =>
+  reads('another column in front of |Z| and phase', h + '\n' + pRows.replace(/^(?=.)/gm, v + ','), pol({ doubt: null })));
+reads('pH is no phase', 'f (Hz),|Z| (Ohm),pH\n' + rows, { error: /no f, Zr and Zi .*were found/ });
+["Z' error (Ohm),Z'' error (Ohm)", 'Zreal_err (Ohm),Zimag_err (Ohm)', "Z' residual (%),Z'' residual (%)", "Z' KK (Ohm),Z'' KK (Ohm)", 'Kramers-Kronig Zr,Kramers-Kronig Zi', 'uncertainty Zr,uncertainty Zi'].forEach(h =>
+  reads('errors and calculated values beside Real and Imag', 'f (Hz),Real (Ohm),Imag (Ohm),' + h + '\n1000,10,-5,0.1,0.2\n100,20,-8,0.1,0.2\n', plain({ sr: null, doubt: null })));
+reads('Real in two units', 'f (Hz),Real,Imag,Real (ohm cm2),Imag (ohm cm2)\n1000,10,-5,5,-2.5\n100,20,-8,10,-4\n', plain({ doubt: /^Zr is in the columns "Real" and "Real \(ohm cm2\)": "Real" was read\.$/ }));
+[['Y (real)', 'Y (imag)', 1], ['Real_Y', 'Imag_Y', 1], ['Real part of Y', 'Imaginary part of Y', 1], ['Realteil Y', 'Imaginärteil Y', 1], ['Partie réelle de Y', 'Partie imaginaire de Y', 1], ['Re Y', 'Im Y', 1], ['Real part of E', 'Imaginary part of E'], ['Real_I', 'Imag_I'], ['ε (real)', 'ε (imag)'], ['Real part of permittivity', 'Imaginary part of permittivity'], ['Magnitude (S)', 'Phase (deg)', 1]].forEach(([a, b, y]) => {
+  reads('the parts of another quantity', 'f (Hz),' + a + ',' + b + '\n' + rows, { error: y ? /name an admittance/ : /no f, Zr and Zi .*were found/ });
+  reads('the parts of another quantity, 3 columns', 'f (Hz),' + a + ',' + b + '\n' + rows, plain({ doubt: /^Columns 1, 2 and 3 were read as f, Zr and Zi, but their headings are/ }), three);
+});
+['Real,Imag', 'Magnitude,Phase'].forEach(h => reads('S on the line of units', 'f,' + h + '\nHz,S,' + (h[0] === 'R' ? 'S' : 'deg') + '\n' + rows, { error: /name an admittance/ }));
+reads('a table in S above one in kOhm', 'f,Real,Imag\nHz,S,S\n' + rows + '\nf,Real,Imag\nHz,kOhm,kOhm\n' + rows, kilo({ doubt: null }));
+reads('Temps réel is no Zr', 'Temps réel (s);Fréquence (Hz);Réel (kOhm);Imaginaire (kOhm)\n1;1000;10;-5\n2;100;20;-8\n', kilo({ doubt: null }));
+['Betrag der Impedanz', 'Impedanzbetrag', 'Magnitude of Z', 'Modulo di Z', "Module de l'impédance", 'Módulo de la impedancia', 'Absolute value of Z'].forEach(h => reads('names of |Z|', 'f (Hz),' + h + ' (Ohm),Phase (deg)\n' + pRows, pol({ doubt: null })));
+['Winkelfrequenz', 'fréquence angulaire', 'frequenza angolare', 'pulsación', 'pulsazione', 'Pulsation'].forEach(h => reads('names of ω', h + ',Zr (Ohm),Zi (Ohm)\n' + rows, { f: [159.155, 15.9155], zr: ZR, doubt: null }));
+['ω (rad/s)', 'Kreisfrequenz (rad/s)'].forEach(h => reads('f in column 1 and ω behind', 'f (Hz),Z1 (kOhm),Z2 (kOhm),' + h + '\n1000,10,-5,6283.2\n100,20,-8,628.32\n', kilo({ doubt: /^Columns 1, 2 and 3 were read as f, Zr and Zi, but their headings are/ })));
+['Re (kOhm),Im (kOhm)', 'R (kOhm),X (kOhm)', 'Rs (kOhm),Xs (kOhm)', 'Resistance (kOhm),Reactance (kOhm)', 'Resistance in kOhm,Reactance in kOhm'].forEach(h => every('short names of Zr and Zi', 'f (Hz),' + h + '\n' + rows, kilo({ doubt: null })));
+reads('a number in front of the unit', "f (Hz),Z' 1 kOhm,Z'' 1 kOhm\n" + rows, plain({ doubt: /^The unit "1 kOhm" of the column "Z' 1 kOhm" is not one that Yappari JS can read, so it was not used\.$/ }));
+
+// other tables below a spectrum are not read as part of it, remarks between two sweeps do not end it
+const spec = 'f (Hz)\tZr (Ohm)\tZi (Ohm)\n1000\t10\t-1\n100\t20\t-2\n10\t30\t-3\n', again = '1000\t11\t-1\n100\t21\t-2\n10\t31\t-3\n';
+[['R1\tR2\tC1', '10.2\t100.5\t1e-5'], ['tau\tgamma\tpeak', '0.01\t5\t1\n0.1\t6\t0'], ['Potential/V\tCurrent/A\tTime/s', '0.1\t0.001\t0.01'], ['alpha\tbeta\tdelta', '5\t6\t7'], ['1000/T (1/K)\tln(sigma)\terror', '3.35\t-5.2\t0.1\n3.10\t-4.8\t0.1'], ['Rs\tRct\tCdl', '1.2\t230.7\t3.3e-6'], ['Frequency\tResidual real\tResidual imag', '1000\t0.1\t0.2\n100\t0.2\t0.1']].forEach(([h, r]) => {
+  reads('another table below a spectrum', spec + '\n' + h + '\n' + r + '\n', z3({ doubt: /^The numbers under the headings ".*", ".*" and ".*" were left out: these headings do not name f, Zr and Zi\.$/ }));
+  reads('another table below a spectrum, 3 columns', spec + '\n' + h + '\n' + r + '\n', z3({ doubt: /^Columns 1, 2 and 3 were read as f, Zr and Zi, but their headings are/ }), three);
+});
+reads('results below a spectrum, with spaces', 'f/Hz Zr/Ohm Zi/Ohm\n1000 10 -1\n100 20 -2\n10 30 -3\n\nRs  Rct  Cdl  n\n1.2  230.7  3.3e-6  0.9\n', z3({ doubt: /^The numbers under the headings "Rs", "Rct", "Cdl" and "n" were left out/ }));
+// a remark of as many words as there are columns: the sweep goes on, in the same units
+['Overload,range changed,autorange on', 'sweep,down,dry', '25C,dry,air'].forEach(l => every('a remark in the middle of a sweep', 'f (kHz),Zr (kOhm),Zi (kOhm)\n1,10,-5\n0.1,20,-8\n' + l + '\n0.01,30,-9\n0.001,40,-9\n', { f: [1000, 100, 10, 1], zr: [1e4, 2e4, 3e4, 4e4], doubt: null }));
+reads('a remark in the middle of a sweep, by position', 'f (kHz),Z1 (kOhm),Z2 (kOhm)\n1,10,-5\n0.1,20,-8\nOverload,range changed,autorange on\n0.01,30,-9\n0.001,40,-9\n', kilo({ f: [1000, 100, 10, 1], doubt: /^Columns 1, 2 and 3 were read as f, Zr and Zi, but their headings are "f/ }));
+reads('a remark after the first row, 3 columns', 'f (kHz),Zr (kOhm),Zi (kOhm)\n1,10,-5\nOverload,range changed,autorange on\n0.1,20,-8\n', kilo({ doubt: /^Columns 1, 2 and 3 were read as f, Zr and Zi, but their headings are "Overload"/ }), three);
+reads('the name of the sample above each table', ['Air', 'Argon'].map((g, k) => 'Sample,LSCF,' + g + '\nf (Hz),Zr (Ohm),Zi (Ohm)\n1000,1' + k + ',-1\n100,20,-2\n').join(''), { f: F, zr: [10, 20], sets: 2, doubt: null });
+// also at the same frequencies, when one heading is a name of f; with spaces, a sentence that begins with such a name is a remark
+const twice = r => r.replace(/-/g, '');
+[['freq\tYr\tYi', '\t'], ['f\tCp\tD', '\t'], ['Frequency,a,b', ','], ['f;G;B', ';'], ['f Yr Yi', ' '], ['freq Cp D', ' ']].forEach(([h, s]) =>
+  reads('another table at the same frequencies', (spec + '\n@\n' + twice(again)).replace(/ (?=\()/g, '').replace(/\t/g, s).replace('@', h), z3({ doubt: /^The numbers under the headings ".*", ".*" and ".*" were left out: these headings do not name f, Zr and Zi\.$/ })));
+['frequency sweep two', 'freq goes up'].forEach(l => reads('a remark that begins with the word frequency', (spec + '\n@\n' + again).replace(/ (?=\()/g, '').replace(/\t/g, ' ').replace('@', l), z3({ sets: 2 })));
+reads('Yr and Yi name an admittance', 'freq\tYr\tYi\n' + tab(rows), { error: /The headings "Yr" and "Yi" name an admittance/ });
+reads('Er and Ei are no Zr and Zi', 'freq\tEr\tEi\n' + tab(rows), { error: /no f, Zr and Zi \(or \|Z\| and phase\) were found among them/ });
+['Sweep 2, frequency down, 25 C', 'Sweep b, frequency down, bias on', 'Start frequency (Hz), 1000, end frequency (Hz), 1', 'Bias (V), 0.5, Temperature (K), 300', 'a remark', 'NaN,NaN,NaN'].forEach(l =>
+  reads('a remark between two sweeps', (spec + '@\n' + again).replace(/\t/g, ',').replace('@', l), z3({ sets: 2 })));
+reads('another table above', 'E/V;I/A;t/s\n5;2;3\n6;3;4\n\nx (kHz);y (kOhm);z (kOhm)\n1;10;-5\n0.1;20;-8\n', kilo({ doubt: /^The numbers under the headings "E\/V", "I\/A" and "t\/s" were left out: these headings do not name f, Zr and Zi\.$/ }));
+[['Cp (F)', 'D'], ['G (S)', 'B (S)'], ['Ls (H)', 'Q'], ['Cp', 'Rp']].forEach(h => reads('other quantities of an LCR meter', ['f (Hz)'].concat(h).join('\t') + '\n1000\t1e-9\t0.02\n100\t2e-9\t0.03\n', { error: /no f, Zr and Zi \(or \|Z\| and phase\) were found among them|name an admittance/ }));
+// 3 columns reads one dataset: each table with its own units and sign, but not two quantities
+reads('3 columns, two tables with units of their own', 'f (Hz)\tZr (kOhm)\tZi (kOhm)\n100\t0.01\t-0.001\n\nf (kHz)\tZr (Ohm)\t-Zi (Ohm)\n1\t20\t2\n', { f: [100, 1000], zr: [10, 20], zi: [-1, -2], doubt: /^The tables of the file give Z in kΩ and in Ω, but File, 3 columns reads one dataset: Z was read as Ω\. Read the file with File, Auto\.$/ }, three);
+reads('3 columns, the second table alone names its unit', 'f/Hz,Zr,Zi\n1000,10,-5\n\nf/Hz,Zr/kOhm,Zi/kOhm\n100,0.02,-0.008\n', { f: [1000, 100], zr: [10, 20], zi: [-5, -8], doubt: /^The tables of the file give Z in Ω and in kΩ, but/ }, three);
+reads('3 columns, two tables in the same unit', 'f/Hz,Zr/kOhm,Zi/kOhm\n1000,0.01,-0.005\n\nf/Hz,Zr/kOhm,Zi/kOhm\n100,0.02,-0.008\n', { f: [1000, 100], zr: [10, 20], zi: [-5, -8], doubt: null }, three);
+reads('3 columns, two tables of two quantities', 'f (Hz)\tZr (Ohm)\tZi (Ohm)\n100\t1\t-1\n\nf (Hz)\tZr (Ohm.cm2)\tZi (Ohm.cm2)\n10\t2\t-2\n', { f: [100, 10], zr: [1, 2], doubt: /^The tables of the file give Z in Ω and in Ω·cm², but File, 3 columns reads one dataset: Z was read as Ω\. Read the file with File, Auto\.$/ }, three);
+
+// tables as other programs write them. S3: f, Zr and Zi of three points; -Zi in P3
+const S3 = [[1000, 10.5, -1.5], [100, 20.25, -8.25], [10, 31.4, -14.6]], P3 = S3.map(r => [r[0], r[1], -r[2]]), K3 = S3.map(r => r.map(v => v / 1000)), of3 = (v, k) => v.map(r => r[k]);
+const s3 = o => Object.assign({ f: of3(S3, 0), zr: of3(S3, 1), zi: of3(S3, 2), doubt: null }, o), put = (h, v, s) => h + '\n' + v.map(r => r.join(s || '\t')).join('\n') + '\n';
+// the numbers of the rows without a heading (pandas, R), a last column that is empty in the first row, an unnamed column in the middle
+const both2 = (name, text, want) => [undefined, table].forEach((read, k) => reads(name + [' (Auto)', ' (Table)'][k], text, want, read));
+both2('pandas, the note is empty in the first rows', ',f_Hz,Z_re_ohm,Z_im_ohm,note\n0,1000.0,10.5,-1.5,\n1,100.0,20.25,-8.25,\n2,10.0,31.4,-14.6,range changed\n', s3());
+both2('write.csv of R, the note is empty in the first rows', '"","f","Zr","Zi","note"\n"1",1000,10.5,-1.5,""\n"2",100,20.25,-8.25,""\n"3",10,31.4,-14.6,"x"\n', s3());
+both2('decimal commas, the comment is empty in the first row', ';Frequency (Hz);Zr (kOhm);Zi (kOhm);Comment\n0;1000;0,0105;-0,0015;\n1;100;0,02025;-0,00825;\n2;10;0,0314;-0,0146;ok\n', s3());
+both2('a column of text second', '\tSample\tf\tZr\tZi\tsigma_Zr\n0\tA\t1000\t10.5\t-1.5\t\n1\tA\t100\t20.25\t-8.25\t0.1\n2\tA\t10\t31.4\t-14.6\t0.1\n', s3({ sr: [NaN, 0.1] }));
+both2('a column without a heading in the middle', 'Frequency (Hz)\t\tZr (Ohm)\tZi (Ohm)\tComment\n1000\t0\t10.5\t-1.5\t\n100\t0\t20.25\t-8.25\t\n10\t0\t31.4\t-14.6\tok\n', s3());
+both2('|Z| and phase behind the numbers of the rows', ',f_Hz,Z_abs_ohm,phase_deg,note\n0,1000,10,-90,\n1,100,20,0,\n2,10,30,0,x\n', { f: F3, zr: [0, 20, 30], zi: [-10, 0, 0], doubt: null });
+both2('headings padded with tabs, over fewer columns', 'f\t\tZr\t\tZi\n' + put('', S3).slice(1), s3());
+[['0.1', '0.2', '0.3'], ['OK', 'OK', 'OK'], ['start', '', '']].forEach((x, k) => both2('one value more than headings behind No.', put('No.;Frequency (Hz);Zr (Ohm);Zi (Ohm)', S3.map((r, i) => [i + 1].concat(r, x[i])), ';'), s3({ doubt: k < 2 ? /^There are 4 headings but 5 values in a row\./ : undefined })));
+both2('row names of R in quotes', put('"f";"Zr";"Zi"', S3.map((r, i) => ['"' + (i + 1) + '"'].concat(r)), ';'), s3({ doubt: /^The rows have one value more than the headings, so their first value was taken for the number of the row\.$/ }));
+// a line of units shorter than the rows, in Russian letters, with units of several words between spaces, with %, behind a comment sign
+every('a line of units that stops after Zi', put('f\tZr\tZi\tT\nkHz\tkOhm\tkOhm', K3.map(r => r.concat(25))), s3());
+every('a line of units that stops after Zi, two words', put('f;Zr;Zi;T\nHz;Ohm cm2;Ohm cm2', S3.map(r => r.concat(25)), ';'), s3({ unit: A }));
+[undefined, three].forEach(read => reads('a line of units that stops after Zi, name of f unknown', put('Frekvens\tZr\tZi\tT\nkHz\tkOhm\tkOhm', K3.map(r => r.concat(25))), s3({ doubt: /^Columns 1, 2 and 3 were read as f, Zr and Zi, but their headings are "Frekvens"/ }), read));
+[['кГц\tкОм\tкОм', K3, O], ['Гц\tОм·см²\tОм·см²', S3, A], ['㎑\t㏀\t㏀', K3, O]].forEach(([line, v, unit]) => every('a line of units: ' + line, put('f\tZr\tZi\n' + line, v), s3({ unit })));
+[['rad s-1 Ohm cm2 Ohm cm2', 1, A], ['Hz V A-1 V A-1', 1, O], ['Hz V cm2/A V cm2/A', 1, A], ['Hz mV cm2/A mV cm2/A', 1e-3, A], ['Hz V/A cm2 V/A cm2', 1, A], ['Hz Ohm mm2 Ohm mm2', 0.01, A], ['Hz cm2 Ohm cm2 Ohm', 1, A], ['(Hz) (V/mA) (V/mA)', 1e3, O], ['Hz Ohm m Ohm m', 100, L]].forEach(([line, k, unit]) =>
+  every('units of two words between spaces: ' + line, put((/^rad/.test(line) ? 'omega' : 'f') + ' Zr Zi\n' + line, S3, ' '), { f: S3.map(r => r[0] / (/^rad/.test(line) ? 2 * Math.PI : 1)), zr: S3.map(r => r[1] * k), zi: S3.map(r => r[2] * k), unit, doubt: null }));
+both2('% as the unit of the first column', put("Error(%)  Fréquence  Z'(Ohm*cm^2)  Z''(Ohm*cm^2)\n%  kHz  Ohm*cm^2  Ohm*cm^2", S3.map(r => [0.2, r[0] / 1000, r[1], r[2]]), '  '), s3({ unit: A }));
+[['#f Zr Zi\n#Hz kOhm kOhm', 1e3, O], ['#f Zr Zi\n#Hz Ohm cm2 Ohm cm2', 1, A], ['%f Zr Zi\n%Hz kOhm kOhm', 1e3, O]].forEach(([h, k, unit]) => every('comment signs against the words', put(h, S3, ' '), s3({ zr: S3.map(r => r[1] * k), zi: S3.map(r => r[2] * k), unit })));
+[undefined, three].forEach(read => reads('only a line of units behind a comment sign', put('#Hz kOhm kOhm', S3, ' '), s3({ zr: S3.map(r => r[1] * 1e3), zi: S3.map(r => r[2] * 1e3) }), read));
+[['mΩ', 1e-3, O], ['MΩ', 1e6, O], ['mΩ m', 0.1, L]].forEach(([u, k, unit]) => every('a line of units above the headings: ' + u, put('Hz\t' + u + '\t' + u + '\nf\tZr\tZi', S3), s3({ zr: S3.map(r => r[1] * k), zi: S3.map(r => r[2] * k), unit })));
+// the sign of Zi: a minus directly before its name, also behind other words; with a space behind it, it is a dash
+["Imaginary part -Z'' (Ohm)", "Imaginary part (-Z'') / Ohm", "Imaginary Impedance -Z'' (Ohm)", "Imaginärteil -Z'' (Ohm)", "Partie imaginaire -Z'' (Ohm)", 'Sample A -Zimag (Ohm)'].forEach(h => {
+  every('the sign of Zi: ' + h, put("Frequency (Hz)\tReal part Z' (Ohm)\t" + h, P3), s3());
+  test('definition, the sign of Zi: ' + h, () => [false, true].forEach(negate_zi => { const d = R.custom(put("f (Hz)\tZ' (Ohm)\t" + h, P3), 'x.txt', Object.assign(def({ separator: 'tab' }), { negate_zi })); assert.equal(d.warnings.some(w => /^The column of Zi is headed .* but the definition reads it as Zi\. Check the sign\.$/.test(w)), !negate_zi); assert(!d.warnings.some(w => /reads it as -Zi/.test(w))); }));
+});
+['Z (-imag)', 'Z -imag', 'Imaginary part of -Z'].forEach(h => every('the sign of Zi: ' + h, put("Frequency (Hz)\tZ' (Ohm)\t" + h, P3), s3({ doubt: /^Only the column "Z' \(Ohm\)" names a unit/ })));
+["Imaginary part - Z'' (Ohm)", "Imaginary part Z'' (Ohm)", "Z'' - Ohm", 'Z_im-Ohm'].forEach(h => every('no sign: ' + h, put("Frequency (Hz)\tZ' (Ohm)\t" + h, S3), s3()));
+// a minus sign before the unit is told, however it is written; names that R and MATLAB have changed may have lost one
+["Z'' / -Ω", 'Zimag, -Ohm', 'Zimag: -Ohm', 'Zi -Ohm', "Z'' in -Ohm", "Z''/-Ω", "Z'' (-Ω)", "Z'' ( -Ohm )"].forEach(h => every('a minus sign before the unit: ' + h, put("f / Hz\tZ' / Ω\t" + h, P3), { zi: of3(P3, 2), doubt: /^The unit "- ?(Ω|Ohm)" of the column ".*" is not one that Yappari JS can read, so it was not used\.$/ }));
+['Phase (-°)', 'Phase / -°', 'Phase / -deg', 'Phase, -deg', 'Phase (-deg)', 'Phase/-°'].forEach(h => both2('a minus sign before the unit: ' + h, put('Frequency (Hz)\t|Z| (Ohm)\t' + h, [[1000, 10, 90], [100, 20, 0], [10, 30, 0]]), { zr: [0, 20, 30], zi: [10, 0, 0], doubt: /^The unit "- ?(°|deg)" of the column "Phase.*" is not one that Yappari JS can read, so it was not used\.$/ }));
+[['Frequency..Hz.,Zreal..Ohm.,X.Zimag..Ohm.', ',', O], ['Frequency_Hz_\tZreal_Ohm_cm2_\tx_Zimag_Ohm_cm2_', '\t', A]].forEach(([h, s, unit]) => every('a sign that R or MATLAB may have changed', put(h, P3, s), { f: of3(P3, 0), zr: of3(P3, 1), zi: of3(P3, 2), unit, doubt: /^The heading "[Xx].Zimag.*" may have begun with a minus sign, which R writes as X\. and MATLAB as x_\. Check the sign of Zi: Data, Negate Zi changes it\.$/ }));
+reads('write.table of R after BioLogic', '"freq.Hz" "Re.Z..Ohm" "X.Im.Z..Ohm"\n"1" 1000 10.5 1.5\n"2" 100 20.25 8.25\n"3" 10 31.4 14.6\n', { f: of3(P3, 0), zr: of3(P3, 1), zi: of3(P3, 2), doubt: [/taken for the number of the row/, /^The heading "X\.Im\.Z\.\.Ohm" may have begun with a minus sign/] });
+// the name of f is unknown and the last column is empty in the first row: the headings count all the same
+[["Frekvens (Hz);Z' (Ohm);-Z'' (Ohm);Kommentar", ';', 1], ["频率(Hz)\tZ'(kΩ)\t-Z''(kΩ)\t备注", '\t', 1e3]].forEach(([h, s, k]) => [undefined, three].forEach(read => reads('unknown name of f, an empty note', put(h, P3.map((r, i) => r.concat(i === 2 ? 'ok' : '')), s), s3({ zr: S3.map(r => r[1] * k), zi: S3.map(r => r[2] * k), doubt: /^Columns 1, 2 and 3 were read as f, Zr and Zi, but their headings are/ }), read)));
+// an Ω that became an O, with the area behind a space, and a factor 10⁻³ that became 10-3
+['(mO cm²)', '[mO cm²]', '(O cm2)', '(Ocm2)', '(O m)', '(O·m)', '(mO·cm²)', '/mO cm²', '(m? cm²)'].forEach(u => every('a lost Ω: ' + u, put("f (Hz)\tZ' " + u + "\tZ'' " + u, S3), s3({ doubt: /is not one that Yappari JS can read, so it was not used\.$/ })));
+["Z'/10-3 Ohm", "Z' 10-3 Ohm", "Z' x10-3 (Ohm)", "Z'×10-3/Ω", "Z' (Ohm) x10-3", "Z' (10-3 Ohm)"].forEach(h => every('a factor 10-3: ' + h, put('f (Hz)\t' + h + '\t' + h.replace("Z'", "Z''"), S3), s3({ doubt: /so it was not used\.$|, which was not used\.$/ })));
+["Z' (Ohm) 2024-10-3", "Z' (Ohm) 10-30 C"].forEach(h => reads('no factor: ' + h, put('f (Hz)\t' + h + '\t' + h.replace("Z'", "Z''"), S3), s3()));
+reads('a factor beside rad/s', put('omega (10^3 rad/s)\tZr\tZi', S3), { f: [159.155, 15.9155], doubt: /^The unit "10\^3 rad\/s" of the column "omega \(10\^3 rad\/s\)" is not one that Yappari JS can read, so it was not used\.$/ });
+['1/ω', '√ω', 'log ω'].forEach(h => test('no angular frequency: ' + h, () => assert.equal(U.table({ f: { head: h }, a: { head: 'Zr' }, b: { head: 'Zi' } }).kf, 1)));
+// the columns of σ: a conductivity is none, a factor in any spelling, uncertainties
+const s5 = (h, want, o) => both2('σ or not: ' + h, put('f (Hz)\tZr (Ohm)\tZi (Ohm)\t' + h.split(' | ').join('\t'), S3.map(r => r.concat(0.2, 0.6))), s3(Object.assign({ sr: want ? [0.2 / want, 0.2 / want] : null, si: want ? [0.6 / want] : undefined }, o)));
+['sigma_re_S_m | sigma_im_S_m', 'sigma_real_S_cm | sigma_imag_S_cm', 'sigma_re_mS_cm | sigma_im_mS_cm', 'sigma_re_S/m | sigma_im_S/m', 'Re(sigma) | Im(sigma)', 'Zr_fit | Zi_fit', 'Zr sim | Zi sim', 'Zr_theo | Zi_theo'].forEach(h => s5(h, 0));
+['sigma_real | sigma_imag', 'σ Re | σ Im'].forEach(h => s5(h, 1, { doubt: /^The columns ".*" and ".*" were read as the standard deviations of Zr and Zi\. If they hold a conductivity, rename them and read the file again\.$/ }));
+both2('one column that may be a conductivity', put('f (Hz)\tZr (Ohm)\tZi (Ohm)\tsigma_real', S3.map(r => r.concat(0.2))), s3({ sr: [0.2], doubt: /^The column "sigma_real" was read as a standard deviation\. If it holds a conductivity, rename it and read the file again\.$/ }));
+['2*sigma_@', '2·σ_@', '2 × σ(@)', '2 SD @', '@ (2 SD)', '@_2sd', '2 std @', '2 stdev @', 'σ @ ×2', 'sigma @ * 2', '2σ @', '2 σ @', '±2σ @', 'u_@_k2', 'U(@) (k=2)'].forEach(h => s5(h.replace('@', 'Zr') + ' | ' + h.replace('@', 'Zi'), 2));
+s5('3-sigma Zr | 3-sigma Zi', 3); ['σ Zr | σ Zi', 'Zr2 SD | Zi2 SD', '1 SD Zr | 1 SD Zi', 'u_Zr | u_Zi', 'u(Zr) | u(Zi)', 'u(Zr) (Ohm) | u(Zi) (Ohm)', 'stddev_re_ohm | stddev_im_ohm'].forEach(h => s5(h, 1));
+['U(Zr) | U(Zi)', 'U_Zr | U_Zi', 'U95_Zr | U95_Zi'].forEach(h => s5(h, 0, { doubt: /^The columns "U.*Zr\)?" and "U.*Zi\)?" were not used: they seem to hold expanded uncertainties, and their headings do not give the coverage factor\. Write it there, as in U\(Zr\) \(k=2\), and read the file again\.$/ }));
+both2('one expanded uncertainty', put('f (Hz)\tZr (Ohm)\tZi (Ohm)\tU(Zr)', S3.map(r => r.concat(0.2))), s3({ sr: null, doubt: /^The column "U\(Zr\)" was not used: it seems to hold an expanded uncertainty, and its heading does not give the coverage factor\. Write it there, as in U\(Zr\) \(k=2\), and read the file again\.$/ }));
+// calculated values are read only when the file has no others
+['Zr_fit | Zi_fit', 'Zr (fit) | Zi (fit)', "Z'_fit | Z''_fit", 'Zr_sim (Ohm) | Zi_sim (Ohm)', 'Fitted Zr | Fitted Zi', 'Zr_theo | Zi_theo', 'Zr simulated | Zi simulated', "Z' KK (Ohm) | Z'' KK (Ohm)"].forEach(h => {
+  const two = h.replace(' | ', '\t');
+  both2('calculated values alone: ' + h, put('f (Hz)\t' + two, S3), s3({ doubt: /^The file holds no measured values of Zr and Zi, so the values of the model were read as data\.$/ }));
+  both2('calculated values first: ' + h, put('f (Hz)\t' + two + '\tZr\tZi', S3.map(r => [r[0], 7, -7, r[1], r[2]])), s3());
+});
+// headings of E and I are no impedance for Auto and ZView; a definition says which columns hold f, Zr and Zi, and the headings may contradict it
+[['f (Hz)\tE\tI', undefined], ['f (Hz)\tE\tI', zentry], ['f (Hz)\tI (A)\tU (V)', undefined]].forEach(([h, read]) => reads('E and I are no Zr and Zi: ' + h, put(h, S3), { error: /no f, Zr and Zi \(or \|Z\| and phase\) were found among them|and Yappari JS reads impedances/ }, read));
+['f (Hz)\tZi\tZr', 'f (Hz)\t|Z|\tphase', "f (Hz)\tY'\tY''", 'f (Hz)\tE\tI', 'log f\tZr\tZi', '1/f\tZr\tZi'].forEach(h => reads('definition against the names: ' + h.replace(/\t/g, ' '), put(h, S3), s3({ doubt: /^Columns 1, 2 and 3 were read as f, Zr and Zi, as the definition says, but their headings are ".*", ".*" and ".*"\. Check the numbers of the columns in the definition\.$/ }), by({})));
+reads('definition of |Z| and phase against the names', put('f (Hz)\tZr\tZi', S3), { doubt: /^Columns 1, 2 and 3 were read as f, \|Z\| and the phase, as the definition says, but their headings are "f \(Hz\)", "Zr" and "Zi"\. Check the numbers of the columns in the definition\.$/ }, by({ representation: 'polar', phase_unit: 'deg' }));
+['f (Hz)\tZr (Ohm)\tZi (Ohm)', 'a\tb\tc', 'X (Hz)\tY (Ohm)\tZ (Ohm)', 'Frekvens\tDel 1\tDel 2', 'Frequency\tReal\tImaginary'].forEach(h => test('definition, nothing against the names: ' + h.replace(/\t/g, ' '), () => assert.deepEqual(by({})(put(h, S3)).warnings, ['Skipped 1 invalid row(s); first line numbers: 1.'])));
+// a remark in a sweep that goes on in the same steps does not end it, also without headings; a row that stands alone is no dataset
+const down = [[1000, 10.5, -1.5], [100, 20.25, -8.25], [10, 31.4, -14.6], [1, 40, -20]];
+[undefined, three].forEach(read => reads('a remark in a sweep without headings', put('', down.slice(0, 2)).slice(1) + 'range changed\n' + put('', down.slice(2)).slice(1), { f: of3(down, 0), zr: of3(down, 1), doubt: null }, read));
+reads('a new sweep behind a remark, without headings', put('', S3).slice(1) + 'sweep 2\n' + put('', S3).slice(1), s3({ sets: 2 }));
+reads('one row alone', '1000 10 -5\nremark\n' + put('', S3, ' ').slice(1), s3({ doubt: /^A row of numbers that stands alone between lines of text was left out: a dataset needs two points or more\.$/ }));
+reads('two rows alone', '1000 10 -5\nremark\n1000 11 -5\nremark\n' + put('', S3, ' ').slice(1), s3({ doubt: /^Rows of numbers that stand alone between lines of text were left out, 2 in all: a dataset needs two points or more\.$/ }));
+// more spellings, and what is told
+[['kOmega', O, 1e3], ['Omega·cm²', A, 1], ['Ohm qcm', A, 1], ['Ohm qm', A, 1e4], ['ohm cm carré', A, 1], ['ohm cm quadrato', A, 1], ['Ohm cmsq', A, 1], ['mili-ohm', O, 1e-3], ['m-Hz', 'f', 1e-3], ['Ohm · µm²', A, 1e-8], ['Ohm dm2', A, 100], ['Ohm in2', null], ['Ohm nm', L, 1e-7]].forEach(([text, want, k]) => test('the unit ' + JSON.stringify(text), () => {
+  const u = U.parse(text); if (want == null) { assert.equal(u, null); return; } assert(u, 'not read'); assert.equal(u.unit || u.q, want); assert(Math.abs(u.k / k - 1) < 1e-9, 'factor ' + u.k);
+}));
+['Zr/Omega', 'Zr (Omega)'].forEach(h => every('Omega for Ω: ' + h, put('f (Hz)\t' + h + '\t' + h.replace('Zr', 'Zi'), S3), s3({ given: { f: 'Hz', z: O, phase: '' } })));
+['Zr (m-ohm)', 'Zr/m-ohm', 'Zr m-ohm', 'Zr, m-ohm', 'Zr/Ohm (per cm2)', 'Zr (Ohm) (per cm2)', 'Zr (Ohm) (in2)', 'Zr/Ohm (x1000)', 'Zr (Ohm) (x1000)'].forEach(h => every('told, not used: ' + h, put('f (Hz)\t' + h + '\t' + h.replace('Zr', 'Zi'), S3), s3({ doubt: /, so it was not used\.$|, which was not used\.$/ })));
+
+// files that hold no spectrum, or are not text
+[['PK\u0003\u0004xx', /this is an Excel workbook or another packed file, not a text file\. In Excel, save the sheet as CSV UTF-8 or as Unicode text, and read that file\./], ['\u00d0\u00cf\u0011\u00e0', /Excel workbook/],
+ ['{ "format": "yappari-js-settings", "x": 1 }', /this file holds settings\. Load it with Load settings, in the Settings tab\./], ['{ "a": 1, "format": "yappari-js-project" }', /this file is a project\. Open it with File, Open project\./]].forEach(([t, rx]) => every('a file without a spectrum', t, { error: rx }));
+
+// files of many rows, and text without rows, take a short time
+test('time to read long files', () => {
+  const n = 100000, num = s => Array.from({ length: n }, (_, i) => [1e6 / (i + 1), 10 + i, -5 - i].map(v => v.toExponential(6)).join(s)).join('\n'), h = 'f (Hz),Zr (Ohm),Zi (Ohm)\n';
+  [['rows', h + num(',')], ['rows in quotes', h + num('","').replace(/^|$/gm, '"')], ['rows that start with a text', 'n,' + h + num(',').replace(/^/gm, 'R 100 ohm,')], ['no headings', num('\t')], ['one long line', 'word 12.5 Hz '.repeat(300000)], ['one line of quotes', '"'.repeat(1e6)],
+   ['a quote that is not closed', '"abc\n' + num(',')]].forEach(([what, t]) => {
+    const t0 = process.hrtime.bigint(); let d = null;
+    try { d = R.autoRead(t, 'x.txt', []); } catch (e) { assert(/^(one|word)/.test(what), what + ': ' + e.message); }
+    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+    if (d) assert.equal(d[0].f.length, n, what);
+    assert(ms < 4000, what + ' took ' + Math.round(ms) + ' ms');
+  });
+});
+
+// ---------------------------------------------------------------- 4. files written by Yappari JS name the unit of Z and are read back with it
+const S = Y.state;
+S.setModel(Y.circuit.parse('R(RC)'), { quiet: true });
+// a dataset with unit u; norm: a normalization of it
+function made(u, norm, o) {
+  return Object.assign(S.makeDataset({ name: 'a b', f: [1000, 100, 10], zr: [10, 20, 30], zi: [-5, -8, -3], unit: u, norm: norm, mask: [0, 1, 0], sr: [1, 2, 3], si: [4, 5, 6] }), o);
+}
+const area = { type: 'area', k: 2, A: 2 }, resist = { type: 'resist', k: 20, A: 2, L: 0.1 }, factor = { type: 'factor', k: 3 };
+const calcOf = ds => ({ re: ds.zr.map(v => v + 1), im: ds.zi.map(v => v - 1) });
+[[O, null], [O, factor], [A, null], [A, area], [A, factor], [L, null], [L, resist]].forEach(([u, norm]) => ['tab', 'comma', 'semicolon', 'space'].forEach(sep => ['.', ','].forEach(dec => {
+  if (sep === 'comma' && dec === ',') return;
+  test('Save data read back: ' + u + ', ' + (norm ? norm.type : 'as read') + ', ' + sep + ', decimal ' + dec, () => {
+    const other = made(O), text = W.dataText([made(u, norm), other], { sep: sep, dec: dec, calc: true }, calcOf), n = u === O ? 'Ohm' : u === A ? 'Ohm\\.cm2' : 'Ohm\\.cm';
+    assert.match(text, new RegExp('^freq/Hz.Zr/' + n + '.Zi/' + n + '.sigma_Zr/' + n + '.sigma_Zi/' + n + '.Zr_calc/' + n + '.Zi_calc/' + n + '.masked$', 'm'));
+    [t => R.autoRead(t, 'x.txt', []), table, three, t => R.custom(t, 'x.txt', { format_version: 2, reader: 'yappariJS', data_source: 'measured' })].forEach((read, k) => {
+      const d = read(text);
+      assert.deepEqual(d.warnings, [], 'reader ' + k); assert.equal(d.length, 2);
+      assert.equal(d[0].unit, u); assert.equal(d[1].unit, O); assert.equal(d[0].name, 'a b');
+      assert.deepEqual(d[0].norm ? { ...d[0].norm } : null, norm); assert(!d[1].norm);
+      ['f', 'zr', 'zi', 'sr', 'si', 'mask'].forEach(x => assert.deepEqual(Array.from(d[0][x]), Array.from(made(u)[x]), x + ', reader ' + k));
+    });
+    const m = R.custom(text, 'x.txt', { format_version: 2, reader: 'yappariJS', data_source: 'model' });
+    assert.equal(m[0].unit, u); assert(near(m[0].zr[0], 11)); assert(!m[0].sr);
+  });
+})));
+test('Save data with the model alone', () => {
+  const d = R.autoRead(W.dataText([made(A, area)], { sep: 'tab', dec: '.', exp: false, calc: true }, calcOf), 'x.txt', []);
+  assert.equal(d[0].unit, A); assert(near(d[0].zr[0], 11)); assert.deepEqual({ ...d[0].norm }, area);
+  assert.deepEqual(Array.from(d.warnings), ['The file holds no measured values of Zr and Zi, so the values of the model were read as data.']);
+});
+test('a Save data file in which one dataset names no unit is refused by the reader of these files; Table with column headers reads it', () => {
+  const now = W.dataText([made(A)], { sep: 'tab', dec: '.' }), old = '#dataset plain\nfreq/Hz\tZr\tZi\n' + tab(rows), both = now + '\n' + old, by = { format_version: 2, reader: 'yappariJS', data_source: 'auto' };
+  [old, both].forEach(text => assert.throws(() => R.custom(text, 'x.txt', by), /x: the headings of the dataset plain do not name the unit of Z \(Zr\/Ohm, Zr\/Ohm\.cm2 or Zr\/Ohm\.cm\)\. Read the file with Table with column headers\./));
+  assert.throws(() => R.autoRead(both, 'x.txt', []), /do not name the unit of Z/); assert.deepEqual(Array.from(table(both), d => d.unit), [A, O]);
+});
+// a normalization that does not fit the unit, or that cannot be read, is told and not used
+const saved = (norm, h) => '#dataset a\n' + norm + '\nfreq/Hz\tZr' + h + '\tZi' + h + '\n' + tab(rows);
+reads('a normalization by the area of values in Ohm', saved('#normalization area A/cm2=2', '/Ohm'), plain({ doubt: /^The line "#normalization area A\/cm2=2" of the dataset a was not used: Z is in Ω\.$/ }));
+reads('a normalization that cannot be read', saved('#normalization area k=2 A=2 unit=Ohm.cm2', '/Ohm.cm2'), plain({ unit: A, doubt: /^The line "#normalization area k=2 A=2 unit=Ohm\.cm2" of the dataset a was not used: it cannot be read\.$/ }));
+['area A/cm2=0', 'area A/cm2=-2', 'resistivity A/cm2=2', 'resistivity A/cm2=2 L/cm=0', 'factor', 'factor k=0', 'area', 'something else', ''].forEach(n =>
+  reads('a normalization that cannot be read', saved('#normalization ' + n, '/Ohm.cm2'), plain({ unit: A, doubt: /was not used: it cannot be read\./ })));
+// headings without a unit (Save data up to version 1.77): an ordinary table, so Z counts as Ω, and the line of the normalization is told
+reads('Save data without units', saved('#normalization area k=2 A=2 unit=Ohm.cm2', ''), plain({ format: /table with column headers/, given: { f: 'Hz', z: '', phase: '' }, doubt: /^The line "#normalization area k=2 A=2 unit=Ohm\.cm2" of the dataset a was not used: it cannot be read\. Z was read as Ω\. If it is in another unit, set the unit in Data, Normalize\.$/ }));
+reads('a long line is quoted whole', saved('#normalization area k=2.00000000E+0 A=2.00000000E+0 unit=Ohm.cm2', ''), plain({ doubt: /E\+0 unit=Ohm\.cm2" of the dataset a was not used/ }));
+reads('Save data without units, not normalized', '#dataset a\nfreq/Hz\tZr\tZi\n' + tab(rows), plain({ doubt: null, given: { f: 'Hz', z: '', phase: '' } }));
+// a table that stands above the first #dataset line: read when its headings name f, Zr and Zi, else left out with a message
+const above = top => top + '\n' + saved('', '/Ohm.cm2');
+test('numbers above the first #dataset line', () => {
+  const none = R.autoRead(above('a\tb\tc\n' + tab(rows)), 'x.txt', []); none.warnings.forEach(m => said.add(m));
+  assert.deepEqual(none.map(d => [d.name, d.unit]), [['a', A]]);
+  assert.deepEqual(Array.from(none.warnings), ['The numbers above the first line "#dataset" were left out: no headings above them name f, Zr and Zi.']);
+  const own = R.autoRead(above('f/Hz\tZr/kOhm\tZi/kOhm\n' + tab(rows)), 'x.txt', []);
+  assert.deepEqual(own.map(d => [d.name, d.unit]), [['x_0', O], ['a', A]]); assert(near(own[0].zr[0], 1000 * own[1].zr[0]));
+});
+
+// Save parameters: the unit of Z of every dataset and the unit of every parameter
+const P = (list, o) => W.paramsText(list, S.names(), Object.assign({ cdc: S.S.model.cdc, method: 'TRDL', weight: 'mod2', dec: '.', units: Object.fromEntries(S.names().map(n => [n, S.baseUnit(n)])) }, o)).split('\n');
+test('Save parameters names the units', () => {
+  const heads = u => P([made(u)])[2].split('\t');
+  assert.deepEqual(heads(O), ['Dataset', 'Z unit', 'R^2', 'chi2_w', 'chi2_red', 'R1/Ohm', 'SE%_R1', 'R2/Ohm', 'SE%_R2', 'C1/F', 'SE%_C1']);
+  assert.deepEqual(heads(A), ['Dataset', 'Z unit', 'R^2', 'chi2_w', 'chi2_red', 'R1/Ohm.cm2', 'SE%_R1', 'R2/Ohm.cm2', 'SE%_R2', 'C1/F.cm-2', 'SE%_C1']);
+  assert.equal(heads(L)[9], 'C1/F.cm-1'); assert.match(P([made(L)])[1], /   SE in % of the value   chi2 without unit, but in the unit of Z with the weight 1\/\|Z\| and in its square with the weight 1$/);
+  assert.equal(P([made(A)])[3].split('\t')[1], 'Ohm.cm2');
+  const norm = P([made(A, area), made(A)]);
+  assert.equal(norm[2].split('\t')[2], 'normalization'); assert.equal(norm[3].split('\t')[2], 'area A/cm2=2.00000000E+0'); assert.equal(norm[4].split('\t')[2], '');
+  const mixed = P([made(A), made(O)]);
+  assert.equal(mixed[2], '# units of the parameters with Z in Ohm: R1 Ohm, R2 Ohm, C1 F');
+  assert.equal(mixed[3], '# units of the parameters with Z in Ohm.cm2: R1 Ohm.cm2, R2 Ohm.cm2, C1 F.cm-2');
+  assert.equal(mixed[4].split('\t')[5], 'R1'); assert.deepEqual(mixed.slice(5, 7).map(l => l.split('\t')[1]), ['Ohm.cm2', 'Ohm']);
+});
+[W.paramsText([made(O)], S.names(), { cdc: 'R1', method: 'TRDL', weight: 'mod2', dec: '.', units: {} })].forEach(t => [undefined, three, table].forEach(read =>
+  reads('Save parameters is no spectrum', t, { error: /this file was written by Save parameters\. It holds parameter values, not a spectrum\./ }, read)));
+
+// Save DRT: every table names its units; the spectrum it holds is read back
+test('Save DRT names the units and is read back', () => {
+  const r = { tau: [1e-3, 1e-2], g: [1, 2], f: [1000, 100, 10], zrExp: [10, 20, 30], ziExp: [-5, -8, -3], zr: [11, 21, 31], zi: [-6, -9, -4], rinf: 1, rpol: 2, err: 0.01, peaks: [{ f: 10, tau: 0.0159, R: 2, C: 0.00796, share: 1 }] };
+  U.Z.forEach((u, k) => {
+    const name = U.file(u), c = ['F', 'F.cm-2', 'F.cm-1'][k], t = W.drtText([{ name: 'a', r: r, unit: u }], 'tab', 'Tikhonov', '.');
+    assert(t.includes('\nDataset\tZ_unit\tRinf/' + name + '\tRpol/' + name + '\tmisfit_rms\tpeaks\tf1/Hz\tR1/' + name + '\tC1/' + c + '\n'), t.slice(0, 500));
+    assert(t.includes('\nfreq/Hz\tZr/' + name + '\tZi/' + name + '\tdrt_Zr/' + name + '\tdrt_Zi/' + name + '\n')); assert(t.includes('\nf/Hz\ttau/s\tR/' + name + '\tC/' + c + '\tshare_of_Rpol\n'));
+    const d = R.autoRead(t, 'x.txt', []);
+    assert.equal(d.length, 1); assert.equal(d[0].unit, u); assert.equal(d[0].name, 'a'); assert.deepEqual(Array.from(d[0].zr), r.zrExp); assert.deepEqual(Array.from(d[0].zi), r.ziExp);
+  });
+  const two = W.drtText([{ name: 'a', r: r, unit: O }, { name: 'b', r: r, unit: A }], 'tab', 'Tikhonov', '.');
+  assert(two.includes('\nDataset\tZ_unit\tRinf\tRpol\tmisfit_rms\tpeaks\tf1/Hz\tR1\tC1\na\tOhm\t')); assert.match(two, /^# Rinf, Rpol and R in the unit of Z of the dataset/m);
+  assert.deepEqual(R.autoRead(two, 'x.txt', []).map(d => d.unit), [O, A]);
+  // with the separator Space every heading and every value is one token, also for a name with blanks
+  const spaced = W.drtText([{ name: 'my cell 0', r: r, unit: A }], 'space', 'Tikhonov', '.').split('\n'), at = spaced.indexOf('#summary');
+  assert.deepEqual(spaced[at + 1].split(' ').slice(0, 4), ['Dataset', 'Z_unit', 'Rinf/Ohm.cm2', 'Rpol/Ohm.cm2']); assert.deepEqual(spaced[at + 2].split(' ').slice(0, 4), ['my_cell_0', 'Ohm.cm2', '1.00000000E+0', '2.00000000E+0']);
+  assert.equal(spaced[at + 1].split(' ').length, spaced[at + 2].split(' ').length); assert(spaced.includes('#drt my cell 0')); assert.match(two, /; g\(tau\) has no unit, its area over ln tau is 1, and Rpol x g is the distribution in the unit of Z;/);
+});
+
+test('names of datasets in the files written: a separator, a quote, the mark of another format, the end of a line', () => {
+  const names = ['25 °C, dry', 'A; B', 'cell A,', 'run 1;', '<Segment1>', 'a <segment> b', 'EC-Lab ASCII FILE', '"quoted"', 'chunk;fieldname'], f = [1000, 100, 1000], every = { a: t => R.autoRead(t, 'x.txt', []), 3: t => R.threeColumns(t, 'x.txt', 'auto'), h: t => R.headerTable(t, 'x.txt'), z: t => R.zview(t, 'x.txt') };
+  reset(names.map(name => ({ name, f, zr: [10, 20, 30], zi: [-5, -8, -3] })));
+  ['tab', 'comma', 'semicolon', 'space'].forEach(sep => Object.keys(every).forEach(k => names.forEach((name, i) => {
+    const d = every[k](W.dataText([S.S.datasets[i]], { sep })); assert.deepEqual([d.length, d[0].name, d[0].f.length, d.warnings], [1, name, 3, []], sep + ' ' + k + ' ' + name); })));
+  assert.equal(S.makeDataset({ name: 'a\u2028b\u0085c\td', f: [1], zr: [1], zi: [1] }).name, 'a b c d');
+  // the summary of Save DRT has as many fields as headings, also with these names
+  const g = Y.dataops.logspace(1, 1e5, 31), spectrum = { f: g, zr: g.map(x => 1 + 2 / (1 + (x / 80) ** 2)), zi: g.map(x => -2 * (x / 80) / (1 + (x / 80) ** 2)), mask: new Uint8Array(31) }, r = Y.drt.compute(spectrum, { method: 'tikhonov', source: 'both', lambda: 1e-3 });
+  const fields = (line, ch) => { const out = ['']; let q = false; for (const c of line) { if (c === '"') q = !q; else if (c === ch && !q) out.push(''); else out[out.length - 1] += c; } return out; };
+  [['tab', '\t'], ['comma', ','], ['semicolon', ';'], ['space', ' ']].forEach(([sep, ch]) => names.forEach(name => {
+    const L = W.drtText([{ name, r, unit: O }], sep, 'x').split('\n'), at = L.indexOf('#summary'), [head, row] = [L[at + 1], L[at + 2]].map(l => fields(l, ch));
+    assert.equal(row.length, head.length, sep + ' ' + name + ': ' + L[at + 2]); assert.equal(row[1], 'Ohm'); if (name === '25 °C, dry') assert.equal(row[0], sep === 'space' ? '25_°C,_dry' : name);
+  }));
+  const rowOf = W.paramsText([Object.assign(S.S.datasets[7], { stats: null })], ['R1'], { cdc: 'R', method: 'x', weight: 'x', units: { R1: 'Ω' } }).trim().split('\n').pop(); assert(rowOf.startsWith('"""quoted"""\tOhm\t'), rowOf);
+});
+
+// ---------------------------------------------------------------- 5. projects hold the units and everything else that is needed to go on
+const close = (a, b, what) => assert(near(a, b), what + ': ' + a + ' instead of ' + b), all = a => Array.from(a);
+function reset(ds) { S.clearAll(); S.setModel(Y.circuit.parse('R(RC)'), { limits: {}, shared: {}, quiet: true }); S.addDatasets(ds || []); return S.S.datasets; }
+const save = more => JSON.parse(W.projectJSON(S.S, more));
+const src = o => Object.assign({ name: 'a', f: [1000, 100, 10], zr: [10, 20, 30], zi: [-5, -8, -3] }, o);
+test('a project comes back whole', () => {
+  reset([src({ name: 'first', unit: A, norm: area, given: { f: 'kHz', z: 'mΩ', phase: '' }, scale: [1e-3, 1e-3], mask: [0, 1, 0], sr: [1, NaN, 3], si: [4, 5, 6], notes: [100] }), src({ name: 'second' }), src({ name: 'third', unit: L, given: { f: '', z: '', phase: '' } })]);
+  const [a, b, c] = S.S.datasets;
+  S.setModel(Y.circuit.parse('R(RC)W'), { quiet: true }); a.p.W1 = 77; S.setModel(Y.circuit.parse('R(RC)'), { quiet: true });
+  S.setParam('R1', 0.1 + 0.2, [a]); S.setFit('C1', false, [b]); S.setShared('R2', false); S.setSetting('weight', 'mod');
+  S.selectIds([b.id, c.id]); S.setFocus(c.id); S.setLimit('R1', 'min', 0.5); S.S.simCount = 4;
+  a.stats = b.stats = { ok: true, global: true, globalIds: [a.id, b.id], chi2w: 1, chi2red: 0.1, r2: NaN, se: { R1: 0.2 }, bound: { C1: true }, weight: 'mod', method: 'TRDL', msg: 'x' };
+  const doc = save({ fitMode: 'global', log: [{ t: '2026-12-26T10:00:00.000Z', kind: 'warn', msg: 'hello' }] });
+  assert.equal(doc.version, 2); assert.equal(doc.units.f, 'Hz'); // W1, of a removed element, too: the first dataset keeps its value
+  assert.deepEqual(doc.units.parameters, { Ohm: { R1: 'Ohm', R2: 'Ohm', C1: 'F', W1: 'Ohm.s^-0.5' }, 'Ohm.cm2': { R1: 'Ohm.cm2', R2: 'Ohm.cm2', C1: 'F.cm-2', W1: 'Ohm.cm2.s^-0.5' }, 'Ohm.cm': { R1: 'Ohm.cm', R2: 'Ohm.cm', C1: 'F.cm-1', W1: 'Ohm.cm.s^-0.5' } });
+  assert.deepEqual(doc.datasets.map(d => d.unit), ['Ohm.cm2', 'Ohm', 'Ohm.cm']); assert.deepEqual(doc.datasets[0].read, { unit: 'mOhm', k: [1e-3, 1e-3], hand: false }); assert.deepEqual(doc.model.limits, { R1: { min: 0.5, max: 1e10, Z_unit: 'Ohm.cm' }, R2: { min: 1e-7, max: 1e10 }, C1: { min: 1e-14, max: 1e5 } });
+  const before = S.S.datasets.map(d => ({ ...d }));
+  reset(); S.setSetting('weight', 'unit');
+  const pj = S.prepareProject(doc); S.commitProject(pj);
+  assert.deepEqual(pj.log, [{ t: '2026-12-26T10:00:00.000Z', kind: 'warn', msg: 'hello' }]); assert.equal(pj.fitMode, 'global');
+  S.S.datasets.forEach((d, i) => {
+    ['name', 'unit', 'look'].forEach(k => assert.equal(d[k], before[i][k], k));
+    ['f', 'zr', 'zi', 'mask'].forEach(k => assert.deepEqual(all(d[k]), all(before[i][k]), k)); ['norm', 'read', 'p', 'fit', 'notes'].forEach(k => assert.deepEqual(d[k], before[i][k], k));
+  });
+  const [x, y, z] = S.S.datasets;
+  assert.deepEqual(all(x.sr), [1, NaN, 3]); assert.equal(x.p.R1, 0.1 + 0.2); assert.equal(x.mem.W1[0], 77); assert.equal(y.fit.C1, false); assert.equal(x.norm.A, 2);
+  assert.deepEqual(x.stats.globalIds, [x.id, y.id]); assert.equal(x.stats.se.R1, 0.2); assert(Number.isNaN(x.stats.r2)); assert.equal(z.stats, null);
+  assert.deepEqual(S.selected().map(d => d.name), ['second', 'third']); assert.equal(S.first().name, 'third'); assert.equal(S.S.simCount, 4);
+  assert.equal(S.S.model.limits.R1.min, 0.5); assert.deepEqual(S.S.model.limits.R1, { min: 0.5, max: 1e10, unit: L }); assert.equal(S.S.model.limits.R2.unit, undefined); assert.equal(S.S.model.shared.R2, false); assert.equal(S.S.settings.weight, 'mod');
+  assert.equal(S.readName(x), 'mΩ'); assert.equal(S.unitNote(z), 'Z in Ω·cm; the file names no usable unit, so the values were read as Ω·cm');
+});
+test('a project without a part that Save project always writes is refused, with the name of the part: no start value stands in for it', () => {
+  reset([src({ name: 'first' }), src({ name: 'second' })]);
+  const without = fn => { const d = save(); fn(d); return () => S.prepareProject(d); };
+  ['settings', 'elements', 'model', 'datasets'].forEach(k => assert.throws(without(d => { delete d[k]; }), new RegExp('^Error: invalid project: the part "' + k + '" is missing$')));
+  ['cdc', 'limits', 'shared'].forEach(k => assert.throws(without(d => { delete d.model[k]; }), new RegExp('^Error: invalid project: model: the part "' + k + '" is missing$')));
+  ['name', 'norm', 'read', 'sr', 'si', 'p', 'fit', 'stats'].forEach(k => assert.throws(without(d => { delete d.datasets[1][k]; }), new RegExp('^Error: invalid project: dataset 2: the part "' + k + '" is missing$')));
+  assert.throws(without(d => { delete d.datasets[1].mask; }), /^Error: invalid project: dataset 2: mask is missing$/);
+  assert.throws(without(d => { delete d.datasets[0].p.R2; }), /^Error: invalid project: dataset 1: the value of R2 is missing$/); assert.throws(without(d => { delete d.datasets[0].fit.C1; }), /^Error: invalid project: dataset 1: the fit flag of C1 is missing$/);
+  assert.throws(without(d => { delete d.model.limits.R1; }), /^Error: invalid project: the limits of R1 are missing$/);
+  [d => { delete d.model.shared.R1; }, d => { d.model.shared.R1 = 'yes'; }].forEach(fn => assert.throws(without(fn), /^Error: invalid project: the shared flag of R1 is missing or not true or false$/));
+  // what only helps to go on where one stopped may be missing
+  assert.doesNotThrow(without(d => { ['fitMode', 'selected', 'shown', 'simulated', 'globalFits', 'log', 'program', 'saved'].forEach(k => { delete d[k]; }); d.datasets.forEach(r => { delete r.notes; delete r.mem; delete r.look; }); }));
+  // no circuit, no datasets: a project all the same
+  S.clearAll(); S.setModel(null, { quiet: true }); const pj = S.prepareProject(save()); assert.deepEqual([pj.raws.length, pj.tree, pj.left], [0, null, '']);
+});
+test('settings that cannot be used are named, those of a project and those of a settings file', () => {
+  reset([src()]); const doc = save(); assert.equal(S.prepareProject(doc).left, '');
+  doc.settings.maxIter = 'many'; doc.settings.oldSwitch = true; doc.elements = { R: [{ def: 5, min: 1e9, max: 1e10 }], C: [{ def: 1e-6 }], X: [{ def: 1 }], L: 'x' };
+  const pj = S.prepareProject(doc); assert.equal(pj.left, 'maxIter, oldSwitch, start values of R, start values of X, start values of L'); assert.equal(pj.settings.maxIter, S.defaults().maxIter); assert.deepEqual(pj.elements.C, [{ def: 1e-6 }]);
+  doc.settings = S.defaults(); doc.elements = { Q: [null, { def: 0.9 }], R: [null] }; assert.equal(S.prepareProject(doc).left, '', 'null: a parameter that was not changed');
+  doc.elements.Q[0] = 7; assert.equal(S.prepareProject(doc).left, 'start values of Q');
+  const file = () => JSON.parse(W.settingsJSON(Object.assign({}, S.S.settings, { maxIter: 321, simStart: 5 }), { Q: [{ def: 2e-6 }, { def: 0.9, fit: false }] }));
+  const got = S.prepareSettings(file()); assert.deepEqual([got.left, got.settings.maxIter, got.settings.simStart, got.elements.Q[1].fit], ['', 321, 5, false]);
+  const odd = file(); Object.keys(odd.settings).forEach(k => { odd.settings['x' + k] = 1; }); assert.match(S.prepareSettings(odd).left, /^(x\w+, ){7}x\w+ and \d+ more$/);
+  const no = (fn, rx) => { const d = file(); fn(d); assert.throws(() => S.prepareSettings(d), rx); };
+  no(d => { d.version = 9; }, /^Error: it has the settings version 9, and this program reads version 1\. Load it in the version that saved it$/); no(d => { d.units.f = 'kHz'; }, /^Error: the unit of the frequencies \(units\.f\) is not Hz$/);
+  no(d => { delete d.settings; }, /^Error: the part "settings" is missing/); no(d => { delete d.elements; }, /^Error: the part "elements" is missing, so the file is incomplete or damaged\. Save the settings again$/); no(d => { d.format = 'x'; }, /^Error: this is not a file written by Save settings$/);
+  assert.throws(() => S.prepareSettings(save()), /^Error: this is a project, not a file of settings\. Open it with File, Open project$/); [null, 5, []].forEach(x => assert.throws(() => S.prepareSettings(x), /not a file written by Save settings/));
+  assert.doesNotThrow(() => { const d = file(); delete d.units; S.prepareSettings(d); }, 'without units, f is in Hz');
+});
+test('the lines of the Log come back whole from a project', () => {
+  reset([src()]); const files = Array.from({ length: 120 }, (_, k) => 'cell_A_temperature_' + (600 + k) + 'C_bias_0.0V.txt').join(', '), at = '2026-12-26T10:00:00.000Z';
+  const back = S.prepareProject(save({ log: [{ t: at, kind: 'warn', msg: files }, { t: at, kind: 'warn', msg: 'x'.repeat(100001) }] })).log; assert.equal(back[0].msg, files); assert.equal(back[1].msg, 'x'.repeat(100000) + ' …');
+});
+test('the settings file names its units, and is recognised as one', () => {
+  const text = W.settingsJSON(S.S.settings, { R: [{ def: 0.02 }] }), doc = JSON.parse(text), elements = 'plain numbers, used in the unit of Z of each dataset: R in Ohm, Ohm.cm2 or Ohm.cm';
+  assert.deepEqual(doc.units, { f: 'Hz', elements }); assert.equal(save().units.elements, elements); assert.equal(doc.settings.simStart, S.S.settings.simStart); assert.deepEqual(doc.elements, { R: [{ def: 0.02 }] });
+  assert.throws(() => R.autoRead(text, 'yappari_settings.json', []), /settings/);
+});
+test('the unit of χ² after a fit', () => {
+  const [a] = reset([src()]), of = (weight, unit) => { a.unit = unit; a.stats = { ok: true, chi2w: 1, weight }; return S.chiUnit(a); };
+  assert.deepEqual([of('mod2', A), of('sigma', A), of('mod', O), of('mod', A), of('unit', O), of('unit', A), of('unit', L)], ['', '', ' Ω', ' Ω·cm²', ' Ω²', ' (Ω·cm²)²', ' (Ω·cm)²']); a.stats = null; assert.equal(S.chiUnit(a), '');
+});
+test('a project without the unit of Z, or with units that make no sense, is refused', () => {
+  reset([src({ given: { f: 'Hz', z: 'kΩ', phase: '' }, scale: [1e3, 1e3] })]);
+  const change = fn => { const d = save(); fn(d, d.datasets[0]); return () => S.prepareProject(d); };
+  assert.doesNotThrow(change(() => {}));
+  [[d => { d.version = 1; }, /saved by an older version of the program and names no units, so it cannot be opened\. Open it in that version \(What a project holds, in Help, tells where to find it\), select all datasets, save them with Data, Save data of selected, and read that file here\. Then set the unit in Data, Normalize where it is not Ω/], [d => { delete d.version; }, /older version/],
+   [d => { d.version = 3; }, /saved by a newer version of the program \(project version 3; this one reads version 2\)\. Open it with that version/], [d => { d.format = 'x'; }, /not a Yappari JS project/], [d => { delete d.units; }, /units\.f/], [d => { d.units.f = 'kHz'; }, /units\.f/], [d => { d.model.limits.R1.Z_unit = 'kOhm'; }, /limits of R1: the unit of Z \(Z_unit\) is not Ohm, Ohm\.cm2 or Ohm\.cm/], [d => { d.model.limits = [1]; }, /limits or shared flags/], [d => { d.model.limits.R1.max = null; }, /limits of R1: min and max must be numbers, min below max/], [d => { d.model.limits.R1 = { min: 5, max: 2 }; }, /min below max/], [d => { d.format = 'yappari-js-settings'; }, /this is a file of settings, not a project\. Open it with Load settings, in Settings/],
+   [(d, r) => { delete r.unit; }, /dataset 1: the unit of Z is missing/], [(d, r) => { r.unit = 'kOhm'; }, /the unit of Z is not Ohm, Ohm\.cm2 or Ohm\.cm/], [(d, r) => { r.unit = 'Ω'; }, /the unit of Z is not/],
+   [(d, r) => { r.norm = { type: 'area', k: 2, A: 2 }; }, /dataset 1: the type, factor, area and length of its normalization do not agree with each other or with the unit of Z/], [(d, r) => { r.unit = 'Ohm.cm2'; r.norm = { type: 'area', k: 3, A: 2 }; }, /normalization/], [(d, r) => { r.norm = { type: 'factor', k: 0 }; }, /normalization/], [(d, r) => { r.norm = 'x'; }, /normalization/],
+   [(d, r) => { r.read = 'kOhm'; }, /dataset 1: the unit of the values read \(read\) is not a unit of impedance, or its factors are not two positive numbers/], [(d, r) => { r.read.unit = 'V'; }, /the unit of the values read/], [(d, r) => { r.read.k = [1000]; }, /the unit of the values read/], [(d, r) => { r.read.k = [1000, 0]; }, /the unit of the values read/], [(d, r) => { r.read.k = [1000, null]; }, /the unit of the values read/], [(d, r) => { r.read.from = 'me'; }, /where the unit of the values read comes from \(read\.from\) is not "definition" or "format"/]
+  ].forEach(([fn, rx]) => assert.throws(change(fn), rx));
+  assert.equal(S.prepareProject(save()).raws[0].read.unit, 'kΩ');
+  const two = change((d, r) => { r.read = { unit: 'kOhm and Ohm', k: [1000, 1], hand: false }; })(); assert.equal(two.raws[0].read.unit, 'kΩ and Ω');
+});
+
+test('where the unit comes from: the file, its format or a definition, also after a project', () => {
+  const zfile = 'ZPLOT2 ASCII\nEnd Comments\n1000 5 0 0 10 -5\n100 5 0 1 20 -8\n', labone = 'chunk;timestamp;size;fieldname;;\n0;1;2;frequency;1000;100\n0;1;2;realz;10;20\n0;1;2;imagz;-5;-8\n';
+  const list = reset([R.autoRead('f (Hz),Zr (Ohm),Zi (Ohm)\n' + rows, 'x.txt', []), R.autoRead('f (Hz),Zr (kOhm),Zi (kOhm)\n' + rows, 'x.txt', []), R.autoRead(zfile, 'x.z', []), R.autoRead(labone, 'x.csv', []), by({})(rows), by({ impedance_unit: 'kOhm' })(rows)].map(d => d[0]));
+  const notes = ['Z in Ω; as named in the file', 'Z in Ω; read from kΩ', 'Z in Ω; fixed by the format of the file', 'Z in Ω; fixed by the format of the file', 'Z in Ω; as the definition says', 'Z in Ω; read from kΩ, the unit of the definition'];
+  assert.deepEqual(list.map(S.unitNote), notes);
+  S.commitProject(S.prepareProject(save())); assert.deepEqual(S.S.datasets.map(S.unitNote), notes);
+  S.normalize(S.S.datasets[4], null, U.parse('mOhm')); assert.equal(S.unitNote(S.S.datasets[4]), 'Z in Ω; unit set by hand, the values read are in mΩ'); assert.equal(S.S.datasets[4].read.from, undefined);
+});
+
+// ---------------------------------------------------------------- 6. the unit of the values read, set by hand (Data, Normalize)
+test('a unit set by hand always refers to the numbers of the file', () => {
+  const [ds] = reset(R.autoRead('freq,Zr,Zi\n' + rows, 'x.txt', [])), p0 = { ...ds.p }, by = (u, norm) => S.normalize(ds, norm || null, u && U.parse(u));
+  const is = (k, unit, note) => { close(ds.zr[0], 10 * k, 'Zr'); close(ds.zi[1], -8 * k, 'Zi'); close(ds.p.R1, p0.R1 * k, 'R1'); close(ds.p.C1, p0.C1 / k, 'C1'); assert.equal(ds.unit, unit); assert.equal(S.unitNote(ds), note); };
+  is(1, O, 'Z in Ω; the file names no usable unit, so the values were read as Ω'); assert.equal(S.readName(ds), O);
+  by('kOhm'); is(1e3, O, 'Z in Ω; unit set by hand, the values read are in kΩ');
+  by('kOhm'); is(1e3, O, 'Z in Ω; unit set by hand, the values read are in kΩ');                 // twice the same
+  by('mOhm cm2'); is(1e-3, A, 'Z in Ω·cm²; unit set by hand, the values read are in mΩ·cm²'); assert.equal(S.readName(ds), 'mΩ·cm²');
+  assert.throws(() => by('mOhm cm2', { type: 'area', k: 2, A: 2 }), /an area or a length applies to values in Ω, and those of x_0 are in Ω·cm²/); is(1e-3, A, 'Z in Ω·cm²; unit set by hand, the values read are in mΩ·cm²');
+  by('kOhm', { type: 'area', k: 2, A: 2 }); is(2e3, A, 'Z in Ω·cm²; normalized: Z × A with A = 2 cm² (Ω·cm²); unit set by hand, the values read are in kΩ');
+  by(null, { type: 'resist', k: 20, A: 2, L: 0.1 }); is(2e4, L, 'Z in Ω·cm; normalized: Z × A / L with A = 2 cm², L = 0.1 cm (Ω·cm); unit set by hand, the values read are in kΩ');
+  by('Ohm'); is(1, O, 'Z in Ω; unit set by hand, the values read are in Ω');
+});
+test('a wrong unit in the headings can be corrected', () => {
+  const [ds] = reset(R.autoRead('freq (Hz),Zr (kOhm cm2),Zi (kOhm cm2)\n' + rows, 'x.txt', []));
+  close(ds.zr[0], 1e4, 'as read'); assert.equal(S.readName(ds), 'kΩ·cm²'); assert.equal(S.unitNote(ds), 'Z in Ω·cm²; read from kΩ·cm²');
+  S.normalize(ds, null, U.parse('Ohm')); close(ds.zr[0], 10, 'as Ω'); assert.equal(ds.unit, O);
+});
+test('Zr and Zi read in two units, then set to one', () => {
+  const [ds] = reset(R.autoRead('freq (Hz),Zr (kOhm),Zi (Ohm)\n' + rows, 'x.txt', []));
+  assert.equal(S.readName(ds), 'kΩ and Ω'); assert.deepEqual(ds.read.k, [1e3, 1]); close(ds.zr[0], 1e4, 'Zr'); close(ds.zi[0], -5, 'Zi');
+  ds.stats = { ok: true, chi2w: 1, chi2red: 1, weight: 'unit' }; ds.sr = Float64Array.from([1, 1]); ds.si = Float64Array.from([1, 1]);
+  assert.deepEqual(S.factors(ds, null, U.parse('Ohm')), [1e-3, 1]);
+  S.normalize(ds, null, U.parse('Ohm')); close(ds.zr[0], 10, 'Zr'); close(ds.zi[0], -5, 'Zi'); close(ds.sr[0], 1e-3, 'σ of Zr'); close(ds.si[0], 1, 'σ of Zi'); assert.equal(ds.stats, null);
+});
+test('a normalized file of Save data: the unit named is that after the normalization', () => {
+  const [ds] = reset(R.autoRead(W.dataText([made(A, area)], { sep: 'tab', dec: '.' }, null), 'x.txt', []));
+  assert.equal(ds.unit, A); assert.equal(S.readName(ds), O); assert.equal(S.unitNote(ds), 'Z in Ω·cm²; normalized: Z × A with A = 2 cm² (Ω·cm²); as named in the file');
+  S.normalize(ds, null); assert.equal(ds.unit, O); close(ds.zr[0], 5, 'back in Ω'); assert.equal(S.unitNote(ds), 'Z in Ω; the file gives it normalized, in Ω·cm²');
+  S.normalize(ds, null, U.parse('kOhm')); close(ds.zr[0], 5e3, 'kΩ');
+});
+test('statistics follow the unit', () => {
+  [['unit', 1e6], ['mod', 1e3], ['mod2', 1]].forEach(([w, c]) => {
+    const [ds] = reset([src()]); ds.stats = { ok: true, chi2w: 2, chi2red: 3, weight: w };
+    S.normalize(ds, null, U.parse('kOhm')); close(ds.stats.chi2w, 2 * c, w); close(ds.stats.chi2red, 3 * c, w);
+  });
+});
+test('a limit keeps the unit of Z for which the user set it', () => {
+  const [a, b] = reset([src(), src({ unit: A })]), told = (list, isFit) => S.foreignLimits(list, isFit).map(x => x.names.join() + ' set for ' + x.unit + ', used for ' + x.others.map(d => d.unit).join());
+  assert.deepEqual(told([a, b]), [], 'limits never changed');
+  S.selectIds([a.id]); S.setLimit('R1', 'max', 50); S.selectIds([b.id]); S.setLimit('C1', 'max', 0.5); S.setLimit('C1', 'min', 1e-12);
+  assert.deepEqual(S.S.model.limits, { R1: { min: 1e-7, max: 50, unit: O }, R2: { min: 1e-7, max: 1e10 }, C1: { min: 1e-12, max: 0.5, unit: A } });
+  assert.deepEqual(told([a]), ['C1 set for Ω·cm², used for Ω']); assert.deepEqual(told([b]), ['R1 set for Ω, used for Ω·cm²']); assert.deepEqual(told([a, b]), ['R1 set for Ω, used for Ω·cm²', 'C1 set for Ω·cm², used for Ω']);
+  assert.deepEqual(told([a, b], (d, n) => n !== 'R1'), ['C1 set for Ω·cm², used for Ω'], 'R1 held fixed'); S.setFit('C1', false, [a]); assert.deepEqual(told([a, b]), ['R1 set for Ω, used for Ω·cm²'], 'C1 is fitted only in b');
+  // the unit goes with the limit: into the browser and back, to another circuit, into a project and back
+  const kept = JSON.parse(JSON.stringify(S.S.model.limits)); S.setModel(Y.circuit.parse('R(RC)W'), { quiet: true }); assert.deepEqual([S.S.model.limits.R1, S.S.model.limits.C1], [kept.R1, kept.C1]);
+  S.setModel(Y.circuit.parse('R(RC)'), { quiet: true }); const doc = save(); reset(); assert.equal(S.S.model.limits.R1.unit, undefined); S.commitProject(S.prepareProject(doc)); assert.deepEqual(S.S.model.limits, kept);
+  // n has no unit, so its limits are the same for every unit of Z
+  S.setModel(Y.circuit.parse('R(RQ)'), { quiet: true }); S.setLimit('Q1_n', 'min', 0.6); assert.equal(S.S.model.limits.Q1_n.unit, undefined);
+});
+test('the unit in which a limit is shown', () => {
+  const [a, b] = reset([src({ unit: A }), src({ unit: A })]); S.selectIds([]); assert.equal(S.limitUnit('R1'), A, 'none selected, all in one unit');
+  S.setLimit('R1', 'max', 20); assert.equal(S.S.model.limits.R1.unit, A); const list = S.addDatasets([src()], { select: false }); assert.equal(S.limitUnit('R1'), A, 'different units: the one it was set for'); assert.equal(S.limitUnit('R2'), O, 'never set');
+  S.selectIds([list[0].id]); assert.equal(S.limitUnit('R1'), O, 'that of the dataset shown'); S.clearAll(); assert.equal(S.limitUnit('R1'), A, 'no dataset: the one it was set for'); assert.equal(S.limitUnit('R2'), O);
+});
+test('limits set for the unit that Z leaves follow a conversion of every dataset; the others and the default limits stay', () => {
+  const [a] = reset([src()]); S.selectIds([a.id]); S.setLimit('R1', 'max', 50); S.S.model.limits.C1 = { min: 1e-9, max: 1, unit: L };
+  assert.deepEqual(S.scaleLimits(2, A, [O]), ['R1']); const want = { R1: { min: 2e-7, max: 100, unit: A }, R2: { min: 1e-7, max: 1e10 }, C1: { min: 1e-9, max: 1, unit: L } };
+  assert.deepEqual(S.S.model.limits, want);
+  // the unit stays (a factor, another prefix), no dataset had the unit, or the factor is of no use: nothing changes
+  [[2, A, [A]], [3, O, [O]], [NaN, O, [A]], [0, O, [A]]].forEach(x => { assert.deepEqual(S.scaleLimits(...x), []); assert.deepEqual(S.S.model.limits, want); });
+  // F ÷ r
+  S.S.model.limits.C1 = { min: 1e-9, max: 1, unit: A }; assert.deepEqual(S.scaleLimits(0.5, O, [A, O]), ['R1', 'C1']);
+  assert.deepEqual(S.S.model.limits, { R1: { min: 1e-7, max: 50, unit: O }, R2: { min: 1e-7, max: 1e10 }, C1: { min: 2e-9, max: 2, unit: O } });
+  assert.deepEqual(S.foreignLimits(reset([src()])), []);
+});
+test('limits kept by the browser: those of an earlier version name no unit and are not used', () => {
+  const had = globalThis.localStorage, kept = {}; globalThis.localStorage = { getItem: k => k in kept ? kept[k] : null, setItem: (k, v) => { kept[k] = String(v); }, removeItem: k => { delete kept[k]; } };
+  try {
+    const [a] = reset([src()]); S.selectIds([a.id]); S.setLimit('R1', 'max', 50); S.setShared('R2', false);
+    const key = Object.keys(kept).find(k => /model$/.test(k)), now = JSON.parse(kept[key]), start = m => { kept[key] = JSON.stringify(m); S.clearAll(); S.setModel(null, { quiet: true }); kept[key] = JSON.stringify(m); return S.restore(); };
+    assert.equal(now.version, 2); assert.deepEqual(now.limits.R1, { min: 1e-7, max: 50, unit: O });
+    assert.equal(start(now), ''); assert.deepEqual(S.S.model.limits.R1, { min: 1e-7, max: 50, unit: O }); assert.equal(S.S.model.shared.R2, false);
+    // limits of 1.77 or before: they drifted with every normalization of every start
+    const old = { cdc: now.cdc, limits: { R1: { min: 7e-10, max: 0.44 }, R2: { min: 1e-7, max: 1e10 }, C1: { min: 1e-14, max: 1e5 } }, shared: now.shared }, told = start(old);
+    assert.match(told, /^The parameter limits that this browser kept were set with an earlier version of the program and name no unit of Z, so the default limits are used\. Set yours again in Settings\.$/);
+    assert.deepEqual(S.S.model.limits, { R1: { min: 1e-7, max: 1e10 }, R2: { min: 1e-7, max: 1e10 }, C1: { min: 1e-14, max: 1e5 } }); assert.equal(S.S.model.shared.R2, false); assert.equal(JSON.parse(kept[key]).version, 2);
+    // nothing to tell when they were the default ones, are missing or are of no use
+    old.limits.R1 = { min: 1e-7, max: 1e10 }; assert.equal(start(old), ''); [undefined, null, 7, 'x', [1], { R1: null }, { R1: { min: 'a', max: 3 } }].forEach(l => { assert.equal(start({ cdc: now.cdc, limits: l, version: 2 }), ''); assert.equal(start({ cdc: now.cdc, limits: l }), ''); assert.equal(S.S.model.limits.R1.max, 1e10); });
+    assert.equal(start({ cdc: '((', limits: old.limits }), ''); assert.equal(start(null), '');
+  } finally { globalThis.localStorage = had; S.setModel(Y.circuit.parse('R(RC)'), { limits: {}, shared: {}, quiet: true }); }
+});
+test('the colour and the marker of a dataset are its own also after a project was opened', () => {
+  reset(['a', 'b', 'c'].map(name => src({ name }))); S.S.datasets.forEach((d, i) => { d.look = 40 + i; }); const doc = save(), looks = () => S.S.datasets.map(d => d.look);
+  S.S.nextId = 1; S.commitProject(S.prepareProject(doc)); assert.deepEqual(looks(), [40, 41, 42]); S.addDatasets([src(), src()]); assert.equal(new Set(looks()).size, 5, 'looks ' + looks());
+  doc.datasets[0].look = 9007199254740991; S.commitProject(S.prepareProject(doc)); S.addDatasets([src(), src()]); assert.equal(new Set(S.S.datasets.map(d => d.id)).size, 5); assert.equal(new Set(looks()).size, 5, 'looks ' + looks());
+});
+test('the scale of Z changes with the unit, the normalization and the unit of the values read', () => {
+  const [d] = reset([src()]), seen = new Set(), key = () => { const n = seen.size; seen.add(S.scaleKey(d)); return seen.size > n; };
+  assert(key()); d.mask[0] = 1; d.name = 'x'; assert(!key()); S.normalize(d, { type: 'factor', k: 2 }); assert(key()); S.normalize(d, { type: 'area', k: 2, A: 2 }); assert(key()); S.normalize(d, null, U.parse('kOhm')); assert(key()); S.normalize(d, null, U.parse('mOhm')); assert(key());
+});
+
+test('a line of units between spaces: K is kelvin beside Hz, and the sign of a comment is no field', () => {
+  const read = (heads, units, first) => R.autoRead([heads, units].concat([1e5, 1e4, 1e3].map((f, i) => (first || []).concat(f, i + 1, -i - 1).join(' '))).join('\n') + '\n', 'x.txt', []);
+  const is = (d, f, zr, unit, what) => { close(d[0].f[0], f, what); close(d[0].zr[0], zr, what); assert.equal(d[0].unit, unit, what); assert.deepEqual(d.warnings, [], what); };
+  is(read('# T freq Zr Zi', '# K Hz Ω cm² Ω cm²', [298]), 1e5, 1, A, '# K Hz');
+  is(read('T freq Zr Zi', 'K Hz Ohm cm2 Ohm cm2', [298]), 1e5, 1, A, 'K Hz');
+  is(read('T freq Zr Zi', 'K k Hz Ohm Ohm', [298]), 1e8, 1, O, 'K k Hz');
+  is(read('freq Zr Zi', 'Hz m Ohm m Ohm'), 1e5, 1e-3, O, 'm Ohm');
+  is(read('freq Zr Zi', 'k Hz k Ohm cm2 k Ohm cm2'), 1e8, 1e3, A, 'k Hz k Ohm cm2');
+  is(read('RH freq Zr Zi', '% kHz Ohm Ohm', [50]), 1e8, 1, O, '% kHz');
+  is(read('Pt freq Zr Zi', '# kHz Ohm Ohm', [7]), 1e8, 1, O, '# kHz under Pt'); is(read('Pt T freq Zr Zi', '# K kHz Ohm Ohm', [7, 298]), 1e8, 1, O, '# K kHz under Pt');
+  is(read('RH freq Zr Zi', '% kHz Ohm cm2 Ohm cm2', [50]), 1e8, 1, A, '% kHz, cm2');
+});
+
+// ---------------------------------------------------------------- 7. the manual (help.html, "Units") says what the program does
+const manual = fs.readFileSync(path.join(__dirname, '..', 'help.html'), 'utf8').replace(/\r/g, '');
+const plainText = h => h.replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+const between = (from, to) => { const i = manual.indexOf(from), j = manual.indexOf(to, i); assert(i >= 0 && j > i, 'not in the manual: ' + from); return manual.slice(i, j); };
+const codes = h => Array.from(h.matchAll(/<code>(.*?)<\/code>/g), m => plainText(m[1]));
+const cells = (id) => Array.from(between('<table id="' + id + '"', '</table>').matchAll(/<tr>(<td.*?)<\/tr>/g), m => m[1].split(/<td[^>]*>/).slice(1).map(c => c.replace(/<\/td>.*$/, '')));
+const messages = cells('unit-message-table').map(c => { const text = plainText(c[0]); return { text, rx: new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[“”]/g, '"').replace('a unit of impedance', 'a unit of (impedance|frequency|phase|voltage|current)').replace(/…/g, '.+?'), 'i') }; });
+test('manual: every message of the table exists', () => {
+  assert(messages.length > 30, 'rows: ' + messages.length);
+  // these are said by the program, not by the readers; section 8 and the browser test run them
+  const source = f => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), commands = source('ui/commands.js'), KEPT = 'The parameter limits that this browser kept were set with an earlier version of the program and name no unit of Z, so the default limits are used.';
+  assert(source('state.js').includes(KEPT)); assert(source('ui/params_panel.js').includes("' were set for Z in '"));
+  messages.splice(messages.findIndex(m => m.text === KEPT), 1);
+  // the refusals of a project (readFiles writes their first letter as a capital)
+  reset([src()]);
+  [['It was saved by an older version of the program and names no units, so it cannot be opened.', d => { d.version = 1; }], ['Invalid project: dataset …: the unit of Z is missing.', d => { delete d.datasets[0].unit; }]].forEach(([row, spoil]) => {
+    const i = messages.findIndex(m => m.text === row), doc = save(); assert(i >= 0, 'not in the table: ' + row); spoil(doc);
+    assert.throws(() => S.prepareProject(doc), e => messages[i].rx.test(e.message + '.')); messages.splice(i, 1);
+  });
+  [['The phase names no unit and was read in degrees.', ' The phase names no unit and was read in degrees'], ['The phase was read in radians, as LabOne writes it.', ' The phase was read in radians, as LabOne writes it'], ['The limits of … were not converted, as not every dataset changed to the same unit by the same factor.', ' were not converted, as not every dataset changed to the same unit by the same factor.'], ['Z read as Ω, as the file names no usable unit for it.', 'the file names no usable unit'], ['The datasets now have different units of Z: ….', 'The datasets now have different units of Z: '], ['The limits of … were set for Z in ….', ' were set for Z in ']].forEach(([row, source]) => {
+    const i = messages.findIndex(m => m.text === row); assert(i >= 0, 'not in the table: ' + row); messages.splice(i, 1); assert(commands.includes(source), 'not in commands.js: ' + source);
+  });
+  assert.deepEqual(messages.filter(m => !Array.from(said).some(s => m.rx.test(s))).map(m => m.text), []);
+});
+test('manual: every message of the readers about units is in the table', () => {
+  // these say nothing about units: rows left out, files that hold no spectrum, faults of a definition
+  const other = /^Skipped \d+ invalid row|^Left out \d+ dataset|^Matching definitions failed|no rows with three numbers|no column header with frequency|was written by Save parameters|this file is a project|is missing|every dataset in the file is empty|hold no usable rows|no column headed|not a Save data file|no valid data rows|has no (measured|values)|no dataset start found|^Unsupported|no <Segment>|not an MFLI csv|no sweep with|no Gamry ZCURVE|no usable Gamry|holds no impedance|expected an EC-Lab|number of header lines|no numeric data block|holds settings|is an Excel workbook|not recognised\. No rows/;
+  assert.deepEqual(Array.from(said).filter(s => !other.test(s) && !messages.some(m => m.rx.test(s))), []);
+});
+test('manual: the table of units', () => {
+  const rowsOf = cells('unit-table'), q = { impedance: 'z', 'impedance × area': 'z', resistivity: 'z', frequency: 'f', 'angular frequency': 'w', phase: 'phase' };
+  assert.deepEqual(rowsOf.map(r => plainText(r[0])), Object.keys(q));
+  rowsOf.forEach(r => {
+    const what = plainText(r[0]), to = plainText(r[2]);
+    codes(r[1]).forEach(s => {
+      const u = U.parse(s); assert(u, 'not read: ' + s);
+      if (what === 'angular frequency' && s === '1/s') { assert(u.perSecond); return; }                    // ω only by the name of the column
+      assert.equal(u.q, q[what], s);
+      if (u.q === 'z') { assert(to.startsWith(u.unit + (to.length > u.unit.length ? ' ' : '')), s + ' gives ' + u.unit + ', the manual says ' + to); close(u.k, { 'Ohm.m2': 1e4, 'Ω·m': 100, 'Ohm-m': 100 }[s] || 1, s); }
+    });
+  });
+  const k = (s, unit, v) => { const u = U.parse(s); assert.equal(u.unit, unit, s); close(u.k, v, s); };
+  k('Ohm.m2', A, 1e4); k('Ohm.mm2', A, 0.01); k('Ohm.m', L, 100); k('Ohm.mm', L, 0.1); k('MOHM', O, 1e6); assert(U.parse('MOHM').anyCase); close(U.parse('mhz').k, 1e-3, 'mhz'); assert(U.parse('mhz').anyCase);
+  const prefixed = codes(between('<p><b>Prefixes</b>', '</p>')); assert(prefixed.length >= 9); prefixed.forEach(s => assert(U.parse(s), 'not read: ' + s));
+  const not = codes(between('<p><b>Units that are not used.</b>', '</p>')); assert.equal(not.length, 9);
+  not.slice(0, 6).forEach(s => { const d = R.autoRead('freq (Hz),Zr (' + s + '),Zi (' + s + ')\n' + rows, 'x.txt', []); assert.equal(d[0].unit, O, s); close(d[0].zr[0], 10, s); assert(d.warnings.some(w => /so it was not used/.test(w)), s + ': ' + d.warnings); });
+  not.slice(6).forEach(s => { const d = R.autoRead('freq (Hz),' + s + ',' + s.replace('Zr', 'Zi') + '\n' + rows, 'x.txt', []); assert.equal(d[0].unit, O, s); close(d[0].zr[0], 10, s); assert(d.warnings.some(w => /seems to give a factor|so it was not used/.test(w)), s + ': ' + d.warnings); });
+});
+test('manual: the ways to write a unit in a heading', () => {
+  const ways = codes(between('<p>In the <b>column headings</b>', '</p>')); assert.equal(ways.length, 10);
+  ways.forEach(s => {
+    const d = R.autoRead(['freq/Hz', s, s.replace('Zr', 'Zi').replace('z_re', 'z_im')].join('\t') + '\n' + tab(rows), 'x.txt', []);
+    close(d[0].zr[0], 1e4, s); close(d[0].zi[0], -5e3, s); assert.equal(d[0].unit, / cm2$/.test(s) ? A : O, s); assert.deepEqual(d.warnings, [], s);
+  });
+});
+test('manual: the columns of a table, and the spelling Omega', () => {
+  // the headings that the manual names, beside f, Zr and Zi, which must read as without them
+  const list = between('<h3 id="columns">', '</ul>'), item = name => { const m = new RegExp('<li><b>' + name + '</b>(.*?)</li>').exec(list); assert(m, 'not in the manual: ' + name); return codes(m[1]); };
+  const one = (heads, row, n) => R.autoRead([heads.join('\t')].concat([1000, 100, 10].slice(0, n || 3).map((f, i) => [f, i + 1, -i - 1].concat(row).join('\t'))).join('\n') + '\n', 'x.txt', []);
+  item('−Zi').forEach(s => { const d = one(['f/Hz', /^[Xx]/.test(s) ? 'Zr' : 'Zr/Ohm', s], []), told = /^[Xx]/.test(s); assert.equal(d[0].zi[0], told ? -1 : 1, s); assert.equal(d.warnings.some(w => /may have begun with a minus sign/.test(w)), told, s); });
+  const by = { '2*sigma_Zr': 2, 'Zr (2 SD)': 2, '3σ Zr': 3 }, sig = item('Standard deviations'); assert.equal(sig.length, 8);
+  sig.forEach(s => {
+    const zi = /Zi/.test(s), d = one(['f/Hz', 'Zr/Ohm', 'Zi/Ohm', s], [0.6]), v = zi ? d[0].si : d[0].sr;
+    if (s === 'sigma_re_S_m') { assert(!d[0].sr && !d[0].si, s); return; }
+    assert(v, s); close(v[0], 0.6 / (by[s] || 1), s);
+  });
+  ['deviation', 'error', 'residual', 'sigma_Zr (%)', ''].forEach(s => { const d = one(['f/Hz', 'Zr/Ohm', 'Zi/Ohm', s], [0.6]); assert.equal(d[0].zr[1], 2, s); assert(!d[0].sr, s); });
+  const front = R.autoRead('\tf/Hz\tZr/Ohm\tZi/Ohm\n0\t1000\t1\t-1\n1\t100\t2\t-2\n2\t10\t3\t-3\n', 'x.txt', []); assert.equal(front[0].f[0], 1000); assert.equal(front[0].zi[2], -3);
+  // the word Omega, and Ω·cm² in other languages
+  [['kOmega cm2', 1e3, A], ['Omega', 1, O], ['Ohm qcm', 1, A], ['Ohm cmsq', 1, A], ['Ohm cm carré', 1, A]].forEach(([u, k, unit]) => {
+    const d = R.autoRead(['f/Hz', 'Zr (' + u + ')', 'Zi (' + u + ')'].join('\t') + '\n' + tab(rows), 'x.txt', []); close(d[0].zr[0], 10 * k, u); assert.equal(d[0].unit, unit, u); assert.deepEqual(d.warnings, [], u);
+  });
+});
+test('manual: names of several words need two spaces between the headings', () => {
+  assert(manual.includes('With two spaces or more between the headings, their names may have several words.'));
+  const read = gap => R.autoRead(['Frequency (Hz)', 'Z real (kOhm)', 'Z imag (kOhm)'].join(gap) + '\n1000 1 -1\n100 2 -2\n', 'x.txt', []);
+  assert.equal(read('  ')[0].zr[0], 1000); assert.deepEqual(read('  ').warnings, []); assert.equal(read(' ')[0].zr[0], 1); assert(/do not fit/.test(read(' ').warnings[0]));
+});
+test('manual: the two examples of a file give the same dataset', () => {
+  const two = Array.from(manual.matchAll(/<pre class="unit-example"><code>([\s\S]*?)<\/code><\/pre>/g), m => R.autoRead(plainText(m[1]) + '\n', 'x.txt', []));
+  assert.equal(two.length, 2); two.forEach(d => { assert.deepEqual(d.warnings, []); assert.equal(d[0].unit, A); assert.equal(d[0].f[0], 1e5); assert.equal(d[0].f.length, 2); });
+  ['f', 'zr', 'zi'].forEach(k => two[0][0][k].forEach((v, i) => close(two[1][0][k][i], v, k)));
+});
+
+// ---------------------------------------------------------------- 8. the commands: what they say of units, and what they do with them
+// js/history.js and js/ui/commands.js with a page that has only the menus. shown: the status bar; lines: the Log; ask: the answer to a dialog
+const menus = {}, lines = []; let shown = '', ask = null, asked = null, saved8 = null, framed = 0, mode = 'single', kept = [];
+globalThis.document = {
+  getElementById: () => null, querySelector: () => null,
+  querySelectorAll: q => q !== '[data-menu]' ? [] : ['file', 'data', 'analysis'].map(name => ({ getAttribute: () => name, addEventListener: (type, open) => { menus[name] = open; } }))
+};
+globalThis.requestAnimationFrame = () => 0;
+const store8 = new Map(); globalThis.localStorage = { getItem: k => store8.get(k) || null, setItem: (k, v) => store8.set(k, v) };
+let items = [];
+Y.ui = {
+  esc: String, parseNum: Number, able() {}, progress() {}, offerUndo() {}, confirm: async () => true, readText: async f => { if (f.error) throw Error(f.error); return f.text; },
+  sentence: t => { t = t.charAt(0).toUpperCase() + t.slice(1); return /[.!?…]$/.test(t) ? t : t + '.'; },
+  status: text => { shown = text; }, log: (text, kind) => { lines.push({ text, kind }); },
+  toast: (text, kind, merge, snap) => { shown = text; lines.push({ text, kind, snap: snap !== undefined ? snap : Y.history.takePending() }); },
+  prompt: async (title, fields, ok, intro) => { asked = { title, fields, intro }; return typeof ask === 'function' ? ask() : ask; }, menu: (at, list) => { items = list; },
+  logEntries: () => kept.map(e => ({ ...e })), logLoad: list => { kept = list.map(e => ({ ...e })); }, logRestore: list => { kept = list.map(e => ({ ...e })); }
+};
+Y.plots = { reframe() { framed++; }, fmtF: f => f + ' Hz', viewFor: () => null, plotted: () => S.selected(), nearestPoint: (ds, f) => all(ds.f).indexOf(f), refresh() {} };
+Y.app = { fitMode: () => mode, tab: () => 'nyq', showTab() {} }; Y.modelSearch = { why: () => '' };
+W.download = (name, text) => { saved8 = { name, text }; };
+['history', 'ui/commands'].forEach(load); Y.cmd.init();
+const C = Y.cmd, file = (name, text) => ({ name, text }), begin = () => { lines.length = 0; shown = ''; saved8 = null; framed = 0; };
+const run = async (menu, start) => { begin(); menus[menu](); const it = items.find(x => x.label && x.label.startsWith(start)); assert(it, 'no menu item ' + start); await it.act(); return it; };
+const set = async answer => { ask = answer; await run('data', 'Normalize'); return shown; };
+async function atest(name, fn) {
+  checks++;
+  try { await fn(); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + String(e.message).split('\n').join('\n     ').slice(0, 1200)); }
+}
+(async () => {
+await atest('several files read together: every message is in the Log, and the status bar says how many there are', async () => {
+  reset(); begin();
+  await C.readFiles([file('none.txt', 'some words, no table'), file('a.csv', 'freq (Hz),Zr (kOhm),Zi\n' + rows), file('b.csv', 'freq,Zr,Zi\n' + rows)], 'auto');
+  assert.deepEqual(lines.map(l => l.kind), ['ok', 'warn', 'err'], lines.map(l => l.text).join('\n'));
+  assert.match(lines[0].text, /^Read 2 datasets \(4 points\) from 2 files: a_0, b_0\. Z in Ω \(kΩ in the file\) for 1 dataset; read as Ω for 1 dataset \(b_0\), as no usable unit is named for it\. f read as Hz for 1 dataset \(b_0\), as no usable unit is named for it\./); assert(lines[0].snap, 'Restore before stands on the line of the reading');
+  assert.match(lines[1].text, /^a\.csv: /); assert.equal(lines[2].text, 'none.txt: The format was not recognised. No rows with three numbers.'); assert.equal(shown, '3 messages about this reading, see Log. The last: ' + lines[2].text);
+  begin(); await C.readFiles([file('a.csv', 'freq (Hz),Zr (Ohm),Zi (Ohm)\n' + rows)], 'auto'); assert.equal(lines.length, 1); assert.equal(shown, lines[0].text);
+  begin(); await C.readFiles(['p', 'q', 'r', 's'].map(n => file(n + '.csv', 'freq (Hz),Zr (kOhm),Zi\n' + rows)), 'auto'); assert.equal(lines.length, 2); assert(!/p\.csv/.test(lines[1].text.slice(0, 20))); assert.match(lines[1].text, /\. Files: p\.csv, q\.csv, r\.csv, s\.csv\.$/);
+  begin(); await C.readFiles([{ name: 'big.txt', error: 'The file is too large: Chrome and Edge can hold at most 512 MB of text.' }], 'auto'); assert.deepEqual(lines.map(l => [l.text, l.kind]), [['big.txt: The file is too large: Chrome and Edge can hold at most 512 MB of text.', 'err']]);
+  begin(); await C.readFiles([file('gap.csv', 'freq (Hz),Zr (Ohm),Zi (Ohm)\n' + rows + '0,1,-1\n10,x,-1\n')], 'auto'); assert(lines.some(l => l.text === 'Rows without a frequency above 0, or with a missing or non-numeric value, were skipped: gap.csv (2).'), JSON.stringify(lines));
+});
+await atest('what the message of a reading says of the units', async () => {
+  const says = async text => { reset(); begin(); await C.readFiles([file('x.csv', text)], 'auto'); return / Z .*?\.(?= Format)/.exec(lines[0].text)[0]; };
+  assert.equal(await says('freq,Zr,Zi\n' + rows), ' Z read as Ω and f as Hz, as the file names no usable unit.');
+  assert.equal(await says('freq (Hz),Zr,Zi\n' + rows), ' Z read as Ω, as the file names no usable unit for it.');
+  assert.equal(await says('freq,Zr (Ohm),Zi (Ohm)\n' + rows), ' Z in Ω. f read as Hz, as the file names no usable unit for it.');
+  assert.equal(await says('freq (kHz),Zr (mOhm cm2),Zi (mOhm cm2)\n' + rows), ' Z in Ω·cm² (mΩ·cm² in the file). f converted from kHz.');
+  reset(); begin(); await C.readFiles([file('named.csv', 'freq (Hz),Zr (Ohm),Zi (Ohm)\n' + rows)].concat(Array.from({ length: 14 }, (_, k) => file('n' + k + '.csv', 'freq,Zr,Zi\n' + rows))), 'auto');
+  assert(lines[0].text.includes(' Z in Ω for 1 dataset; read as Ω for 14 datasets (n0_0, n1_0, n2_0, n3_0, n4_0, n5_0, n6_0, n7_0, n8_0, n9_0, n10_0, n11_0 and 2 more), as no usable unit is named for it. f read as Hz for 14 datasets (n0_0,'), lines[0].text);
+  reset(); begin(); await C.readFiles(['p', 'q'].map(n => file(n + '.csv', 'freq,Zr,Zi\n' + rows)), 'auto'); assert(lines[0].text.includes(' Z read as Ω and f as Hz, as no usable unit is named.'), lines[0].text);
+  // the phase, the format, and a definition
+  assert.equal(await says('freq/Hz,|Z|/Ohm,phase/deg\n' + pRows), ' Z in Ω.');
+  assert.equal(await says('freq/Hz,|Z|/Ohm,phase\n' + pRows), ' Z in Ω. The phase names no unit and was read in degrees.');
+  assert.equal(await says('freq,|Z|,phase\n' + pRows), ' Z read as Ω, f as Hz and the phase in degrees, as the file names no usable unit.');
+  reset(); begin(); await C.readFiles([file('p.csv', 'freq,|Z|,phase\n' + pRows), file('q.csv', 'freq,Zr,Zi\n' + rows)], 'auto'); assert(lines[0].text.includes(' Z read as Ω and f as Hz, as no usable unit is named. The phase names no unit and was read in degrees for 1 dataset (p_0).'), lines[0].text);
+  assert.equal(await says('ZPLOT2 ASCII\nEnd Comments\n1000 5 0 0 10 -5\n100 5 0 1 20 -8\n'), ' Z in Ω by the format.');
+  assert.equal(await says(lab(['frequency;1000;100', 'absz;10;20', 'phasez;-0.7;-1.3'])), ' Z in Ω by the format. The phase was read in radians, as LabOne writes it.');
+  assert.equal(await says('chunk;frequency;absz;phasez\n0;1000;10;-0.7\n0;100;20;-1.3\n'), ' Z read as Ω and f as Hz, as the file names no usable unit. The phase was read in radians, as LabOne writes it.');
+  assert.equal(await says(lab(['frequency;1000;100', 'realz;10;20', 'imagz;-5;-8'])), ' Z in Ω by the format.');
+  const told = async (o, text) => { reset(); begin(); await C.readFiles([file('x.csv', text || rows)], 'custom', def(o)); return lines.map(l => l.text); };
+  assert.deepEqual(await told({}), ['Read 1 dataset (2 points) from 1 file: x. Z in Ω by the definition.']);
+  assert.deepEqual(await told({ impedance_unit: 'kOhm', frequency_unit: 'kHz' }), ['Read 1 dataset (2 points) from 1 file: x. Z in Ω (kΩ in the definition). f converted from kHz.']);
+  // one message for the skipped lines, that of the definition, before those on the units
+  assert.deepEqual(await told({}, 'f/Hz Zr/mOhm Zi/mOhm\n' + nums), ['Read 1 dataset (2 points) from 1 file: x. Z in Ω by the definition.', 'x.csv: Skipped 1 invalid row(s); first line numbers: 1.', 'x.csv: The file gives Z in mΩ, but the definition says Ω, which was used.']);
+});
+await atest('datasets with different units of Z: told when they first meet, whatever command makes them', async () => {
+  const area1 = file('area.csv', 'freq (Hz),Zr (Ohm cm2),Zi (Ohm cm2)\n' + rows), MET = ' The datasets now have different units of Z: see Units in Help.';
+  reset([src()]); begin(); await C.readFiles([area1], 'auto'); assert(lines.some(l => l.kind === 'warn' && l.text.startsWith('The datasets now have different units of Z: Ω (1), Ω·cm² (1).')), JSON.stringify(lines));
+  begin(); await C.readFiles([area1], 'auto'); assert.equal(lines.length, 1, 'only the first time');
+  reset([src({ unit: A })]); S.selectIds([]); begin(); C.simulate(); assert(shown.endsWith(', default parameters, Z in Ω.' + MET), shown); begin(); C.simulate(); assert(!shown.includes(MET));
+  reset([src({ unit: A })]); begin(); await C.demo(); assert(shown.endsWith(MET), shown); assert.equal(S.S.datasets.length, 25); S.setModel(Y.circuit.parse('R(RC)'), { limits: {}, quiet: true });
+  const list = reset([src(), src()]); S.selectIds([list[0].id]); assert((await set({ unit: '', type: 'area', A: 2 })).includes(MET), shown);
+});
+await atest('a dialog about the selected datasets acts on those it was opened for, and on nothing when a file read meanwhile selects others', async () => {
+  const GONE = 'The selected datasets changed while the dialog was open, so nothing was done. Run the command again.', late = answer => () => { S.addDatasets([src({ name: 'late' })]); return answer; };
+  const state = () => JSON.stringify(S.S.datasets.map(d => [d.name, all(d.zr), d.notes])), item = text => { for (const name of ['file', 'data', 'analysis']) { menus[name](); const it = items.find(x => x.label && x.label.startsWith(text)); if (it) return it.act(); } throw Error('no menu item ' + text); };
+  for (const [text, answer] of [['Add random noise', { pct: 5, target: 'z' }], ['Spline', { n: 10 }], ['Smooth', { side: 2, deg: 1 }], ['Save data of selected', { exp: true, sep: 'tab', decimal: 'point' }], ['Label a frequency', { f: '100' }], ['Normalize', { unit: '', type: 'factor', k: 2 }]]) {
+    const start = () => item(text);
+    const [a] = reset([src()]); S.selectIds([a.id]); begin(); const n = Y.history.count(), was = state(); ask = late(answer); await start();
+    assert.equal(shown, GONE, JSON.stringify(answer)); assert.equal(state(), JSON.stringify([['late', [10, 20, 30], []]].concat(JSON.parse(was))), 'nothing changed'); assert.equal(Y.history.count(), n); assert.equal(saved8, null);
+    reset([src()]); S.selectIds([S.S.datasets[0].id]); begin(); ask = answer; await start(); assert.notEqual(shown, GONE); assert(state() !== was || saved8, 'without another file it acts: ' + JSON.stringify(answer));
+  }
+});
+await atest('Normalize refuses numbers far beyond any real area, thickness or factor, before anything changes', async () => {
+  const [a] = reset([src()]); S.selectIds([a.id]); const n = Y.history.count();
+  for (const [answer, by] of [[{ type: 'resist', A: 1e200, L: 1e-200 }, 'Infinity'], [{ type: 'resist', A: 1e-200, L: 1e200 }, '0.0e\\+0'], [{ type: 'factor', k: 1e308 }, '1.0e\\+308'], [{ type: 'area', A: 1e-70 }, '1.0e-70']]) {
+    const text = await set({ unit: '', ...answer }); assert.match(text, new RegExp('^These numbers would multiply Z by ' + by + ', so nothing was changed\\. Check the factor, the area and the thickness\\.$'));
+    assert.deepEqual([all(a.zr), a.unit, a.norm, a.p.R1, Y.history.count()], [[10, 20, 30], O, null, 100, n]);
+  }
+  await set({ unit: '', type: 'factor', k: 1e12 }); assert.equal(a.zr[0], 1e13);
+});
+await atest('a project whose settings cannot all be used is opened, and the Log names them', async () => {
+  reset([src()]); const doc = save(); doc.settings.maxIter = 'many'; begin(); await C.readFiles([file('p.json', JSON.stringify(doc))], 'project');
+  assert.match(shown, /^Opened a project with 1 dataset/); assert(lines.some(l => l.kind === 'warn' && l.text === 'Settings of the project that were not used, as this program does not know them or their values are not valid: maxIter.'), JSON.stringify(lines));
+});
+await atest('Undo when no restore point could be kept', async () => {
+  // more than the 256 MB of restore points, without the memory for it
+  class Big extends Float64Array { get byteLength() { return 3e8; } }
+  const NO = ' cannot be undone: no restore point was kept, as the datasets take more than 256 MB.', EARLIER = ' “Restore before” in the Log goes back to an earlier state.', undoItem = () => { menus.data(); return items.find(x => x.label && x.label.startsWith('Undo')); };
+  const [a] = reset([src({ name: 'small' })]); S.selectIds([a.id]); while (Y.history.count()) Y.history.undo(); reset([src({ name: 'small' })]);
+  assert.equal(Y.history.why(), 'Nothing to undo.'); Y.history.take('reading 1 file'); const [big] = S.addDatasets([src({ name: 'big' })]); big.f = Big.from([1, 2, 3]); assert.equal(Y.history.why(), '');
+  begin(); assert.equal(Y.history.take('negate Zi'), null); assert.deepEqual(lines.map(l => l.text), ['No restore point is kept, so changes cannot be undone: the datasets take more than 256 MB. Delete those that are not needed, or work on part of them at a time.']);
+  assert.equal(Y.history.why(), 'The last change (negate Zi)' + NO + EARLIER); begin(); C.undo(); assert.equal(shown, 'The last change (negate Zi)' + NO + EARLIER); assert.equal(lines[0].kind, 'warn'); assert.equal(S.S.datasets.length, 2, 'the file read before is still there'); assert.equal(undoItem().off, shown);
+  // a deletion that is not confirmed changes nothing: Undo says what it said before
+  const asks = Y.ui.confirm; Y.ui.confirm = async () => false; S.selectIds([S.S.datasets[1].id]); await C.deleteDatasets(); assert.equal(S.S.datasets.length, 2); assert.equal(Y.history.why(), 'The last change (negate Zi)' + NO + EARLIER);
+  Y.ui.confirm = async () => true; S.selectIds([big.id]); await C.deleteDatasets(); Y.ui.confirm = asks; assert.equal(S.S.datasets.length, 1); assert.equal(Y.history.why(), 'The last change (delete datasets)' + NO + EARLIER);
+  // the next change has one again, and Undo takes back that one only
+  Y.history.take('mask'); S.S.datasets[0].mask[0] = 1; assert.equal(Y.history.why(), ''); C.undo(); assert.equal(S.S.datasets[0].mask[0], 0); assert.equal(S.S.datasets.length, 1);
+  assert.equal(Y.history.why(), 'The last change (delete datasets)' + NO + EARLIER); begin(); C.undo(); assert.equal(shown, 'The last change (delete datasets)' + NO + EARLIER); assert.equal(S.S.datasets.length, 1, 'the change before the deletion stays');
+});
+await atest('projects: any order of the keys, and a damaged file', async () => {
+  reset([src({ unit: A, name: 'mine' })]); const doc = save(), other = JSON.stringify(Object.fromEntries(Object.entries(doc).reverse())); assert(other.indexOf('yappari-js-project') > 400);
+  reset(); begin(); await C.readFiles([file('p.json', other)], 'auto'); assert.deepEqual(S.S.datasets.map(d => d.name + ' ' + d.unit), ['mine Ω·cm²']);
+  begin(); await C.readFiles([file('p.json', JSON.stringify(doc).slice(0, -40))], 'auto'); assert.deepEqual(lines.map(l => l.text), ['p.json: The project file is incomplete or damaged. Copy it again, or open an earlier one.']);
+  for (const text of ['freq/Hz,Zr/Ohm,Zi/Ohm\n1000,10,-5', 'hello', '<definition/>', '7 8']) { begin(); await C.readFiles([file('data.csv', text)], 'project'); assert.equal(shown, 'data.csv: This is not a project file. Read data files with File, Auto: detect the format.', text); }
+  for (const text of ['', ' \n', '{', '{"format":"yappari-js-project"']) { begin(); await C.readFiles([file('p.json', text)], 'project'); assert.match(shown, /incomplete or damaged/, text); }
+  begin(); await C.readFiles([file('s.json', W.settingsJSON(S.S.settings, {}))], 'project'); assert.equal(shown, 's.json: This is a file of settings, not a project. Open it with Load settings, in Settings.');
+  begin(); doc.version = 1; await C.readFiles([file('old.json', JSON.stringify(doc))], 'project'); assert.match(shown, /^old\.json: It was saved by an older version of the program and names no units, so it cannot be opened\. .* where it is not Ω\.$/); assert.equal(S.S.datasets.length, 1);
+});
+await atest('Undo of opening a project brings back the mode, the Log and the limits of the views', async () => {
+  reset([src({ unit: A, name: 'theirs' }), src({ unit: A })]); S.setFitMode('global'); assert.equal(store8.get('yappari.fitmode'), '"global"'); kept = [{ t: 't', kind: 'ok', msg: 'theirs' }];
+  const doc = JSON.stringify(save({ fitMode: 'global', log: [{ t: '2026-12-26T10:00:00.000Z', kind: 'ok', msg: 'theirs' }] }));
+  for (const other of ['"single"', '"global"']) for (const back of ['undo', 'restore', 'earlier']) {
+    S.setFitMode('single'); store8.set('yappari.fitmode', other);            // what another window of the program chose last says nothing about this one
+    reset([src({ name: 'mine' })]); kept = [{ t: 't', kind: 'ok', msg: 'mine' }]; const early = Y.history.take('noise'); begin();
+    await C.readFiles([file('p.json', doc)], 'project'); assert.equal(S.S.fitMode, 'global'); assert.equal(S.load('fitmode'), 'global'); assert.deepEqual(kept.map(e => e.msg), ['theirs']); const id = lines[0].snap; assert(id);
+    if (back === 'undo') Y.history.undo(); else Y.history.restore(back === 'restore' ? id : early);
+    assert.equal(S.S.datasets[0].name, 'mine'); assert.equal(S.S.fitMode, 'single', back); assert.equal(S.load('fitmode'), 'single', back); assert.deepEqual(kept.map(e => e.msg), ['mine'], back);
+    if (back !== 'undo') { Y.history.undo(); assert.equal(S.S.fitMode, 'global', back + ' undone'); assert.deepEqual(kept.map(e => e.msg), ['theirs'], back + ' undone'); }
+  }
+  // the settings alone (Load or Reset settings) leave the mode as it is
+  S.setFitMode('global'); Y.history.take('reset settings', { settings: true }); S.setFitMode('single'); Y.history.undo(); assert.equal(S.S.fitMode, 'single');
+  // a project saved in this window holds its mode, not that of the last window that chose one
+  S.setFitMode('global'); store8.set('yappari.fitmode', '"single"'); begin(); await run('file', 'Save project'); assert.equal(JSON.parse(saved8.text).fitMode, 'global'); S.setFitMode('single');
+  // the start takes the last one; a value of no use is Individual
+  [['"global"', 'global'], ['"single"', 'single'], ['"x"', 'single'], ['{', 'single'], [null, 'single']].forEach(([was, now]) => { if (was) store8.set('yappari.fitmode', was); else store8.delete('yappari.fitmode'); S.restore(); assert.equal(S.S.fitMode, now, String(was)); });
+  S.setModel(Y.circuit.parse('R(RC)'), { limits: {}, shared: {}, quiet: true });
+});
+await atest('the views get new limits when the scale of Z changes, also with Undo, and keep them otherwise', async () => {
+  const [a] = reset([src(), src()]); S.selectIds([a.id]); await set({ unit: '', type: 'area', A: 0.01 }); assert.equal(framed, 1); framed = 0; Y.history.undo(); assert.equal(framed, 1, 'undone');
+  framed = 0; Y.history.take('mask'); S.S.datasets[0].mask[0] = 1; Y.history.undo(); assert.equal(framed, 0, 'mask undone');
+});
+await atest('the dialog of the unit keeps different normalizations, and says when they differ', async () => {
+  const make = () => { const l = reset([src({ name: 'a' }), src({ name: 'b' })]); l.forEach((d, i) => { d.read = { unit: '', k: [1, 1], hand: false }; S.normalize(d, { type: 'area', k: 2 + i, A: 2 + i }); }); S.selectIds(l.map(d => d.id)); return l; };
+  let [a, b] = make(); const text = await set({ unit: 'kOhm', type: 'keep', k: 1, A: 1, L: 0.1 }), type = asked.fields.find(f => f.key === 'type');
+  assert.equal(type.value, 'keep'); assert.deepEqual(type.options[0], ['keep', 'Keep that of each dataset (they differ)']); assert.match(asked.intro, /normalized in different ways: one chosen here is applied to all of them\./);
+  assert.equal(text, 'Set the unit of 2 datasets. The values read are in kΩ. Each keeps its normalization. Z in Ω·cm².');
+  close(a.zr[0], 2e4, 'a'); close(b.zr[0], 3e4, 'b'); assert.deepEqual([a.norm.A, b.norm.A], [2, 3]);
+  assert.equal(await set({ unit: 'kOhm', type: 'keep' }), 'The selected datasets are already read in kΩ, so nothing changed.'); assert.equal(await set({ unit: '', type: 'keep' }), 'Neither another unit nor another normalization was chosen, so nothing changed.');
+  assert.match(await set({ unit: 'Ohm.cm2', type: 'keep' }), /^The values read are in Ω·cm², so an electrode area or a thickness cannot be applied to them\. Choose None or a correction factor, or correct the unit of the values read\.$/); close(a.zr[0], 2e4, 'unchanged');
+  await set({ unit: '', type: 'area', A: 5 }); assert.deepEqual([a.norm.A, b.norm.A], [5, 5]); close(b.zr[0], 5e4, 'b'); await set({ unit: '', type: 'area', A: 5 }); assert.equal(asked.fields.find(f => f.key === 'type').value, 'area'); assert.equal(asked.fields.find(f => f.key === 'type').options.length, 4); assert.equal(asked.fields.find(f => f.key === 'A').value, 5);
+  // one of them without a normalization, one with a factor
+  [a, b] = make(); S.normalize(b, null); assert.equal(await set({ unit: 'Ohm.cm2', type: 'keep' }), 'Set the unit of 1 dataset. The values read are in Ω·cm². Each keeps its normalization. Z in Ω·cm². Left out 1 dataset normalized with an area or a thickness, which apply only to values in Ω.');
+  assert.equal(b.unit, A); assert.deepEqual(b.read, { unit: 'Ω·cm²', k: [1, 1], hand: true }); assert.equal(a.read.unit, '');
+  ['k', 'A', 'L'].forEach(k => assert.equal(asked.fields.find(f => f.key === k).positive, true, k));
+});
+await atest('the dialog of the unit: the units offered, what it says of limits, and a unit alone leaves the zoom', async () => {
+  let [a, b] = reset([src({ given: { f: '', z: '', phase: '' } }), src({ given: { f: '', z: '', phase: '' } })]); S.selectIds([a.id]);
+  assert.equal(await set({ unit: 'Ohm', type: 'none' }), 'Set the unit of 1 dataset. The values read are in Ω. Z in Ω.'); assert.equal(framed, 0); assert.equal(asked.fields.find(f => f.key === 'type').options.length, 4);
+  const units = asked.fields.find(f => f.key === 'unit').options.slice(1); assert.deepEqual(units.map(u => u[1]), ['Ω', 'kΩ', 'MΩ', 'mΩ', 'Ω·cm²', 'kΩ·cm²', 'MΩ·cm²', 'mΩ·cm²', 'Ω·m²', 'Ω·cm', 'kΩ·cm', 'MΩ·cm', 'mΩ·cm', 'Ω·m']);
+  units.forEach(([name, text]) => { const u = U.parse(name); assert(u && u.q === 'z', name); S.normalize(a, null, u); assert.equal(S.readName(a), text); }); S.normalize(a, null, U.parse('Ohm'));
+  assert.match(await set({ unit: 'Ohm.cm2', type: 'none' }), /^Set the unit of 1 dataset\. The values read are in Ω·cm²\. Z in Ω·cm²\. The datasets now have different units of Z: see Units in Help\.$/, 'default limits: nothing to say of them'); assert.equal(framed, 0, 'the numbers are the same');
+  // a limit set for Ω follows its datasets, one set for another unit stays
+  [a, b] = reset([src(), src()]); S.selectIds([a.id, b.id]); S.setLimit('R1', 'max', 500); S.S.model.limits.C1.unit = L; assert.match(await set({ unit: '', type: 'area', A: 2 }), /^Normalized 2 datasets: Z × A with A = 2 cm² \(Ω·cm²\)\. Z in Ω·cm²\. The limits of R1 were converted as well\.$/);
+  assert.deepEqual(S.S.model.limits, { R1: { min: 2e-7, max: 1000, unit: A }, R2: { min: 1e-7, max: 1e10 }, C1: { min: 1e-14, max: 1e5, unit: L } });
+  // back to the values read, and a correction factor: 500 Ω stays 500 Ω, and nothing is said of it
+  assert.equal(await set({ unit: '', type: 'none' }), 'Back to the values read for 2 datasets. Z in Ω. The limits of R1 were converted as well.'); assert.deepEqual(S.S.model.limits.R1, { min: 1e-7, max: 500, unit: O });
+  assert.equal(await set({ unit: '', type: 'factor', k: 2 }), 'Normalized 2 datasets: Z × 2 (correction factor). Z in Ω.'); assert.deepEqual(S.S.model.limits.R1, { min: 1e-7, max: 500, unit: O });
+  assert.equal(await set({ unit: 'kOhm', type: 'none' }), 'Set the unit of 2 datasets. The values read are in kΩ. Z in Ω. Parameters of 2 datasets are now outside their limits: adjust the limits in Settings, or a fit with limits starts those parameters from the limit.'); assert.deepEqual(S.S.model.limits.R1, { min: 1e-7, max: 500, unit: O });
+  // kΩ × 0.1 and Ω × 100 to mΩ·cm² is one factor, although 1/0.1·(0.001/1000) and 1/100·0.001 differ in their last digit
+  [a, b] = reset([src({ given: { f: 'Hz', z: 'kΩ', phase: '' }, scale: [1e3, 1e3], norm: { type: 'factor', k: 0.1 } }), src({ norm: { type: 'factor', k: 100 } })]); S.selectIds([a.id, b.id]); S.setLimit('R1', 'max', 500);
+  assert((await set({ unit: 'mOhm.cm2', type: 'none' })).includes(' The limits of R1 were converted as well.')); close(S.S.model.limits.R1.max, 5e-3, 'R1');
+  // only one of them, or two different areas: the limits stay, and that is said
+  const KEPT = ' The limits of R1 were not converted, as not every dataset changed to the same unit by the same factor.';
+  [a, b] = reset([src(), src()]); S.selectIds([a.id]); S.setLimit('R1', 'max', 500); let said = await set({ unit: '', type: 'area', A: 2 }); assert(said.endsWith(KEPT), said); assert.deepEqual(S.S.model.limits.R1, { min: 1e-7, max: 500, unit: O });
+  S.selectIds([b.id]); said = await set({ unit: '', type: 'area', A: 3 }); assert(said.endsWith(KEPT), said);
+  // all by the same factor, but in two units of Z that both stay: there is nothing to convert and nothing to say
+  [a, b] = reset([src(), src({ unit: A })]); S.selectIds([a.id, b.id]); S.setLimit('R1', 'max', 500); assert.equal(await set({ unit: '', type: 'factor', k: 2 }), 'Normalized 2 datasets: Z × 2 (correction factor). Z in Ω (1), Ω·cm² (1).'); assert.deepEqual(S.S.model.limits.R1, { min: 1e-7, max: 500, unit: O });
+  // the same file, treated in the same way again and again, always meets the same limits
+  for (let i = 0; i < 4; i++) { [a] = reset([src()]); S.selectIds([a.id]); if (!i) S.setLimit('R2', 'max', 5e3); else S.S.model.limits.R2 = { min: 1e-7, max: 5e3, unit: O }; await set({ unit: 'kOhm', type: 'area', A: 0.01 }); assert.equal(S.S.model.limits.R1.max, 1e10); close(S.S.model.limits.R2.max, 5e4, 'R2'); }
+});
+await atest('the dialog of the unit: a normalized file of Save data, whose numbers are in the unit after the normalization', async () => {
+  const [ds] = reset(R.autoRead(W.dataText([made(A, area)], { sep: 'tab', dec: '.' }, null), 'x.txt', [])); S.selectIds([ds.id]);
+  assert.equal(await set({ unit: '', type: 'none' }), 'Back to the values read for 1 dataset. Z in Ω.'); close(ds.zr[0], 5, 'Ω'); assert.equal(asked.fields.find(f => f.key === 'type').value, 'area');
+  // the unit that the file names is another one than that of the values before the normalization: choosing it is a change
+  assert.match(await set({ unit: 'Ohm.cm2', type: 'none' }), /^Set the unit of 1 dataset\. The values read are in Ω·cm²\. Z in Ω·cm²\./); assert.equal(ds.unit, A); assert.equal(S.unitNote(ds), 'Z in Ω·cm²; unit set by hand, the values read are in Ω·cm²');
+  assert.equal(await set({ unit: 'Ohm.cm2', type: 'none' }), 'The selected datasets are already read in Ω·cm², so nothing changed.');
+});
+await atest('the dialog of the unit: datasets in several units', async () => {
+  const l = reset([src(), src({ unit: A }), src({ unit: A })]); S.selectIds(l.map(d => d.id));
+  assert.match(await set({ unit: '', type: 'factor', k: 2 }), /^Normalized 3 datasets: Z × 2 \(correction factor\)\. Z in Ω \(1\), Ω·cm² \(2\)\./);
+  const m = reset([src(), src({ unit: A }), src({ unit: L })]); S.selectIds(m.map(d => d.id)); await set({ unit: '', type: 'area', A: 2 }); assert.match(shown, / Left out 2 datasets whose values are not in Ω\./);
+  await set({ unit: '', type: 'area', A: 2 }); assert.equal(shown, 'The selected datasets are already normalized this way, so nothing changed. Left out 2 datasets whose values are not in Ω.');
+  S.selectIds([m[1].id]); await set({ unit: '', type: 'area', A: 2 }); assert.match(shown, /^The values read are in Ω·cm², so an electrode area .* Choose None or a correction factor/);
+});
+await atest('average: only of one unit of Z, and what its values are said to be', async () => {
+  const kOhm = { given: { f: 'Hz', z: 'kΩ', phase: '' }, scale: [1e3, 1e3] };
+  let l = reset([src(), src({ unit: A })]); S.selectIds(l.map(d => d.id)); const why = 'The selected datasets have different units of Z, Ω (1), Ω·cm² (1). Bring them to one unit (Data, Normalize) before averaging them.';
+  assert.equal(C.why('average'), why); await run('data', 'Average'); assert.equal(shown, why); assert.equal(S.S.datasets.length, 2);
+  l = reset([src(kOhm), src(kOhm)]); S.selectIds(l.map(d => d.id)); assert.equal(C.why('average'), ''); await run('data', 'Average'); assert.equal(S.unitNote(S.S.datasets[0]), 'Z in Ω; read from kΩ');
+  l = reset([src(kOhm), src(kOhm)]); l.forEach((d, i) => S.normalize(d, { type: 'area', k: 2 + i, A: 2 + i })); S.selectIds(l.map(d => d.id)); await run('data', 'Average'); const m = S.S.datasets[0];
+  assert.deepEqual([m.name, m.unit, m.norm, m.read, S.unitNote(m), S.readName(m)], ['average', A, null, null, 'Z in Ω·cm²', A]);
+});
+await atest('fits: limits set for another unit of Z', async () => {
+  const done = { ok: true, chi2red: 1, chi2w: 1, r2: 1, iter: 3, msg: 'converged' }; let jobs = [];
+  Y.pool = { fitMany: list => { jobs.push(list); return { promise: Promise.resolve(list.map(() => done)), stopped: () => false, cancel() {} }; },
+             globalFit: job => { jobs.push(job); return { global: true, promise: Promise.resolve({ ...done, nShared: 0, nLocal: 6, sets: job.sets.map(s => ({ id: s.id, p: s.p, chi2w: 1, chi2red: 1, r2: 1, se: [], atBound: [] })) }) }; } };
+  const [a, b, c] = reset([src(), src({ unit: A }), src({ unit: A })]), ids = [a, b, c].map(d => d.id); S.selectIds([a.id]); S.setLimit('R1', 'max', 500);
+  const LOG = 'The limits of R1 were set for Z in Ω. The same numbers are used here for Z in Ω·cm² : check them in Settings.'.replace(' :', ':'), END = ' Limits set for another unit of Z: R1 (see Log).';
+  begin(); await C.fitSelected(); assert.equal(lines.length, 1); assert(!shown.includes(END), shown);
+  S.selectIds([b.id]); begin(); await C.fitSelected(); assert.deepEqual(lines[0], { text: LOG, kind: 'warn' }); assert(shown.endsWith(END), shown);
+  S.selectIds(ids); begin(); await C.fitSelected(); assert.equal(lines[0].text, LOG); assert(shown.startsWith('Fitted ') && shown.endsWith(END), shown);
+  S.setSetting('method', 'LM'); begin(); await C.fitSelected(); assert.equal(lines.length, 1, 'LM uses no limits'); S.setSetting('method', 'TRDL');
+  // a global fit: the ticks of the dataset shown count for all
+  mode = 'global'; S.selectIds([b.id, c.id]); S.setFocus(b.id); b.fit.R1 = false; c.fit.R1 = true; begin(); await C.globalFit(); assert(!lines.some(l => /limits of R1/.test(l.text)), JSON.stringify(lines)); assert(shown.startsWith('Global fit of 2 datasets') && !shown.includes(END), shown);
+  b.fit.R1 = c.fit.R1 = true; begin(); await C.globalFit(); assert.equal(lines[0].text, LOG); assert(shown.endsWith(END), shown);
+  // a global fit of datasets in different units: the reason is known before the fit, and goes when the parameters are local
+  S.selectIds(ids); S.setSetting('weight', 'mod2'); assert.match(C.why('fit'), /^The selected datasets have different units of Z, Ω \(1\), Ω·cm² \(2\)\. A shared parameter \(R1, R2, C1\) would have a different unit in each\./);
+  ['R1', 'R2', 'C1'].forEach(n => S.setShared(n, false)); assert.equal(C.why('fit'), ''); S.setSetting('weight', 'unit'); assert.match(C.why('fit'), /With this weight their contributions to χ² cannot be added/); S.setSetting('weight', 'mod2'); mode = 'single'; assert.equal(C.why('fit'), '');
+  ['R1', 'R2', 'C1'].forEach(n => S.setShared(n, true)); assert.equal(C.why('fit'), '');
+});
+await atest('Save data: a text too long for the browser is told', async () => {
+  const l = reset([src()]), text = W.dataText; S.selectIds([l[0].id]); ask = { exp: true, calc: false, contrib: false, drt: false, sep: 'tab', decimal: 'point' };
+  await run('data', 'Save data'); assert.match(saved8.text, /freq\/Hz\tZr\/Ohm\tZi\/Ohm/); assert.equal(shown, 'Saved the data of 1 dataset, Z in Ω.');
+  W.dataText = () => { throw new RangeError('Invalid string length'); }; try { await run('data', 'Save data'); } finally { W.dataText = text; }
+  assert.equal(shown, 'The data were not saved: the text is longer than 512 MB, the longest that Chrome and Edge can hold. Save fewer datasets or columns at a time.'); assert.equal(saved8, null);
+});
+
+console.log(checks - failed + ' of ' + checks + ' unit checks passed.');
+if (failed) process.exitCode = 1;
+})();

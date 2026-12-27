@@ -153,16 +153,16 @@ Y.drtTab = (function () {
     if (!ds) { current = null; lastId = null; clear('Select one or more datasets to see their distribution of relaxation times.'); return; }
     var o = opts(), rest = sel.filter(function (d) { return d !== ds; });
     var isGold = o.method === 'gold', list = isGold ? [ds] : [ds].concat(rest).slice(0, Math.min(MAX_OVERLAY, sel.length)), all = [], none = [], t0 = performance.now(), i = 1;
-    try { ds.drt = calc(ds, o); all.push({ ds: ds, r: ds.drt, norm: ds.norm }); }
+    try { ds.drt = calc(ds, o); all.push({ ds: ds, r: ds.drt, unit: ds.unit }); }
     catch (e) { current = null; lastId = null; clear(ds.name + ': ' + Y.ui.sentence(e.message)); return; }
-    var key = list.map(function (d) { return d.id; }).join(','), fresh = key !== lastId;   // same datasets: keep the zoom
+    var key = list.map(function (d) { return d.id + ' ' + Y.state.scaleKey(d); }).join(','), fresh = key !== lastId;   // same datasets on the same scale: keep the zoom
     lastId = key;
     function show() {
       // the values, units and counts written with the plots are kept as they were for this result: the page stays live.
-      // r and norm (for the units): the data of ds may have changed while the others were computed, and ds.drt is null then.
+      // r and unit (of Z): the data of ds may have changed while the others were computed, and ds.drt is null then.
       // gold: its method; n: the number of datasets selected; most: the number drawn at most, when more are selected (0
       // until all of these are computed); none: those without a DRT, and why
-      current = { ds: ds, r: all[0].r, norm: all[0].norm, gold: isGold, n: n, all: all.slice(), most: i >= list.length && list.length < n ? list.length : 0, none: none.slice(), ms: performance.now() - t0 };
+      current = { ds: ds, r: all[0].r, unit: all[0].unit, gold: isGold, n: n, all: all.slice(), most: i >= list.length && list.length < n ? list.length : 0, none: none.slice(), ms: performance.now() - t0 };
       render(fresh);
     }
     if (list.length > 1) show();
@@ -236,7 +236,7 @@ Y.drtTab = (function () {
       (np ? np + (np === 1 ? ' peak.' : ' peaks.') : 'no peak.') + others + without(none), r.inductive ? name + ': ' + inductiveNote(r) : '');
     $('#drt-peaks').innerHTML = '<table class="grid compact"><thead><tr><th>Peaks of ' + esc(name) + '</th><th>1/(2πτ) /Hz</th><th>τ /s</th><th>R /' + u + '</th><th>C = τ/R /' + Y.state.unitFor('F', current) + '</th><th>of Rpol</th></tr></thead><tbody>' +
       (rows || '<tr><td colspan="6">No peak</td></tr>') + '</tbody></table><p class="hint">R∞ ' +
-      (r.source === 'im' ? 'is the mean of what remains of Zr' : 'is fitted with g') + ', Rpol is the area of g. ' + r.f.length + ' points, ' + r.tau.length + ' τ values, ' +
+      (r.source === 'im' ? 'is the mean of what remains of Zr' : 'is fitted with g') + ', Rpol is the area of the distribution before it is normalised to 1. ' + r.f.length + ' points, ' + r.tau.length + ' τ values, ' +
       Math.round(current.ms) + ' ms. R and C of each peak are estimates, useful as start values.</p>';
   }
 
@@ -275,7 +275,10 @@ Y.drtTab = (function () {
         if (err) throw err;
         if (!items.length) { Y.ui.toast('The DRT could not be saved: none could be computed, see Log.', 'err'); return; }
         Y.writers.download('yappari_drt_' + Y.writers.fileStamp() + '.txt', Y.writers.drtText(items, S.settings.sep, describe(o), Y.writers.decimalMark(S.settings.decimal, S.settings.sep)));
-      } catch (e) { Y.ui.toast('The DRT could not be saved: ' + ((e && e.message) || e), 'err'); return; }
+      } catch (e) {
+        Y.ui.toast('The DRT could not be saved: ' + (e instanceof RangeError ? 'the text is longer than 512 MB, the longest that Chrome and Edge can hold. Save fewer datasets at a time.' : (e && e.message) || e), 'err');
+        return;
+      }
       Y.ui.toast('Saved the DRT of ' + items.length + ' dataset' + (items.length === 1 ? '' : 's') + ' (' + describe(o) + ')' +
         (bad ? '; ' + bad + ' not possible, see Log' : '') + '.', bad ? 'warn' : 'ok');
     }
@@ -285,7 +288,7 @@ Y.drtTab = (function () {
         var t = performance.now();
         while (i < list.length && performance.now() - t < 40) {
           try {
-            list[i].drt = calc(list[i], o); items.push({ name: list[i].name, r: list[i].drt, norm: list[i].norm });
+            list[i].drt = calc(list[i], o); items.push({ name: list[i].name, r: list[i].drt, unit: list[i].unit });
             if (list[i].drt.inductive) Y.ui.log(list[i].name + ' (DRT): ' + inductiveNote(list[i].drt), 'warn');
           }
           catch (e) { bad++; Y.ui.log(list[i].name + ': ' + e.message, 'warn'); }

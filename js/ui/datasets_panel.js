@@ -10,20 +10,25 @@ Y.datasetsPanel = (function () {
   var S = Y.state.S, esc = Y.ui.esc, list = null, dragId = null, cursor = null;
   function $(s) { return document.querySelector(s); }
   function fmt(v) { return (typeof v === 'number' && isFinite(v)) ? v.toExponential(3) : '—'; }
-  function nameTip(d) { return d.name + ', ' + d.f.length + (d.f.length === 1 ? ' point' : ' points'); }
+  function nameTip(d) { return d.name + ', ' + d.f.length + (d.f.length === 1 ? ' point' : ' points') + '. ' + Y.state.unitNote(d) + '.'; }
+  // the mark after the name: the unit of Z when it is not Ω, and a correction factor
+  function unitMark(d) {
+    var u = Y.state.zUnit(d), t = (u === 'Ω' ? '' : u) + (d.norm && d.norm.type === 'factor' ? ' ×' + (+d.norm.k.toPrecision(4)) : '');
+    return t ? '<small class="du" title="' + esc(Y.state.unitNote(d)) + '">' + esc(t.trim()) + '</small>' : '';
+  }
 
   function statusInfo(d) {
     var st = d.stats, ok = st && st.ok !== false && st.chi2w != null && isFinite(st.chi2w);
     return {
       cls: st ? (ok ? Y.fit.status(st.msg) : 'bad') : '',
-      tip: st ? (!ok ? 'fit failed: ' + (st.msg || '') : 'χ²red ' + fmt(st.chi2red) + ', R² ' + (Number.isFinite(st.r2) ? st.r2.toFixed(5) : '—')) : 'not fitted'
+      tip: st ? (!ok ? 'fit failed: ' + (st.msg || '') : 'χ²red ' + fmt(st.chi2red) + Y.state.chiUnit(d) + ', R² ' + (Number.isFinite(st.r2) ? st.r2.toFixed(5) : '—')) : 'not fitted'
     };
   }
   function rowHTML(d) {
     var on = S.sel.has(d.id), s = statusInfo(d);
     return '<div class="ds' + (on ? ' on' : '') + '" id="ds-row-' + d.id + '" data-id="' + d.id + '" draggable="true" role="option" aria-selected="' + on + '">' +
       '<i class="sw" style="--dataset-color:' + Y.plots.colorVar(d) + '"></i><span class="nm" title="' + esc(nameTip(d)) + '">' + esc(d.name) + '</span>' +
-      (d.norm ? '<small class="du" title="Normalized: ' + esc(Y.state.normText(d.norm)) + '">' + (d.norm.type === 'factor' ? '×' + (+d.norm.k.toPrecision(4)) : Y.state.zUnit(d)) + '</small>' : '') +
+      unitMark(d) +
       '<span class="st ' + s.cls + '" role="img" aria-label="' + esc(s.tip) + '" title="' + esc(s.tip) + '"></span></div>';
   }
   function render() {
@@ -190,8 +195,11 @@ Y.datasetsPanel = (function () {
       list.querySelectorAll('.drop').forEach(function (r) { r.classList.remove('drop'); });
     });
     function syncStatus() {
+      // the rows in the order of the datasets (looking each one up in the list would take minutes with thousands of them)
+      var rows = new Map();
+      list.querySelectorAll('.ds').forEach(function (r) { rows.set(+r.getAttribute('data-id'), r); });
       S.datasets.forEach(function (d) {
-        var row = rowOf(d.id);
+        var row = rows.get(d.id);
         if (!row) return;
         var s = statusInfo(d), dot = row.querySelector('.st'), nm = row.querySelector('.nm');
         if (dot) { dot.className = 'st' + (s.cls ? ' ' + s.cls : ''); dot.setAttribute('aria-label', s.tip); dot.title = s.tip; }

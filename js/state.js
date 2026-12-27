@@ -1,14 +1,21 @@
 /*  Application state and event bus.
  *  Events: 'datasets' (list changed), 'selection', 'params' (values / fit flags), 'model', 'settings',
  *          'data' (points changed: mask, delete, noise ...), 'stats' (fit results), 'busy',
- *          'labels' (frequency labels added or removed), 'theme' (light or dark switched)
+ *          'labels' (frequency labels added or removed), 'fitmode' (Individual or Global chosen), 'theme' (light or dark switched)
  *
  *  Dataset: { id, name, f, zr, zi (Float64Array), mask (Uint8Array, 1 = left out of fits only, drawn hollow),
- *             p: {name: value}, fit: {name: bool}, stats: null | {...}, calc/curve: cached model values }
+ *             p: {name: value}, fit: {name: bool}, stats: null | {...}, calc/curve: cached model values,
+ *             unit: the unit of zr, zi, their standard deviations and the parameters, one of Y.units.Z ('Ω', 'Ω·cm²', 'Ω·cm'),
+ *             read: { unit, k, hand, from }, null when the data came from no file. unit: the unit in which the numbers of the file count
+ *             ('kΩ·cm²'), '' when it names none (they were taken as Ω); k: by how much they were multiplied to give Zr and Zi, [1000, 1000];
+ *             hand: the user chose this unit (Normalize),
+ *             norm: how zr and zi were obtained from the values read (see normalize), null when unchanged,
+ *             look: the number that gives its colour and marker }
  *  stats: the result of the last fit. After a global fit it has globalIds, the ids of all the datasets of that fit (one
  *  array for all its results); a project file lists them once per fit (globalFits), as positions among its datasets.
  *  Every dataset holds its own parameter values for the one circuit; limits and the global-fit
- *  "shared" flags are per parameter name, for all datasets (as in Yappari).
+ *  "shared" flags are per parameter name, for all datasets (as in Yappari). A limit is { min, max, unit }; unit: the unit of Z for
+ *  which the user set it, missing when the user did not, or when the parameter does not depend on Z (n, τ).
  */
 Y.bus = (function () {
   'use strict';
@@ -35,7 +42,7 @@ Y.state = (function () {
   }
 
   var S = {
-    datasets: [], sel: new Set(), anchor: null, focus: null, nextId: 1, simCount: 0, busy: false,
+    datasets: [], sel: new Set(), anchor: null, focus: null, nextId: 1, simCount: 0, busy: false, fitMode: 'single',
     model: { tree: null, prog: null, cdc: '', limits: {}, shared: {}, version: 0 },
     settings: defaults()
   };
@@ -44,16 +51,32 @@ Y.state = (function () {
   function store(key, val) { try { localStorage.setItem(LS + key, JSON.stringify(val)); } catch (e) { /* private mode */ } }
   function load(key) { try { var v = localStorage.getItem(LS + key); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
 
+  // The mode of the fit, 'single' (Individual) or 'global': that of this window, which other windows of the program do not change; the browser
+  // remembers the last one chosen for the next start
+  function setFitMode(mode) {
+    S.fitMode = mode === 'global' ? 'global' : 'single';
+    store('fitmode', S.fitMode); Y.bus.emit('fitmode');
+  }
+
+  // What the browser remembers of the last start. Gives a message for the Log, or ''.
   function restore() {
-    var st = load('settings');
+    var st = load('settings'), lost = '';
     if (st) S.settings = cleanSettings(st);
+    S.fitMode = load('fitmode') === 'global' ? 'global' : 'single';
     S.settings.plotScale = 'data'; // Always frame newly loaded measurements on startup.
     var ov = load('elements');
     if (ov) Y.elementOverrides = cleanElementOverrides(ov);
     var m = load('model');
     if (m && m.cdc) {
-      try { setModel(Y.circuit.parse(m.cdc), { limits: m.limits, shared: m.shared, quiet: true }); } catch (e) { /* ignore */ }
+      // Limits kept by version 1.77 or before have no unit of Z, and were converted with every normalization of every start: not used
+      var known = m.version === 2, limits = m.limits || {};
+      try {
+        setModel(Y.circuit.parse(m.cdc), { limits: known ? limits : {}, shared: m.shared, quiet: true });
+        if (!known && names().some(function (n) { var L = limits[n], d = S.model.limits[n]; return validLimit(L) && (L.min !== d.min || L.max !== d.max); }))
+          lost = 'The parameter limits that this browser kept were set with an earlier version of the program and name no unit of Z, so the default limits are used. Set yours again in Settings.';
+      } catch (e) { /* ignore */ }
     }
+    return lost;
   }
 
   // ---------------------------------------------------------------- settings
@@ -156,45 +179,74 @@ Y.state = (function () {
 
   // limits of one parameter that can be used: finite numbers, min below max
   function validLimit(L) { return !!L && typeof L === 'object' && typeof L.min === 'number' && typeof L.max === 'number' && isFinite(L.min) && isFinite(L.max) && L.min < L.max; }
+  function copyLimit(L) { return Y.units.isZ(L.unit) ? { min: L.min, max: L.max, unit: L.unit } : { min: L.min, max: L.max }; }
 
-  // opts: {limits, shared} to restore, quiet: no event. Limits that cannot be used (from the browser, an older
-  // version ...) are replaced by the defaults of the element.
+  // the circuit with its limits and shared flags is remembered by the browser for the next start (version 2: a limit set by the user has its unit)
+  function storeModel() { store('model', { version: 2, cdc: S.model.cdc, limits: S.model.limits, shared: S.model.shared }); }
+
+  // opts: {limits, shared} to restore, quiet: no event. Limits that cannot be used (from the browser ...) are
+  // replaced by the defaults of the element.
   function setModel(tree, opts) {
     opts = opts || {};
     var prog = tree ? Y.circuit.compile(tree) : null, old = S.model, limits = {}, shared = {};
-    var isObj = function (o) { return !!o && typeof o === 'object' && !Array.isArray(o); };
     var oldL = isObj(opts.limits) ? opts.limits : old.limits, oldS = isObj(opts.shared) ? opts.shared : old.shared;
     if (prog) prog.params.forEach(function (pp) {
       var d = defaultsFor(pp), L = own(oldL, pp.name) ? oldL[pp.name] : null;
-      limits[pp.name] = validLimit(L) ? { min: L.min, max: L.max } : { min: d.min, max: d.max };
+      limits[pp.name] = validLimit(L) ? copyLimit(L) : { min: d.min, max: d.max };
       shared[pp.name] = own(oldS, pp.name) && oldS[pp.name] != null ? !!oldS[pp.name] : true;
     });
     var same = old.prog && prog && old.prog.cdc === prog.cdc;
     S.model = { tree: tree, prog: prog, cdc: prog ? prog.cdc : '', limits: limits, shared: shared, version: old.version + 1 };
     S.datasets.forEach(function (ds) { remap(ds); if (!same) ds.stats = null; invalidate(ds); });
-    store('model', { cdc: S.model.cdc, limits: limits, shared: shared });
+    storeModel();
     if (!opts.quiet) Y.bus.emit('model');
   }
 
+  // The limits are plain numbers, used for every dataset in the unit of that dataset. A limit typed by the user is meant for the unit that the
+  // table of limits shows, and keeps it.
   function setLimit(name, which, val) {
-    if (!S.model.limits[name]) return;
-    S.model.limits[name][which] = val;
-    store('model', { cdc: S.model.cdc, limits: S.model.limits, shared: S.model.shared });
+    var L = S.model.limits[name];
+    if (!L) return;
+    L[which] = val;
+    if (Y.units.dependsOnZ(baseUnit(name))) L.unit = limitUnit(name);
+    storeModel();
   }
-  // The limits follow a normalization applied to every dataset: Ω and H × r, F ÷ r, like the parameters (normalize).
-  // They are common to all datasets, so this is only right when all of them are converted by the same factor.
-  function scaleLimits(r) {
-    if (!(r > 0) || !isFinite(r) || r === 1) return;
-    Object.keys(S.model.limits).forEach(function (n) {
-      var u = baseUnit(n), L = S.model.limits[n], k = /Ω|^H/.test(u) ? r : /^F/.test(u) ? 1 / r : 1;
-      L.min *= k; L.max *= k;
+  // the unit of Z in which the limits of a parameter are shown: that of the dataset shown; with none selected the one that all datasets have in
+  // common, or else the one they were set for
+  function limitUnit(name) {
+    var ds = first(), L = S.model.limits[name];
+    return ds ? zUnit(ds) : (S.datasets.length ? zUnitOf(S.datasets) : null) || (L && L.unit) || 'Ω';
+  }
+  // Every dataset went to the same unit of Z by the same factor r (a normalization, or a correction of the unit read): the limits that the user set
+  // for a unit that the datasets had (was) follow, like the parameters (normalize): Ω and H × r, F ÷ r. All others stay: a limit set for the unit
+  // that Z still has (50 Ω is 50 Ω after a correction factor, too) or for one that no dataset had, and the default limits, which are plain
+  // numbers for every dataset ever read. Gives the names of the parameters whose limits were converted.
+  function scaleLimits(r, unit, was) {
+    var list = Object.keys(S.model.limits).filter(function (n) { var L = S.model.limits[n]; return L.unit && L.unit !== unit && was.indexOf(L.unit) >= 0; });
+    if (!(r > 0) || !isFinite(r) || !list.length) return [];
+    list.forEach(function (n) {
+      var L = S.model.limits[n], k = /^F/.test(baseUnit(n)) ? 1 / r : r;
+      L.min *= k; L.max *= k; L.unit = unit;
     });
-    store('model', { cdc: S.model.cdc, limits: S.model.limits, shared: S.model.shared });
+    storeModel();
     Y.bus.emit('limits');
+    return list;
+  }
+  // The fitted parameters whose limits the user set for Z in another unit than that of some of these datasets, where the numbers mean something
+  // else: one { unit, names, others } for each unit they were set for; others: those datasets. isFit(ds, name): as ticked, unless given.
+  function foreignLimits(list, isFit) {
+    isFit = isFit || function (ds, n) { return ds.fit[n]; };
+    return Y.units.Z.map(function (u) {
+      var others = list.filter(function (ds) { return zUnit(ds) !== u; });
+      return { unit: u, others: others, names: names().filter(function (n) {
+        var L = S.model.limits[n];
+        return !!L && L.unit === u && others.some(function (ds) { return isFit(ds, n); });
+      }) };
+    }).filter(function (x) { return x.names.length; });
   }
   function setShared(name, val) {
     S.model.shared[name] = !!val;
-    store('model', { cdc: S.model.cdc, limits: S.model.limits, shared: S.model.shared });
+    storeModel();
     Y.bus.emit('shared', { name: name });
   }
 
@@ -202,14 +254,18 @@ Y.state = (function () {
   function nanIfNull(v) { return v == null ? NaN : v; }
   // a dataset name is one line of text: line breaks and tabs (from a project file, a pasted name ...) would break the
   // blocks of Save data and the columns of Save parameters, so control characters become spaces
-  function cleanName(s) { return String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim(); }
+  function cleanName(s) { return String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim(); }      // one line
+  // raw: from a reader (Y.readers), a project or another dataset. unit is that of its values (Ω when it says nothing); given, scale and from, from
+  // a reader, tell how the numbers of the file were read, as read does for the other two
   function makeDataset(raw) {
-    var n = raw.f.length;
-    var ds = { id: S.nextId++, name: cleanName(raw.name) || 'data', f: Float64Array.from(raw.f), zr: Float64Array.from(raw.zr),
+    var n = raw.f.length, id = S.nextId++, read = raw.read || null;
+    if (raw.given) { read = { unit: raw.given.z, k: raw.scale || [1, 1], hand: false }; if (raw.from) read.from = raw.from; }
+    var ds = { id: id, name: cleanName(raw.name) || 'data', f: Float64Array.from(raw.f), zr: Float64Array.from(raw.zr),
                zi: Float64Array.from(raw.zi), mask: raw.mask ? Uint8Array.from(raw.mask) : new Uint8Array(n),
                sr: raw.sr ? Float64Array.from(raw.sr, nanIfNull) : null, si: raw.si ? Float64Array.from(raw.si, nanIfNull) : null,
-               notes: raw.notes ? raw.notes.slice() : [], norm: raw.norm && raw.norm.k > 0 ? Object.assign({}, raw.norm) : null,
-               p: raw.p ? Object.assign({}, raw.p) : {}, fit: raw.fit ? Object.assign({}, raw.fit) : {},
+               notes: raw.notes ? raw.notes.slice() : [], unit: Y.units.isZ(raw.unit) ? raw.unit : 'Ω', norm: raw.norm && raw.norm.k > 0 ? Object.assign({}, raw.norm) : null,
+               read: read, look: raw.look > 0 ? raw.look : id,
+               p: raw.p ? Object.assign({}, raw.p) : {}, fit: raw.fit ? Object.assign({}, raw.fit) : {}, mem: raw.mem ? Object.assign({}, raw.mem) : undefined,
                stats: raw.stats || null, calc: null, curve: null, ver: -1 };
     remap(ds);
     return ds;
@@ -222,8 +278,8 @@ Y.state = (function () {
     var made = raws.map(makeDataset);
     if (opts.after) {
       var at = S.datasets.indexOf(opts.after);
-      Array.prototype.splice.apply(S.datasets, [at < 0 ? 0 : at + 1, 0].concat(made));
-    } else Array.prototype.unshift.apply(S.datasets, made);
+      S.datasets = S.datasets.slice(0, at + 1).concat(made, S.datasets.slice(at + 1));
+    } else S.datasets = made.concat(S.datasets);
     Y.bus.emit('datasets');
     if (made.length && opts.select !== false) {
       if (opts.selectAll) selectIds(made.map(function (d) { return d.id; }));
@@ -434,7 +490,7 @@ Y.state = (function () {
     var idx = [];
     for (var k = 0; k < ds.f.length; k++) if (!ds.mask[k]) idx.push(k);
     var pick = function (a) { return Float64Array.from(idx, function (j) { return a[j]; }); };
-    return { id: ds.id, name: ds.name, norm: ds.norm, f: pick(ds.f), zr: pick(ds.zr), zi: pick(ds.zi), mask: new Uint8Array(idx.length) };
+    return { id: ds.id, name: ds.name, unit: ds.unit, norm: ds.norm, f: pick(ds.f), zr: pick(ds.zr), zi: pick(ds.zi), mask: new Uint8Array(idx.length) };
   }
   function jobFor(ds, b) {
     var u = fitData(ds), st = S.settings;
@@ -448,7 +504,8 @@ Y.state = (function () {
   // ---------------------------------------------------------------- project
   // Everything is checked and built before anything in memory changes, so a bad file leaves the
   // current circuit, datasets and settings as they were. Returns the prepared project for commitProject.
-  var PROJECT_VERSION = 1;
+  // Version 2 names the units: f in Hz, and for each dataset the unit of Z, which also holds for its parameters.
+  var PROJECT_VERSION = 2;
   var STAT_NUM = ['chi2w', 'chi2red', 'r2', 'globalChi2red'];
   // Fit statistics read from a project: only the fields a fit writes, each with its type (numbers, texts, flags, and
   // the standard errors and limit marks per parameter); anything else is dropped, so that no text from a file reaches
@@ -467,12 +524,39 @@ Y.state = (function () {
     });
     return out;
   }
+  // The values of settings and elements in a file that cleanSettings and cleanElementOverrides did not take: unknown ones, and those of a wrong type
+  // or outside their range. Their names, as a text ('': all were taken). null in the list of an element: a parameter that was not changed.
+  function notUsed(doc, settings, elements) {
+    var out = Object.keys(doc.settings).filter(function (k) { return settings[k] !== doc.settings[k]; });
+    Object.keys(doc.elements).forEach(function (k) {
+      var was = doc.elements[k], now = elements[k] || [];
+      if (!Array.isArray(was) || was.some(function (e, i) { return e !== null && (typeof e !== 'object' || Object.keys(e).some(function (f) { return !now[i] || now[i][f] !== e[f]; })); })) out.push('start values of ' + k);
+    });
+    return out.slice(0, 8).map(function (n) { return n.slice(0, 40); }).join(', ') + (out.length > 8 ? ' and ' + (out.length - 8) + ' more' : '');
+  }
+  function isObj(v) { return v != null && typeof v === 'object' && !Array.isArray(v); }
+  // A file of Save settings, checked before anything changes: { settings, elements, left }, left naming the values that were not used.
+  // f is in Hz, in the range of Simulate; the start values and limits of new elements are plain numbers.
+  function prepareSettings(doc) {
+    if (!isObj(doc) || doc.format !== 'yappari-js-settings')
+      throw new Error(isObj(doc) && doc.format === 'yappari-js-project' ? 'this is a project, not a file of settings. Open it with File, Open project' : 'this is not a file written by Save settings');
+    if (doc.version !== 1) throw new Error('it has the settings version ' + String(doc.version).slice(0, 20) + ', and this program reads version 1. Load it in the version that saved it');
+    if (doc.units != null && (!isObj(doc.units) || doc.units.f !== 'Hz')) throw new Error('the unit of the frequencies (units.f) is not Hz');
+    ['settings', 'elements'].forEach(function (k) { if (!isObj(doc[k])) throw new Error('the part "' + k + '" is missing, so the file is incomplete or damaged. Save the settings again'); });
+    var settings = cleanSettings(doc.settings, S.settings), elements = cleanElementOverrides(doc.elements);
+    return { settings: settings, elements: elements, left: notUsed(doc, settings, elements) };
+  }
   function prepareProject(doc) {
-    if (!doc || typeof doc !== 'object' || doc.format !== 'yappari-js-project') throw new Error('not a Yappari JS project file');
-    if (doc.version != null && !(doc.version >= 1 && doc.version <= PROJECT_VERSION))
-      throw new Error('project version ' + doc.version + ' is not supported (this program reads version ' + PROJECT_VERSION + ')');
+    if (!doc || typeof doc !== 'object' || doc.format !== 'yappari-js-project')
+      throw new Error(doc && doc.format === 'yappari-js-settings' ? 'this is a file of settings, not a project. Open it with Load settings, in Settings' : 'not a Yappari JS project file');
+    if (doc.version !== PROJECT_VERSION) {
+      throw new Error(doc.version == null || doc.version < PROJECT_VERSION ?
+        'it was saved by an older version of the program and names no units, so it cannot be opened. Open it in that version (What a project holds, in Help, tells where to find it), select all datasets, save them with Data, Save data of selected, and read that file here. Then set the unit in Data, Normalize where it is not Ω' :
+        'it was saved by a newer version of the program (project version ' + String(doc.version).slice(0, 20) + '; this one reads version ' + PROJECT_VERSION + '). Open it with that version');
+    }
     function bad(what) { throw new Error('invalid project: ' + what); }
-    function isObj(v) { return v != null && typeof v === 'object' && !Array.isArray(v); }
+    // the parts that Save project always writes: a file without one was changed or damaged, and no start value may stand in for what is missing
+    function need(o, keys, what) { keys.forEach(function (k) { if (!Object.prototype.hasOwnProperty.call(o, k)) bad(what + 'the part "' + k + '" is missing'); }); }
     // a plain copy of the own keys of o, without "__proto__" (assigning that key would change the prototype)
     function ownCopy(o) {
       if (o == null) return o;
@@ -488,71 +572,94 @@ Y.state = (function () {
       }
       return a;
     }
-    // settings: known keys with the type of the default; anything else keeps the default value
-    if (doc.settings != null && !isObj(doc.settings)) bad('settings');
+    if (!isObj(doc.units) || doc.units.f !== 'Hz') bad('the unit of the frequencies (units.f) is not Hz');
+    need(doc, ['settings', 'elements', 'model', 'datasets'], '');
+    // settings: known keys with the type of the default; anything else keeps the default value, and its name is told
+    if (!isObj(doc.settings)) bad('settings');
     var settings = cleanSettings(doc.settings);
-    // start values and limits of new elements (Settings); what the file lacks takes the built-in values
-    if (doc.elements != null && !isObj(doc.elements)) bad('element start values');
+    // start values and limits of new elements (Settings): those changed by the user; the others are the built-in values
+    if (!isObj(doc.elements)) bad('element start values');
     var elements = cleanElementOverrides(doc.elements);
     // circuit
-    var m = doc.model == null ? {} : doc.model, tree = null, prog = null;
+    var m = doc.model, tree = null, prog = null;
     if (!isObj(m)) bad('model');
-    if (m.cdc != null && typeof m.cdc !== 'string') bad('circuit');
+    need(m, ['cdc', 'limits', 'shared'], 'model: ');
+    if (typeof m.cdc !== 'string') bad('circuit');
     if (m.cdc) {
       try { tree = Y.circuit.parse(m.cdc); prog = Y.circuit.compile(tree); }
       catch (e) { throw new Error('invalid circuit "' + m.cdc + '": ' + ((e && e.message) || e)); }
     }
-    var limits = m.limits == null ? {} : m.limits, shared = m.shared == null ? {} : m.shared;
-    if (!isObj(limits) || !isObj(shared)) bad('limits or shared flags');
-    Object.keys(limits).forEach(function (n) {
-      var L = limits[n];
-      if (!isObj(L) || !(typeof L.min === 'number' && typeof L.max === 'number' && L.min < L.max)) bad('limits of ' + n);
+    var shared = m.shared, limits = {}, given = m.limits, own = prog ? prog.names : [];      // own: the parameters of the circuit
+    if (!isObj(given) || !isObj(shared)) bad('limits or shared flags');
+    given = ownCopy(given);
+    Object.keys(given).forEach(function (n) {
+      var L = given[n], u = L && L.Z_unit != null ? Y.units.fromFile(L.Z_unit) : null;
+      if (!validLimit(L)) bad('limits of ' + n + ': min and max must be numbers, min below max');
+      if (L.Z_unit != null && !u) bad('limits of ' + n + ': the unit of Z (Z_unit) is not Ohm, Ohm.cm2 or Ohm.cm');
+      limits[n] = copyLimit({ min: L.min, max: L.max, unit: u });
+    });
+    own.forEach(function (n) {
+      if (!limits[n]) bad('the limits of ' + n + ' are missing');
+      if (typeof shared[n] !== 'boolean') bad('the shared flag of ' + n + ' is missing or not true or false');
     });
     // datasets
-    if (doc.datasets != null && !Array.isArray(doc.datasets)) bad('datasets');
-    var raws = (doc.datasets || []).map(function (r, i) {
+    if (!Array.isArray(doc.datasets)) bad('datasets');
+    var raws = doc.datasets.map(function (r, i) {
       var what = 'dataset ' + (i + 1);
       if (!isObj(r)) bad(what);
       var n = nums(r.f, null, what + ': frequencies').length;  // 0 is fine: Delete points can empty a dataset
       r.f.forEach(function (v, k) { if (!(v > 0)) bad(what + ': frequency ' + (k + 1) + ' is not positive'); });
       nums(r.zr, n, what + ': Zr'); nums(r.zi, n, what + ': Zi');
-      if (r.mask != null) nums(r.mask, n, what + ': mask').forEach(function (v, k) { if (v !== 0 && v !== 1) bad(what + ': mask value ' + (k + 1) + ' is not 0 or 1'); });
+      need(r, ['name', 'norm', 'read', 'sr', 'si', 'p', 'fit', 'stats'], what + ': ');
+      nums(r.mask, n, what + ': mask').forEach(function (v, k) { if (v !== 0 && v !== 1) bad(what + ': mask value ' + (k + 1) + ' is not 0 or 1'); });
       if ((r.sr == null) !== (r.si == null)) bad(what + ': only one of the standard-deviation columns');
       if (r.sr != null) { nums(r.sr, n, what + ': sigma Zr', true); nums(r.si, n, what + ': sigma Zi', true); }
       if (r.notes != null) nums(r.notes, null, what + ': labels');
       if (r.name != null && typeof r.name !== 'string') bad(what + ': name');
-      ['p', 'fit'].forEach(function (key) { if (r[key] != null && !isObj(r[key])) bad(what + ': ' + key); });
-      Object.keys(r.p || {}).forEach(function (pn) { if (!(typeof r.p[pn] === 'number' && isFinite(r.p[pn]))) bad(what + ': parameter ' + pn); });
+      ['p', 'fit'].forEach(function (key) {
+        if (!isObj(r[key])) bad(what + ': ' + key);
+        own.forEach(function (pn) { if (!Object.prototype.hasOwnProperty.call(r[key], pn)) bad(what + ': the ' + (key === 'p' ? 'value' : 'fit flag') + ' of ' + pn + ' is missing'); });
+      });
+      Object.keys(r.p).forEach(function (pn) { if (!(typeof r.p[pn] === 'number' && isFinite(r.p[pn]))) bad(what + ': parameter ' + pn); });
       // fit flags: true/false (or 1/0); a string such as "no" would count as fitted
-      Object.keys(r.fit || {}).forEach(function (pn) { var v = r.fit[pn]; if (!(typeof v === 'boolean' || v === 0 || v === 1)) bad(what + ': fit flag of ' + pn); });
-      if (r.norm != null && !(isObj(r.norm) && positive(r.norm.k) && /^(factor|area|resist)$/.test(r.norm.type) &&
-          (r.norm.type === 'factor' || positive(r.norm.A)) && (r.norm.type !== 'resist' || positive(r.norm.L)))) bad(what + ': normalization');
+      Object.keys(r.fit).forEach(function (pn) { var v = r.fit[pn]; if (!(typeof v === 'boolean' || v === 0 || v === 1)) bad(what + ': fit flag of ' + pn); });
+      var unit = Y.units.fromFile(r.unit);
+      if (!unit) bad(what + ': the unit of Z is ' + (r.unit == null ? 'missing' : 'not Ohm, Ohm.cm2 or Ohm.cm'));
+      var read = null, names = [];
+      if (r.read != null) {
+        if (isObj(r.read) && typeof r.read.unit === 'string') names = r.read.unit === '' ? [] : r.read.unit.split(' and ').map(Y.units.parse);
+        if (!isObj(r.read) || typeof r.read.unit !== 'string' || names.length > 2 || !names.every(function (u) { return u && u.q === 'z'; }) ||
+            !Array.isArray(r.read.k) || r.read.k.length !== 2 || !r.read.k.every(positive)) bad(what + ': the unit of the values read (read) is not a unit of impedance, or its factors are not two positive numbers');
+        if (!(r.read.from == null || r.read.from === 'definition' || r.read.from === 'format')) bad(what + ': where the unit of the values read comes from (read.from) is not "definition" or "format"');
+        read = { unit: names.map(function (u) { return u.name; }).join(' and '), k: r.read.k.slice(), hand: r.read.hand === true };
+        if (r.read.from) read.from = r.read.from;
+      }
+      if (r.norm != null && !validNorm(r.norm, unit)) bad(what + ': the type, factor, area and length of its normalization do not agree with each other or with the unit of Z');
       if (r.stats != null && !isObj(r.stats)) bad(what + ': fit statistics');
+      // values of parameters that left the circuit: [value, fitted]
+      if (r.mem != null && !isObj(r.mem)) bad(what + ': values of removed elements');
+      Object.keys(r.mem || {}).forEach(function (pn) { var v = r.mem[pn]; if (!(Array.isArray(v) && typeof v[0] === 'number' && isFinite(v[0]))) bad(what + ': value of the removed parameter ' + pn); });
       // only the fields checked above, as own values: a "__proto__" key of the file (an own key after JSON.parse)
       // copied with Object.assign would become the prototype, and makeDataset would read unchecked values through it
       return { name: r.name, f: r.f, zr: r.zr, zi: r.zi, mask: r.mask, sr: r.sr, si: r.si, notes: r.notes,
-               p: ownCopy(r.p), fit: ownCopy(r.fit), norm: r.norm == null ? null : ownCopy(r.norm),
+               p: ownCopy(r.p), fit: ownCopy(r.fit), mem: ownCopy(r.mem), unit: unit, read: read,
+               norm: r.norm == null ? null : ownCopy(r.norm), look: Number.isInteger(r.look) && r.look > 0 && r.look < 1e9 ? r.look : null,
                stats: r.stats ? cleanStats(r.stats) : null };
     });
-    // the datasets of each global fit. A file saved before 1.75 does not list them: there the results with the same χ² of
-    // the whole fit belong to one
-    var listed = (Array.isArray(doc.globalFits) ? doc.globalFits : []).map(function (at) {
-      return Array.isArray(at) ? at.filter(function (i) { return Number.isInteger(i) && i >= 0 && i < raws.length; }) : [];
-    }), fits = listed.slice(), byChi2 = new Map();
-    raws.forEach(function (r, i) {
-      var st = r.stats, k;
-      if (!st || !st.global || listed[st.globalFit]) return;
-      k = byChi2.get(st.globalChi2red);
-      if (k == null) byChi2.set(st.globalChi2red, k = fits.push([]) - 1);
-      st.globalFit = k;
-      fits[k].push(i);
-    });
+    // positions in the list of datasets: those of each global fit, the selection, the dataset shown
+    function at(i) { return Number.isInteger(i) && i >= 0 && i < raws.length; }
+    var fits = (Array.isArray(doc.globalFits) ? doc.globalFits : []).map(function (a) { return Array.isArray(a) ? a.filter(at) : []; });
+    raws.forEach(function (r, i) { if (r.stats && r.stats.global && (fits[r.stats.globalFit] || []).indexOf(i) < 0) bad('dataset ' + (i + 1) + ': the datasets of its global fit'); });
+    var selected = (Array.isArray(doc.selected) ? doc.selected : []).filter(at), shown = at(doc.shown) ? doc.shown : null;
     // the Log saved with the project ({ t, kind, msg }); it only informs, so unreadable lines are left out
     var KINDS = ['info', 'ok', 'warn', 'err', 'cmd'];
     var log = (Array.isArray(doc.log) ? doc.log : []).filter(function (e) {
       return isObj(e) && typeof e.msg === 'string' && typeof e.t === 'string' && !isNaN(Date.parse(e.t));
-    }).slice(-5000).map(function (e) { return { t: e.t, kind: KINDS.indexOf(e.kind) >= 0 ? e.kind : 'info', msg: e.msg.slice(0, 2000) }; });
-    return { settings: settings, elements: elements, tree: tree, limits: limits, shared: shared, raws: raws, globalFits: fits, log: log };
+    }).slice(-5000).map(function (e) { return { t: e.t, kind: KINDS.indexOf(e.kind) >= 0 ? e.kind : 'info', msg: e.msg.length > 100000 ? e.msg.slice(0, 100000) + ' …' : e.msg }; });
+    return { settings: settings, elements: elements, left: notUsed(doc, settings, elements), tree: tree, limits: limits, shared: shared, raws: raws, globalFits: fits, log: log,
+             selected: selected, shown: shown, fitMode: doc.fitMode === 'global' ? 'global' : 'single',
+             simulated: Number.isSafeInteger(doc.simulated) && doc.simulated > 0 ? doc.simulated : 0,
+             saved: typeof doc.saved === 'string' ? doc.saved.slice(0, 40) : '', program: typeof doc.program === 'string' ? doc.program.slice(0, 40) : '' };
   }
 
   // replaces the circuit, datasets and settings with a project from prepareProject (does not throw)
@@ -564,36 +671,53 @@ Y.state = (function () {
     S.datasets = []; S.sel.clear(); S.focus = null;
     setModel(pj.tree, { limits: pj.limits, shared: pj.shared, quiet: true });
     S.datasets = pj.raws.map(makeDataset);
+    S.datasets.forEach(function (d) { if (d.look >= S.nextId) S.nextId = d.look + 1; });     // new datasets take their id as look: another one than these
+    S.simCount = pj.simulated;
+    S.fitMode = pj.fitMode; store('fitmode', pj.fitMode);      // told with the other events below
     var fits = pj.globalFits.map(function (at) { return at.map(function (i) { return S.datasets[i].id; }); });
     S.datasets.forEach(function (ds) {
       if (!ds.stats || !ds.stats.global) return;
       ds.stats = Object.assign({}, ds.stats, { globalIds: fits[ds.stats.globalFit] });
       delete ds.stats.globalFit;
     });
-    Y.bus.emit('settings', '*'); Y.bus.emit('model'); Y.bus.emit('datasets');
-    selectIds(S.datasets.length ? [S.datasets[0].id] : []);
+    Y.bus.emit('settings', '*'); Y.bus.emit('datasets'); Y.bus.emit('model'); Y.bus.emit('fitmode');
+    var ids = pj.selected.map(function (i) { return S.datasets[i].id; });
+    selectIds(ids.length ? ids : S.datasets.length ? [S.datasets[0].id] : []);
+    if (pj.shown != null) setFocus(S.datasets[pj.shown].id);
   }
 
   function loadProject(doc) { commitProject(prepareProject(doc)); }
 
-  // ---------------------------------------------------------------- normalization of Z (per dataset)
-  // ds.norm: null (as measured, Ω), {type: 'factor', k} (unit unchanged), {type: 'area', k: A, A} (Ω·cm²) or
-  // {type: 'resist', k: A/L, A, L} (Ω·cm). Z, its standard deviations and the parameters are in these units.
-  var ZUNIT = { area: 'Ω·cm²', resist: 'Ω·cm' };
-  function zUnit(ds) { return (ds && ds.norm && ZUNIT[ds.norm.type]) || 'Ω'; }
+  // ---------------------------------------------------------------- unit and normalization of Z (per dataset)
+  // ds.unit is the unit of Z, its standard deviations and the parameters (Y.units.Z). ds.norm tells how Z was obtained from
+  // the values read: null (unchanged), {type: 'factor', k} (Z × k, same unit), or, from values in Ω, {type: 'area', k: A, A} (Ω·cm²)
+  // and {type: 'resist', k: A/L, A, L} (Ω·cm). Datasets with the same unit can be compared, also when k differs.
+  var NORM_UNIT = { area: 'Ω·cm²', resist: 'Ω·cm' };
+  function zUnit(ds) { return (ds && ds.unit) || 'Ω'; }
   function zUnitOf(list) {                                  // null when the datasets have different units
     var u = list.length ? zUnit(list[0]) : 'Ω';
     return list.every(function (d) { return zUnit(d) === u; }) ? u : null;
   }
-  // a parameter unit (as listed in elements.js) in the units of this dataset
-  function unitFor(u, ds) {
-    var t = ds && ds.norm && ds.norm.type, L = t === 'area' ? 'cm²' : t === 'resist' ? 'cm' : '';
-    if (!L || !u) return u;
-    if (u.indexOf('Ω') >= 0) return u.replace('Ω', 'Ω·' + L);
-    if (/^H/.test(u)) return u.replace(/^H/, 'H·' + L);
-    if (/^F/.test(u)) return u + '·' + (L === 'cm²' ? 'cm⁻²' : 'cm⁻¹');
-    return u;
+  // the unit of the values before ds.norm was applied
+  function readUnit(ds) { return ds.norm && NORM_UNIT[ds.norm.type] ? 'Ω' : zUnit(ds); }
+  // a normalization that can be used with Z in this unit: positive numbers that agree with each other and with the unit
+  function validNorm(n, unit) {
+    function is(k) { return positive(k) && Math.abs(n.k / k - 1) < 1e-6; }
+    if (!n || typeof n !== 'object' || !positive(n.k)) return false;
+    if (n.type === 'factor') return true;
+    return NORM_UNIT[n.type] === unit && positive(n.A) && is(n.type === 'area' ? n.A : positive(n.L) ? n.A / n.L : NaN);
   }
+  // the name of the unit in which the values read count: kΩ when the file says so, Ω when it names none
+  function readName(ds) {
+    var r = readUnit(ds), g = ds.read && ds.read.unit, u = g ? Y.units.parse(g) : null;
+    return !g || (u && u.unit !== r) ? r : g;                // a file of Save data names the unit after the normalization
+  }
+  // changes whenever Z of a dataset gets another scale: with its unit, its normalization and the unit of the values read
+  function scaleKey(ds) { return [zUnit(ds), ds.norm ? ds.norm.k : 1].concat(ds.read ? ds.read.k : []).join(' '); }
+  // unit, normalization and origin for a dataset computed from ds
+  function unitsOf(ds) { return { unit: zUnit(ds), norm: ds.norm || null, read: ds.read || null }; }
+  // a parameter unit (as listed in elements.js) in the units of this dataset
+  function unitFor(u, ds) { return Y.units.param(u, zUnit(ds)); }
   function baseUnit(name) {
     var pp = S.model.prog && S.model.prog.params.filter(function (q) { return q.name === name; })[0];
     if (pp) return pp.unit || '';
@@ -604,18 +728,40 @@ Y.state = (function () {
   function paramUnit(name, ds) { return unitFor(baseUnit(name), ds); }
   function num4(v) { return String(+(+v).toPrecision(4)); }
   function normText(norm) {
-    if (!norm) return 'as measured (Ω)';
     if (norm.type === 'area') return 'Z × A with A = ' + num4(norm.A) + ' cm² (Ω·cm²)';
     if (norm.type === 'resist') return 'Z × A / L with A = ' + num4(norm.A) + ' cm², L = ' + num4(norm.L) + ' cm (Ω·cm)';
-    return 'Z × ' + num4(norm.k) + ' (correction factor, unit unchanged)';
+    return 'Z × ' + num4(norm.k) + ' (correction factor)';
   }
-  // Z = measured Z × k. A new normalization replaces the previous one; parameters (and the remembered values of
+  // the unit of Z of a dataset and where it comes from, for tooltips and the report
+  function unitNote(ds) {
+    var u = zUnit(ds), r = readUnit(ds), g = ds.read;
+    return 'Z in ' + u + (ds.norm ? '; normalized: ' + normText(ds.norm) : '') + (!g ? '' :
+      g.hand ? '; unit set by hand, the values read are in ' + g.unit :
+      g.unit === '' ? '; the file names no usable unit, so the values were read as ' + r :
+      g.unit !== u && readName(ds) !== g.unit ? '; the file gives it normalized, in ' + g.unit :
+      g.unit !== u ? '; read from ' + g.unit + (g.from === 'definition' ? ', the unit of the definition' : '') :
+      g.from === 'definition' ? '; as the definition says' : g.from === 'format' ? '; fixed by the format of the file' : '; as named in the file');
+  }
+  // the unit of χ² of the last fit of a dataset, after a space: none ('') with the weights 1/|Z|² and 1/σ², that of Z with 1/|Z|, its square with 1
+  function chiUnit(ds) {
+    var w = ds.stats && ds.stats.weight, u = zUnit(ds);
+    return w === 'mod' ? ' ' + u : w === 'unit' ? ' ' + (u === 'Ω' ? 'Ω²' : '(' + u + ')²') : '';
+  }
+  // Z = values read × k. A new normalization replaces the previous one; parameters (and the remembered values of
   // removed elements) are converted so the model still matches: Ω and H × r, F ÷ r, the others unchanged.
-  function normalize(ds, norm) {
-    var r = (norm ? norm.k : 1) / (ds.norm ? ds.norm.k : 1);
-    if (!(r > 0) || !isFinite(r)) throw new Error('the factor must be positive');
-    if (r !== 1) {
-      Y.dataops.scaleZ(ds, r);
+  // as (optional, from Y.units.parse) is the unit in which the numbers of the file count, chosen by the user: it replaces the one they were
+  // read with (ds.read), so it can be corrected again.
+  // The factors by which this multiplies Zr and Zi; they differ when the file gave Zr and Zi in different units (kΩ and Ω).
+  function factors(ds, norm, as) {
+    var n = (norm ? norm.k : 1) / (ds.norm ? ds.norm.k : 1), k = ds.read ? ds.read.k : [1, 1];
+    return k.map(function (x) { return as ? n * (as.k / x) : n; });
+  }
+  function normalize(ds, norm, as) {
+    var base = as ? as.unit : readUnit(ds), by = factors(ds, norm, as), r = by[0];
+    if (!by.every(positive)) throw new Error('the factor must be positive');
+    if (norm && NORM_UNIT[norm.type] && base !== 'Ω') throw new Error('an area or a length applies to values in Ω, and those of ' + ds.name + ' are in ' + base);
+    if (r !== 1 || by[1] !== 1) {
+      Y.dataops.scaleZ(ds, r, by[1]);
       ds.drt = null;                    // computed from the earlier values (Save data would write it in the new unit)
       function scaled(n, v) { var u = baseUnit(n); return /Ω|^H/.test(u) ? v * r : /^F/.test(u) ? v / r : v; }
       Object.keys(ds.p).forEach(function (n) { ds.p[n] = scaled(n, ds.p[n]); });
@@ -624,19 +770,22 @@ Y.state = (function () {
         Object.keys(ds.mem).forEach(function (n) { var e = ds.mem[n]; mem[n] = e ? [scaled(n, e[0]), e[1]] : e; });
         ds.mem = mem;
       }
-      if (ds.stats && ds.stats.chi2w != null) {               // 1/|Z|² and 1/σ² weights leave χ² unchanged
+      if (by[1] !== r) ds.stats = null;                       // the shape of the spectrum changed: the fit is of other data
+      else if (ds.stats && ds.stats.chi2w != null) {          // 1/|Z|² and 1/σ² weights leave χ² unchanged
         var w = ds.stats.weight, c = w === 'unit' ? r * r : w === 'mod' ? r : 1;
         ds.stats = Object.assign({}, ds.stats, { chi2w: ds.stats.chi2w * c, chi2red: ds.stats.chi2red * c },
                                  ds.stats.globalChi2red != null ? { globalChi2red: ds.stats.globalChi2red * c } : {});
       }
     }
     ds.norm = norm ? Object.assign({}, norm) : null;
+    ds.unit = (norm && NORM_UNIT[norm.type]) || base;
+    if (as) ds.read = { unit: as.name, k: [as.k, as.k], hand: true };
     invalidate(ds);
   }
 
   // dataset rebuilt from a history record (arrays copied, so the record stays intact)
   function fromRecord(r) {
-    return { id: r.id, name: r.name, norm: r.norm ? Object.assign({}, r.norm) : null, f: Float64Array.from(r.f), zr: Float64Array.from(r.zr), zi: Float64Array.from(r.zi), mask: Uint8Array.from(r.mask),
+    return { id: r.id, name: r.name, unit: r.unit, read: r.read, look: r.look, norm: r.norm ? Object.assign({}, r.norm) : null, f: Float64Array.from(r.f), zr: Float64Array.from(r.zr), zi: Float64Array.from(r.zi), mask: Uint8Array.from(r.mask),
              sr: r.sr ? Float64Array.from(r.sr) : null, si: r.si ? Float64Array.from(r.si) : null, notes: r.notes.slice(),
              p: Object.assign({}, r.p), fit: Object.assign({}, r.fit), mem: r.mem ? Object.assign({}, r.mem) : undefined,
              stats: r.stats, calc: null, curve: null, ver: -1 };
@@ -661,17 +810,17 @@ Y.state = (function () {
   }
 
   return {
-    partsFor: partsFor, setFocus: setFocus, S: S, defaults: defaults, cleanSettings: cleanSettings, validSetting: validSetting, LIMITS: LIMITS, restore: restore, store: store, load: load,
+    partsFor: partsFor, setFocus: setFocus, S: S, defaults: defaults, cleanSettings: cleanSettings, validSetting: validSetting, LIMITS: LIMITS, restore: restore, store: store, load: load, setFitMode: setFitMode,
     setSetting: setSetting, resetSettings: resetSettings, replaceSettings: replaceSettings, saveElementOverrides: saveElementOverrides,
     elementDefaultProblem: elementDefaultProblem, cleanElementOverrides: cleanElementOverrides,
-    names: names, setModel: setModel, setLimit: setLimit, scaleLimits: scaleLimits, setShared: setShared, analysisData: analysisData,
+    names: names, setModel: setModel, storeModel: storeModel, setLimit: setLimit, limitUnit: limitUnit, scaleLimits: scaleLimits, foreignLimits: foreignLimits, setShared: setShared, analysisData: analysisData,
     makeDataset: makeDataset, addDatasets: addDatasets, byId: byId, removeDatasets: removeDatasets, clearAll: clearAll,
     rename: rename, move: move,
     selectIds: selectIds, toggle: toggle, range: range, selectAll: selectAll, selected: selected, first: first,
     vector: vector, setParam: setParam, setFit: setFit, copyParams: copyParams, applyResult: applyResult,
     invalidate: invalidate, invalidateAll: invalidateAll, calcFor: calcFor, curveFor: curveFor,
-    bounds: bounds, unmasked: unmasked, fitData: fitData, sigmaFor: sigmaFor, jobFor: jobFor, jobMeta: jobMeta, fitSummary: fitSummary, loadProject: loadProject, prepareProject: prepareProject, commitProject: commitProject, setBusy: setBusy, busyText: busyText, noPoints: noPoints, fromRecord: fromRecord,
-    zUnit: zUnit, zUnitOf: zUnitOf, unitFor: unitFor, paramUnit: paramUnit, normText: normText, normalize: normalize,
+    bounds: bounds, unmasked: unmasked, fitData: fitData, sigmaFor: sigmaFor, jobFor: jobFor, jobMeta: jobMeta, fitSummary: fitSummary, loadProject: loadProject, prepareProject: prepareProject, prepareSettings: prepareSettings, commitProject: commitProject, setBusy: setBusy, busyText: busyText, noPoints: noPoints, fromRecord: fromRecord,
+    zUnit: zUnit, zUnitOf: zUnitOf, readUnit: readUnit, readName: readName, factors: factors, unitsOf: unitsOf, scaleKey: scaleKey, unitNote: unitNote, chiUnit: chiUnit, unitFor: unitFor, baseUnit: baseUnit, paramUnit: paramUnit, normText: normText, normalize: normalize,
     cleanName: cleanName, cleanStats: cleanStats
   };
 })();

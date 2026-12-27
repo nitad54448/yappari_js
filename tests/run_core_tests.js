@@ -3,7 +3,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const root = path.join(__dirname, '..');
-['js/core/namespace.js', 'js/core/elements.js', 'js/core/circuit.js', 'js/core/linalg.js',
+['js/core/namespace.js', 'js/core/units.js', 'js/core/elements.js', 'js/core/circuit.js', 'js/core/linalg.js',
  'js/core/fit.js', 'js/core/globalfit.js', 'js/io/readers.js', 'js/io/writers.js', 'js/core/dataops.js', 'js/core/drt.js', 'js/state.js']
   .forEach(f => { if (fs.existsSync(path.join(root, f))) vm.runInThisContext(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f }); });
 const Y = globalThis.Y;

@@ -4,7 +4,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
 require('./xml_shim.js');
 const root=path.join(__dirname,'..');
-for(const f of ['js/core/namespace.js','js/io/readers.js','js/io/writers.js']) vm.runInThisContext(fs.readFileSync(path.join(root,f),'utf8'));
+for(const f of ['js/core/namespace.js','js/core/units.js','js/io/readers.js','js/io/writers.js']) vm.runInThisContext(fs.readFileSync(path.join(root,f),'utf8'));
 const R=Y.readers, W=Y.writers, read=f=>fs.readFileSync(path.join(root,f),'utf8'), has=f=>fs.existsSync(path.join(root,f));
 let checks=0;
 function test(name, fn){fn(); checks++; console.log('PASS '+name);}
@@ -63,7 +63,7 @@ test('groupBy validation',()=>{
 });
 const mf='chunk;timestamp;size;fieldname;v1;v2\n0;0;2;frequency;100;10\n0;0;2;realz;20;30\n0;0;2;imagz;-2;-3\n';
 test('Auto picks MFLI CSV',()=>{const d=R.autoRead(mf,'m.csv',presets);assert.equal(d.format,defs['MFLI_csv.xml'].description);assert.equal(d[0].zr[1],30);});
-const sample={name:'my cell',f:[100,10],zr:[20,30],zi:[-2,-3],sr:[1,2],si:[3,4],mask:[0,1],norm:{type:'area',k:2,A:2}};
+const sample={name:'my cell',f:[100,10],zr:[20,30],zi:[-2,-3],sr:[1,2],si:[3,4],mask:[0,1],unit:'Ω·cm²',norm:{type:'area',k:2,A:2}};
 const calc=()=>({re:[40,60],im:[-4,-6]});
 test('Auto picks Yappari JS Save data, all delimiters',()=>{for(const sep of ['tab','space','comma','semicolon']){const d=R.autoRead(W.dataText([sample],{sep,calc:true},calc),'s.txt',presets);assert.equal(d.format,defs['Yappari_JS.xml'].description,sep);assert.equal(d[0].zr[0],20);}});
 const gamry='EXPLAIN\nTAG\tEISPOT\nZCURVE\tTABLE\n\tPt\tTime\tFreq\tZreal\tZimag\tZsig\n\t#\ts\tHz\tohm\tohm\tV\n\t0\t1\t100000\t10\t-2\t1\n\t1\t2\t1000\t15\t-4\t1\n';
@@ -79,7 +79,7 @@ test('Higher priority wins; a failing match falls back with a warning',()=>{
   const hi={label:'high',def:R.normalizeModern({...R.modernDefaults,format_version:3,mode:'single',column_zr:3,column_zi:2,detect:{priority:9,file_names:['*.ABC']}})};
   const d=R.autoRead('1\t2\t3\n','x.abc',[lo,hi]);assert.equal(d.format,'high');assert.equal(d[0].zr[0],3);
   const broken={label:'broken',def:R.normalizeModern({...R.modernDefaults,format_version:3,mode:'repeatedHeader',header:'NOPE',detect:{contains:['1']}})};
-  const e=R.autoRead('1\t2\t3\n2\t3\t4\n','y.txt',[broken]);assert.equal(e.format,'numeric columns f, Zr, Zi');assert(/broken/.test(e.warning));
+  const e=R.autoRead('1\t2\t3\n2\t3\t4\n','y.txt',[broken]);assert.equal(e.format,'numeric columns f, Zr, Zi');assert(/broken/.test(e.warnings.join(' ')));
 });
 test('detect rules: fileName glob, excludes, (?i) patterns',()=>{const d=R.normalizeModern({...R.modernDefaults,format_version:3,mode:'single',detect:{file_names:['*.dat','run_??.txt'],matches:['(?i)^hello$'],excludes:['skip']}});
   assert(R.detects('x\r\nHELLO\r\n','a.DAT',d));assert(R.detects('hello','run_01.txt',d));assert(!R.detects('hello','run_1.txt',d));assert(!R.detects('hello\nskip','a.dat',d));assert(!R.detects('hi','a.dat',d));});
@@ -87,7 +87,7 @@ testFile('sp2m_hp4192a-20261201.csv via Auto','files/sp2m_hp4192a-20261201.csv',
 const base={...R.modernDefaults,mode:'single'};
 test('polar kHz/kohm/degrees conversion',()=>{const d=R.custom('1\t2\t-90','x',{...base,representation:'polar',frequency_unit:'kHz',impedance_unit:'kohm'});assert.equal(d[0].f[0],1000);assert(Math.abs(d[0].zr[0])<1e-9);assert.equal(d[0].zi[0],-2000);});
 test('angular frequency, sign reversal, milliohms',()=>{const d=R.custom((2*Math.PI)+'\t2000\t3000','x',{...base,frequency_unit:'rad/s',impedance_unit:'mohm',negate_zi:true});assert.equal(d[0].f[0],1);assert.equal(d[0].zr[0],2);assert.equal(d[0].zi[0],-3);});
-test('quoted decimal commas and malformed row reporting',()=>{const d=R.custom('#comment\n"1,5","2,5","-3,5"\n2,NA,4','x',{...base,separator:'comma',decimal_separator:',',comment_prefix:'#'});assert.equal(d[0].zr[0],2.5);assert.equal(d.skipped,1);assert(d.warning.includes('3'));});
+test('quoted decimal commas and malformed row reporting',()=>{const d=R.custom('#comment\n"1,5","2,5","-3,5"\n2,NA,4','x',{...base,separator:'comma',decimal_separator:',',comment_prefix:'#'});assert.equal(d[0].zr[0],2.5);assert.equal(d.skipped,1);assert(d.warnings[0].includes('line numbers: 3'));});
 test('strict invalid row policy',()=>assert.throws(()=>R.custom('1\t2\t3\n2\tNA\t4','x',{...base,invalid_rows:'error'}),/line 2/));
 test('full labels and explicit end markers',()=>{const d=R.custom('preamble\nSet:full label\n1\t2\t3\nEND\n2\t3\t4\nSet:next label\n2\t4\t5','x',{...base,mode:'repeatedHeader',header:'Set:',header_match:'startsWith',end_marker:'END'});assert.equal(d.length,2);assert.equal(d[0].name,'x_full label');assert.equal(d[0].f.length,1);});
 test('blank-line datasets and unconditional footer skipping',()=>{const d=R.custom('1\t2\t3\n2\t3\t4\n\n3\t4\t5\n4\t5\t6','x',{...base,mode:'blankLines',ignore_last:1,footer_policy:'always'});assert.equal(d.length,2);assert.equal(d[1].f.length,1);});
@@ -120,7 +120,7 @@ test('Save data with contributions reads back unchanged (Yappari JS, table, Auto
     const text=W.dataText([sample,{...sample,name:'second'}],{sep,calc:true,contrib:true},calc,parts),def=defs['Yappari_JS.xml'];
     assert(/#contributions part1=R part2=\(RQ\)/.test(text),sep);
     const lines=text.split('\n'),h=lines.findIndex(l=>l.startsWith('freq/Hz')),cols=lines[h].split({tab:'\t',space:' ',comma:',',semicolon:';'}[sep]);
-    assert.deepStrictEqual(cols.slice(-4),['part1_Zr','part1_Zi','part2_Zr','part2_Zi']);
+    assert.deepStrictEqual(cols.slice(-4),['part1_Zr/Ohm.cm2','part1_Zi/Ohm.cm2','part2_Zr/Ohm.cm2','part2_Zi/Ohm.cm2']);
     const row=lines[h+1].split({tab:'\t',space:' ',comma:',',semicolon:';'}[sep]).slice(-4).map(Number);
     assert.deepStrictEqual(row,[50,0,80,-30]);
     const row2=lines[h+2].split({tab:'\t',space:' ',comma:',',semicolon:';'}[sep]).slice(-4).map(Number);

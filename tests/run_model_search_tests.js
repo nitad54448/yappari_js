@@ -314,8 +314,23 @@ async function listedSearch(mode){
  assert(body.controls['.search-count'].textContent.includes((big?2:1)+' added from catalog/priors.txt'),body.controls['.search-count'].textContent);
  console.log('PASS search of listed circuits '+mode);
 }
+// a file that finishes reading while the settings are open selects its dataset: the search must not run on another dataset than the one meant
+async function otherDataset(){
+ const a={id:'a',fit:{},p:{}},b={id:'b',fit:{},p:{}};let now=[a],said=[];
+ const started=()=>{throw Error('the search started')};
+ global.document={createElement:tag=>new Node(tag)};
+ Y.app={fitMode:()=>'single'};
+ Y.state={S:{busy:false,datasets:[a,b],settings:{}},selected:()=>now,fitData:started,setBusy:started,busyText:()=>'A fit is running.'};
+ Y.ui={toast:(m,kind)=>said.push([m,kind]),modal:async opts=>{assert.equal(opts.title,'Search models');now=[b];return true;}};
+ await M.open();
+ assert.deepEqual(said,[['The search did not start: things changed while its settings were open. Another dataset is selected now. Start the search again.','warn']]);
+ now=[a];said=[];Y.ui.modal=async()=>{Y.state.S.busy=true;return true;};
+ await M.open();
+ assert.deepEqual(said,[['The search did not start: things changed while its settings were open. A fit is running.','warn']]);
+ console.log('PASS another dataset, or a fit, while the settings are open');
+}
 // A search that never ends must fail the run. It can end this file without an error, so the exit code says that something failed until
 // the last check has passed; or, while its window is open, keep it running, so there is a time limit (the checks take some seconds)
 process.exitCode=1;setTimeout(()=>{console.error('A model search did not end within 2 minutes.');process.exit(1)},120000).unref();
-(async()=>{for(const action of ['cancel','apply','stopApply','completeApply','applySigma','reject','noSeed'])await lifecycle(action);await nextGroups();await equivSelectHold();await listedSearch('bayes');await listedSearch('bic');
+(async()=>{for(const action of ['cancel','apply','stopApply','completeApply','applySigma','reject','noSeed'])await lifecycle(action);await otherDataset();await nextGroups();await equivSelectHold();await listedSearch('bayes');await listedSearch('bic');
  console.log(checks+' model search tests passed');process.exitCode=0;})().catch(e=>{console.error(e);process.exitCode=1});

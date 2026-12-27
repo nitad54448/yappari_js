@@ -34,6 +34,7 @@ h1 + p.sub { margin-top: 0; color: var(--ink-2); }
 h2 { font-size: 21px; margin: 48px 0 8px; padding-top: 8px; border-top: 1px solid var(--rule); color: var(--accent); }
 h3 { font-size: 16px; margin: 24px 0 4px; }
 p, li { max-width: 78ch; }
+p code, li code { overflow-wrap: anywhere; }
 a { color: var(--accent); }
 code, kbd { font: 13px/1.4 var(--font-code); background: var(--code); padding: 1px 5px; border-radius: 4px; }
 kbd { border: 1px solid var(--rule); border-bottom-width: 2px; }
@@ -44,6 +45,9 @@ th, td { text-align: left; vertical-align: top; padding: 6px 12px 6px 0; border-
 th { border-bottom-color: var(--rule); }
 th { color: var(--ink-2); font-weight: 600; white-space: nowrap; }
 td:first-child { white-space: nowrap; }
+/* sentences in the first column */
+.long td:first-child { white-space: normal; }
+@media (min-width: 861px) { .long td:first-child { width: 46%; } }
 .note { border-left: 3px solid var(--accent); background: var(--tint); padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 12px 0; max-width: 78ch; }
 .note.warn { border-left-color: var(--warn); }
 .eq { font-family: "Cambria Math", "STIX Two Math", Georgia, serif; font-size: 16px; padding: 6px 0 6px 16px; }
@@ -66,6 +70,7 @@ td:first-child { white-space: nowrap; }
     <li><a href="#demo">Demo data</a></li>
     <li><a href="#server">Running it</a></li>
     <li><a href="#data">Reading data</a></li>
+    <li><a href="#units">Units</a></li>
     <li><a href="#datasets">Datasets</a></li>
     <li><a href="#spectra">Spectra</a></li>
     <li><a href="#circuit">Circuits</a></li>
@@ -81,6 +86,7 @@ td:first-child { white-space: nowrap; }
     <li><a href="#bayes">Bayesian ranking</a></li>
     <li><a href="#priors">The prior file</a></li>
     <li><a href="#saving">Saving and reports</a></li>
+    <li><a href="#limits">Sizes and limits</a></li>
     <li><a href="#history">Undo and Log</a></li>
     <li><a href="#commands">Command line</a></li>
     <li><a href="#keys">Mouse and keys</a></li>
@@ -94,7 +100,7 @@ td:first-child { white-space: nowrap; }
 
 <h2 id="start">Getting started</h2>
 <ol>
-  <li><b>Read data</b> with File (Auto detects the format) or drop files on the window. New datasets appear at the top of the Datasets list. To try the program, use File, <i>Load the demo</i>, or type <code>demo</code> in the command line: 24 simulated fuel-cell spectra with their circuit and values (see <a href="#demo">Demo data</a>).</li>
+  <li><b>Read data</b> with File (Auto detects the format) or drop files on the window. New datasets appear at the top of the Datasets list. To try the program, use File, <i>Load the demo</i>, or type <code>demo</code> in the command line: 24 simulated fuel-cell spectra with their circuit and values (see <a href="#demo">Demo data</a>). The message after reading says in which unit Z was read; without a clear unit in the file it is Ω (see <a href="#units">Units</a>).</li>
   <li><b>Build a circuit</b> in the Model tab: click elements in the palette, insert a template, or type a circuit code such as <code>R(RQ)(RQ)</code> and press Enter.</li>
   <li><b>Set start values</b> in the Parameters side panel: type a value, or turn the mouse wheel over a parameter. Tick <i>fit</i> for the parameters to fit.</li>
   <li><b>Fit</b>: click Fit in the top bar or press <kbd>F9</kbd>. Several selected datasets are fitted in parallel, each on its own; switch the mode to Global (Fit options side panel) for one fit with shared parameters.</li>
@@ -120,31 +126,47 @@ td:first-child { white-space: nowrap; }
 
 <h2 id="server">Running it: web server or local file</h2>
 <p>Yappari JS is a set of static files (<code>index.html</code>, <code>js/</code>, <code>catalog/</code>, <code>config/</code>). Fits run in Web Workers built inside the page, so most of the program also works when <code>index.html</code> is opened directly from disk.</p>
-<div class="note warn"><b>Model search and preset definitions need a web server.</b> Browsers do not let a page opened from disk (<code>file://</code>) read other local files, so the circuit catalogue (<code>catalog/models_*_elements.txt</code>), the prior file (<code>catalog/priors.txt</code>) and the XML presets (<code>config/definitions/</code>) cannot be loaded that way: Search models stops with “Failed to fetch”, and File, Auto and Custom format use only the built-in readers.</div>
+<div class="note warn"><b>Model search and preset definitions need a web server.</b> Browsers do not let a page opened from disk (<code>file://</code>) read other local files, so the circuit catalogue (<code>catalog/models_*_elements.txt</code>), the prior file (<code>catalog/priors.txt</code>) and the XML presets (<code>config/definitions/</code>) cannot be loaded that way: <i>Search models</i> stops with a message, <i>Auto</i> uses only the built-in readers, and <i>Custom format</i> shows no presets: load a definition file there, or enter the settings by hand.</div>
 <p>Any static web server works. For a local copy, run in the program folder:</p>
 <pre><code>python -m http.server 8000</code></pre>
 <p>then open <code>http://localhost:8000</code>. On a public server (GitHub Pages, an institute web space) nothing else is needed.</p>
 
 <h2 id="data">Reading data</h2>
-<p>File menu entries read one or more files; dropping files on the window is the same as <i>Auto</i>. The file dialog shows the usual types of data files (<code>.txt</code>, <code>.csv</code>, <code>.dat</code>, <code>.z</code>, <code>.mpt</code>, <code>.dta</code>, <code>.par</code> …), not documents or programs (pdf, doc, exe …); for a data file with another extension, or none, choose <i>All files</i> in the dialog or drop the file on the window. <i>Custom format</i> shows all files. A project file (<code>.json</code> saved by Yappari JS) dropped or read with <i>Open project</i> replaces the circuit and datasets.</p>
+<p>File menu entries read one or more files; dropping files on the window is the same as <i>Auto</i>. The file dialog shows the usual types of data files (<code>.txt</code>, <code>.csv</code>, <code>.dat</code>, <code>.z</code>, <code>.mpt</code>, <code>.dta</code>, <code>.par</code> …), not documents or programs (pdf, doc, exe …); for a data file with another extension, or none, choose <i>All files</i> in the dialog or drop the file on the window. <i>Custom format</i> shows all files. A project file (<code>.json</code> saved by Yappari JS) dropped or read with <i>Open project</i> replaces the circuit, the datasets and the settings.</p>
+<p>In this manual and in the files that Yappari JS writes, f is the frequency, Zr (Z′) the real part and Zi (Z″) the imaginary part of the impedance Z. Units are read from the file by one set of rules for all formats: see <a href="#units">Units</a>. There is no maximum number of files: see <a href="#limits">Sizes and limits</a>.</p>
+<p>Data files are text files. Excel workbooks (<code>.xlsx</code>, <code>.xls</code>) are not read: in Excel, save the sheet as <i>CSV UTF-8</i> or as <i>Unicode text</i>. The plain <i>CSV</i> of Excel loses the sign Ω.</p>
 <table>
   <tr><th>Entry</th><th>Reads</th></tr>
   <tr><td>Auto: detect the format</td><td>Presets with detection rules (config/definitions, served only), then the built-in recognisers below. An XML definition dropped together with data files is used to read them.</td></tr>
-  <tr><td>3 columns: f, Zr, Zi</td><td>One dataset per file; text lines are skipped. Separator from Settings (automatic by default); decimal commas are accepted when the separator is not a comma.</td></tr>
-  <tr><td>Table with column headers</td><td>Every header line with a frequency, a real and an imaginary column starts a dataset. Headings such as <code>freq/Hz</code>, <code>Zr</code>, <code>Re(Z)/Ohm</code>, <code>-Im(Z)/Ohm</code>, <code>Z''</code>, <code>Zreal</code> are recognised; <code>-Im</code> and <code>-Z''</code> are negated. Units in headings (kHz, MHz, kΩ, mΩ …), or on a line of units just under them, are converted (where that line gives no unit, the one in the heading is used; a unit given for only one of Zr and Zi, or of their standard deviations, holds for both, unless their headings name two different units); an angular frequency (<code>omega</code>, <code>rad/s</code>) is divided by 2π. With spaces between the columns, a unit in brackets stays with its heading (<code>Freq (kHz)</code>). Fields in double quotes may hold the separator. Without real and imaginary columns, |Z| and phase columns are used. Standard-deviation columns (<code>sigma_Zr</code>, <code>stddev</code> …; not those in %, nor columns called only <i>deviation</i>) and a <code>masked</code> column (1 = masked) or <code>left_out</code> column (true = masked) are read; a <code>chunk</code> column (LabOne) splits sweeps into datasets. Without one, a frequency that comes back starts another dataset, so sweeps written one after the other under one header are kept apart; blocks written by <i>Save data</i> are never split.</td></tr>
-  <tr><td>ZView .z / .txt</td><td>ZView and MFLI ZView exports: each run of numeric lines is a dataset (Z′, Z″ in columns 5 and 6).</td></tr>
+  <tr><td>3 columns: f, Zr, Zi</td><td>One dataset per file. The columns are taken by their position; from the headings above the numbers come only the units, and the sign when the third one is −Zi (<code>-Zi</code>, <code>-Z''</code>, <code>-Im(Z)</code>). The separator is that of Settings (found automatically by default). Files of <i>Save data</i>, <i>Save DRT</i>, ZView and LabOne say themselves what their columns hold, so they are read as <i>Auto</i> reads them, with all their datasets.</td></tr>
+  <tr><td>Table with column headers</td><td>Every header line with a frequency, a real and an imaginary column starts a dataset. The columns are found by their headings, such as <code>freq/Hz</code>, <code>Zr</code>, <code>Re(Z)/Ohm</code>, <code>-Im(Z)/Ohm</code>, <code>Z''</code>, <code>Zreal</code>, or by the words for frequency, real and imaginary part, modulus and phase in English, French, German, Spanish and Italian (<code>Partie réelle</code>, <code>Betrag</code>, <code>Fase</code> …). Other columns may stand before, between and behind them. The units in the headings, or on a line of units under or above them, are read (<a href="#units">Units</a>). What is read from the other columns: <a href="#columns">Columns of a table</a>.</td></tr>
+  <tr><td>ZView .z / .txt</td><td>ZView and MFLI ZView exports (also Z60W): each run of numeric lines is a dataset (Z′, Z″ in columns 5 and 6). Any other table is read as <i>Auto</i> reads it, except one without headings and with six columns or more, which is taken for the layout of ZView.</td></tr>
   <tr><td>BioLogic MPT</td><td>EC-Lab ASCII exports (.mpt; binary .mpr is not supported); cycles become datasets.</td></tr>
   <tr><td>Gamry DTA</td><td>ZCURVE tables of Gamry .DTA files.</td></tr>
   <tr><td>VersaStudio .par</td><td>Segments with Z, or with E and I (Z = E/I).</td></tr>
+  <tr><td>MFLI CSV (LabOne)</td><td>Sweeps saved by Zurich Instruments LabOne, one line per quantity. They have no entry of their own: <i>Auto</i> and <i>Table with column headers</i> read them.</td></tr>
   <tr><td>SP2M HP 4192A workbench CSV</td><td>Read by Auto (preset <code>SP2M_HP4192a.xml</code>). See <a href="#sp2m">SP2M formats</a> below.</td></tr>
   <tr><td>SP2M Z-MFLI-HT4 workstation CSV points</td><td>Read by Auto (preset <code>SP2M_ZHT_Mfli.xml</code>). See <a href="#sp2m">SP2M formats</a> below.</td></tr>
   <tr><td>Custom format, xml</td><td>A dialog to choose or write an XML definition (columns, units, separators, polar or Cartesian, repeated headers, end markers …), preview it on a file, save it, and read files with it. With the layout <i>Table with column headers</i>, <i>Group rows by column</i> splits the rows into datasets by the value of a column, and <i>Name datasets by column</i> with <i>Name suffix</i> names them, as the two SP2M presets do (see <a href="#sp2m">SP2M formats</a>). Presets are listed in <code>config/definitions/index.json</code>; see <code>config/definitions/README.md</code> for the schema.</td></tr>
 </table>
-<p>Zi is stored as measured: negative for capacitive behaviour. Files written in UTF-16 (“Unicode text” from Excel) are decoded automatically. Rows with a missing or non-numeric value are skipped and reported.</p>
-<p><b>Units of Z.</b> Reading a data file disregards them: the values are taken as Ω, also when the file gives Ω·cm² or Ω·cm. Only a prefix (kΩ, MΩ …) is converted, in the headings of a <i>Table with column headers</i> or when a custom definition gives it. If needed, for consistency, a normalisation by a factor of 1 (Data, <i>Normalize</i>) changes the units without changing the values: <i>Electrode area</i> with A = 1 cm² gives Ω·cm², <i>Resistivity</i> with A = 1 cm² and L = 1 cm gives Ω·cm. Files written by <i>Save data</i> keep their normalisation.</p>
+<p>Zi is stored as measured: negative for capacitive behaviour. Files written in UTF-16 (“Unicode text” from Excel), or in the older one-byte code of Windows (µ, ², ° in files of instrument programs), are decoded automatically. Rows without a frequency above 0, or with a missing or non-numeric value, are skipped and reported, and so are the points that a LabOne file still gives as <code>nan</code>. A line of text between two rows (a remark) does not end a sweep. In a table without headings, this holds when the frequencies go on behind it in the same steps; otherwise another dataset starts there, and a row that stands alone between two such lines is left out, with a message. Numbers under headings that name something else than f, Zr and Zi, such as a table of the admittance or of the DRT below the spectrum, are left out and reported; only <i>3 columns</i> reads them, as it takes the columns by their position, and a message says so.</p>
+<p><b>Decimal point or comma.</b> The sign that a table uses is found from all its numbers: <code>1,5</code> means 1.5 where the comma is the decimal sign, and <code>1,234.5</code> means 1234.5 where it groups the thousands. When no number tells which of the two it is (<code>1,000</code>), the comma counts as a decimal comma, or as a sign for thousands where commas also separate the columns, and a message says so.</p>
+
+<h3 id="columns">Columns of a table</h3>
+<p>In a table with headings (<i>Auto</i>, <i>Table with column headers</i>), these columns are read besides f, Zr and Zi, or are left out:</p>
+<ul>
+  <li><b>−Zi</b>: a column headed <code>-Zi</code>, <code>-Im(Z)</code>, <code>-Z''</code> or <code>Imaginary part -Z''</code> is negated. R and MATLAB change such a heading to <code>X.Zi</code> or <code>x_Zi</code>, and the sign is lost: a message then asks you to check the sign of Zi.</li>
+  <li><b>|Z| and the phase</b> are used when there are no real and imaginary columns.</li>
+  <li><b>Standard deviations</b> are read when their heading names the part: <code>sigma_Zr</code>, <code>stddev_Zi</code>, <code>SD Zr</code>, <code>u(Zr)</code>, and also multiples of them (<code>2*sigma_Zr</code>, <code>Zr (2 SD)</code>, <code>3σ Zr</code>), which are divided by their factor. Not read are those in %, columns called only <i>deviation</i>, <i>error</i> or <i>residual</i>, and a conductivity σ (<code>sigma_re_S_m</code>).</li>
+  <li><b>Calculated values</b> (a model, a fit, a simulation, a Kramers–Kronig test) are taken for Zr and Zi only when the file has no others, and a message says so.</li>
+  <li><b>Masked points</b>: a column <code>masked</code> (1 = masked) or <code>left_out</code> (true = masked).</li>
+  <li><b>Several sweeps under one line of headings</b> become one dataset each. A <code>chunk</code> column (LabOne) separates them by its value. Without one, a frequency that comes back starts another dataset: one already met in the current sweep, not just repeated on the next row. Blocks written by <i>Save data</i> are never split.</li>
+  <li><b>Columns without a heading</b>, such as the numbers of the rows that pandas and R write in front, are not read and do no harm.</li>
+</ul>
+<p>With spaces between the columns, a unit in brackets stays with its heading (<code>Freq (kHz)</code>). Fields in double quotes may hold the separator.</p>
 
 <h3 id="sp2m">SP2M formats</h3>
-<p>The CSV files of two impedance setups of the SP2M laboratory are recognised by <i>Auto</i> (also <i>Custom format, xml</i> with their preset). Frequency, Zr and Zi are taken by column heading; the other columns are not read. Below, <code>file</code> is the file name without its extension; a name met a second time gets the dataset number added (<code>_1</code>, <code>_2</code> …).</p>
+<p>The CSV files of two impedance setups of the SP2M laboratory are recognised by <i>Auto</i> (also <i>Custom format, xml</i> with their preset). Frequency, Zr and Zi are taken by column heading, with the units there (Hz, Ω), and the standard deviations when the file has them; the other columns are not read. Below, <code>file</code> is the file name without its extension; a name met a second time gets the dataset number added (<code>_1</code>, <code>_2</code> …).</p>
 <p><b>HP 4192A workbench CSV</b> (preset <code>SP2M_HP4192a.xml</code>), written by the <code>hp4192a-workbench</code> program: <code># header:</code> and <code># footer:</code> JSON lines, then the headings <code>index,outer_index,inner_index,frequency_hz,bias_v,…,z_re_ohm,z_im_ohm,…</code> and one row per point. One dataset per frequency sweep (<code>outer_index</code>), named by its bias (<code>bias_v</code>).</p>
 <table>
   <tr><th>Measurement</th><th>Datasets</th></tr>
@@ -163,15 +185,223 @@ td:first-child { white-space: nowrap; }
   <tr><td>No temperature controller, bias list</td><td><code>file_0V</code>, <code>file_1.5V</code> …</td></tr>
 </table>
 
+<h2 id="units">Units</h2>
+<p>Yappari JS calculates with f in Hz and Z in one of three units: <b>Ω</b>, <b>Ω·cm²</b> (impedance times area) or <b>Ω·cm</b> (resistivity). Every dataset has its own unit of Z, which holds for its standard deviations, its parameters, its DRT and the files written from it. The rules are the same for every format:</p>
+<ol>
+  <li><b>A unit that the file clearly names is read</b>, with its prefix and its area or length: kΩ, mΩ·cm², Ω·m.</li>
+  <li><b>Where no unit is clearly named, Z counts as Ω</b>, f as Hz and a phase as degrees.</li>
+  <li><b>The program never guesses.</b> When a unit is missing, contradictory or unreadable, a message says so. It is kept in the Log, with the name of the file and of the column (<a href="#unit-messages">list of messages</a>).</li>
+  <li><b>Files written by Yappari JS always name their units</b> and are read back with them. A project keeps the unit of every dataset.</li>
+  <li><b>The unit can be corrected at any time</b>: Data, <i>Normalize, or set the unit of Z…</i> (<a href="#unit-set">how</a>).</li>
+</ol>
+
+<h3 id="unit-where">Where the unit is shown</h3>
+<ul>
+  <li><b>After reading</b>, in the status bar (bottom of the window) and in the Log (tab at the top): “Z in Ω·cm² (mΩ·cm² in the file)”, or “Z read as Ω and f as Hz, as the file names no usable unit”.</li>
+  <li><b>In the Datasets panel</b>, after the name: Ω·cm² or Ω·cm (nothing for Ω), and ×k for a correction factor. Point at the name to see where the unit comes from: the file, its format (some formats fix the unit), a definition (<i>Custom format</i>), your own choice, or no usable unit in the file.</li>
+  <li>On the axes of the plots, next to the parameters and their limits, in the circuit drawing (<i>Show values</i>), in the DRT peaks table and in the report. χ² has a unit only with the weights 1/|Z| and 1, and is then shown with it.</li>
+</ul>
+<p>Values are shown and saved in Ω, Ω·cm² or Ω·cm, without a prefix: 12.1 mΩ·cm² appears as 0.0121 Ω·cm². Only the circuit drawing shortens them (12.1 mΩ·cm²). The unit of display cannot be chosen. The field <i>Unit of the values read</i>, in the dialog <a href="#unit-set">below</a>, does not change the display: it says in which unit the file gives its numbers.</p>
+
+<h3 id="unit-names">Units that are read</h3>
+<table id="unit-table">
+  <tr><th>Quantity</th><th>Names in files</th><th>Converted to</th></tr>
+  <tr><td>impedance</td><td><code>Ohm</code>, <code>ohms</code>, <code>Ω</code>, <code>Ом</code>, <code>V/A</code>, <code>V A-1</code>, <code>mV/mA</code></td><td>Ω</td></tr>
+  <tr><td>impedance × area</td><td>the same with cm², m², dm², mm², µm² or nm², in front or behind: <code>Ohm.cm2</code>, <code>Ohm cm^2</code>, <code>Ω·cm²</code>, <code>Ohm*cm2</code>, <code>ohm-cm2</code>, <code>ohm_cm2</code>, <code>cm2 Ohm</code>, <code>V cm2/A</code>, <code>Ohm.m2</code>, <code>Ohm qcm</code>, <code>Ohm cmsq</code>, <code>Ohm cm carré</code></td><td>Ω·cm² (1 Ω·m² = 10 000 Ω·cm², 1 Ω·mm² = 0.01 Ω·cm²)</td></tr>
+  <tr><td>resistivity</td><td>the same with cm, m, dm, mm, µm or nm: <code>Ohm.cm</code>, <code>Ω·m</code>, <code>Ohm-m</code></td><td>Ω·cm (1 Ω·m = 100 Ω·cm, 1 Ω·mm = 0.1 Ω·cm)</td></tr>
+  <tr><td>frequency</td><td><code>Hz</code>, <code>hertz</code>, <code>Гц</code>, <code>1/s</code>, <code>s^-1</code>, <code>cps</code>, <code>c/s</code>, <code>cycles/s</code>, <code>cycles per second</code></td><td>Hz</td></tr>
+  <tr><td>angular frequency</td><td><code>rad/s</code>, <code>rad s-1</code>, <code>radians per second</code>; also <code>1/s</code> or no unit when the column is named omega, ω, angular or circular frequency, Kreisfrequenz, Winkelfrequenz, pulsation or fréquence angulaire (also in Spanish and Italian)</td><td>Hz (divided by 2π)</td></tr>
+  <tr><td>phase</td><td><code>deg</code>, <code>°</code>, <code>degrees</code>, <code>Grad</code> (German for degree), <code>rad</code>, <code>radians</code>; also in French, Italian, Spanish and Portuguese: <code>degrés</code>, <code>gradi</code>, <code>grados</code>, <code>graus</code>, <code>radianti</code>, <code>radianes</code></td><td>Zr = |Z| cos θ, Zi = |Z| sin θ</td></tr>
+</table>
+<p><b>Prefixes</b>: T, G, M, k (or K), m, µ (or u), n and p, or as words: <code>kOhm</code>, <code>mΩ·cm²</code>, <code>MHz</code>, <code>krad/s</code>, <code>mdeg</code>, <code>kiloohm</code>, <code>megohm</code>. Capitals count: <b>M is mega, m is milli</b>. <code>MOHM</code> is therefore MΩ and <code>mhz</code> is mHz; a message says so, because whoever wrote only capitals or only small letters may have meant the other one. (<code>mohm</code> is mΩ without a message.) The word Omega is read as Ω where a unit stands: <code>kOmega cm2</code>.</p>
+<p><b>Units that are not used.</b> A message names them, and the values count as Ω: <code>Ohm/cm2</code>, <code>Ohm per cm2</code> and <code>Ohm/sq</code> (normalising multiplies an impedance by the area), <code>m-ohm</code> (mΩ or Ω·m), an area or a length in units other than those above (<code>Ohm in2</code>, <code>Ohm km</code>), and units of other quantities (S, V, %, a.u.). The same goes for a power of ten, which can be understood in two ways: <code>Zr (10^3 Ohm)</code>, <code>Zr/1000</code>, <code>Zr/Ohm (x1000)</code>.</p>
+
+<h3 id="unit-file">Where a file gives its units</h3>
+<p>In the <b>column headings</b>, in any of these ways: <code>Zr (kOhm)</code>, <code>Zr [kOhm]</code>, <code>Zr/kOhm</code>, <code>Zr, kOhm</code>, <code>Zr: kOhm</code>, <code>Zr = kOhm</code>, <code>Zr kOhm</code>, <code>Zr in kOhm</code>, <code>z_re_kohm</code>, <code>Zr (kOhm) cm2</code>. Or on a <b>line of units</b>, one unit for each column, just under or just above the headings. For a file of your own, follow one of these examples, which give the same dataset:</p>
+<pre class="unit-example"><code>freq/Hz,Zr/Ohm.cm2,Zi/Ohm.cm2
+100000,0.0121,-0.0034
+10000,0.0187,-0.0102</code></pre>
+<pre class="unit-example"><code>Frequency   Zreal      Zimag
+kHz         mOhm cm2   mOhm cm2
+100         12.1       -3.4
+10          18.7       -10.2</code></pre>
+<p>If single spaces separate the columns, use names of one word, with the unit in brackets or after a slash: <code>Zr (kOhm)</code> or <code>Zr/kOhm</code>, not <code>Z real (kOhm)</code>. With two spaces or more between the headings, their names may have several words. In a comma-separated file, a heading that holds a comma needs double quotes. Write <code>Ohm</code>, or save the file as UTF-8: the older one-byte code of Windows has no Ω and writes <code>?</code> or <code>O</code> instead. Yappari JS then reports an unknown unit; it does not read <code>?</code> or <code>O</code> as Ω.</p>
+<p>A unit in the text above the columns (a title, a comment) is never used, as that text may be about something else. A message quotes it when the headings give no unit, or when it names an area or a length that the headings do not (Ω·cm² in the text, Ω in the headings).</p>
+
+<h3 id="unit-rules">Which unit counts</h3>
+<table>
+  <tr><th>The file has</th><th>What is read</th></tr>
+  <tr><td>a unit in the heading and on the line of units</td><td>the line of units counts. If the two differ, a message says so. Where the line has none, the heading counts.</td></tr>
+  <tr><td>a unit for only one of Zr and Zi</td><td>it holds for both, and a message says so.</td></tr>
+  <tr><td>on the line of units, a unit for only one of Zr and Zi</td><td>it holds for both, even when the heading of the other one gives another unit, and a message says so. Exception: when the two headings give two different units, the column without a unit on the line keeps the unit of its heading.</td></tr>
+  <tr><td>Zr and Zi with two prefixes (kΩ and Ω)</td><td>each part is converted with its own.</td></tr>
+  <tr><td>Zr and Zi in two quantities (Ω·cm² and Ω)</td><td>Z counts as Ω, each part with its own prefix, and a message says so, with the prefixes used.</td></tr>
+  <tr><td>standard deviations (σ)</td><td>σ has the unit of its own heading. Without one it takes the unit of the other σ, and without that the unit of Z (a message says so when this is not Ω). Standard deviations in %, in V, or in Ω beside Z in Ω·cm² are left out, and a message says so. An expanded uncertainty U is divided by its coverage factor: <code>u_Zr_k2</code> and <code>U(Zr) (k=2)</code> by 2. Without this factor, <code>U(Zr)</code> is left out, and a message says so.</td></tr>
+  <tr><td>|Z| and phase</td><td>they are used when there are no Zr and Zi. Beside Zr and Zi, |Z| is compared with them: a constant ratio other than 1 means that a unit is wrong, and a message gives it.</td></tr>
+  <tr><td>a phase without a unit</td><td>degrees (radians for LabOne), and the message of the reading says so. Another message warns you when the values look like the other unit.</td></tr>
+  <tr><td>Zr (or |Z|) twice, in Ω and in Ω·cm²</td><td>the first of the two columns, or the one in the unit of Zi when the first is in another unit. A message names the column read.</td></tr>
+  <tr><td>several columns of a frequency</td><td>the one named just f or frequency (<code>Frequency (Hz)</code>, not <code>Sampling frequency (Hz)</code>). When there is none, the first one that is not a start, end or set value of the sweep (<code>ActFreq</code>, not <code>StartFreq</code>), and a message says so.</td></tr>
+  <tr><td>other quantities (E, I, Y, C, ε, M, log f, 1/f, √f)</td><td><i>Auto</i>, <i>Table with column headers</i> and <i>ZView</i> never read them as Z or f; a file that has nothing else is refused, with the reason. <i>3 columns</i> and a <i>Custom table</i> take the columns by their position, and a message quotes the headings that name something else.</td></tr>
+</table>
+
+<h3 id="unit-formats">Format by format</h3>
+<table>
+  <tr><th>Format</th><th>Where the units come from</th></tr>
+  <tr><td>Table with column headers</td><td>headings and line of units, as above; Hz and Ω where they give none</td></tr>
+  <tr><td>3 columns, and Auto for a file without known headings</td><td>the headings or the line of units above the numbers, if any; otherwise Hz and Ω. The columns are taken by their position; a message quotes headings that name something else.</td></tr>
+  <tr><td>BioLogic MPT</td><td>headings: <code>freq/Hz</code>, <code>Re(Z)/Ohm</code>, <code>-Im(Z)/Ohm</code></td></tr>
+  <tr><td>Gamry DTA</td><td>the line of units under the headings of the ZCURVE table</td></tr>
+  <tr><td>SP2M CSV files</td><td>headings: <code>frequency_hz</code>, <code>z_re_ohm</code></td></tr>
+  <tr><td>ZView .z and MFLI ZView</td><td>Hz and Ω, unless the headings or a line of units name other units. The entry <i>ZView</i> reads other tables as <i>Auto</i> does, except one without headings and with six columns or more: f, Zr and Zi are then its columns 1, 5 and 6, as in ZView files.</td></tr>
+  <tr><td>MFLI CSV (LabOne)</td><td>Hz and Ω, fixed by the format; radians for the phase, unless a unit stands behind its name (<code>phasez (deg)</code>)</td></tr>
+  <tr><td>VersaStudio .par</td><td>Hz and Ω, fixed by the format; for Z = E/I, V and A unless the headings say mV or mA</td></tr>
+  <tr><td>Custom format, layout <i>Custom table</i></td><td>the definition decides (Hz, Ω and degrees when it says nothing). If the headings of the file, or the text above the numbers, say otherwise, a message says so.</td></tr>
+  <tr><td>Files of <i>Save data</i> and <i>Save DRT</i></td><td>headings, which always name the unit: <code>Zr/Ohm</code>, <code>Zr/Ohm.cm2</code> or <code>Zr/Ohm.cm</code>. <i>Auto</i>, <i>3 columns</i>, <i>Table with column headers</i> and <i>ZView</i> all read them.</td></tr>
+  <tr><td>Project</td><td>the unit of each dataset. A project without units (version 1.77 or earlier) is refused.</td></tr>
+</table>
+
+<h3 id="unit-set">Correct the unit, or normalise</h3>
+<p>Data, <i>Normalize, or set the unit of Z…</i> acts on all selected datasets at once.</p>
+<table>
+  <tr><th>Field</th><th>Meaning</th></tr>
+  <tr><td>Unit of the values read</td><td>the unit in which the numbers stand in the file. Change it when the file names none, or a wrong one. The choice always refers to the numbers of the file, so it can be changed again: kΩ and later Ω gives the numbers of the file. For a file of <i>Save data</i> with a <code>#normalization</code> line, it refers to the values before that normalisation. For a unit that is not in the list, choose the same one without its prefix and a correction factor (µΩ: Ω and the factor 0.000001; Ω·mm²: Ω·m² and the factor 0.000001). If you also normalise by an area, multiply the area by this factor instead.</td></tr>
+  <tr><td>Normalization, Keep that of each dataset</td><td>offered, and chosen, only when the selected datasets are normalised in different ways: their unit can then be corrected without losing their areas. Any other choice is applied to all of them.</td></tr>
+  <tr><td>None</td><td>Z as read, in the unit above; an earlier normalisation is undone</td></tr>
+  <tr><td>Correction factor</td><td>Z × k, in the same unit</td></tr>
+  <tr><td>Electrode area</td><td>Z × A, with A the area of the electrode in cm²; Z is then in Ω·cm²</td></tr>
+  <tr><td>Resistivity</td><td>Z × A/L, with L the thickness of the sample in cm (1 mm is 0.1); Z is then in Ω·cm</td></tr>
+</table>
+<ul>
+  <li>The file names no unit and its values are in mΩ: choose mΩ and <i>None</i>.</li>
+  <li>The values were already multiplied by the area, but the headings say Ohm: choose Ω·cm² and <i>None</i>.</li>
+  <li>The values are in Ω and the electrode has 0.5 cm²: leave the unit, choose <i>Electrode area</i> and enter 0.5.</li>
+</ul>
+<p>An area or a thickness is applied only to values read in ohms (Ω, kΩ, mΩ …). Datasets read in Ω·cm² or Ω·cm are left out, so that they are not normalised twice; the message says how many.</p>
+<p><b>What changes with Z:</b></p>
+<ul>
+  <li><b>Standard deviations and parameters</b> are converted, so the model still goes through the points: R, L and Aw are multiplied by the same factor as Z, C and Q are divided by it, and n, τ, B, α and β stay.</li>
+  <li><b>χ²</b> is converted too. The results of a fit are cleared only when Zr and Zi change by two different factors.</li>
+  <li><b>The DRT</b> is computed again.</li>
+  <li><b>Limits that you set</b> are converted only when all datasets of the list change to another unit by the same factor. Otherwise they stay, and the message names them. They also stay when Z keeps its unit (a correction factor, another prefix): a limit of 50 Ω stays 50 Ω. The default limits are plain numbers and never change.</li>
+  <li><b>The plots</b> take new limits when the values change.</li>
+</ul>
+<p>Data, <i>Undo</i> goes back. The parameters have these units:</p>
+<table>
+  <tr><th>Z in</th><th>R</th><th>C</th><th>L</th><th>Q</th><th>Aw</th></tr>
+  <tr><td>Ω</td><td>Ω</td><td>F</td><td>H</td><td>F·s<sup>n−1</sup></td><td>Ω·s<sup>−½</sup></td></tr>
+  <tr><td>Ω·cm²</td><td>Ω·cm²</td><td>F·cm⁻²</td><td>H·cm²</td><td>F·s<sup>n−1</sup>·cm⁻²</td><td>Ω·cm²·s<sup>−½</sup></td></tr>
+  <tr><td>Ω·cm</td><td>Ω·cm</td><td>F·cm⁻¹</td><td>H·cm</td><td>F·s<sup>n−1</sup>·cm⁻¹</td><td>Ω·cm·s<sup>−½</sup></td></tr>
+</table>
+
+<h3 id="unit-mixed">Datasets in different units</h3>
+<p>Datasets in Ω, Ω·cm² and Ω·cm can be loaded together. A message says so when they first meet. They are kept apart wherever a mixture would be wrong:</p>
+<ul>
+  <li><b>Plots</b> draw them together as plain numbers, and the axis says “(mixed units)”.</li>
+  <li><b>A global fit</b> is refused when a shared parameter depends on the unit (R, C, L, Q, Aw), or when the weight is 1 or 1/|Z| (unless measured σ are used for all of them), as the terms of χ² could not be added. Bring the datasets to one unit, or make these parameters local and use the weight 1/|Z|².</li>
+  <li><b>Averaging</b> is refused. <b>Copying</b> parameters, and typing a value for several datasets, leaves out those in another unit.</li>
+  <li><b>Limits and start values</b> are plain numbers, used in the unit of each dataset: a limit of 1 means 1 Ω for one and 1 Ω·cm² for another. When you type a limit, the program remembers the unit of Z shown next to it (one unit for the minimum and the maximum: that of the last change). For a dataset in another unit the same number is used, but it means something else: the note under the table of limits names such limits, and so does a fit. Correct the number, or press <kbd>Enter</kbd> in its field when it is right for this unit, too.</li>
+  <li><b>χ²<sub>w</sub> and χ²<sub>red</sub></b> have a unit with the weights 1 (Ω²) and 1/|Z| (Ω): compare them only between datasets in one unit.</li>
+</ul>
+
+<h3 id="unit-written">Units in the files that Yappari JS writes</h3>
+<p>Text files name the units in plain letters: <code>Ohm</code>, <code>Ohm.cm2</code>, <code>Ohm.cm</code>, <code>F.cm-2</code>, <code>F.s^(n-1).cm-2</code>.</p>
+<table>
+  <tr><th>File</th><th>Where the unit is</th></tr>
+  <tr><td>Save data</td><td>in every heading (<code>freq/Hz</code>, <code>Zr/Ohm.cm2</code>, <code>Zi/Ohm.cm2</code>, <code>sigma_Zr/Ohm.cm2</code>, <code>Zr_calc/Ohm.cm2</code> …), for each dataset. A normalised dataset also has a line such as <code>#normalization area A/cm2=5.00000000E-1</code>.</td></tr>
+  <tr><td>Save parameters</td><td>in the column <code>Z unit</code> and in the headings (<code>R1/Ohm.cm2</code>, <code>C1/F.cm-2</code>). For datasets in different units, lines above the table give the units of the parameters for each unit of Z. The line of the circuit says which unit χ² has.</td></tr>
+  <tr><td>Save DRT</td><td>in the column <code>Z_unit</code> of the summary and in every heading. For datasets in different units, a line above the summary gives the units of its R and C instead. The distribution <code>g(tau)</code> has no unit: its area over ln τ is 1, and R<sub>pol</sub> is its scale. <code>misfit_rms</code> is relative to |Z| (0.01 is 1 %).</td></tr>
+  <tr><td>Report</td><td>under the name of each dataset, with where it comes from, and next to every parameter</td></tr>
+  <tr><td>Project</td><td>in <code>unit</code> for each dataset, with <code>read</code> (the unit in the file) and <code>norm</code> (the normalisation); in <code>Z_unit</code> for each limit that you set (the unit of Z for which you set it); and in <code>units</code> for f and the parameters</td></tr>
+  <tr><td>Settings (<i>Save settings</i>)</td><td>in <code>units</code>: f in Hz (the range of <i>Simulate</i>). The start values and limits of new elements are plain numbers, used in the unit of each dataset.</td></tr>
+  <tr><td>Definition of a <i>Custom format</i></td><td>in <code>unit</code> for each column (<code>unit="kOhm.cm2"</code>)</td></tr>
+</table>
+
+<h3 id="unit-messages">Messages about units, and what to do</h3>
+<p>They are all kept in the Log (tab at the top of the window); those about a file name it. The status bar at the bottom has room for the last message of a reading only. When there were several, it first says how many: look at the Log then. When a command refuses datasets because of their units (a global fit, averaging, copying parameters, an electrode area), its message says what to do: see <a href="#unit-mixed">Datasets in different units</a> and <a href="#unit-set">Correct the unit</a>.</p>
+<p>“Set the unit” means Data, <i>Normalize, or set the unit of Z…</i>. That dialog converts Z and its σ together. For f or a phase, and when σ has a unit of its own in the file, correct the headings in the file and read it again.</p>
+<table id="unit-message-table" class="long">
+  <tr><th>Message</th><th>Meaning, and what to do</th></tr>
+  <tr><td>Z read as Ω, as the file names no usable unit for it.</td><td>Nothing to do if the values are in Ω. Otherwise set the unit. When only some of the files name none, the message lists their datasets. If f is not in Hz, write its unit in the heading of f and read the file again.</td></tr>
+  <tr><td>The phase names no unit and was read in degrees.</td><td>Nothing to do if it is in degrees. Otherwise write rad in its heading and read the file again.</td></tr>
+  <tr><td>The phase was read in radians, as LabOne writes it.</td><td>Nothing to do for a file of LabOne. If the values are in degrees, write deg behind the name, <code>phasez (deg)</code>, and read the file again.</td></tr>
+  <tr><td>Only the column … names a unit, …: it was used for the column … too.</td><td>One of Zr and Zi has no unit. Nothing to do if both are in this unit.</td></tr>
+  <tr><td>The unit … of the column … is not one that Yappari JS can read, so it was not used.</td><td>The values count as Ω (f as Hz, a phase as degrees), or in the unit of the other column when only one of Zr and Zi is unreadable. Set the unit, or write it in the file as in the table above.</td></tr>
+  <tr><td>The unit … of the column … is not a unit of impedance, so it was not used.</td><td>The column may hold another quantity: check the file. The same message exists for the frequency and the phase, and for the voltage and the current of a VersaStudio file.</td></tr>
+  <tr><td>The heading … seems to give a factor, …, which was not used.</td><td>If the values are in 1000 Ω, set the unit to kΩ.</td></tr>
+  <tr><td>The unit … of the column … was read as …: m is milli and M is mega.</td><td>If the other one was meant, set the unit (for f, correct the heading).</td></tr>
+  <tr><td>The heading … gives … and the line of units gives …: the line of units was used.</td><td>If the heading is the right one, correct the line of units in the file and read it again; for Z you can also set the unit.</td></tr>
+  <tr><td>The line of units gives … only for the column …: it was used for the column … too, whose heading gives ….</td><td>Nothing to do if both columns are in the unit of the line. Otherwise write a unit for each column on that line and read the file again.</td></tr>
+  <tr><td>The columns … and … name units of two quantities, … and …: Z was read as Ω.</td><td>One of the headings is wrong. Find out which, then set the unit. The message also gives the prefixes used (Zr × 1000, Zi × 1). The dialog gives both columns the same unit: if their prefixes really differ, correct the headings in the file and read it again.</td></tr>
+  <tr><td>The column … is named as an angular frequency but is in …: it was read as a frequency.</td><td>If the values are ω, write rad/s in the heading and read the file again.</td></tr>
+  <tr><td>The text above the numbers names the unit … (…), but the column headings give Z no unit, so Z was read as Ω.</td><td>If that text is about these values, set the unit.</td></tr>
+  <tr><td>The text above the numbers names the unit … (…), but the column headings give Z in …, which was used.</td><td>The two are different quantities (Ω, Ω·cm², Ω·cm). If the text is right, set its unit.</td></tr>
+  <tr><td>The text above the numbers names the unit … (…), but the column headings give f no unit, so f was read as Hz.</td><td>If that text is about f, write the unit in the heading of f and read the file again.</td></tr>
+  <tr><td>The text above the numbers names the unit … (…), but the definition says …, which was used.</td><td>If the text is right, correct the unit in the definition (Custom format).</td></tr>
+  <tr><td>The column … is in …, but the columns of Zr and Zi name no unit, so Z was read as Ω.</td><td>Only |Z|, or a standard deviation, has a unit. If Zr and Zi are in it too, set the unit; for a standard deviation, write the unit in the headings of Zr and Zi and read the file again.</td></tr>
+  <tr><td>The column … is … times the modulus of Zr and Zi in every row, so a unit in the headings is wrong, or only one of them was normalized.</td><td>Compare with what you expect from the cell, then set the unit.</td></tr>
+  <tr><td>The standard deviations in the columns … were left out: they are not given in the unit of Z, ….</td><td>Without σ, fits use the weights chosen in Fit options. To use σ, convert it to the unit of Z in the file.</td></tr>
+  <tr><td>The standard deviations in the columns … have no unit: they were read in that of Z, ….</td><td>Nothing to do if they are in this unit. Otherwise write their own unit in their headings and read the file again.</td></tr>
+  <tr><td>The column … was not used: its heading does not say whether it belongs to Zr or to Zi.</td><td rowspan="2">These columns look like standard deviations. To use them, name the part in the heading: <code>sigma_Zr</code>, <code>sigma_Zi</code>.</td></tr>
+  <tr><td>The columns … were not used: their headings do not say whether they belong to Zr or to Zi.</td></tr>
+  <tr><td>The column … was not used: it seems to hold an expanded uncertainty, and its heading does not give the coverage factor.</td><td rowspan="2">An expanded uncertainty U is σ times a coverage factor, often 2. Write this factor in the heading, as in <code>U(Zr) (k=2)</code>, and read the file again. If the values are σ itself, write <code>sigma_Zr</code>.</td></tr>
+  <tr><td>The columns … were not used: they seem to hold expanded uncertainties, and their headings do not give the coverage factor.</td></tr>
+  <tr><td>The columns … were read as the standard deviations of Zr and Zi. If they hold a conductivity, rename them and read the file again.</td><td rowspan="2">Columns named only sigma_real and sigma_imag can be the standard deviations or a conductivity σ. Nothing to do in the first case; you can also name them <code>sigma_Zr</code> and <code>sigma_Zi</code>.</td></tr>
+  <tr><td>The column … was read as a standard deviation. If it holds a conductivity, rename it and read the file again.</td></tr>
+  <tr><td>The phase has no unit and never exceeds …: it was read in degrees but may be in radians.</td><td rowspan="2">Write rad or deg in the heading of the phase and read the file again.</td></tr>
+  <tr><td>The phase was read in radians but reaches …, so it may be in degrees.</td></tr>
+  <tr><td>The line … under the headings seems to give units, but Yappari JS cannot read one for each column, so it was not used.</td><td>Complete or correct the line in the file (a dash for a column without a unit) and read the file again, or set the unit.</td></tr>
+  <tr><td>The line … was not used: ….</td><td>The <code>#normalization</code> line of a dataset in a <i>Save data</i> file was changed, or written by version 1.77 or earlier. The message names the dataset. Set the normalisation or the unit that the line names.</td></tr>
+  <tr><td>The numbers above the first line "#dataset" were left out: no headings above them name f, Zr and Zi.</td><td>Something was added at the top of a <i>Save data</i> file. Nothing to do if it is not a spectrum.</td></tr>
+  <tr><td>The file gives … in …, but the definition says …, which was used.</td><td>Correct the unit in the definition (Custom format), or ignore it if the heading is wrong.</td></tr>
+  <tr><td>The column of Zi is headed …, but the definition reads it as …. Check the sign.</td><td>A capacitive arc must point upwards in the Nyquist plot. If not, change <i>Imaginary column contains −Zi</i>.</td></tr>
+  <tr><td>The column of the phase is headed …, but a definition cannot reverse a phase, so the sign of Zi is wrong.</td><td>The column holds −phase. Read the file with File, <i>Table with column headers</i>, which reverses it.</td></tr>
+  <tr><td>Columns … were read as f, Zr and Zi, as the definition says, but their headings are ….</td><td rowspan="2">Check the numbers of the columns in the definition (Custom format), and whether it reads real and imaginary parts or a modulus and a phase.</td></tr>
+  <tr><td>Columns … were read as f, |Z| and the phase, as the definition says, but their headings are ….</td></tr>
+  <tr><td>Columns … were read as f, Zr and Zi, but their headings are ….</td><td rowspan="2">The columns were taken by their position: 1, 2 and 3, or 1, 5 and 6 in the layout of ZView. Look at the plots. If they are wrong, choose the columns by their number with <i>Custom format, xml</i>, or write f, Zr and Zi in the headings. Where the message names <i>Table with column headers</i>, that entry finds them by their names. “Do not fit” means that there are more, or fewer, headings than columns; the message says which units they name, so that you can set the one of Z.</td></tr>
+  <tr><td>The headings … do not fit the columns below, so columns … were read as f, Zr and Zi, without the units of these headings.</td></tr>
+  <tr><td>There are … headings but … values in a row.</td><td>The columns were counted from the left. Look at the plots. If they are wrong, complete the headings, or use <i>Custom format, xml</i>.</td></tr>
+  <tr><td>The line of the headings has empty fields, … in all, and the rows have a value for each of the other … headings, so the empty fields were left out.</td><td>Some programs fill up the line of the headings with separators. Look at the plots. If a column is wrong, give every column a heading, or use <i>Custom format, xml</i>.</td></tr>
+  <tr><td>The rows have one value more than the headings, so their first value was taken for the number of the row.</td><td>Right for tables written by R. Look at the plots otherwise.</td></tr>
+  <tr><td>The row … under the headings numbers the columns, so it was not read.</td><td>Nothing to do: the row counts 1, 2, 3 … under the headings.</td></tr>
+  <tr><td>A row of numbers that stands alone between lines of text was left out: a dataset needs two points or more.</td><td rowspan="2">Nothing to do if these numbers are no part of a spectrum. If they are, delete the text in front of them and read the file again.</td></tr>
+  <tr><td>Rows of numbers that stand alone between lines of text were left out, … in all: a dataset needs two points or more.</td></tr>
+  <tr><td>The heading … may have begun with a minus sign, which R writes as X. and MATLAB as x_.</td><td>A capacitive arc must point upwards in the Nyquist plot. If it does not, change the sign with Data, <i>Negate Zi</i>.</td></tr>
+  <tr><td>Numbers such as … can be read in two ways. The comma was read as a decimal comma: ….</td><td>1,000 can be one or one thousand, and no other number of the file tells which. Compare the values with the file. If they are wrong, write the numbers without the comma (1000) and read the file again.</td></tr>
+  <tr><td>Numbers such as … can be read in two ways. The comma was read as a sign that groups thousands: ….</td><td>As above. If the values are wrong, write the numbers with a decimal point (1.234) and read the file again.</td></tr>
+  <tr><td>The frequency is in the columns … and …: … was read.</td><td rowspan="4">To read another one, choose it by its number in <i>Custom format, xml</i>.</td></tr>
+  <tr><td>Zr is in the columns … and …: … was read.</td></tr>
+  <tr><td>The modulus is in the columns … and …: … was read.</td></tr>
+  <tr><td>The heading … occurs … times: the first of these columns was read.</td></tr>
+  <tr><td>The numbers under the headings … were left out: these headings do not name f, Zr and Zi.</td><td>The file has a second table (an admittance, a DRT …). Only the impedance was read.</td></tr>
+  <tr><td>The tables of the file give Z in … and in …, but File, 3 columns reads one dataset: Z was read as ….</td><td>The numbers of a table in another prefix (kΩ, then Ω) were converted, but one dataset cannot hold values in Ω and in Ω·cm². Read the file with <i>Auto</i>: each table becomes a dataset with its own unit.</td></tr>
+  <tr><td>The file holds no measured values of Zr and Zi, so the values of the model were read as data.</td><td>It has only columns of calculated values: a <i>Save data</i> file saved with <i>Model Zr, Zi</i> only, or a table of a fit or a simulation.</td></tr>
+  <tr><td>The file has no line “frequency”, so its line “grid” was read as the frequency in Hz.</td><td>Right for a LabOne sweep of the frequency. A sweep of another quantity is no spectrum.</td></tr>
+  <tr><td>Zi is 0 in every row: the columns may not hold an impedance.</td><td rowspan="2">Check the columns in the file. Another column can be chosen by its number in <i>Custom format, xml</i>.</td></tr>
+  <tr><td>The frequency is the same in every row: the column may not hold the frequency of each point.</td></tr>
+  <tr><td>The headings … name an admittance, and Yappari JS reads impedances.</td><td rowspan="3">The file was not read. Convert the column (Z = 1/Y; f instead of log f, 1/f or √f) and read it again.</td></tr>
+  <tr><td>The heading … names a logarithm, and Yappari JS reads frequencies.</td></tr>
+  <tr><td>The heading … does not name the frequency itself, and Yappari JS reads frequencies.</td></tr>
+  <tr><td>The headings of the dataset … do not name the unit of Z (Zr/Ohm, Zr/Ohm.cm2 or Zr/Ohm.cm).</td><td>The file was not read: a <i>Save data</i> file of version 1.77 or earlier, or one whose headings were changed. Read it with File, <i>Table with column headers</i>, then set the unit where it is not Ω.</td></tr>
+  <tr><td>The columns are headed …, and no f, Zr and Zi (or |Z| and phase) were found among them.</td><td>The file was not read. If its first three columns are f, Zr and Zi, use File, <i>3 columns</i>. Otherwise write these names in the headings, or choose the columns by their number with <i>Custom format, xml</i>.</td></tr>
+  <tr><td>It was saved by an older version of the program and names no units, so it cannot be opened.</td><td>A project of version 1.77 or earlier. <a href="#project">What a project holds</a> tells how to take over its spectra.</td></tr>
+  <tr><td>Invalid project: dataset …: the unit of Z is missing.</td><td>The project file was changed or damaged after it was saved, and nothing of it was opened. Use another copy of the file. The message is the same for a unit other than Ohm, Ohm.cm2 or Ohm.cm.</td></tr>
+  <tr><td>The datasets now have different units of Z: ….</td><td>See <a href="#unit-mixed">Datasets in different units</a>.</td></tr>
+  <tr><td>The limits of … were set for Z in ….</td><td>Said by a fit, and by the note under the table of limits in Settings. The same numbers are used for datasets in another unit, where they mean something else. In Settings, correct them, or press <kbd>Enter</kbd> in the field of a limit that is right. The message with the result of the fit names these parameters, too.</td></tr>
+  <tr><td>The limits of … were not converted, as not every dataset changed to the same unit by the same factor.</td><td>Said by Normalize. The limits are common to all datasets. Treat the other datasets in the same way, or correct these limits in Settings.</td></tr>
+  <tr><td>The parameter limits that this browser kept were set with an earlier version of the program and name no unit of Z, so the default limits are used.</td><td>Said once, at the start, after version 1.77 or earlier. Set your own limits again in Settings.</td></tr>
+</table>
+<div class="note warn"><b>What no message can tell you.</b> A label can be wrong without any sign of it in the file: values already multiplied by the electrode area under headings in Ohm, or values in kΩ in a file without units. Compare |Z| with what you expect from the cell, and find out whether the measuring program normalised the data.</div>
+
 <h2 id="datasets">Datasets</h2>
 <p>The Datasets side panel lists the spectra, newest first. Click to select, <kbd>Ctrl</kbd>+click to add one, <kbd>Shift</kbd>+click for a range, <kbd>Ctrl</kbd>+<kbd>A</kbd> for all; arrows move the selection. Double-click or <kbd>F2</kbd> renames, <kbd>Delete</kbd> deletes at once (an <i>Undo</i> button next to the status message brings them back for 10 s; later, Data, Undo or the Log), drag a row to reorder. The mark on the right shows the fit state: a green circle converged, an amber triangle a warning (iteration limit, stalled, singular, at limits), a red square failed. Commands act on the selected datasets.</p>
-<p>Each dataset keeps its own parameter values for the one circuit; limits and the shared flags of the global fit are common to all.</p>
+<p>After the name stands the unit of Z, when it is not Ω, and ×k when a correction factor is applied; pointing at the name shows the number of points and where the unit comes from (<a href="#units">Units</a>).</p>
+<p>Each dataset keeps its own parameter values for the one circuit, and its own unit of Z; limits and the shared flags of the global fit are common to all.</p>
 
 <h2 id="spectra">Spectra</h2>
 <p>The Spectra tab shows Nyquist, Zr and Zi versus frequency (with residuals), |Z| and phase, −Zi and the electric modulus M″, permittivity ε′ and conductivity σ′, and a 3D view of many spectra. Measured points are drawn as markers (masked points hollow), the model as lines. Drag to zoom, <kbd>Shift</kbd>-drag or right-drag to pan, wheel to zoom, double-click to autoscale. Click a legend entry to hide or show it; this changes only the drawing, and fits and commands still act on a hidden dataset that is selected. <i>Save PNG</i> saves the plot on screen.</p>
 <p>The view <b>−Zi, M″</b> compares two weightings of the same data on one frequency axis. The electric modulus is M = jωC<sub>0</sub>Z, so M″ = ωC<sub>0</sub>Zr. For an ideal R‖C both peaks are at ωRC = 1; the height of −Zi is R/2 and that of M″ is C<sub>0</sub>/(2C). −Zi therefore shows the most resistive part of a sample (often grain boundaries or an electrode) and M″ the part with the smallest capacitance (usually the bulk). Peaks at the same frequency point to a nearly ideal R‖C, peaks apart to a spread of relaxation times or to different regions of the sample.</p>
-<p>When Z is normalised to a resistivity in Ω·cm (Data, <i>Normalize</i>), the plot shows M″ = ωε<sub>0</sub>Zr, which has no unit. Otherwise C<sub>0</sub> is not known and the plot shows M″/C<sub>0</sub> = ωZr in F⁻¹ (cm²·F⁻¹ for Ω·cm²), where the peak of an ideal R‖C has the height 1/(2C). A resistance in series adds ωR, which rises with the frequency and can hide the peaks of a sample of low impedance. This plot is for inspection: it adds no information to Zr, and fits use Zr and Zi.</p>
-<p>The view <b>ε′, σ′</b> shows the data as a permittivity and a conductivity, on log axes and without a circuit: ε′ = −Zi/(ωε<sub>0</sub>|Z|²) and σ′ = Zr/|Z|² in S/cm when Z is normalised to Ω·cm. Otherwise it shows the capacitance C′ = −Zi/(ω|Z|²) in F and the conductance Y′ = Zr/|Z|² in S (F/cm² and S/cm² for Ω·cm²). An ideal R‖C gives a flat C′ = C and a flat Y′ = 1/R. A sample with bulk and grain boundaries gives two steps in ε′: near the bulk value at high frequency, near the larger grain-boundary value at low frequency; electrode polarisation adds a steep rise at the lowest frequencies. Plateaus of σ′ read as conductivities.</p>
+<p>When Z is in Ω·cm (read so from the file, or normalised to a resistivity with Data, <i>Normalize</i>), the plot shows M″ = ωε<sub>0</sub>Zr, which has no unit. Otherwise C<sub>0</sub> is not known and the plot shows M″/C<sub>0</sub> = ωZr in F⁻¹ (cm²·F⁻¹ for Ω·cm²), where the peak of an ideal R‖C has the height 1/(2C). A resistance in series adds ωR, which rises with the frequency and can hide the peaks of a sample of low impedance. This plot is for inspection: it adds no information to Zr, and fits use Zr and Zi.</p>
+<p>The view <b>ε′, σ′</b> shows the data as a permittivity and a conductivity, on log axes and without a circuit: ε′ = −Zi/(ωε<sub>0</sub>|Z|²) and σ′ = Zr/|Z|² in S/cm when Z is in Ω·cm. Otherwise it shows the capacitance C′ = −Zi/(ω|Z|²) in F and the conductance Y′ = Zr/|Z|² in S (F/cm² and S/cm² for Ω·cm²). An ideal R‖C gives a flat C′ = C and a flat Y′ = 1/R. A sample with bulk and grain boundaries gives two steps in ε′: near the bulk value at high frequency, near the larger grain-boundary value at low frequency; electrode polarisation adds a steep rise at the lowest frequencies. Plateaus of σ′ read as conductivities.</p>
 <p>Log axes cannot show values of 0 or less, for example C′ where the spectrum is inductive (Zi &gt; 0): the toolbar says how many points are left out, and masking or deleting the points in view does not touch them. C′ is unreliable where the phase is close to 0: a lead inductance L in series with a resistance R changes it by about −L/R². Stray capacitance and errors of the area and thickness go straight into ε′. Error bars are the measured σ of Zr and Zi propagated to 1/Z.</p>
 <p>For 2D spectra, choose <b>Scale to data</b> (default), <b>Scale to model</b> or <b>Scale to both</b>. Curves outside the chosen limits are clipped; if the chosen source has no visible, usable points, the other source is used. Residual panels scale to residuals. The <b>Autoscale</b> checkbox updates limits automatically when on and holds them when off. Zooming or panning turns it off; double-clicking turns it back on. A scale source chosen while it is off takes effect the next time limits are taken from the data, for example when Autoscale is enabled again. With Autoscale off, a view still takes its limits from the data once when it was empty before, when every dataset was replaced (a project opened, for example), and when it is shown again after a time in which Autoscale was on or no dataset with points was selected. A zoom made in the view stays in this last case, unless the view has other data than when it was last on screen (other datasets, or another range of their points; masks do not count), or its upper plot shows no point of data chosen after the zoom (for data that C′ cannot show, the lower plot counts). If only the points of the lower plot have another range (the residuals after a fit, for example), the zoom stays and the limits of that plot alone are taken again. These choices are saved with settings. On startup, the scale source always resets to <b>Scale to data</b>; Autoscale keeps its saved setting. The 3D view has a separate <b>Reset view</b> button.</p>
 <p>The plot toolbar holds the plot views, the scale source, the <i>Options</i> menu and <i>Save PNG</i>. <i>Options</i> lists on/off items, ticked while on, and the commands of the plot shown; what does not apply to that plot is left out. <i>Autoscale</i> keeps the axis limits following the data. <i>Show or hide series…</i> lists the curves with tick boxes, like a click on the legend, for the keyboard.</p>
@@ -180,7 +410,7 @@ td:first-child { white-space: nowrap; }
 <p>Settings choose absolute or relative residuals, degrees or radians, equal Nyquist axes (the same scale and grid step on both, so the grid cells are square), and how many datasets are drawn at most (larger selections are thinned out for drawing only).</p>
 
 <h3 id="two-rc">Example: two R‖C in −Zi, M″ and ε′, σ′</h3>
-<p>The circuit <code>R(RC)(RC)</code> with R1 = 1 kΩ and two R‖C of equal resistance, whose capacitances differ by a factor of 1000, from 1 mHz to 1 MHz, without normalisation:</p>
+<p>The circuit <code>R(RC)(RC)</code> with R1 = 1 kΩ and two R‖C of equal resistance, whose capacitances differ by a factor of 1000, from 1 mHz to 1 MHz, with Z in Ω:</p>
 <table>
   <tr><th>Part</th><th>R</th><th>C</th><th>Peak at 1/(2πRC)</th><th>Height in −Zi, R/2</th><th>Height in M″/C<sub>0</sub>, 1/(2C)</th></tr>
   <tr><td>R2‖C1</td><td>10⁶ Ω</td><td>10⁻⁷ F</td><td>1.6 Hz</td><td>5 × 10⁵ Ω</td><td>5 × 10⁶ F⁻¹</td></tr>
@@ -208,7 +438,7 @@ td:first-child { white-space: nowrap; }
 <p>In the Model tab, click an element of the drawing to select it, choose <i>In series</i>, <i>In parallel</i> or <i>Replace</i>, and click an element of the palette. <i>Delete</i> removes the selection, <i>Undo</i> goes back, <i>Clear</i> empties the circuit. The template list inserts common circuits. <i>Show values</i> (on by default) writes the parameter values of the dataset shown (the focused one, or the first selected) under each element of the drawing, with four significant digits: the first parameter as a value with an SI prefix, such as 1.23 kΩ, the others as label = value, such as n = 0.931. <i>Show contributions</i> colours each part of the series chain as on the plots. The circuit code is checked as you type: an error shows at once, and a valid code not yet applied is announced with its number of parameters until you press Enter or <i>Apply</i>. The circuit cannot change while a fit runs.</p>
 
 <h2 id="elements">Elements</h2>
-<p>ω = 2πf. Parameter names are the element name plus the suffix shown (Q1, Q1_n, Wo1_A, Wo1_B …). Defaults below are the built-in start values and limits; Settings, <i>Start values for new elements</i> changes them. A new C, Q or L of a dataset with data starts from the data instead: the value whose impedance equals the typical |Z| at the middle of the frequency range (L = |Z|/ω, C = Q = 1/(ω|Z|)), so that it is visible in the measured window whether it is a lead inductance of 10⁻⁶ H or an inductive loop of 10³ H (L ≈ R·τ). n of a CPE is fitted by default.</p>
+<p>ω = 2πf. Parameter names are the element name plus the suffix shown (Q1, Q1_n, Wo1_A, Wo1_B …). The units in the table are those for Z in Ω; <a href="#unit-set">those for Ω·cm² and Ω·cm</a> follow from them. Defaults below are the built-in start values and limits, plain numbers in the unit of each dataset; Settings, <i>Start values for new elements</i> changes them. A new C, Q or L of a dataset with data starts from the data instead: the value whose impedance equals the typical |Z| at the middle of the frequency range (L = |Z|/ω, C = Q = 1/(ω|Z|)), so that it is visible in the measured window whether it is a lead inductance of 10⁻⁶ H or an inductive loop of 10³ H (L ≈ R·τ). n of a CPE is fitted by default.</p>
 <table>
   <tr><th>Element</th><th>Impedance</th><th>Parameters (default limits)</th></tr>
   <tr><td>R resistor</td><td>Z = R</td><td>R /Ω (10⁻⁷ … 10¹⁰)</td></tr>
@@ -223,9 +453,9 @@ td:first-child { white-space: nowrap; }
 </table>
 
 <h2 id="params">Parameters and limits</h2>
-<p>The Parameters side panel shows the values of the first selected dataset (← → show the others of the selection); an edit applies to all selected datasets. Mouse wheel or arrow keys change a value: ×1.02 per step for parameters that span decades, ±0.005 for n, α, β; <kbd>Shift</kbd> for larger steps, <kbd>Alt</kbd> or <kbd>Ctrl</kbd> for finer ones. The tick on the right decides whether a parameter is fitted. After a fit, the standard error is shown next to the value (see <a href="#stats">statistics</a>).</p>
-<p>Limits (Settings, <i>Parameter limits for the current circuit</i>) are common to all datasets; bounded methods keep every parameter between them. The table also holds the <i>shared</i> flag of each parameter for the global fit. Its units are those of the dataset shown in Parameters: for a resistance Ω, or after Data, <i>Normalize</i> Ω·cm² (electrode area) or Ω·cm (resistivity). With no dataset selected, they are those that all datasets have in common, or Ω when these differ. Limit edits, shared flags and renames can be undone like any other change.</p>
-<p><i>Copy these values to</i> (shown with two datasets or more) copies the values and fit ticks of the dataset shown in Parameters to all datasets or to the other selected ones.</p>
+<p>The Parameters side panel shows the values of the first selected dataset (← → show the others of the selection); an edit applies to all selected datasets, except those in another unit of Z when the parameter depends on it (R, C, L, Q, Aw). Mouse wheel or arrow keys change a value: ×1.02 per step for parameters that span decades, ±0.005 for n, α, β; <kbd>Shift</kbd> for larger steps, <kbd>Alt</kbd> or <kbd>Ctrl</kbd> for finer ones. The tick on the right decides whether a parameter is fitted. After a fit, the standard error is shown next to the value (see <a href="#stats">statistics</a>).</p>
+<p>Limits (Settings, <i>Parameter limits for the current circuit</i>) are common to all datasets; bounded methods keep every parameter between them. The table also holds the <i>shared</i> flag of each parameter for the global fit. The limits are plain numbers, used in the unit of each dataset. The table shows the units of the dataset shown in Parameters: for a resistance Ω, Ω·cm² or Ω·cm. With no dataset selected, they are those that all datasets have in common; when these differ, those the limit was set for (Ω when you did not set it). When a limit that you changed was set for Z in another unit, the note under the table says so, and a fit too, in its message and in the Log: correct the number, or press <kbd>Enter</kbd> in its field when it is right. Limit edits, shared flags and renames can be undone like any other change.</p>
+<p><i>Copy these values to</i> (shown with two datasets or more) copies the values and fit ticks of the dataset shown in Parameters to all datasets or to the other selected ones. Datasets in another unit of Z are left out, and the message names them.</p>
 
 <h2 id="fit">Fitting</h2>
 <p>The fit minimises the weighted sum of squares of the real and imaginary residuals:</p>
@@ -237,6 +467,7 @@ td:first-child { white-space: nowrap; }
   <tr><td>1</td><td>1</td><td>absolute errors; dominated by the largest |Z|</td></tr>
   <tr><td>measured σ</td><td>1/σ² for each part</td><td>Settings, <i>Use measured standard deviations</i>, when the file has them; points without one get the median relative error of the others</td></tr>
 </table>
+<p>With the weights 1/|Z|² and 1/σ², χ² has no unit. With 1 and 1/|Z| its value depends on the unit of Z (Ω or Ω·cm², for example): compare it only between fits in the same unit.</p>
 <table>
   <tr><th>Method</th><th></th></tr>
   <tr><td>Trust-region dogleg, bounded</td><td>default; robust with limits</td></tr>
@@ -248,12 +479,12 @@ td:first-child { white-space: nowrap; }
 <p>Messages starting with <i>converged</i> are normal ends. <i>Iteration limit reached</i>, <i>stopped: no further progress</i>, <i>singular system</i> and <i>all fitted parameters are at their limits</i> are warnings. Stop (Fit options side panel, shown while a fit runs) ends a batch at once; datasets not yet fitted keep their values.</p>
 
 <h2 id="global">Global fit</h2>
-<p>Mode Global (Fit options side panel) fits all selected datasets at once. Parameters ticked <i>shared</i> get one value for all datasets; the others one value per dataset. The fit ticks and the start values of shared parameters come from the dataset shown in the Parameters panel. In Global mode a padlock next to each parameter switches shared and local. The global fit uses Levenberg–Marquardt (bounded unless the method is the unbounded one) with a Schur complement on the shared block, so hundreds of datasets with local parameters stay fast. Its standard errors use the χ²<sub>red</sub> of all datasets together, so with every parameter local they differ slightly from those of separate single fits; a parameter on a limit is held fixed for the others.</p>
+<p>Mode Global (Fit options side panel) fits all selected datasets at once. (The program starts in the mode chosen last, and a project opens in the one in which it was saved.) Parameters ticked <i>shared</i> get one value for all datasets; the others one value per dataset. The datasets need one unit of Z when a shared parameter depends on it (R, C, L, Q, Aw), or when the weight is 1 or 1/|Z| (unless measured σ are used for all of them); otherwise the fit is refused, and the message says why. The fit ticks and the start values of shared parameters come from the dataset shown in the Parameters panel. In Global mode a padlock next to each parameter switches shared and local. The global fit uses Levenberg–Marquardt (bounded unless the method is the unbounded one) with a Schur complement on the shared block, so hundreds of datasets with local parameters stay fast. Its standard errors use the χ²<sub>red</sub> of all datasets together, so with every parameter local they differ slightly from those of separate single fits; a parameter on a limit is held fixed for the others.</p>
 
 <h2 id="stats">Fit statistics</h2>
 <table>
   <tr><th>Value</th><th>Definition</th></tr>
-  <tr><td>χ²<sub>w</sub></td><td>the minimised weighted sum of squares</td></tr>
+  <tr><td>χ²<sub>w</sub></td><td>the minimised weighted sum of squares; without unit with the weights 1/|Z|² and 1/σ², in Ω (or Ω·cm², Ω·cm) with 1/|Z|, in its square with the weight 1</td></tr>
   <tr><td>χ²<sub>red</sub></td><td>χ²<sub>w</sub> / (2N − p): N frequencies, real and imaginary parts both counted, p fitted parameters; about 1 when σ weights are right</td></tr>
   <tr><td>R²</td><td>1 − χ²<sub>w</sub>/SS<sub>tot</sub>, with the weights of the fit and Zr, Zi each around their own weighted mean (written <code>R^2</code> in parameter files)</td></tr>
   <tr><td>SE %</td><td>standard error in % of the value, from s² (JᵀJ)⁻¹ with s² = χ²<sub>red</sub> (max(1, χ²<sub>red</sub>) with measured σ) and the Jacobian J of the weighted residuals at the solution. Parameters on a limit get no SE; in a single fit, one the data determine still widens the SE of the others.</td></tr>
@@ -265,19 +496,19 @@ td:first-child { white-space: nowrap; }
   <tr><th>Command</th><th>What it does</th></tr>
   <tr><td>Mask points in the current view</td><td>zoom on points in a plot, then mask them: they are left out of fits (drawn hollow) but kept; <i>Unmask</i> brings them back. In a view with two plots, the plot zoomed, panned or clicked last counts, also the residual plot; a click on the legend does not count. The command acts on every selected dataset, also on one that is hidden in the legend or left out by <i>Datasets drawn at most</i>; the message says so when such a dataset has points in the view. To spare a dataset, take it out of the selection. Masking, unmasking and deleting clear the fit results of the datasets whose points change and, after a global fit, those of the other selected datasets of that fit</td></tr>
   <tr><td>Delete points in the current view</td><td>removes the points in view, masked or not, of the same plot and the same datasets as above</td></tr>
-  <tr><td>Normalize</td><td>Z × A (Ω·cm²), Z × A/L (Ω·cm) or a correction factor; parameters are converted so the fit still matches (R in Ω·cm², C and Q per cm² …); <i>None</i> goes back to the measured values. A factor of 1 (A = 1 cm², and L = 1 cm for Ω·cm) changes the units and not the values: for files whose values are already in Ω·cm² or Ω·cm (see <a href="#data">Reading data</a>)</td></tr>
+  <tr><td>Normalize, or set the unit of Z</td><td>Z × A (Ω·cm²), Z × A/L (Ω·cm) or a correction factor, and the unit in which the numbers of the file count, when the file gives none or a wrong one; parameters are converted so the fit still matches (R in Ω·cm², C and Q per cm² …); <i>None</i> goes back to the values read. See <a href="#unit-set">Correct the unit, or normalise</a></td></tr>
   <tr><td>Negate Zi</td><td>changes the sign of Zi</td></tr>
   <tr><td>Add random noise</td><td>uniform noise up to ±x % of |Z| on Zr, Zi or both (or up to ±x % of each frequency on the frequencies, for tests)</td></tr>
   <tr><td>Spline to a log frequency grid</td><td>new datasets <code>sp_…</code>: cubic spline of Zr and Zi versus log f</td></tr>
   <tr><td>Smooth (Savitzky–Golay)</td><td>new datasets <code>sm_…</code>; assumes log-spaced frequencies</td></tr>
-  <tr><td>Average selected datasets</td><td>point-by-point mean of datasets measured at the same frequencies</td></tr>
-  <tr><td>Simulate spectrum</td><td>new dataset from the circuit and the current values, over the range set in Settings</td></tr>
+  <tr><td>Average selected datasets</td><td>point-by-point mean of datasets measured at the same frequencies, in one unit of Z</td></tr>
+  <tr><td>Simulate spectrum</td><td>new dataset from the circuit and the values of the dataset shown in Parameters, in its unit of Z (Ω without a dataset), over the range set in Settings</td></tr>
 </table>
 
 <h2 id="drt">Distribution of relaxation times (DRT tab)</h2>
 <p class="eq">Z(ω) = R<sub>∞</sub> + R<sub>pol</sub> ∫ g(τ) / (1 + jωτ) d ln τ,  ∫ g d ln τ = 1</p>
-<p>R<sub>∞</sub> is fitted with the distribution, R<sub>pol</sub> is the area of g. Methods: Tikhonov with non-negativity (regularisation λ), Gold (multiplicative deconvolution; fewer iterations = smoother). The data can be Zr and Zi, Zi only or Zr only; masked points are used unless <i>Analyses leave out masked points</i> is on (Settings tab, Analysis). <i>Search λ</i> scans the regularisation and suggests the strongest one whose misfit stays within 10 % of the best and at most 0.1 percentage point above it. The value in use applies to every distribution drawn, to <i>Save DRT</i> and to the DRT columns of saved data. Views: the distribution (normalised to an area of 1), the rebuilt spectrum, the signed residuals (absolute or % of |Z|, as the <i>Residuals</i> setting) and the peaks (R, τ, f, C = τ/R and share of R<sub>pol</sub> of each peak). A peak is a stretch of g, split at the low points between humps when g falls below 75 % of the lower hump. The spectrum, residuals and peaks are those of the dataset shown in Parameters (the one browsed to with ← →, or else the first selected); with Gold only that one is computed. The g plot marks these peaks on its curve, numbered as in the table, with a dashed line down to the axis and the frequency or τ of each. A line under the toolbar gives the misfit, R<sub>∞</sub>, R<sub>pol</sub> and the number of peaks of that dataset, says which views show it alone, names those of the datasets computed (at most 12) whose DRT is not possible, with the reason, and warns about inductive points. <i>Save DRT</i> writes distributions, spectra and peaks of all selected datasets.</p>
-<div class="note"><b>Capacitive vs. inductive behavior:</b> Yappari calculates a real, non-negative distribution <i>g(τ) ≥ 0</i> using a series resistive-capacitive (RC) Voigt kernel. If the measured spectrum contains inductive contributions (such as high-frequency lead inductance or low-frequency inductive loops from intermediate adsorption or corrosion), leave these points out to prevent distortion of R<sub>∞</sub> and the capacitive peaks: delete them, or turn on <i>Analyses leave out masked points</i> (Settings tab, Analysis) and mask them. With that setting off, the default, masks apply to circuit fits only. For causality testing of spectra with inductive features, use the <i>Kramers–Kronig test</i> (Analysis menu), which explicitly supports inductive branches (<i>jωL</i>).</div>
+<p>R<sub>∞</sub> is fitted with the distribution, R<sub>pol</sub> is the area of the distribution before it is normalised to 1, so R<sub>pol</sub>·g is in the unit of Z. Methods: Tikhonov with non-negativity (regularisation λ), Gold (multiplicative deconvolution; fewer iterations = smoother). The data can be Zr and Zi, Zi only or Zr only; masked points are used unless <i>Analyses leave out masked points</i> is on (Settings tab, Analysis). <i>Search λ</i> scans the regularisation and suggests the strongest one whose misfit stays within 10 % of the best and at most 0.1 percentage point above it. The value in use applies to every distribution drawn, to <i>Save DRT</i> and to the DRT columns of saved data. Views: the distribution (normalised to an area of 1), the rebuilt spectrum, the signed residuals (absolute or % of |Z|, as the <i>Residuals</i> setting) and the peaks (R, τ, f, C = τ/R and share of R<sub>pol</sub> of each peak; resistances are in the unit of Z of the dataset, C in F, or per cm² or cm with it). A peak is a stretch of g, split at the low points between humps when g falls below 75 % of the lower hump. The spectrum, residuals and peaks are those of the dataset shown in Parameters (the one browsed to with ← →, or else the first selected); with Gold only that one is computed. The g plot marks these peaks on its curve, numbered as in the table, with a dashed line down to the axis and the frequency or τ of each. A line under the toolbar gives the misfit, R<sub>∞</sub>, R<sub>pol</sub> and the number of peaks of that dataset, says which views show it alone, names those of the datasets computed (at most 12) whose DRT is not possible, with the reason, and warns about inductive points. <i>Save DRT</i> writes distributions, spectra and peaks of all selected datasets, with their units.</p>
+<div class="note"><b>Capacitive vs. inductive behaviour:</b> Yappari calculates a real, non-negative distribution <i>g(τ) ≥ 0</i> using a series resistive-capacitive (RC) Voigt kernel. If the measured spectrum contains inductive contributions (such as high-frequency lead inductance or low-frequency inductive loops from intermediate adsorption or corrosion), leave these points out to prevent distortion of R<sub>∞</sub> and the capacitive peaks: delete them, or turn on <i>Analyses leave out masked points</i> (Settings tab, Analysis) and mask them. With that setting off, the default, masks apply to circuit fits only. For causality testing of spectra with inductive features, use the <i>Kramers–Kronig test</i> (Analysis menu), which explicitly supports inductive branches (<i>jωL</i>).</div>
 
 <h2 id="checks">Z-HIT and Kramers–Kronig test (Analysis menu)</h2>
 <p><b>Z-HIT</b> rebuilds ln|Z| from the phase (integral plus derivative corrections); the measured |Z| should match it. Deviations point to drift or artefacts, but can also reflect noise, the ends of the range or sharp resonances. New datasets <code>zh_…</code> hold the rebuilt values. A range needs at least 10 points and two decades; gaps split the data into ranges checked separately.</p>
@@ -384,25 +615,64 @@ param    Q_n       normal  0.85  0.15</code></pre>
 <p>The program does not keep the datasets between sessions: save before closing the page. Saved files are downloaded by the browser.</p>
 <table>
   <tr><th>You want to</th><th>Save</th><th>Open again</th></tr>
-  <tr><td>continue your work later</td><td>File, <i>Save project</i> (<kbd>Ctrl</kbd>+<kbd>S</kbd>)</td><td>File, <i>Open project</i>, or drop the <code>.json</code> file on the window. It replaces the circuit and datasets.</td></tr>
-  <tr><td>plot or exchange the spectra</td><td>Data, <i>Save data of selected…</i></td><td>File, <i>Auto</i> or <i>Table with column headers</i>, or drop the <code>.txt</code> file. Names, masked points and normalisation come back; the circuit and parameters do not.</td></tr>
-  <tr><td>use the fitted values</td><td>Data, <i>Save parameters of selected</i></td><td>in a spreadsheet; Yappari does not read it back</td></tr>
+  <tr><td>continue your work later</td><td>File, <i>Save project</i> (<kbd>Ctrl</kbd>+<kbd>S</kbd>)</td><td>File, <i>Open project</i>, or drop the <code>.json</code> file on the window. It replaces the circuit, the datasets and the settings. See <a href="#project">What a project holds</a>.</td></tr>
+  <tr><td>plot or exchange the spectra</td><td>Data, <i>Save data of selected…</i></td><td>File, <i>Auto</i> or <i>Table with column headers</i>, or drop the <code>.txt</code> file. Names, the unit of Z, σ, masked points and normalisation come back; the circuit and parameters do not.</td></tr>
+  <tr><td>use the fitted values</td><td>Data, <i>Save parameters of selected</i></td><td>in a spreadsheet; Yappari JS does not read it back</td></tr>
+  <tr><td>use the DRT elsewhere</td><td>Analysis, <i>Save the DRT of selected datasets…</i>, or <i>Save DRT</i> in the DRT tab</td><td>in a spreadsheet. Read with File, <i>Auto</i>, the file gives the measured spectra it contains, with their unit.</td></tr>
 </table>
 <p><b>Decimal point or comma.</b> The parameters, data and DRT files use the <i>Local</i> decimal mark unless you choose Point or Comma (Settings, <i>Data files</i>; also in the Save data dialog). <i>Local</i> follows the language of the browser, which can differ from the regional settings of the computer: if Excel does not take the values as numbers, choose Comma or Point explicitly. Project files are not affected.</p>
 <p><b>Opening a text file in Excel.</b> Use File, Open (in French Excel, <i>Fichier, Ouvrir</i>), choose the <code>.txt</code> file, then <i>Delimited</i> and the separator used to save it (TAB by default). If the decimal mark of the file is not that of your Excel, set it under <i>Advanced</i> in the last step of the import wizard. A data file holds one block per dataset, so make one chart series per block, and plot −Zi in a new column for the usual Nyquist orientation.</p>
 <h3>What each entry writes</h3>
 <table>
   <tr><th>Entry</th><th>Writes</th></tr>
-  <tr><td>Save project</td><td>a <code>.json</code> file with the circuit, limits, every setting (with Show contributions, Show values, Plot labels, Frequency labels and the DRT choices), the start values and limits of new elements, all datasets (data, masks, σ, labels, values, fit statistics, normalisation) and the Log; File, Open project or a drop reads it back</td></tr>
-  <tr><td>Save parameters of selected</td><td>a tab-separated table: one line per dataset with R^2, χ²<sub>w</sub>, χ²<sub>red</sub>, then each parameter and its SE % (<i>at limit</i>, <i>fixed</i> or NaN when none)</td></tr>
-  <tr><td>Save data of selected</td><td>one block per dataset: measured and/or model Zr, Zi, σ, the mask, and optionally the contribution of each part of the series chain; Auto or <i>Table with column headers</i> reads it back</td></tr>
-  <tr><td>Report of selected datasets</td><td>an HTML report with the circuit drawing, settings, statistics, parameters with standard errors and six plots per dataset (opened in a new tab up to 30 datasets, saved as a file above)</td></tr>
+  <tr><td>Save project</td><td>a <code>.json</code> file with all datasets and their units, the circuit, the limits, the settings and the Log (<a href="#project">list</a>); File, <i>Open project</i> or a drop reads it back</td></tr>
+  <tr><td>Save parameters of selected</td><td>a tab-separated table: one line per dataset with the unit of Z (and the normalisation, if any), R^2, χ²<sub>w</sub>, χ²<sub>red</sub>, then each parameter, with its unit in the heading, and its SE % (<i>at limit</i>, <i>fixed</i> or NaN when none)</td></tr>
+  <tr><td>Save data of selected</td><td>one block per dataset: measured and/or model Zr, Zi, σ, the mask (when a point is masked; σ and the mask stand in all blocks as soon as one of the datasets has them), and optionally the contribution of each part of the series chain and the DRT, with the unit in every heading; <i>Auto</i> or <i>Table with column headers</i> reads it back</td></tr>
+  <tr><td>Save the DRT of selected datasets</td><td>a table of R<sub>∞</sub>, R<sub>pol</sub> and the peaks, one line per dataset, then for each dataset the distribution g(τ), the measured and the rebuilt spectrum, and the peaks, with their units</td></tr>
+  <tr><td>Report of selected datasets</td><td>an HTML report with the circuit drawing, settings, statistics, the unit of Z and where it comes from, parameters with units and standard errors, and six plots per dataset (opened in a new tab up to 30 datasets, saved as a file above)</td></tr>
 </table>
-<p>Settings, <i>Save settings</i> / <i>Load settings</i> keep the fit, data and plot settings and the start values of new elements in a file.</p>
+<p>Settings, <i>Save settings</i> / <i>Load settings</i> keep the fit, data and plot settings and the start values and limits of new elements in a file. A setting that the program does not know, or whose value is not valid, is not used, and a message names it. The units in all these files are described under <a href="#unit-written">Units in the files that Yappari JS writes</a>.</p>
+
+<h3 id="project">What a project holds</h3>
+<p>A project is one <code>.json</code> file with everything needed to go on, on any computer: the numbers themselves, not links to the data files. All digits are kept.</p>
+<ul>
+  <li><b>Each dataset</b>: name; f, Zr and Zi; the unit of Z, the unit in the file and the normalisation; standard deviations; masked points; frequency labels; parameter values with their fit ticks (also those of elements removed from the circuit) and the fit statistics; colour and marker.</li>
+  <li><b>The circuit</b>, with the limits (those that you set, with their unit of Z) and the shared flags.</li>
+  <li><b>The settings</b>, with the DRT choices, the start values and limits of new elements, and the mode (Individual or Global).</li>
+  <li><b>The selection</b>, the dataset shown in Parameters, and the newest 5000 lines of the Log.</li>
+</ul>
+<p>Not in the project: zooms, DRT results (they are computed again) and restore points. Opening a project replaces the datasets, the circuit, the settings, the mode and the start values; Data, <i>Undo</i> brings them back.</p>
+<p>A project in which a part is missing or damaged is refused, and the message names that part; the datasets and the circuit in memory stay as they are. The settings are the exception: one that the program does not know, or whose value is not valid, is not used, and the Log names it. Only these parts may be missing: the frequency labels, the colours, the selection, the dataset shown, the mode, the Log, and the values of elements removed from the circuit.</p>
+<p>Projects saved by version 1.77 or earlier name no units and are refused. To take over their spectra, open the project in version 1.77, which stays at <a href="https://github.com/nitad54448/yappari_js/tree/df1b8be">github.com/nitad54448/yappari_js/tree/df1b8be</a> (choose <i>Code</i>, <i>Download ZIP</i>, unpack the file and open its <code>index.html</code>). There, select all datasets and save them with Data, <i>Save data of selected…</i>. Read that file here, then set the unit where it is not Ω (<a href="#unit-set">how</a>). The circuit and the parameters do not come with it: copy the code of the circuit, and keep the values with Data, <i>Save parameters of selected</i>.</p>
+
+<h2 id="limits">Sizes and limits</h2>
+<p><b>Number of files, datasets and points.</b> The program sets no maximum. Read as many files as you like, together or one after the other: their spectra all go into one list, and one project holds them all.</p>
+<p><b>Size of a project.</b> The browser sets the limit, because a project is written and read as one text. In Chrome and Edge a text ends at 512 MB (536 870 888 characters). One project can therefore hold about <b>8 million points</b>, or 5 million with standard deviations: for example 80 000 spectra of 100 points, or 75 000 with the results of a fit of 11 parameters. This is for numbers with all their digits (about 60 characters for a point, 105 with σ). With the 5 or 6 digits of usual files a point takes about half of that, so up to twice as many fit. The results of a fit add about 1 kB to a dataset. A project that would be larger is not saved, and a message says so: delete datasets that are not needed, or save them in several projects. Firefox and Safari hold longer texts; this was not tested.</p>
+<table>
+  <tr><th>Spectra of 100 points</th><th>Size of the file</th><th>Save</th><th>Open</th></tr>
+  <tr><td>1000, with fit results</td><td>7 MB</td><td>0.1 s</td><td>0.1 s</td></tr>
+  <tr><td>5000, with fit results</td><td>33 MB</td><td>0.3 s</td><td>0.2 s</td></tr>
+  <tr><td>20 000, with fit results</td><td>132 MB</td><td>1 s</td><td>0.7 s</td></tr>
+  <tr><td>80 000, without fit results</td><td>460 MB</td><td>3 s</td><td>2 s</td></tr>
+</table>
+<p class="muted">Measured in Chromium on a desktop computer (Intel Core i7-12700).</p>
+<p><b>Other limits.</b></p>
+<table>
+  <tr><th>What</th><th>Limit</th></tr>
+  <tr><td>One data file</td><td>512 MB in Chrome and Edge, as for a project. A larger file is refused with a message.</td></tr>
+  <tr><td>One file of <i>Save data</i> or <i>Save DRT</i></td><td>512 MB in Chrome and Edge as well. A message says when it would be larger: save fewer datasets or columns at a time.</td></tr>
+  <tr><td>Undo</td><td>200 restore points and 256 MB for all of them; the oldest go first. When the datasets alone take more (about 10 million points, or 6.5 million with σ), no restore point is kept: the Log says so, and Undo does nothing.</td></tr>
+  <tr><td>Log</td><td>the newest 500 lines are shown, the newest 5000 are kept for the project</td></tr>
+  <tr><td>Datasets drawn together</td><td>60 (<i>Datasets drawn at most</i>, in Settings), and 24 names in a legend. Of a larger selection, an even choice is drawn; commands and fits act on all of it. The DRT tab draws up to 12 distributions.</td></tr>
+  <tr><td>Points per spectrum</td><td>no limit for data that are read; Simulate and Spline make at most 100 000 points</td></tr>
+  <tr><td>Smoothing</td><td>1000 points on each side, polynomial degree 10</td></tr>
+  <tr><td>Report</td><td>up to 30 datasets in a new tab, more in a file. One file holds about 1000 datasets with their six plots; a message says when it would be larger than 512 MB.</td></tr>
+  <tr><td>Fit iterations</td><td>65 535</td></tr>
+</table>
 
 <h2 id="history">Undo and Log</h2>
-<p>Before every action that changes datasets, the circuit, limits or shared flags, a restore point is kept (up to 256 MB; unchanged data are stored once). Data, <i>Undo the last command</i> (or the command <code>undo</code>, or <kbd>Ctrl</kbd>+<kbd>Z</kbd> in the circuit drawing) goes back one step; repeat to go further. The Log tab lists every message, with a <i>Restore before</i> button on each action still kept: it brings back the datasets, the selection (with the dataset shown in Parameters) and the circuit (with its limits and shared flags) as they were just before, and can itself be undone.</p>
-<p>An action that replaces the settings or the start values of new elements (opening a project, loading or resetting settings, changing or resetting start values) has a restore point too: undoing it, or <i>Restore before</i> on its line or an earlier one, also brings back the settings or start values it replaced. A single setting changed by hand has none.</p>
+<p>Before every action that changes datasets, the circuit, limits or shared flags, a restore point is kept (up to 200, and 256 MB together; unchanged data are stored once). Data, <i>Undo the last command</i> (or the command <code>undo</code>, or <kbd>Ctrl</kbd>+<kbd>Z</kbd> in the circuit drawing) goes back one step; repeat to go further. When the last change has no restore point (<a href="#limits">very large data</a>), Undo says so and changes nothing. The Log tab lists every message, also those about <a href="#unit-messages">units</a>, with a <i>Restore before</i> button on each action still kept: it brings back the datasets with their units, the selection (with the dataset shown in Parameters) and the circuit (with its limits and shared flags) as they were just before, and can itself be undone.</p>
+<p>An action that replaces the settings or the start values of new elements (opening a project, loading or resetting settings, changing or resetting start values) has a restore point too: undoing it, or <i>Restore before</i> on its line or an earlier one, also brings back the settings or start values it replaced. For a project, the mode (Individual or Global) and the Log that is saved with the next project come back as well. A single setting changed by hand has none.</p>
 
 <h2 id="commands">Command line</h2>
 <p>Type commands in the field at the bottom of the window (↑ ↓ recall earlier ones). They act on the selected datasets. The <b>?</b> button next to it, or the command <code>help</code>, lists them.</p>
@@ -412,12 +682,12 @@ param    Q_n       normal  0.85  0.15</code></pre>
   <tr><td><code>negate_zi</code></td><td>change the sign of Zi</td></tr>
   <tr><td><code>spline&gt;&gt;n</code></td><td>new datasets on n log-spaced frequencies</td></tr>
   <tr><td><code>smooth&gt;&gt;s&amp;d</code></td><td>Savitzky–Golay, s points on each side, degree d</td></tr>
-  <tr><td><code>average</code></td><td>mean of the selected datasets</td></tr>
+  <tr><td><code>average</code></td><td>mean of the selected datasets, which must have one unit of Z</td></tr>
   <tr><td><code>fit</code>, <code>globalfit</code></td><td>fit the selected datasets one by one, or together</td></tr>
-  <tr><td><code>clone_all</code>, <code>clone_active</code></td><td>copy the parameters of the dataset shown in Parameters to all, or to the selected ones; datasets normalized differently are left out</td></tr>
+  <tr><td><code>clone_all</code>, <code>clone_active</code></td><td>copy the parameters of the dataset shown in Parameters to all, or to the selected ones; datasets with another unit of Z are left out</td></tr>
   <tr><td><code>mask</code>, <code>unmask</code></td><td>mask the points of the selected datasets inside the current plot view, also of datasets hidden in the legend, or show them all again</td></tr>
   <tr><td><code>mask&gt;&gt;f1&amp;f2</code></td><td>mask the points from frequency f1 to f2 (Hz; 1k, 2.5M, 10m allowed), whatever the plot shows</td></tr>
-  <tr><td><code>simulate</code></td><td>new dataset from the circuit and the current parameters</td></tr>
+  <tr><td><code>simulate</code></td><td>new dataset from the circuit and the parameters of the dataset shown, in its unit of Z</td></tr>
   <tr><td><code>select&gt;&gt;text</code></td><td>select the datasets whose name contains text (regular expressions work)</td></tr>
   <tr><td><code>demo</code></td><td>add 24 simulated SOFC spectra (650 to 880 °C) with their circuit and values</td></tr>
   <tr><td><code>undo</code></td><td>go back one step</td></tr>
@@ -435,17 +705,18 @@ param    Q_n       normal  0.85  0.15</code></pre>
   <tr><td>Plots</td><td>drag to zoom (a thin box zooms one axis only; on the Nyquist plot with <i>Same scale on both Nyquist axes</i>, both axes by the same factor), <kbd>Shift</kbd>-drag or right-drag to pan, wheel to zoom, double-click to autoscale and show hidden series; click a legend entry, or use <i>Options</i> ▸ <i>Show or hide series…</i> or the <kbd>L</kbd> key (also on the DRT plots), to hide or show a curve (on both plots of the Zr, Zi, |Z|, θ, −Zi, M″ and ε′, σ′ views); 3D: drag to rotate, wheel to zoom, double-click to reset</td></tr>
   <tr><td>Plot with the focus</td><td>reach a plot with <kbd>Tab</kbd>: arrows pan (<kbd>Shift</kbd> small steps), <kbd>+</kbd> and <kbd>−</kbd> zoom, <kbd>x</kbd> and <kbd>y</kbd> zoom in on one axis (<kbd>X</kbd>, <kbd>Y</kbd> zoom out; both axes on the Nyquist plot while <i>Same scale on both Nyquist axes</i> is on), <kbd>0</kbd> or <kbd>Home</kbd> autoscale and show hidden series, <kbd>L</kbd> lists the series to show or hide; <kbd>.</kbd> and <kbd>,</kbd> step through the points and show their values, <kbd>Enter</kbd> labels the point (Nyquist, with <i>Click labels a point</i>) or chooses it (DRT λ search), <kbd>Esc</kbd> leaves the points. 3D: arrows rotate (<kbd>Shift</kbd> small steps), <kbd>+</kbd> and <kbd>−</kbd> zoom, <kbd>0</kbd> or <kbd>Home</kbd> reset the view</td></tr>
   <tr><td>Parameter</td><td>mouse wheel or arrow keys change the value; <kbd>Shift</kbd> larger steps, <kbd>Alt</kbd> or <kbd>Ctrl</kbd> smaller ones; <kbd>Enter</kbd> applies a typed value (on an unchanged value, it gives the value shown to the other selected datasets), <kbd>Esc</kbd> puts back the value shown before; with the mouse on the row or the focus in it, the plot shows the model at 0.9 and 1.1 times the parameter, with the band between them</td></tr>
+  <tr><td>Table of limits (Settings)</td><td><kbd>Enter</kbd> or <kbd>Tab</kbd> takes the number typed; <kbd>Enter</kbd> on a number that stays keeps it for the unit of Z shown, when it was set for another one</td></tr>
   <tr><td>Parameters panel</td><td>← → next to the dataset name show the previous or next dataset</td></tr>
   <tr><td>Dataset list</td><td><kbd>↑</kbd> <kbd>↓</kbd> select, <kbd>Home</kbd> <kbd>End</kbd> the first or last, <kbd>Ctrl</kbd>+<kbd>A</kbd> all, <kbd>Shift</kbd>+click or <kbd>Shift</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> (<kbd>Home</kbd> <kbd>End</kbd>) range, <kbd>Ctrl</kbd>+click one more (keys: <kbd>Ctrl</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> (<kbd>Home</kbd> <kbd>End</kbd>) move the cursor, <kbd>Space</kbd> or <kbd>Ctrl</kbd>+<kbd>Space</kbd> adds or removes its row), <kbd>Delete</kbd>, <kbd>F2</kbd> or double-click to rename (<kbd>Enter</kbd> keeps the name, <kbd>Esc</kbd> cancels), drag or <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> to reorder</td></tr>
   <tr><td>Circuit drawing</td><td>click to select, or <kbd>←</kbd> <kbd>→</kbd> next and previous element or group, <kbd>↑</kbd> the group around it, <kbd>↓</kbd> its first part; <kbd>Delete</kbd> or <kbd>Backspace</kbd> to remove, <kbd>Ctrl</kbd>+<kbd>Z</kbd> to undo, <kbd>Esc</kbd> to deselect</td></tr>
   <tr><td>Templates list</td><td><kbd>↑</kbd> <kbd>↓</kbd> choose a template, <kbd>Enter</kbd> inserts it (a mouse pick inserts at once)</td></tr>
-  <tr><td>Anywhere</td><td><kbd>F9</kbd> fit the selected datasets, <kbd>Ctrl</kbd>+<kbd>S</kbd> save the project</td></tr>
+  <tr><td>Anywhere</td><td><kbd>F9</kbd> fit the selected datasets, <kbd>Ctrl</kbd>+<kbd>S</kbd> save the project; both first take the value that is still being typed in a field</td></tr>
   <tr><td>Side panel</td><td>drag its left edge to resize (<kbd>←</kbd> <kbd>→</kbd> when it has the focus), double-click to reset</td></tr>
   <tr><td>Menus, tabs</td><td><kbd>↑</kbd> <kbd>↓</kbd> in a menu, <kbd>←</kbd> <kbd>→</kbd> the next menu or tab (also the plot views), <kbd>Home</kbd> <kbd>End</kbd>, <kbd>Esc</kbd> closes a menu. A greyed button or menu entry says why it cannot run when it is activated</td></tr>
 </table>
 
 <h2 id="settings">Settings</h2>
-<p>The Settings button (top right) opens fit settings (method, weights, iterations, tolerance), data settings (column separator, decimal mark, measured standard deviations), simulation range and points, plot settings, the parameter limits and shared flags of the current circuit, and the start values and limits used for new elements. Settings are stored in this browser; <i>Save settings</i> writes them to a file. The switch next to it chooses a light or dark theme.</p>
+<p>The Settings button (top right) opens fit settings (method, weights, iterations, tolerance), data settings (column separator, decimal mark, measured standard deviations), simulation range and points, plot settings, the parameter limits and shared flags of the current circuit, and the start values and limits used for new elements. Limits and start values are plain numbers, used in the unit of Z of each dataset. Settings are stored in this browser; <i>Save settings</i> writes them to a file. The switch next to it chooses a light or dark theme.</p>
 
 <h2 id="cite">Citing and references</h2>
 <p>N. Dragoe, Materials Lab 2024, 3, 230031, <a href="https://doi.org/10.54227/mlab.20230031">doi:10.54227/mlab.20230031</a>. Browser version of Yappari 5.1 (LabVIEW), Université Paris-Saclay, ICMMO.<br>This Help file and major parts of the Web version are written by an AI. </p>

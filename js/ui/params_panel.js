@@ -1,7 +1,8 @@
 /*  Parameters: the list in the side panel (values of the dataset shown, the first selected one or the one browsed to with ← →; edits apply to all
- *  selected datasets) and the Parameters tab (fit, data, plot settings, limits, element defaults).
+ *  selected datasets, a value of R, C, L, Q or Aw only to those in the same unit of Z) and the Parameters tab (fit, data, plot settings, limits, element defaults).
  *  Mouse wheel over a parameter: x1.02 per step (log parameters) or +-0.005 (linear ones);
  *  Shift = larger steps, Alt or Ctrl = finer steps. Arrow keys do the same in the value field.
+ *  Table of limits: Enter or Tab takes the number typed; Enter on a number that stays keeps it for the unit of Z shown, when it was set for another.
  */
 Y.paramsPanel = (function () {
   'use strict';
@@ -41,7 +42,8 @@ Y.paramsPanel = (function () {
     var host = $('#param-list'), ds = Y.state.first(), prog = S.model.prog, head = $('#param-ds'), more = S.sel.size > 1 ? S.sel.size - 1 : 0;
     head.textContent = ds ? ds.name : '';                  // cut with … when long (style.css); the whole name is in the tooltip
     $('#param-more').textContent = ds && more ? 'and ' + more + ' more' : '';
-    head.title = !ds ? '' : more ? ds.name + ' (' + (Y.state.selected().indexOf(ds) + 1) + ' of ' + S.sel.size + ' selected; ← → show the others). Changes apply to all ' + S.sel.size + ' selected datasets.' : ds.name;
+    head.title = !ds ? '' : more ? ds.name + ' (' + (Y.state.selected().indexOf(ds) + 1) + ' of ' + S.sel.size + ' selected; ← → show the others). Changes apply to all ' + S.sel.size + ' selected datasets' +
+      (Y.state.zUnitOf(Y.state.selected()) ? '.' : ', but those of R, C, L, Q and Aw only to datasets with the same unit of Z.') : ds.name;
     syncStep();
     editing = null;                                        // the value fields are rebuilt: a field removed while focused sends no focusout
     if (!prog) { host.innerHTML = '<p class="hint">No circuit yet. Build one in the Model tab.</p>'; renderStats(); return; }
@@ -52,7 +54,7 @@ Y.paramsPanel = (function () {
         '<span class="pu" title="' + esc(pp.unit) + '">' + esc(pp.unit) + '</span><span class="ps"></span>' +
         '<button type="button" class="pl" aria-label="' + pp.name + ' shared in the global fit" aria-pressed="false"></button>' +
         '<input class="pf" type="checkbox" title="Fit ' + pp.name + '" aria-label="Fit ' + pp.name + '"' + dis + '></div>';
-    }).join('') + (ds ? '' : '<p class="hint">Start values for new datasets. Select a dataset to edit its values.</p>');
+    }).join('') + (ds ? '' : '<p class="hint">Start values for new datasets: plain numbers, used in the unit of Z of each. Select a dataset to edit its values.</p>');
     renderValues();
   }
 
@@ -111,7 +113,7 @@ Y.paramsPanel = (function () {
     if (st.ok === false || st.chi2w == null || !isFinite(st.chi2w)) { host.innerHTML = '<p class="hint err">Fit failed: ' + esc(st.msg || '') + '</p>'; return; }
     var msg = st.msg || '', short = /^converged/.test(msg) ? 'converged' : /iteration limit/.test(msg) ? 'iteration limit' : /^stopped/.test(msg) ? 'stalled, not a minimum' : msg;
     var wname = { mod: '1/|Z|', mod2: '1/|Z|²', unit: '1', sigma: '1/σ², ' + (st.sigma || 'measured') }[st.weight] || st.weight || '';
-    host.innerHTML = '<dl><dt>χ²<sub>w</sub></dt><dd>' + fmtStat(st.chi2w) + '</dd><dt>χ²<sub>red</sub></dt><dd>' + fmtStat(st.chi2red) +
+    host.innerHTML = '<dl><dt>χ²<sub>w</sub></dt><dd>' + fmtStat(st.chi2w) + esc(Y.state.chiUnit(ds)) + '</dd><dt>χ²<sub>red</sub></dt><dd>' + fmtStat(st.chi2red) + esc(Y.state.chiUnit(ds)) +
       '</dd><dt>R²</dt><dd>' + (Number.isFinite(st.r2) ? st.r2.toFixed(6) : '—') + '</dd><dt>Weights</dt><dd>' + esc(wname) +
       '</dd><dt>Fit</dt><dd title="' + esc(msg) + '">' + (st.global ? 'global, ' : '') + (st.iter != null ? esc(st.iter) + ' it, ' : '') + esc(short) +
       (short === 'converged' ? ' <span class="why">(' + esc(msg.replace(/^converged: /, '')) + ')</span>' : '') + '</dd></dl>';
@@ -145,13 +147,27 @@ Y.paramsPanel = (function () {
   // Snapshot only real changes, including edits applied to several selected datasets. burst: the change is one step
   // of the mouse wheel or of an arrow key; the steps that follow each other on one parameter (and the same selection)
   // share one restore point and one line of the Log, so undo goes back to before them.
+  // the selected datasets that take a value typed for the dataset shown: a value in Ω·cm² means something else in a dataset in
+  // Ω, so R, C, L ... are set only where Z has the same unit (n and τ in all)
+  function takers(n) {
+    var ds = Y.state.first(), pp = info(n), list = Y.state.selected();
+    return !pp || !Y.units.dependsOnZ(pp.unit) ? list : list.filter(function (d) { return Y.state.zUnit(d) === Y.state.zUnit(ds); });
+  }
+  function withUnit(n, text) { var u = Y.state.paramUnit(n, Y.state.first()); return text + (u ? ' ' + u : ''); }
+  // the other selected datasets that did not take the value of n, as their Z has another unit: '' when there are none
+  function notTaken(n) {
+    var left = Y.state.selected().length - takers(n).length;
+    return left ? ' Not changed in ' + left + ' selected dataset' + (left === 1 ? '' : 's') + ' with another unit of Z.' : '';
+  }
+  // the value typed, or given with Enter, is already there: said only when it could not go to other selected datasets
+  function already(n) { var left = notTaken(n); if (left) Y.ui.toast(n + ' is already ' + withUnit(n, fmtVal(Y.state.first().p[n])) + '.' + left, 'warn'); }
   function changeValue(n, v, burst) {
-    var list = Y.state.selected();
-    if (!list.some(function (ds) { return ds.p[n] !== v; })) return;
+    var list = takers(n), left = notTaken(n);
+    if (!list.some(function (ds) { return ds.p[n] !== v; })) { if (!burst) already(n); return; }
     var merge = burst ? 'step ' + n + ' ' + list.map(function (ds) { return ds.id; }).join(',') : null;
     Y.history.take('parameter ' + n, { merge: merge });
-    Y.state.setParam(n, v);
-    Y.ui.toast(n + ' set to ' + fmtVal(v) + '.', 'info', merge);
+    Y.state.setParam(n, v, list);
+    Y.ui.toast(n + ' set to ' + withUnit(n, fmtVal(v)) + '.' + left, left ? 'warn' : 'info', merge);
   }
 
   // enter: the Enter key, the only way an unchanged text acts (see below); leaving the field, Esc and F9 do not copy it
@@ -162,11 +178,13 @@ Y.paramsPanel = (function () {
     // the text of the value shown: nothing was typed, so nothing changes (the fit statistics stay). Only Enter gives
     // that exact value (not the rounded text) to the other selected datasets, when some of them have another one
     var shown = inp.value === fmtVal(ds.p[n]);
-    if (shown && (!enter || Y.state.selected().every(function (d) { return d.p[n] === ds.p[n]; }))) return;
+    if (shown && (!enter || takers(n).every(function (d) { return d.p[n] === ds.p[n]; }))) { if (enter) already(n); return; }
     var v = shown ? ds.p[n] : Y.ui.parseNum(inp.value);
     if (!isFinite(v)) { inp.value = fmtVal(ds.p[n]); Y.ui.toast('Not a number: ' + n + ' unchanged.', 'warn'); return; }
     var c = clampVal(n, v);
-    if (c !== v) Y.ui.toast(n + ' kept within its limits, ' + fmtVal(S.model.limits[n].min) + ' to ' + fmtVal(S.model.limits[n].max) + ' (see Settings).', 'warn');
+    var L = S.model.limits[n];
+    if (c !== v) Y.ui.toast(n + ' kept within its limits, ' + fmtVal(L.min) + ' to ' + (fmtVal(L.max) + ' ' + Y.state.paramUnit(n, ds)).trim() + ' (see Settings).' +
+      (setForOther(n) ? ' You set these numbers for Z in ' + L.unit + '.' : ''), 'warn');
     changeValue(n, c);
     inp.value = fmtVal(ds.p[n]);                          // the value set, so that leaving the field does not warn again
   }
@@ -237,7 +255,7 @@ Y.paramsPanel = (function () {
     { legend: 'Fit', fields: [
       { key: 'method', label: 'Method', type: 'select', options: [['TRDL', 'Trust-region dogleg, bounded'], ['LMB', 'Levenberg–Marquardt, bounded'], ['LM', 'Levenberg–Marquardt, no bounds'], ['NM', 'Nelder–Mead, bounded']] },
       { key: 'weight', label: 'Weight of each point', type: 'select', options: [['mod', '1/|Z|'], ['mod2', '1/|Z|²'], ['unit', '1 (no weighting)']],
-        hint: 'χ²w = Σ w·[(Zr − Zr calc)² + (Zi − Zi calc)²]' },
+        hint: 'χ²w = Σ w·[(Zr − Zr calc)² + (Zi − Zi calc)²]. With the weights 1 and 1/|Z| its value depends on the unit of Z.' },
       { key: 'maxIter', label: 'Maximum iterations', type: 'int', min: 1, max: 65535, strict: true, hint: 'Whole number from 1 to 65535 (unsigned 16-bit).' },
       { key: 'tol', label: 'Stop when χ² changes less than', type: 'num', positive: true, hint: 'Relative change between two iterations.' }] },
     { legend: 'Data files', fields: [
@@ -248,7 +266,7 @@ Y.paramsPanel = (function () {
         options: [['local', 'Local (as this browser writes numbers)'], ['point', 'Point'], ['comma', 'Comma']],
         hint: 'Parameters, data and DRT files. With the comma separator they are always written with points.' },
       { key: 'useSigma', label: 'Use measured standard deviations as weights, w = 1/σ²', type: 'check',
-        hint: 'When the file has them (MFLI csv, saved data). Points without one get the median relative error of the others.' }] },
+        hint: 'When the file has them (columns of standard deviations). Points without one get the median relative error of the others.' }] },
     { legend: 'Analysis', fields: [
       { key: 'analysisMasked', label: 'Analyses leave out masked points', type: 'check',
         hint: 'DRT, Kramers–Kronig test, Z-HIT, spline, smooth and average. Off: masks apply to circuit fits only, and the analyses use every point.' }] },
@@ -317,7 +335,7 @@ Y.paramsPanel = (function () {
 
   function renderLimits() {
     var host = $('#limits'), prog = S.model.prog;
-    if (!prog) { host.innerHTML = '<p class="hint">No circuit yet.</p>'; return; }
+    if (!prog) { host.innerHTML = '<p class="hint">No circuit yet.</p>'; limitUnits(); return; }
     host.innerHTML = '<table class="grid"><thead><tr><th scope="col">Parameter</th><th scope="col">Min</th><th scope="col">Max</th>' +
       '<th scope="col" title="Global fit: one value for all datasets (ticked) or one value per dataset">Shared in global fit</th></tr></thead><tbody>' +
       prog.params.map(function (pp) {
@@ -329,14 +347,26 @@ Y.paramsPanel = (function () {
       }).join('') + '</tbody></table>';
     limitUnits();
   }
-  // the units of the limits: those of the dataset shown, as in the parameter list, or with none selected those that all
-  // datasets have in common (Ω when these differ). Another dataset, or a normalization, can change them while the limits stay
+  // the unit of a limit: that of the dataset shown, as in the parameter list, or with none selected the one in Y.state.limitUnit.
+  // Another dataset, or a normalization, can change it while the limits stay: they are plain numbers for all datasets. The note under the
+  // table says so when the units of Z differ, and names the limits that the user set for another unit than the one shown
+  function limitText(n) { var pp = info(n); return pp ? Y.units.param(pp.unit, Y.state.limitUnit(n)) : ''; }
+  function setForOther(n) { var L = S.model.limits[n]; return !!L && !!L.unit && L.unit !== Y.state.limitUnit(n); }
   function limitUnits() {
-    var ds = Y.state.first() || (Y.state.zUnitOf(S.datasets) ? S.datasets[0] : null);
     document.querySelectorAll('#limits tbody tr').forEach(function (tr) {
-      var pp = info(tr.getAttribute('data-name')), el = tr.querySelector('small'), u = pp ? Y.state.unitFor(pp.unit, ds) : '';
+      var el = tr.querySelector('small'), u = limitText(tr.getAttribute('data-name'));
       if (el.textContent !== u) el.textContent = u;
     });
+    var note = $('#limits-units'), others = Y.state.names().filter(setForOther), text = [];
+    if (!note) return;
+    if (S.model.prog && !Y.state.zUnitOf(S.datasets) && S.datasets.length) text.push('The datasets have different units of Z. A limit is one number for all of them, used in the unit of each.');
+    Y.units.Z.forEach(function (u) {
+      var list = others.filter(function (n) { return S.model.limits[n].unit === u; });
+      if (list.length) text.push('The limits of ' + list.join(', ') + ' were set for Z in ' + u + ', and the same numbers are used for Z in ' + Y.state.limitUnit(list[0]) +
+        '. Correct them, or press Enter in the field of a limit that is right.');
+    });
+    text = text.join(' ');
+    if (note.textContent !== text) note.textContent = text;
   }
   // the field of a limit, a start value or a tick shows the one in use (v) again, without an error
   function showUsed(el, v) { if (el.type === 'checkbox') el.checked = !!v; else { el.value = fmtVal(v); Y.ui.fieldError(el, ''); } }
@@ -358,15 +388,25 @@ Y.paramsPanel = (function () {
       return;
     }
     if (!which) return;
-    var v = Y.ui.parseNum(e.target.value), L = S.model.limits[n];
+    // a text that was not changed stands for the number in use, of which it may show fewer digits
+    var L = S.model.limits[n], v = e.target.value === fmtVal(L[which]) ? L[which] : Y.ui.parseNum(e.target.value), before = L.unit;
     var bad = !isFinite(v) || (which === 'min' ? v >= L.max : v <= L.min);
     Y.ui.fieldError(e.target, !bad ? '' : !isFinite(v) ? 'Not a number.' : which === 'min' ? 'Must be below the maximum, ' + fmtVal(L.max) + '.' : 'Must be above the minimum, ' + fmtVal(L.min) + '.');
     if (bad) { Y.ui.toast('Limits of ' + n + ': min must be below max.', 'warn'); return; }
-    if (v === L[which]) return;
+    if (v === L[which] && !setForOther(n)) return;
     Y.history.take('limits of ' + n);
     Y.state.setLimit(n, which, v);
     dropRefused(tr, function (x) { return L[x.getAttribute('data-lim')]; });
-    Y.ui.toast('Limits of ' + n + ': ' + fmtVal(L.min) + ' to ' + fmtVal(L.max) + '.', 'info');
+    limitUnits();
+    Y.ui.toast('Limits of ' + n + ': ' + fmtVal(L.min) + ' to ' + (fmtVal(L.max) + ' ' + limitText(n)).trim() + (before && before !== L.unit ? ' (set for ' + before + ' before)' : '') + '.', 'info');
+  }
+  // Enter in a limit that was set for another unit of Z than the one shown: its number is right for this one, too. The browser tells no
+  // change for a number that stays; for another one, onLimit follows from the change
+  function onLimitKey(e) {
+    var which = e.target.getAttribute('data-lim'), n = which && e.target.closest('tr').getAttribute('data-name');
+    if (e.key !== 'Enter' || !which || !setForOther(n)) return;
+    var used = S.model.limits[n][which];
+    if (e.target.value === fmtVal(used) || Y.ui.parseNum(e.target.value) === used) onLimit(e);
   }
 
   function renderElementDefaults() {
@@ -410,29 +450,31 @@ Y.paramsPanel = (function () {
     $('#settings-form').addEventListener('change', onSetting);
     $('#sp-fit').addEventListener('change', onSetting);
     $('#limits').addEventListener('change', onLimit);
+    $('#limits').addEventListener('keydown', onLimitKey);
     $('#elem-defaults').addEventListener('change', onElem);
     $('#set-save').addEventListener('click', function () {
-      Y.writers.download('yappari_settings.json', JSON.stringify({ format: 'yappari-js-settings', version: 1, settings: S.settings, elements: Y.elementOverrides }, null, 2), 'application/json');
+      Y.writers.download('yappari_settings.json', Y.writers.settingsJSON(S.settings, Y.elementOverrides), 'application/json');
     });
     $('#set-load').addEventListener('click', function () {
       if (S.busy) { Y.ui.toast(Y.state.busyText(), 'warn'); return; }
       Y.ui.pickFiles({ accept: '.json' }).then(function (fs) {
-        if (!fs.length || S.busy) return;
+        if (!fs.length) return;
         return Y.ui.readText(fs[0]).then(function (t) {
-          if (S.busy) return;
-          var doc = JSON.parse(t);
-          if (!doc || doc.format !== 'yappari-js-settings') throw new Error('this is not a Yappari JS settings file');
+          if (S.busy) throw new Error(Y.state.busyText());      // the page stayed live while the file was chosen and read
+          var doc;
+          try { doc = JSON.parse(t); }
+          catch (e) { throw new Error(/^\s*[^{\s]/.test(t) ? 'this is not a file written by Save settings' : 'the file is incomplete or damaged. Copy it again, or save the settings again'); }
+          var file = Y.state.prepareSettings(doc);         // throws on another file; nothing has changed yet
           Y.history.take('load settings', { settings: true });
-          var st = Y.state.cleanSettings(doc.settings, S.settings);             // values of the wrong type are ignored
-          Object.keys(st).forEach(function (k) { S.settings[k] = st[k]; });
+          Object.keys(file.settings).forEach(function (k) { S.settings[k] = file.settings[k]; });
           Y.state.store('settings', S.settings);
-          Y.elementOverrides = Y.state.cleanElementOverrides(doc.elements);   // values that do not fit together are dropped
+          Y.elementOverrides = file.elements;
           Y.state.saveElementOverrides();
           renderElementDefaults();
           Y.bus.emit('settings', '*');
-          Y.ui.toast('Settings loaded from ' + fs[0].name + '.', 'ok');
+          Y.ui.toast('Settings loaded from ' + fs[0].name + '.' + (file.left ? ' Not used, as this program does not know them or their values are not valid: ' + file.left + '.' : ''), file.left ? 'warn' : 'ok');
         });
-      }).catch(function (e) { Y.ui.toast('Settings not loaded: ' + e.message, 'err'); });
+      }).catch(function (e) { Y.ui.toast('Settings not loaded: ' + Y.ui.sentence(e.message), 'err'); });
     });
     $('#set-reset').addEventListener('click', function () {
       if (S.busy) { Y.ui.toast(Y.state.busyText(), 'warn'); return; }

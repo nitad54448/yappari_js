@@ -181,7 +181,7 @@ Y.drt = (function () {
     return tikhonov(NE, sy, o.lambda);
   }
 
-  // From a solution x: Rinf and Rpol (Ω), the distribution g normalised to an area of 1, and the spectrum it gives.
+  // From a solution x: Rinf and Rpol (in the unit of Z), the distribution g normalised to an area of 1, and the spectrum it gives.
   // For Zi alone (no Rinf unknown), Rinf is the mean of what remains of Zr.
   function unpack(P, K, sy, x) {
     var n = P.n, nt = P.nt, off = sy.off, area = 0, j, m;

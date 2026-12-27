@@ -26,7 +26,7 @@ Save definition downloads a file (XML version 3); it does not write to your host
   </datasets>
   <columns numbering="1" representation="polar">
     <frequency column="1" unit="kHz"/>
-    <magnitude column="2" unit="ohm"/>
+    <magnitude column="2" unit="kOhm"/>
     <phase column="3" unit="deg"/>
   </columns>
   <invalidRows action="skipAndReport"/>
@@ -38,14 +38,20 @@ For Cartesian data, replace the columns section with:
 ```xml
 <columns numbering="1" representation="cartesian">
   <frequency column="1" unit="Hz"/>
-  <real column="2" unit="ohm"/>
-  <imaginary column="3" unit="ohm" sign="Zi"/>
+  <real column="2" unit="Ohm.cm2"/>
+  <imaginary column="3" unit="Ohm.cm2" sign="Zi"/>
 </columns>
 ```
 
-Use `sign="-Zi"` when the input column contains the negative of the imaginary component. Real and imaginary units must match. Polar magnitude must be nonnegative. All data is converted to Hz and ohms, with the measured imaginary sign, before import. The impedance unit gives a prefix only: for values in Ω·cm² or Ω·cm use `ohm` (or `kohm` …), then, if needed, *Data → Normalize* with a factor of 1 (A = 1 cm², and L = 1 cm for Ω·cm) to change the units without changing the values.
+Use `sign="-Zi"` when the input column contains the negative of the imaginary component. Real and imaginary units must match. Polar magnitude must be nonnegative. The data are
+converted to Hz and to Ω, Ω·cm² or Ω·cm, the unit of Z of the dataset, with the measured imaginary sign, before import.
 
-| Setting | Accepted values / behavior |
+**Units.** The definition decides: its units count, and Hz, Ω and degrees when it gives none. When the headings, a line of units or the text above
+the numbers say otherwise, the file is read as the definition says, and a message in the Log tells the difference (also when the
+sign of a heading such as `-Zi` differs from `sign`, or when the headings of the chosen columns name something else than f, Zr and Zi). Two names of one unit (`V/A` and `Ohm`) are no difference. A definition cannot reverse a phase: for a
+column of −phase a message says that the sign of Zi is wrong, and the reader `columnHeaders` reads such a file. The specialized layouts below take the units from the file instead.
+
+| Setting | Accepted values / behaviour |
 |---|---|
 | Root version | `1`, `2` or `3`; unknown versions are rejected. `<detect>` and the readers added in 3 need version 3 |
 | Dataset mode | `single`, `repeatedHeader`, `blankLines`; default `single` when omitted in XML |
@@ -57,20 +63,20 @@ Use `sign="-Zi"` when the input column contains the negative of the imaginary co
 | Skip lines | Nonnegative integers per block. afterHeader counts physical lines after the header, or from the block start in other modes. beforeEnd counts physical lines before the next header, end marker, or end of file, after trailing blank lines are removed |
 | Footer policy | `keepNumeric` (default): retain the candidate footer if all its rows parse as data; `always`: always remove the count |
 | Delimiter | `tab` (default), `space` (whitespace), `comma`, `semicolon`, `auto` |
-| Decimal separator | `.`, `,`, `auto` (default: also accept decimal commas unless the delimiter is comma) |
+| Decimal separator | `.`, `,`, `auto` (default: the sign is found from the numbers of each block; where they do not tell, a lone comma is a decimal comma unless the delimiter is comma). `,` also takes points that group thousands (`1.234,5`) |
 | Comments | Optional whole-line prefix, checked after trimming leading whitespace |
 | Missing values | Semicolon-separated, case-insensitive markers; defaults to `NA;NaN;N/A`; blank fields are always missing |
 | Columns | Three distinct positive integer positions, numbered from 1; no 255 limit |
-| Frequency unit | `Hz` (default), `kHz`, `MHz`, `rad/s` |
-| Impedance unit | `ohm` (default), `kohm`, `Mohm`, `mohm` (case-sensitive) |
+| Frequency unit | `Hz` (default), `kHz`, `MHz`, `mHz`, `rad/s`, or another unit of frequency that the program reads |
+| Impedance unit | `Ohm` (default), with a prefix (`kOhm`, `MOhm`, `mOhm`), and with an area or a length (`Ohm.cm2`, `kOhm.cm2`, `Ohm.m2`, `Ohm.cm`, `Ohm.m`); any spelling of the table in the section Units of the main README. M is mega, m is milli |
 | Phase unit | `deg` (default), `rad` |
 | Invalid rows | `skipAndReport` (default), `error`; blank/comment lines are ignored; nonpositive frequency is invalid |
 
-Quoted fields and doubled quotes are supported with tab, comma and semicolon delimiters, including quoted decimal commas. Multiline quoted fields and thousands separators are not supported. Whitespace-delimited fields cannot contain quoted spaces. Automatic delimiter detection is heuristic; choose an explicit delimiter for unusual data.
+Quoted fields and doubled quotes are supported with tab, comma and semicolon delimiters, including quoted decimal commas. Multiline quoted fields are not supported. Thousands separators are read (`1,234.5`, `1.234,5`, `100 000`). With `decimalSeparator="auto"` the decimal sign is found from the numbers of the block, as the main README describes. Whitespace-delimited fields cannot contain quoted spaces. Automatic delimiter detection is heuristic; choose an explicit delimiter for unusual data.
 
 The root and columns are required. Other elements may be omitted to use defaults. Representation is inferred from a magnitude element if not explicitly set. Unknown elements/attributes, duplicate elements and incompatible columns are rejected. DTDs are not accepted. Escape XML special characters (`&amp;`, `&lt;`, etc.). Use the dialog's preview to verify dataset boundaries and first-point values.
 
-The generic table layout does not support column-name mapping, grouping by column values (use the `columnHeaders` reader with `<groupBy>`, below), metadata extraction, uncertainty/mask columns, or arbitrary formulas. Specialized layouts below handle their own fixed structures. These can be added in a later schema revision; they must not be inserted as unrecognized fields.
+The generic table layout does not support column-name mapping, grouping by column values (use the `columnHeaders` reader with `<groupBy>`, below), metadata extraction, uncertainty/mask columns, units taken from the headings, or arbitrary formulas. Specialized layouts below handle their own fixed structures. These can be added in a later schema revision; they must not be inserted as unrecognized fields.
 
 Only this native XML is read; the LabVIEW XML, INI and JSON definitions of Yappari 5.1 are rejected. XML parsing uses the browser DOMParser; the numerical readers are DOM-free.
 
@@ -89,13 +95,13 @@ Yappari JS additionally shows **Impedance to load**.
 
 Reader values:
 
-- `mfliCsv`: MFLI/MFIA LabOne CSV, one row per quantity and chunk, including frequency/grid and realz/imagz or absz/phasez (radians). Preserves the existing reader's behavior, including header-table fallback. Incomplete exports without frequency and impedance cannot be read.
-- `zview`: MFLI ZView text / ZView .z. Preserves the existing reader's block and column handling.
-- `yappariJS`: Save data exports. Add `source="auto"`, `source="measured"` or `source="model"` on the root. Auto prefers measured per dataset, falling back to model only when measured headings are absent. Explicit choices require the selected pair in every dataset. All four Save data delimiters are supported.
-- `gamryDTA` (v3): Gamry DTA, every `ZCURVE TABLE` section, columns found by heading.
-- `biologicMPT` (v3): BioLogic EC-Lab ASCII `.mpt`, split by cycle number.
-- `versaPar` (v3): VersaStudio `.par`, each `<Segment>` with impedance (or E and I) columns.
-- `columnHeaders` (v3): any table whose headings name frequency and Zr/Zi or |Z|/phase (File → Table with column headers).
+- `mfliCsv`: MFLI/MFIA LabOne CSV, one row per quantity and chunk, including frequency/grid and realz/imagz or absz/phasez (radians). Units fixed by the format: Hz, Ω, radians (a unit behind the name of the phase counts before: `phasez (deg)`). A LabOne table whose line of headings begins with `chunk` and has one column per quantity is read by its headings, with their units; for any other table use `columnHeaders`. Points still `nan` are skipped and reported. Incomplete exports without frequency and impedance cannot be read.
+- `zview`: MFLI ZView text / ZView .z: f, Zr and Zi in columns 1, 5 and 6, each block of numbers a dataset. Hz and Ω, unless the headings or a line of units name another unit. A file that ZView did not write is read as *Auto* reads it, except a table without headings and with six columns or more.
+- `yappariJS`: Save data exports. Add `source="auto"`, `source="measured"` or `source="model"` on the root. Auto prefers measured per dataset, falling back to model only when measured headings are absent. Explicit choices require the selected pair in every dataset. All four Save data delimiters are supported. Every heading must name the unit of Z (`Zr/Ohm.cm2`), as Save data writes it.
+- `gamryDTA` (v3): Gamry DTA, every `ZCURVE TABLE` section, columns found by heading, units from the units row.
+- `biologicMPT` (v3): BioLogic EC-Lab ASCII `.mpt`, split by cycle number, units from the headings (`freq/Hz`, `Re(Z)/Ohm`).
+- `versaPar` (v3): VersaStudio `.par`, each `<Segment>` with impedance (or E and I) columns; Hz and Ω, fixed by the format.
+- `columnHeaders` (v3): any table whose headings name frequency and Zr/Zi or |Z|/phase, in English, French, German, Spanish or Italian (File → Table with column headers), with the units of the headings or of a line of units under or above them.
   An optional `<groupBy>` splits the rows into datasets by the value of a column (see below).
 - `table` (default when reader is absent): the generic schema above.
 
@@ -105,7 +111,7 @@ Reader values:
 </impedanceFormat>
 ```
 
-The Yappari JS reader restores names, normalization and masks, retains uncertainties for measured data,
+The Yappari JS reader restores names, units, normalization and masks, retains uncertainties for measured data,
 and excludes DRT sections. Its heading-based selection handles optional sigma columns and model-only exports.
 
 ### Grouping rows by a column (`columnHeaders`)
@@ -142,8 +148,8 @@ In the dialog these are the fields **Group rows by column**, **Name datasets by 
 The preset reads the `.csv` files written by the HP 4192A workbench software (the `hp4192a-workbench` program of
 the HP4192A repository). Such a file starts with `# header:` and `# footer:` JSON lines, then the column headings
 `index,outer_index,inner_index,frequency_hz,bias_v,…,z_re_ohm,z_im_ohm,…` and one row per point. Frequency, Zr
-and Zi are taken from `frequency_hz`, `z_re_ohm` and `z_im_ohm`; the other columns (uncertainties,
-`acquisition_valid`, raw replies …) are not read. File, Auto recognises the file from `"softwareName":"hp4192a-workbench"`
+and Zi are taken from `frequency_hz`, `z_re_ohm` and `z_im_ohm` (Hz and Ω, named in the headings), and their standard deviations as
+half of the expanded uncertainties `u_z_re_ohm_k2` and `u_z_im_ohm_k2`; the other columns (`acquisition_valid`, raw replies …) are not read. File, Auto recognises the file from `"softwareName":"hp4192a-workbench"`
 and the heading line.
 
 | Measurement | `outer_index`, `bias_v` in the file | Datasets |
@@ -160,8 +166,8 @@ and the heading line.
 The preset reads the **CSV points** file saved on the Data page of the MFIA impedance workstation
 (the Z_MFLI_HT4 program): one row per point, with the column headings
 `run,seq,spectrum,label,step,repeat,measurement,point,…,f_Hz,Z_re_ohm,Z_im_ohm,…,left_out,…`. Frequency, Zr and
-Zi are taken from `f_Hz`, `Z_re_ohm` and `Z_im_ohm`; the other columns (temperatures, bias, drive, flags …)
-are not read. Each spectrum (`spectrum`) is one dataset, named `<file name>_<label>`. The workstation writes in
+Zi are taken from `f_Hz`, `Z_re_ohm` and `Z_im_ohm` (Hz and Ω, named in the headings), and their standard deviations from
+`sd_re_ohm` and `sd_im_ohm`; the other columns (temperatures, bias, drive, flags …) are not read. Each spectrum (`spectrum`) is one dataset, named `<file name>_<label>`. The workstation writes in
 `label` the temperature of the spectrum (the mean of the temperatures measured during it, else the one at its
 start, to 0.1 K) when it has one, its bias (`0V` with the bias off), and its measurement step when the plan has
 several. A point with `left_out` = `true` (left out by the revision in force on the workstation) is

@@ -89,8 +89,8 @@ module.exports = function (Y, ok, close) {
     ok(!lost.length, 'every setting comes back from a project' + (lost.length ? ', not: ' + lost.join(', ') : ''));
     ok(Y.elementOverrides.Q && Y.elementOverrides.Q[0].def === 2e-6 && Y.elementOverrides.Q[1].def === 0.9, 'start values of new elements come back from a project');
     ok(S.datasets.some(d => d.notes.length === 1 && d.notes[0] === 100), 'frequency labels come back from a project');
-    Y.state.loadProject(Object.assign({}, doc, { elements: undefined }));
-    ok(Object.keys(Y.elementOverrides).length === 0, 'a project without element start values leaves the built-in ones');
+    Y.state.loadProject(Object.assign({}, doc, { elements: {} }));
+    ok(Object.keys(Y.elementOverrides).length === 0, 'a project without changed start values of new elements leaves the built-in ones');
     S.settings = Y.state.defaults(); Y.elementOverrides = {};
   }
 
@@ -381,8 +381,8 @@ module.exports = function (Y, ok, close) {
     ok(d.length === 1 && d[0].f.length === 3, 'a frequency repeated on the next row does not start another sweep');
     d = one("1000 10 -5\n100 20 -8\n10 30 -9\n1000 11 -6\n100 21 -9\n");
     ok(d.length === 2 && d[1].f.length === 2, 'numeric blocks: a sweep that starts again is another dataset');
-    d = one("Freq Hz Z' Ohm Z'' Ohm\n1000 10 -5\n100 20 -8\n");
-    ok(d.format === 'numeric columns f, Zr, Zi' && /not recognised/.test(d.warning || ''), 'headings that do not fit the data columns: read by position with a warning');
+    d = one("Freq Zr measured Zi measured\n1000 10 -5\n100 20 -8\n");
+    ok(d.format === 'numeric columns f, Zr, Zi' && d[0].zi[1] === -8 && /do not fit/.test(d.warnings.join(' ')), 'headings that do not fit the data columns: read by position with a warning');
   }
 
   // ---------- 1.55: medium findings of the review
@@ -391,13 +391,16 @@ module.exports = function (Y, ok, close) {
     reset('R(RC)');
     const good = JSON.parse(Y.writers.projectJSON(S));
     // (only fields the file leaves out can come from a prototype: the ones written are own keys and shadow it)
-    const bare = '{"f":[1000,100,10],"zr":[10,20,30],"zi":[-1,-2,-3],"__proto__":{"mask":[7,7,7,7,7],"p":{"R0":1e300},' +
-                 '"notes":"abc","sr":[1],"si":["q"],"norm":{"type":"bogus","k":5}}}';
-    const text = JSON.stringify(Object.assign({}, good, { datasets: [] })).replace('"datasets":[]', '"datasets":[' + bare + ']');
-    Y.state.loadProject(JSON.parse(text));
+    const each = v => JSON.stringify(Object.fromEntries(S.model.prog.names.map(n => [n, v]))), evil = '"mask":[7,7,7,7,7],"p":{"R1":1e300},"notes":"abc","look":-1,"sr":[1],"si":["q"],"norm":{"type":"bogus","k":5}';
+    const parts = '"name":"x","unit":"Ohm","norm":null,"read":null,"f":[1000,100,10],"zr":[10,20,30],"zi":[-1,-2,-3],"mask":[0,0,0],"sr":null,"si":null,"stats":null,"fit":' + each(true);
+    const load = own => Y.state.loadProject(JSON.parse(JSON.stringify(Object.assign({}, good, { datasets: [] })).replace('"datasets":[]', '"datasets":[{' + own + ',"__proto__":{' + evil + '}}]')));
+    load(parts + ',"p":' + each(3));
     const ds = S.datasets[0];
-    ok(S.datasets.length === 1 && ds.mask.length === 3 && Array.isArray(ds.notes) && ds.sr === null && ds.norm === null && ds.p.R0 !== 1e300,
+    ok(S.datasets.length === 1 && ds.mask.length === 3 && Array.isArray(ds.notes) && ds.sr === null && ds.norm === null && ds.p.R1 === 3 && ds.look > 0,
        'a "__proto__" key in a project dataset brings in no unchecked values');
+    let why = '';
+    try { load(parts); } catch (e) { why = e.message; }
+    ok(why === 'invalid project: dataset 1: the part "p" is missing', 'nor does it stand in for a part that is missing');
 
     const R = Y.readers, one = (t, name) => R.autoRead(t, name || 'x.txt', []);
     let d = one("Freq/Hz, Z'/kOhm, -Z''/kOhm\n1000\t10,5\t5,25\n100\t20,5\t8,25\n10\t30,5\t9,5\n");
@@ -508,10 +511,11 @@ module.exports = function (Y, ok, close) {
     const savedText = '#dataset up and down\n' + twice.replace('freq\t', 'freq/Hz\t');
     ok(one(savedText).length === 1 && R.headerTable(savedText, 'x.txt').length === 1, 'a Save data block with a repeated frequency stays one dataset');
 
-    const ds = { id: 1, name: 'a', f: [100, 10], zr: [1, 2], zi: [-1, -2], mask: [0, 2], p: {}, fit: {} };
+    const each = v => Object.fromEntries(Y.state.names().map(n => [n, v]));
+    const ds = { name: 'a', unit: 'Ohm', norm: null, read: null, f: [100, 10], zr: [1, 2], zi: [-1, -2], mask: [0, 2], sr: null, si: null, p: each(1), fit: each(true), stats: null }, pj = Object.assign(JSON.parse(Y.writers.projectJSON(S)), { datasets: [ds] });
     let err = '';
-    try { Y.state.prepareProject({ app: 'Yappari JS', datasets: [ds], model: { cdc: 'R' } }); } catch (e) { err = e.message; }
-    ok(err !== '', 'project with a mask value of 2 is refused (' + err + ')');
+    try { Y.state.prepareProject(pj); } catch (e) { err = e.message; }
+    ok(/mask value 2 is not 0 or 1/.test(err), 'project with a mask value of 2 is refused (' + err + ')');
 
     const fz = Array.from(Y.dataops.logspace(0.01, 1e5, 61)), ri = v => { const x = v / 10; return -10 * x / (1 + x * x); };
     const zi = { f: Float64Array.from(fz), zr: new Float64Array(fz.length).fill(5), zi: Float64Array.from(fz, ri), mask: new Uint8Array(fz.length) };

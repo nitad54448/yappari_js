@@ -14,7 +14,7 @@ function loadCoreContext(extra) {
     localStorage: { getItem: () => null, setItem: () => {} }
   }, extra || {}));
   if (extra && extra.selfWindow) ctx.window = ctx;
-  ['js/core/namespace.js', 'js/core/elements.js', 'js/core/circuit.js', 'js/core/linalg.js',
+  ['js/core/namespace.js', 'js/core/units.js', 'js/core/elements.js', 'js/core/circuit.js', 'js/core/linalg.js',
    'js/core/fit.js', 'js/core/globalfit.js', 'js/core/dataops.js', 'js/core/kk.js', 'js/core/drt.js',
    'js/core/modelrank.js', 'js/io/readers.js', 'js/io/writers.js', 'js/state.js', 'js/history.js']
     .forEach(f => vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f }));
@@ -184,11 +184,11 @@ function makeEl(tag) {
     assert.deepStrictEqual(Array.from(zv[0].zi), [-2.5, -5]);
 
     const tbl = Y.readers.headerTable(
-      '#dataset First\n#normalization area k=2 A=2\nf\tZr\tZi\n1\t10\t-1\n10\t5\t-2\n' +
+      '#dataset First\n#normalization area A/cm2=2\nf/Hz\tZr/Ohm.cm2\tZi/Ohm.cm2\n1\t10\t-1\n10\t5\t-2\n' +
       '#dataset Second\nf\tZr\tZi\n1\t20\t-3\n10\t10\t-4\n', 'multi.txt');
     assert.strictEqual(tbl.length, 2);
-    assert(tbl[0].norm && tbl[0].norm.A === 2);
-    assert(!tbl[1].norm, 'Second dataset inherited pendingNorm from First');
+    assert.deepStrictEqual([{ ...tbl[0].norm }, tbl[0].unit], [{ type: 'area', k: 2, A: 2 }, 'Ω·cm²']);
+    assert(!tbl[1].norm && tbl[1].unit === 'Ω', 'the second dataset has the normalization or the unit of the first');
   }
   console.log('ok core + readers checks');
 }
@@ -421,6 +421,7 @@ process.exitCode = 1;
     const m = /data-id="(\d+)"/.exec(sel);
     return m ? rowsById.get(+m[1]) || null : null;
   };
+  dsListEl.querySelectorAll = sel => sel === '.ds' ? [...rowsById.values()] : [];
   dsA.stats = { ok: true, chi2w: 1, chi2red: 0.1, r2: 0.999, msg: 'converged' };
   Y.bus.emit('stats');
   assert.strictEqual(rowsById.get(dsA.id).querySelector('.st').className, 'st ok');

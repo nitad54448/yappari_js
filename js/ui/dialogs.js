@@ -74,7 +74,8 @@ Y.ui = (function () {
     });
   }
 
-  // fields: [{key, label, type: number|text|select|checkbox, value, options [[v, label]], hint, boxFirst}]
+  // fields: [{key, label, type: number|text|select|checkbox, value, options [[v, label]], hint, boxFirst, positive}]
+  // positive (number): 0 and negative numbers are refused at the field
   // boxFirst (checkbox): the box, then its label, on one row across both columns (a list of things to tick)
   function fieldHTML(f) {
     var id = 'f_' + f.key, v = f.value == null ? '' : f.value, ctl, w = f.when ? ' data-when="' + esc(f.when) + '"' : '';
@@ -104,9 +105,9 @@ Y.ui = (function () {
       if (!e || e.closest('[hidden]')) return;
       if (f.type === 'checkbox') out[f.key] = e.checked;
       else if (f.type === 'number') {
-        var v = parseNum(e.value);
-        fieldError(e, isFinite(v) ? '' : (e.value.trim() ? 'Not a number: ' + e.value.trim() + '.' : 'Enter a number.'));
-        if (!isFinite(v)) { if (!bad) { e.focus(); if (e.select) e.select(); } bad = true; }
+        var v = parseNum(e.value), err = !isFinite(v) ? (e.value.trim() ? 'Not a number: ' + e.value.trim() + '.' : 'Enter a number.') : f.positive && !(v > 0) ? 'Enter a positive number.' : '';
+        fieldError(e, err);
+        if (err) { if (!bad) { e.focus(); if (e.select) e.select(); } bad = true; }
         out[f.key] = v;
       } else out[f.key] = e.value;
     });
@@ -187,17 +188,20 @@ Y.ui = (function () {
     var li = h('li', { class: kind || 'info' });
     if (merge) li.setAttribute('data-merge', merge);
     li.innerHTML = '<time>' + new Date().toLocaleTimeString() + '</time><span>' + esc(msg) + '</span>' +
-      (snap ? '<button type="button" class="restore" data-restore="' + snap + '" title="Bring back the datasets, the selection (with the dataset shown in Parameters) and the circuit (with its limits and shared flags) as they were just before this action, and the settings and start values of new elements if it or a later action replaced them">Restore before</button>' : '');
+      (snap ? '<button type="button" class="restore" data-restore="' + snap + '" title="Bring back the datasets, the selection (with the dataset shown in Parameters) and the circuit (with its limits and shared flags) as they were just before this action, and the settings, the mode and the start values of new elements if it or a later action replaced them">Restore before</button>' : '');
     list.insertBefore(li, list.firstChild);
     while (list.children.length > 500) list.removeChild(list.lastChild);
   }
-  function logEntries() { return entries.map(function (e) { return { t: e.t, kind: e.kind, msg: e.msg }; }); }
+  function copyLines(list) { return list.map(function (e) { return { t: e.t, kind: e.kind, msg: e.msg }; }); }
+  function logEntries() { return copyLines(entries); }
+  // Undo of opening a project: the lines kept for the project file are those from before again. The list on the screen shows them anyway.
+  function logRestore(list) { entries = copyLines(list); }
   // the log saved with a project being opened (checked by Y.state.prepareProject): shown with its dates under a heading,
   // and the log kept for the project starts again from it. The lines shown before stay below it, under a heading of
   // their own, with their Restore before buttons: those restore points are still kept (and Undo reaches them).
   function logLoad(saved, title) {
     var list = $('#log-list');
-    entries = (saved || []).map(function (e) { return { t: e.t, kind: e.kind, msg: e.msg }; });
+    entries = copyLines(saved || []);
     if (!list) return;
     if (list.firstChild && !list.firstChild.classList.contains('earlier-head')) {
       var before = h('li', { class: 'info earlier-head' });
@@ -215,10 +219,14 @@ Y.ui = (function () {
     list.insertBefore(head, list.firstChild);
     while (list.children.length > 500) list.removeChild(list.lastChild);
   }
-  function toast(msg, kind, merge, snap) {
-    hideUndo();                                          // a newer message: the Undo offered for an older action goes
+  // the status line alone; toast writes the message in the Log as well
+  function status(msg, kind) {
     var el = $('#status-msg');
     if (el) { el.textContent = msg; el.className = 'msg ' + (kind || 'info'); el.title = msg; }
+  }
+  function toast(msg, kind, merge, snap) {
+    hideUndo();                                          // a newer message: the Undo offered for an older action goes
+    status(msg, kind);
     log(msg, kind, snap !== undefined ? snap : (Y.history ? Y.history.takePending() : null), merge);
   }
 
@@ -334,12 +342,17 @@ Y.ui = (function () {
       inp.click();
     });
   }
-  // text of a file, UTF-8 or UTF-16 (Y.readers.decode)
+  // text of a file (Y.readers.decode). A file longer than the longest text of the browser would come out empty.
+  function textOf(buf) {
+    var t = Y.readers.decode(new Uint8Array(buf));
+    if (!t && buf.byteLength > 4) throw new Error('The file is too large: Chrome and Edge can hold at most 512 MB of text.');
+    return t;
+  }
   function readText(file) {
-    if (file.arrayBuffer) return file.arrayBuffer().then(function (buf) { return Y.readers.decode(new Uint8Array(buf)); });
+    if (file.arrayBuffer) return file.arrayBuffer().then(textOf);
     return new Promise(function (res, rej) {
       var r = new FileReader();
-      r.onload = function () { res(Y.readers.decode(new Uint8Array(r.result))); }; r.onerror = rej; r.readAsArrayBuffer(file);
+      r.onload = function () { try { res(textOf(r.result)); } catch (e) { rej(e); } }; r.onerror = rej; r.readAsArrayBuffer(file);
     });
   }
 
@@ -365,7 +378,7 @@ Y.ui = (function () {
     return /[.!?…]$/.test(t) ? t : t + '.';
   }
 
-  return { modal: modal, prompt: prompt, confirm: confirm, fieldHTML: fieldHTML, collect: collect, toast: toast, offerUndo: offerUndo, log: log, logEntries: logEntries, logLoad: logLoad,
+  return { modal: modal, prompt: prompt, confirm: confirm, fieldHTML: fieldHTML, collect: collect, toast: toast, status: status, offerUndo: offerUndo, log: log, logEntries: logEntries, logLoad: logLoad, logRestore: logRestore,
            menu: menu, closeMenu: closeMenu, able: able, isOff: isOff, fieldError: fieldError, pickFiles: pickFiles, readText: readText, progress: progress,
            esc: esc, h: h, parseNum: parseNum, sentence: sentence };
 })();
