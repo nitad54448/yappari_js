@@ -227,6 +227,10 @@
     initGrip();
     initDrtView();
     $('#cmd-help').addEventListener('click', function () { Y.cmd.showHelp(); });
+    // Help: the manual in a window of its own. The link itself opens it when the browser blocks that window, and with Ctrl or Shift (a new tab, a new window)
+    $('#help-link').addEventListener('click', function (e) {
+      if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && Y.cmd.openHelp()) e.preventDefault();
+    });
     $('#btn-stop').addEventListener('click', function () { Y.cmd.stop(); });
     Y.bus.on('busy', function (b) {
       document.body.classList.toggle('busy', !!b);

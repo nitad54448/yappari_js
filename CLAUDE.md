@@ -86,7 +86,7 @@ A change to a command, key or menu item must reach every copy of its description
 - `README.md` (command and key tables)
 - `help.html` (manual, "Mouse and keys")
 - `config/definitions/README.md` (when a reader or an XML definition changes)
-- `index.html` (the About dialog, "Mouse and keys")
+- `index.html` (the About tab, "Mouse and keys")
 - the `HELP` list in `js/ui/commands.js` (the `help` command)
 - the header comment of the module (for example the key list at the top of `js/ui/plot2d.js`)
 

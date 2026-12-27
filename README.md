@@ -64,7 +64,7 @@ Open the [program](https://nitad54448.github.io/yappari_js/index.html) in Chrome
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────────────┐
-│ Spectra  Model  DRT  Log  About                   File▾ Data▾ Analysis▾ │ ⚙ Settings  Dark │
+│ Spectra  Model  DRT  Log  Help  About             File▾ Data▾ Analysis▾ │ ⚙ Settings  Dark │
 ├───────────────────────────────────────────────────────────────┬──────────────────────────┤
 │ plot toolbar (views, Autoscale, Save PNG, Show …)             ┃ Datasets │Parameters│ Fit │
 │                                                               ┃                          │
@@ -84,6 +84,7 @@ Open the [program](https://nitad54448.github.io/yappari_js/index.html) in Chrome
 | **Model** | Circuit code, element palette, templates, circuit drawing, table of element equations. |
 | **DRT** | Distribution of relaxation times, rebuilt spectrum, residuals and peak table, one view at a time. |
 | **Log** | Every action and message, also those about [units](#units), with *Restore before* buttons (see [History](#14-history-undo-and-the-log)). |
+| **Help** | Not a tab: a link that opens the manual, `help.html`, in a window of its own, so the program stays visible beside it. |
 | **About** | Short help, mouse and keys, citation. |
 | **⚙ Settings** | Fit, data files, simulation and plot settings; parameter limits and *shared* flags; start values of new elements; settings file. |
 
@@ -100,7 +101,7 @@ the plots must be plain values (#hex, rgb(), rgba()).
 |---|---|
 | **File** | Read: Auto (detect the format) · **separator** · 3 columns · Table with column headers · ZView · **separator** · BioLogic MPT · Gamry DTA · VersaStudio .par · Custom format, xml. Open project · Save project · **separator** · Load the demo (24 SOFC spectra and their circuit). |
 | **Data** | Undo the last command. Mask points in the current view · Unmask selected datasets · Delete points in the current view · Delete selected datasets. Correct unit of Z · Negate Zi. Add random noise · Spline to a log frequency grid · Smooth (Savitzky–Golay) · Average selected datasets. Save parameters of selected · Save data of selected · **separator** · Simulate spectrum. |
-| **Analysis** | Report of selected datasets · **separator** · Show / Save the DRT of selected datasets · DRT λ search. Z-HIT of selected datasets · Kramers–Kronig test of selected datasets. Label a frequency on the Nyquist plot · Clear Nyquist labels. Search models · Help. |
+| **Analysis** | Report of selected datasets · **separator** · Show / Save the DRT of selected datasets · DRT λ search. Z-HIT of selected datasets · Kramers–Kronig test of selected datasets. Label a frequency on the Nyquist plot · Clear Nyquist labels. Search models. |
 
 Items that cannot run in the current situation are greyed out, and their tooltip says why: no data loaded, no dataset
 selected, no circuit, no masked points to unmask, no labels to clear, nothing to undo, a fit running, and so on. The
@@ -1088,26 +1089,31 @@ Model tab.
 go into one list, and one project holds them all.
 
 **Size of a project.** The browser sets the limit, because a project is written and read as one text. In Chrome and Edge a text ends at
-512 MB (536 870 888 characters). One project can therefore hold **about 8 million points**, or 5 million with σ: 80 000 spectra of 100
-points, for example, or 75 000 with the results of a fit of 11 parameters. This is for numbers with all their digits (about 60 characters for a
-point, 105 with σ); with the 5 or 6 digits of usual files a point takes about half of that, so up to twice as many fit. The results of a fit add
+512 MB (536 870 888 characters). One project can therefore hold **about 8 million points**, or 5 million with σ. For spectra of 200 points with
+the results of a fit of 11 parameters, that is **about 39 000 spectra**, or 24 000 with σ. This is for numbers with all their digits (about 60 characters for a
+point, 105 with σ); with the 5 or 6 digits of usual files a point takes about half of that, and about 74 000 such spectra fit. The results of a fit add
 about 1 kB to a dataset. A larger project is not saved, and a message says so: delete datasets that are not needed, or save several projects.
 Firefox and Safari hold longer texts (not tested).
 
-| Spectra of 100 points | Size of the file | Save | Open |
-|---|---|---|---|
-| 1000, with fit results | 7 MB | 0.1 s | 0.1 s |
-| 5000, with fit results | 33 MB | 0.3 s | 0.2 s |
-| 20 000, with fit results | 132 MB | 1 s | 0.7 s |
-| 80 000, without fit results | 460 MB | 3 s | 2 s |
+| Spectra of 200 points, with fit results | Size of the file | Save | Open | Memory of the page |
+|---|---|---|---|---|
+| 1000 | 13 MB | 0.1 s | 0.1 s | 0.3 GB |
+| 5000 | 64 MB | 0.6 s | 0.4 s | 0.5 GB |
+| 20 000 | 257 MB | 2.6 s | 1.5 s | 1.3 GB |
+| 39 000 | 501 MB | 4.8 s | 2.6 s | 2.3 GB, 3.8 GB while saving |
+| 39 000, numbers with 6 digits | 267 MB | 3.5 s | 2.2 s | 1.8 GB |
 
-Measured in Chromium on a desktop computer (Intel Core i7-12700).
+**Speed.** With 5000 of these spectra, all selected, every step tried (select, change the data, undo, save, open) took less than a second; with 39 000,
+up to 5 seconds. Fits of 11 parameters from start values near the solution took 0.3 s for 1000 spectra and 2.6 s for 10 000; a global fit of 1000 spectra
+with 5 shared and 6 local parameters took 1.6 s. Poor start values take longer.
+
+Measured in Chromium on a desktop computer (Intel Core i7-12700, 12 workers).
 
 | What | Limit |
 |---|---|
 | One data file | 512 MB in Chrome and Edge, as for a project; a larger file is refused with a message |
 | One file of *Save data* or *Save DRT* | 512 MB in Chrome and Edge as well; a message says when it would be larger: save fewer datasets or columns at a time |
-| Undo | 200 restore points and 256 MB for all of them, the oldest go first; none when the datasets alone take more (about 10 million points, or 6.5 million with σ): the Log says so, and Undo does nothing |
+| Undo | 200 restore points and 256 MB for all of them, the oldest go first. With 1000 spectra of 200 points these are about 40 steps that change all the data, or 200 that change parameters; with 5000 spectra, 8 or 40. None when the datasets alone take more (about 43 000 spectra of 200 points, or 28 000 with σ): the Log says so, and Undo does nothing |
 | Log | the newest 500 lines are shown, the newest 5000 kept for the project |
 | Datasets drawn together | 60 (*Datasets drawn at most*, in Settings), with 24 names in a legend; up to 12 distributions in the DRT tab. Commands and fits act on the whole selection. |
 | Points per spectrum | no limit for data that are read; *Simulate* and *Spline* make at most 100 000 |
@@ -1217,7 +1223,7 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 | Dataset list | ↑/↓ select, Home/End the first or last, Ctrl+A all, Shift+click or Shift+↑/↓ (Shift+Home/End) range, Ctrl+click one more (keys: Ctrl+↑/↓ or Ctrl+Home/End move the cursor, Space or Ctrl+Space adds or removes its row), Delete, F2 or double-click to rename (Enter keeps the name, Esc cancels), drag or Alt+↑/↓ to reorder |
 | Circuit drawing | Click to select, or ←/→ next and previous element or group, ↑ the group around it, ↓ its first part; Delete or Backspace to remove, Ctrl+Z to undo, Esc to deselect |
 | Templates list | ↑/↓ choose a template, Enter inserts it (a mouse pick inserts at once) |
-| Tabs, plot views | ←/→ move between tabs, or between Nyquist, Zr, Zi, \|Z\|, θ and 3D, when one has the focus |
+| Tabs, plot views | ←/→ move between tabs, or between Nyquist, Zr, Zi, \|Z\|, θ and 3D, when one has the focus; Help, among the tabs, is a link: reach it with Tab, Enter opens the manual |
 | Menus | ↑/↓ move, ←/→ open the next menu, Home/End, Esc closes |
 | Side panel edge | Drag to resize, ←/→ when focused, double-click to reset |
 | Command line | Enter to run, ↑/↓ history |
@@ -1252,14 +1258,18 @@ catalog/              topology catalogues (models_1..7_elements.txt), literature
 files/                example data files
 config/definitions/   XML presets, index.json and schema documentation
 script/               generate_models.py (series/parallel topology catalogue generator), mine_circuits.py (counts the circuits written
-                      in open-access papers), build_priors.js (writes catalog/priors.txt from prior_sources.tsv)
-tests/                node tests/run_core_tests.js runs core, IO, DRT, Z-HIT and review-fix tests;
+                      in open-access papers), build_priors.js (writes catalog/priors.txt from prior_sources.tsv; its first lines
+                      come from priors_header.txt)
+tests/                node tests/run_core_tests.js runs core, IO, DRT, Z-HIT and review-fix tests (also run_fix_tests.js and
+                      run_io_tests.js);
                       run_units_tests.js covers units: spellings, tables, written files, projects, the commands and messages on units, and that
                       help.html says what the program does;
                       run_xml_tests.js, run_plot_tests.js, run_modelrank_tests.js, run_priors_tests.js, run_model_search_tests.js,
                       run_worker_search_tests.js cover XML presets, plot limits and masking, and model search;
-                      python tests/browser_test.py [out_dir] drives index.html in headless Chromium (Playwright)
-                      and saves screenshots
+                      run_review9_tests.js, run_review10_tests.js, run_review11_tests.js hold the tests of faults found in reviews;
+                      pool_rounds.js, xml_shim.js and browser_fixtures.py are parts used by these tests;
+                      python tests/browser_test.py [out_dir] drives index.html in headless Chromium (Playwright; the
+                      model search from a web server of its own) and saves screenshots
 ```
 
 Run the numerical and XML suites from the project directory:
@@ -1273,6 +1283,9 @@ node tests/run_modelrank_tests.js
 node tests/run_priors_tests.js
 node tests/run_model_search_tests.js
 node tests/run_worker_search_tests.js
+node tests/run_review9_tests.js
+node tests/run_review10_tests.js
+node tests/run_review11_tests.js
 ```
 
 For browser tests, install Python Playwright, Pillow and Chromium once, then run:
@@ -1328,7 +1341,7 @@ The search uses `Math.max(1, Math.min(12, (navigator.hardwareConcurrency || 4) -
 
 Circuits with the same elements whose fitted curves differ on the dataset by less than 10% of the residuals (such as Voigt and ladder forms) are grouped into one equivalence class, retaining up to 100 classes in the live table. Two ranking modes are available:
 
-- **Bayesian (default)**: ranks classes by posterior probability `P(M | D) ∝ P(D | M) · P(M)`, combining Laplace-approximated model evidence (`ln P(D | M)`) with literature prior weights from `catalog/priors.txt`: about the number of papers that use a circuit, and for circuits found in no paper a small weight that depends on their size and structure. Columns show posterior probability `P %`, `Δ ln P` relative to the best class, and `Prior` weight. When the residuals of the best fit vary smoothly with frequency, they are not independent noise: the log-likelihood of all circuits is then multiplied by `(1 - ρ)/(1 + ρ)`, with `ρ` the correlation of neighbouring residuals of the best fit (shown as *independent points* in the counts), so that a slightly better fit does not outweigh the prior.
+- **Bayesian (default)**: ranks classes by posterior probability `P(M | D) ∝ P(D | M) · P(M)`, combining Laplace-approximated model evidence (`ln P(D | M)`) with literature prior weights from `catalog/priors.txt`: about the number of papers that use a circuit, and for circuits found in no paper a small weight that depends on their size and structure. Columns show posterior probability `P %`, `Δ ln P` relative to the best class, `Δ ln Z` (the evidence alone, relative to the same class) and `Prior` weight. All circuits are compared with the noise that the best fit of the search leaves (or with the measured sigma), so a popular circuit that misses the data cannot win by taking its own misfit as noise. When the residuals of the best fit vary smoothly with frequency, they are not independent noise: the log-likelihood of all circuits is then multiplied by `(1 - ρ)/(1 + ρ)`, with `ρ` the correlation of neighbouring residuals of the best fit (shown as *independent points* in the counts; at least 15 values count), so that a slightly better fit does not outweigh the prior. The **Literature prior** list above the table ranks the same fits again with the full weights (default), with a weak prior (square root of the weights above 1) or without prior (evidence only); nothing is fitted again.
 - **BIC with element penalty**: ranks by `FOM` (**higher FOM is better**), with an **Element penalty λ slider** from 0 to 10 (step 0.25, default 1). Let `m=2*unmasked_points`, `k=number_of_fitted_parameters`, `e=number_of_elements`, and `SSEw=sum(weighted_residual²)` over real plus imaginary components. With sigma weights, FOM is `-SSEw - (k + λ*e)*ln(m)`; otherwise `-m*ln(max(SSEw/weighted_data_energy,1e-24)) - (k + λ*e)*ln(m)`.
 
 By default, converged fits are kept and parameters at a limit, without a standard error, or with SE above the chosen threshold (default 50%) are listed in the **Notes** column; optional checkboxes in the setup dialog can discard such fits instead.

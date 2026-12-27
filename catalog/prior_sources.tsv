@@ -2447,6 +2447,44 @@ R(QR[WsR][LR][LR][QR])	1	library	AIA-EIS
 [(QR)(QR)(QR)LR]	1	review	10.1016/j.jpowsour.2014.01.110	solid oxide electrolyser, typical circuit
 [(QR)(QR)(RW)LR]	1	review	10.1016/j.jpowsour.2014.01.110	solid oxide electrolyser, typical circuit
 [(QR)(QR)LR]	1	review	10.1016/j.jpowsour.2014.01.110	solid oxide electrolyser, circuit of Liang 2010 cited by this review
+[(QR)(QR)R]	1	review	10.3906/kim-2012-19	[R(RQ)(RQ)]
+[(QR)LQR]	1	review	10.1039/d5ra00916b	LR(RQ)Q
+[(Q[RW])R]	1	review	10.3390/nano12101778	[R(Q(RW))]
+[(QR)(QR)R]	1	review	10.1002/advs.202523503	RE + (RSEI || CPESEI) + (RCT || CPECT)
+[(QR)(QR)RW]	1	review	10.1021/acsomega.4c08870	R0, R1||Q1, R2||Q2 and a Warburg element
+[(QR)RWs]	1	review	10.3390/gels8050257	Rs, Rct//CPE1 and Ws in series
+[(QR)(QR)R]	1	review	10.1002/advs.202524243	R1, Q2||R2 and Q3||R3
+[(QR)(QR)R]	1	review	10.1021/acsami.5c24965	a series resistance and two (RQ) circuits in series
+[(QR)R]	1	review	10.1021/acsomega.6c07240	Rs(CPE||Rp)
+[(QR)R]	1	review	10.1038/s41598-024-54934-9	CPEdl||Rct in series with Rs
+[(QR)(QR)R]	1	review	10.1038/s41598-024-54934-9	two CPE||R circuits in series to each other and to Rs
+[(QR)(QR)R]	1	review	10.1039/d6ra05930a	R0 + (R1||CPE1) + (R2||CPE2)
+[(QR)(QR)R]	1	review	10.3390/membranes16020067	ohmic resistance, R1||CPE1 and R2||CPE2
+[(QR)(QR)]	1	review	10.3390/ma12152452	at least two (RQ) circuits connected in series
+[(QR)(QR)R]	1	review	10.3390/ma16247564	a resistor together with two CPE//R in series
+[(QR)(QR)R]	1	review	10.3390/nano11051224	Ro in series with R1//QPE1 and R2//QPE2
+[(QR)(QR)R]	1	review	10.3390/nano16231544	Rohm, Rpt||CPEpt and Rct||CPEdl
+[(QR)(QR)(QR)R]	1	review	10.3390/nano16231544	Rohm, Rpt||CPEpt, Rct||CPEdl and Rmt||CPEmt
+[(Q[RWs])R]	1	review	10.1038/s41598-025-20117-3	CPE in parallel with Rct, finite-length Warburg in series with Rct, all in series with Rs
+[(QR)(QR)]	1	review	10.1039/d5ra06604b	two (R//CPE) connected in series
+[(QR)(QR)]	1	review	10.1021/acsomega.5c00213	(Rg//CPEg) and (Rgb//CPEgb) in series
+[(QR)R]	1	review	10.1021/acsomega.5c08826	Rs-(CPE || Rct)
+[(Q[RWo])R]	1	review	10.1021/acsomega.6c00542	RS-(CPE1 || Rct-Wo1)
+[(QR)(RW)R]	1	review	10.1002/advs.202521216	Rs, (CPE||R1) and (R2||Warburg)
+(QR)	1	review	10.1021/acsomega.5c00921	a simple parallel circuit (CPE // R)
+[(QR)(QR)R]	1	review	10.1021/acsomega.6c04760	Rs-(RSEI||CPESEI)-(Rct||CPEct)
+[(QR)R]	1	review	10.1038/s41598-026-42256-x	Rs, Rct||CPE
+[(CQR)(QR)]	1	review	10.3390/nano16130802	R//C//CPE and R//CPE in series
+(CQR)	1	review	10.3390/nano16130802	a single (R//C//CPE)
+[(CR)(CR)(CR)(CR)R]	1	review	10.1038/s41598-021-90211-9	a resistance and four parallel (RC) elements in series
+[(CR)(QR)LR]	1	review	10.3390/molecules29112656	LR(OR)(CR), O for Q
+[(CR)(CR)R]	1	review	10.3390/ijms27157056	RS(RPt||C1)(Rrec||C2)
+[(CR)CR]	1	review	10.3390/polym16101436	Rs + (Rb||C1) + C2
+(CR)	1	review	10.1016/j.heliyon.2022.e12652	the (RC) circuit was fitted, dry soil
+[(CR)R]	1	review	10.1038/s41598-026-41133-x	series resistance R1 and a parallel (R2||C) branch
+[(CR)(CR)]	1	review	10.1039/d5na00651a	two R||C units connected in series
+[(CQR)(CR)]	1	review	10.1039/d6ra08270j	R1//C1 and R2//C2//CPE in series
+[(CR)(CR)R]	1	review	10.3390/s25185856	Rs between two RC blocks
 [(CR)C]	10	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
 (Q[CW])	10	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9
 (Q[RW])	10	drawing	10.1002/jcc.27334	circuits recognised in the figures of papers, Fig. 9

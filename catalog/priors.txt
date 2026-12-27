@@ -25,9 +25,10 @@
 #   Wo = finite-space (reflective, coth) Warburg, Ws = finite-length (transmissive, tanh) Warburg.
 #
 # The search adds ln(weight) to the log evidence of a circuit: only ratios of weights matter. Against weight 1, weight
-# 100 is +4.6 and weight 0.001 is -6.9; data of good quality easily overrule that.
+# 100 is +4.6 and weight 0.001 is -6.9; data of good quality easily overrule that. The list Literature prior above the
+# results ranks the same fits again with the square roots of the weights above 1 (Weak) or without the weights (None).
 #
-# Sources (468 circuits, 1637 papers and reviews)
+# Sources (469 circuits, 1672 papers and reviews)
 #   text    circuits written as a code, such as Rs(Qdl[RctW]), in the text of open-access papers. 24160 papers of Europe PMC
 #           with an equivalent circuit, a Nyquist plot with charge transfer or a constant phase element were read by a
 #           program on 2026-12-22 (script/mine_circuits.py); about 1000 write their circuit in this way. In most of the
@@ -50,40 +51,40 @@ param	HN_a	normal	0.8	0.2
 param	HN_b	normal	0.8	0.2
 #
 # Circuits that are not listed: weight by number of elements, times the factors of the rules
-default	0.0000094
+default	0.0000088
 unlisted	max	0.5
 unlisted	1	0.052
 unlisted	2	0.31
-unlisted	3	0.16
+unlisted	3	0.15
 unlisted	4	0.031
-unlisted	5	0.0022
-unlisted	6	0.00015
-unlisted	7	0.0000094
+unlisted	5	0.0021
+unlisted	6	0.00014
+unlisted	7	0.0000088
 rule	R	8.5	each resistor
-rule	L	0.35	each inductor
-rule	W	1	each diffusion element (W, Wo, Ws, G)
-rule	no_series_R	0.31	no resistor in series with the whole circuit
+rule	L	0.36	each inductor
+rule	W	1.1	each diffusion element (W, Wo, Ws, G)
+rule	no_series_R	0.3	no resistor in series with the whole circuit
 rule	C_beside_C	0.47	each C or Q directly in series or in parallel with another one
-rule	L_parallel	0.069	each L that is a parallel branch of its own, except (LR)
-rule	parallel_without_C	0.076	each parallel group without a branch that is a single C, Q or L
+rule	L_parallel	0.068	each L that is a parallel branch of its own, except (LR)
+rule	parallel_without_C	0.077	each parallel group without a branch that is a single C, Q or L
 #
 # Listed circuits: weight above 20
-circuit	R(RQ)	520	text 231, list 2, review 108, drawing 357; doi:10.3390/ma16062332 doi:10.3390/molecules28072898 doi:10.3390/ma16072753
-circuit	R(RQ)(RQ)	306	text 144, list 4, review 69, drawing 178; doi:10.3390/mi14040726 doi:10.3390/ma16093496 doi:10.3390/gels9050361
-circuit	R(RC)	256	text 71, list 3, review 54, drawing 269; doi:10.3390/nano13050826 doi:10.1007/s00604-023-05780-5 doi:10.5599/admet.1575
+circuit	R(RQ)	524	text 231, list 2, review 112, drawing 357; doi:10.3390/ma16062332 doi:10.3390/molecules28072898 doi:10.3390/ma16072753
+circuit	R(RQ)(RQ)	317	text 144, list 4, review 80, drawing 178; doi:10.3390/mi14040726 doi:10.3390/ma16093496 doi:10.3390/gels9050361
+circuit	R(RC)	258	text 71, list 3, review 55, drawing 269; doi:10.3390/nano13050826 doi:10.1007/s00604-023-05780-5 doi:10.5599/admet.1575
 circuit	R(Q[R(RQ)])	206	text 98, list 1, review 58, drawing 98; doi:10.1021/acsomega.2c07853 doi:10.3390/ma16103835 doi:10.3390/nano13111764
-circuit	R(Q[RW])	161	text 101, list 3, review 31, drawing 52; doi:10.1021/acschembio.2c00913 doi:10.3390/jfb14030161 doi:10.1093/nsr/nwac268
+circuit	R(Q[RW])	162	text 101, list 3, review 32, drawing 52; doi:10.1021/acschembio.2c00913 doi:10.3390/jfb14030161 doi:10.1093/nsr/nwac268
 circuit	R(C[RW])	95	text 33, list 5, review 20, drawing 73; doi:10.1007/s00604-023-05780-5 doi:10.1021/acsmeasuresciau.2c00070 doi:10.1039/d3ra03898j
-circuit	R(RC)(RC)	89	text 27, list 2, review 35, drawing 49; doi:10.3390/s23104761 doi:10.1021/acsmeasuresciau.2c00070 doi:10.1021/acsomega.3c02089
-circuit	(RQ)(RQ)	71	text 17, review 28, drawing 52; doi:10.3390/membranes13060586 doi:10.1039/d3ra05508f doi:10.1016/j.heliyon.2023.e23193
+circuit	R(RC)(RC)	91	text 27, list 2, review 37, drawing 49; doi:10.3390/s23104761 doi:10.1021/acsmeasuresciau.2c00070 doi:10.1021/acsomega.3c02089
+circuit	(RQ)(RQ)	74	text 17, review 31, drawing 52; doi:10.3390/membranes13060586 doi:10.1039/d3ra05508f doi:10.1016/j.heliyon.2023.e23193
 circuit	R(RQ)(Q[RW])	56	text 18, list 5, review 12, drawing 42; doi:10.3390/ma17020458 doi:10.3390/bios15020067 doi:10.3390/s25082454
-circuit	(RC)(RC)	51	text 3, review 23, drawing 49; doi:10.3390/s25196260 doi:10.1016/j.heliyon.2021.e07585 doi:10.3390/ma15134433
+circuit	(RC)(RC)	52	text 3, review 24, drawing 49; doi:10.3390/s25196260 doi:10.1016/j.heliyon.2021.e07585 doi:10.3390/ma15134433
 circuit	R(RQ)W	45	text 25, list 3, review 6, drawing 21; doi:10.3390/polym17233225 doi:10.1039/d5na00946d doi:10.1039/d5ra08533k
 circuit	R(Q[R(Q[RW])])	42	text 25, list 1, review 4, drawing 24; doi:10.3390/nano13071272 doi:10.55730/1300-0527.3471 doi:10.3390/ma16155258
 circuit	R(C[R(RC)])	40	text 3, review 17, drawing 63; doi:10.1007/s00604-023-05780-5 doi:10.3390/ma17092168 doi:10.1039/d3ra00213f
+circuit	R(RQ)(RQ)W	36	text 11, list 1, review 10, drawing 28; doi:10.1371/journal.pone.0305611 doi:10.1039/d5ra00543d doi:10.1002/smll.202502150
 circuit	(RQ)Q	35	text 14, review 21; doi:10.1002/ski2.225 doi:10.1039/d4ta03165b doi:10.3390/foods13172705
-circuit	R(RQ)(RQ)W	35	text 11, list 1, review 9, drawing 28; doi:10.1371/journal.pone.0305611 doi:10.1039/d5ra00543d doi:10.1002/smll.202502150
-circuit	R(RQ)(RQ)(RQ)	28	text 14, list 1, review 13; doi:10.1039/d3ra04991d doi:10.3390/molecules29132991 doi:10.1038/s41598-024-59030-6
+circuit	R(RQ)(RQ)(RQ)	29	text 14, list 1, review 14; doi:10.1039/d3ra04991d doi:10.3390/molecules29132991 doi:10.1038/s41598-024-59030-6
 circuit	R(RQ)Q	27	text 20, list 1, review 6; doi:10.3390/nano13111713 doi:10.1016/j.isci.2023.107002 doi:10.1021/acsami.3c05240
 circuit	R(Q[RQ])	26	text 6, list 4, review 5, drawing 21; doi:10.3390/bios13040486 doi:10.1002/adhm.202401875 doi:10.3389/fmicb.2025.1475572
 circuit	R(RC)(C[RW])	26	text 6, list 2, review 5, drawing 38; doi:10.3390/bios14060262 doi:10.3390/molecules31183269 doi:10.3390/ma12172774
@@ -95,8 +96,8 @@ circuit	(RQ)(RQ)(RQ)	22	text 5, review 8, drawing 17; doi:10.3390/ma16083231 doi
 circuit	LR(RQ)(RQ)	22	text 14, list 2, review 6; doi:10.1021/acsomega.3c00047 doi:10.1021/acsami.4c07968 doi:10.1021/acsaem.5c03443
 #
 # Listed circuits: weight 6 to 20
+circuit	(RQ)	20	review 20; doi:10.1007/s10791-026-10458-6 doi:10.1039/d6ra02655a doi:10.1039/d5ra04138d
 circuit	R(RC)(Q[RW])	20	text 7, list 2, review 1, drawing 80; doi:10.1039/d3ra01958f doi:10.3390/bios14120636 doi:10.3390/ijms26030913
-circuit	(RQ)	19	review 19; doi:10.1007/s10791-026-10458-6 doi:10.1039/d6ra02655a doi:10.1039/d5ra04138d
 circuit	LR(RQ)(RQ)(RQ)	19	text 8, list 2, review 9; doi:10.3390/molecules30061330 doi:10.3390/nano15080585 doi:10.1039/d6ra03050e
 circuit	RQ	17	list 1, review 9, drawing 14; doi:10.1134/S1811238218020194 doi:10.1021/acsmeasuresciau.2c00070 doi:10.1002/smll.74170
 circuit	RC	16	list 2, review 6, drawing 203; doi:10.1016/j.snb.2014.01.098 doi:10.1016/j.surfin.2020.100524 doi:10.1021/acsmeasuresciau.2c00070
@@ -105,17 +106,17 @@ circuit	(R[RQ])	14	text 1, review 13; doi:10.3390/nano15120948 doi:10.1007/s0042
 circuit	R(RC)(RQ)	14	text 9, list 1, review 4; doi:10.1007/s40820-024-01523-0 doi:10.1021/acsami.4c13794 doi:10.1021/acsomega.5c01141
 circuit	R(Q[R(RC)])	13	text 11, review 2; doi:10.3390/ma16206630 doi:10.3390/polym15234587 doi:10.1038/s41598-024-56510-7
 circuit	R(RC)(RC)W	13	text 10, list 1, review 2; doi:10.1039/d3ra02488a doi:10.1039/d5ra06521f doi:10.1039/d6ra00129g
+circuit	(RQC)	12	text 4, review 8; doi:10.3390/ma17153797 doi:10.1039/d5ra01165e doi:10.1039/d5ra08777e
+circuit	R(RC)C	12	text 2, review 10; doi:10.1021/acsami.4c13891 doi:10.1021/acs.analchem.5c07422 doi:10.3390/ma18010145
 circuit	LR(RQ)	12	text 7, list 3, review 2; doi:10.3390/membranes13060586 doi:10.1021/acsami.3c08667 doi:10.1002/open.202400053
 circuit	R(QR[RQ])	12	text 8, review 4; doi:10.1039/d4ra04757e doi:10.3390/ma19071473 doi:10.3390/ma19091837
-circuit	(RQC)	11	text 4, review 7; doi:10.3390/ma17153797 doi:10.1039/d5ra01165e doi:10.1039/d5ra08777e
-circuit	R(RC)C	11	text 2, review 9; doi:10.1021/acsami.4c13891 doi:10.1021/acs.analchem.5c07422 doi:10.3390/ma18010145
 circuit	R(Q[R(Q[R(RQ)])])	11	text 2, review 9; doi:10.1039/d4ra00413b doi:10.1039/d1ra05747b doi:10.3390/s19194303
+circuit	(RC)	10	list 1, review 9; doi:10.1111/j.1365-2621.2011.02636.x doi:10.1021/acsmeasuresciau.2c00070 doi:10.1021/acsmeasuresciau.2c00033
 circuit	(C[RC])	10	text 1, list 2, review 2, drawing 24; doi:10.1088/1741-2552/abf0d6 doi:10.1016/j.talanta.2012.02.056 doi:10.1016/S0008-8846(02)00720-2
-circuit	(RC)	9	list 1, review 8; doi:10.1111/j.1365-2621.2011.02636.x doi:10.1021/acsmeasuresciau.2c00070 doi:10.1021/acsmeasuresciau.2c00033
+circuit	(RC)(RQC)	10	text 7, review 3; doi:10.1039/d6ra01665k doi:10.1038/s41598-017-00346-x doi:10.1016/j.heliyon.2019.e01654
 circuit	R(RC)Q	9	text 2, list 4, review 3; doi:10.3390/polym11091449 doi:10.1021/acsomega.0c06167 doi:10.1016/j.elecom.2020.106742
-circuit	(RC)(RQC)	9	text 7, review 2; doi:10.1039/d6ra01665k doi:10.1038/s41598-017-00346-x doi:10.1016/j.heliyon.2019.e01654
+circuit	R(Q[RWs])	9	text 1, review 8; doi:10.3390/s24072149 doi:10.1016/j.heliyon.2024.e29084 doi:10.1039/d0ra05224h
 circuit	R(RQ)(RQ)Q	9	text 5, review 4; doi:10.1021/acsami.3c05240 doi:10.1038/s41467-024-45864-1 doi:10.1038/s41598-025-31055-5
-circuit	R(Q[RWs])	8	text 1, review 7; doi:10.3390/s24072149 doi:10.1016/j.heliyon.2024.e29084 doi:10.1039/d0ra05224h
 circuit	(R[RQ])Q	8	text 6, review 2; doi:10.3390/ma17246176 doi:10.1016/j.mtbio.2025.101519 doi:10.3390/ma18174064
 circuit	R(QR[LR])	8	text 3, review 5; doi:10.3390/ma17122815 doi:10.3390/nano8060411 doi:10.1039/d0ra08986a
 circuit	R(C[R(Q[RW])])	8	text 7, review 1; doi:10.3390/ma17215145 doi:10.3390/ma18133126 doi:10.3390/s26041401
@@ -138,6 +139,7 @@ circuit	(Q[RQ])	4	text 2, drawing 14; doi:10.1039/d6sc03773a doi:10.3390/ma14164
 circuit	(RC)Q	4	text 1, review 1, drawing 10; doi:10.1021/acsmeasuresciau.5c00065 doi:10.1140/epjb/e2011-20439-8 doi:10.1002/jcc.27334
 circuit	R(RQC)	4	text 2, drawing 14; doi:10.1038/s41598-024-78875-5 doi:10.1021/acsomega.4c10111 doi:10.1002/jcc.27334
 circuit	R(C[RC])	4	text 1, review 1, drawing 14; doi:10.1186/s40580-018-0141-6 doi:10.3390/s25196260 doi:10.1002/jcc.27334
+circuit	R(Q[RWo])	4	review 4; doi:10.3390/molecules28041823 doi:10.1186/s11671-018-2724-x doi:10.1002/advs.202002199
 circuit	R(RW)Q	4	text 4; doi:10.1039/d4ra05493h doi:10.3390/mi17010082 doi:10.3390/toxins11020071
 circuit	(RQ)(RQ)W	4	text 1, review 1, drawing 14; doi:10.1021/acsami.3c01383 doi:10.1038/s41467-026-75055-z doi:10.1002/jcc.27334
 circuit	R(Q[RW])Q	4	list 1, review 3; doi:10.1016/j.matpr.2020.07.248 doi:10.1016/j.electacta.2022.140350 doi:10.1038/s41467-018-06914-7
@@ -157,12 +159,12 @@ circuit	(R[R(RC)])	3	list 1, review 2; doi:10.1093/jxb/20.2.177 doi:10.3389/fpls
 circuit	R(RQQ)	3	text 3; doi:10.1021/acsomega.4c08837 doi:10.1098/rsos.201577 doi:10.1371/journal.pone.0251524
 circuit	R(RQ)C	3	text 2, list 1; doi:10.3390/ma17215249 doi:10.3390/s22176530 doi:10.1007/s11694-010-9101-5
 circuit	R(RQW)	3	text 3; doi:10.3390/molecules29194571 doi:10.1038/s41598-026-68500-y doi:10.1038/s41598-017-10288-z
-circuit	R(Q[RWo])	3	review 3; doi:10.3390/molecules28041823 doi:10.1186/s11671-018-2724-x doi:10.1002/advs.202002199
 circuit	(R[RQ][RQ])	3	review 3; doi:10.1007/s00425-026-04934-y
 circuit	R(CR[LR])	3	text 1, list 1, review 1; doi:10.3390/ma12193255 doi:10.1149/1.1467940 doi:10.3390/s21196578
 circuit	R(Q[R(RL)])	3	text 1, review 2; doi:10.1039/c9ra09079g doi:10.1039/d2ra00185c doi:10.1021/acsomega.9b04274
 circuit	(R[(RW)Q])Q	3	text 3; doi:10.1038/s41598-023-44870-5 doi:10.1038/s41598-025-26341-1 doi:10.3390/polym14183915
 circuit	(RC)(RC)(RC)	3	text 1, review 2; doi:10.3390/ph7020136 doi:10.1038/srep21478 doi:10.1063/5.0048697
+circuit	LR(RC)(RQ)	3	text 1, review 2; doi:10.1039/c9ra08032e doi:10.3390/ma17061331 doi:10.3390/molecules29112656
 circuit	R(C[R(C[RW])])	3	text 2, list 1; doi:10.3390/ma16124326 doi:10.3390/s26041401 doi:10.1016/j.electacta.2020.136036
 circuit	R(Q[R(Q[LR])])	3	text 3; doi:10.3390/ma19020444 doi:10.3390/jfb17100485 doi:10.1016/j.bioactmat.2020.03.005
 circuit	R(RC)(RQ)(RQ)	3	text 2, review 1; doi:10.1007/s40820-024-01523-0 doi:10.1039/d0ra04273k doi:10.1038/s41598-019-39751-9
@@ -184,6 +186,7 @@ circuit	R(R[RC])	2	text 1, drawing 17; doi:10.1021/acsmeasuresciau.2c00070 doi:1
 circuit	R(R[QW])	2	text 1, list 1; doi:10.1155/2017/8786013 doi:10.1016/j.snb.2012.06.004
 circuit	LRWsG	2	review 2; doi:10.1016/j.electacta.2019.06.068 doi:10.1016/j.jeurceramsoc.2018.01.034
 circuit	(R[RC][RC])	2	review 2; doi:10.3389/fpls.2023.1187573 doi:10.1021/acsmeasuresciau.2c00033
+circuit	(RQ)(RQC)	2	text 1, review 1; doi:10.1039/d2ra00530a doi:10.3390/nano16130802
 circuit	(RC)(RC)Q	2	review 2; doi:10.1039/d3ra02731g doi:10.1039/d1ra02457d
 circuit	R(CW)(RC)	2	list 2; doi:10.1016/0378-7753(90)85020-D doi:10.1016/j.est.2021.102328
 circuit	R(CR[RQ])	2	text 2; doi:10.1371/journal.pone.0353846 doi:10.1007/s00775-021-01881-9
@@ -193,7 +196,6 @@ circuit	R(RQ)QC	2	text 2; doi:10.3390/jfb17030158 doi:10.3390/ma19194153
 circuit	LR(RC)(RC)	2	text 1, list 1; doi:10.1021/acsami.3c08377 doi:10.1016/j.jpowsour.2010.02.054
 circuit	R(RC)(RC)Wo	2	text 1, review 1; doi:10.1126/sciadv.adu9264 doi:10.1039/c9ra04289j
 circuit	R(RC)(RC)Ws	2	review 2; doi:10.3390/nano11113052 doi:10.1002/smsc.202100042
-circuit	LR(RC)(RQ)	2	text 1, review 1; doi:10.1039/c9ra08032e doi:10.3390/ma17061331
 circuit	R(CR[R(RC)])	2	text 2; doi:10.1021/acsami.3c03962 doi:10.1126/sciadv.adv8168
 circuit	R(QQ[R(RC)])	2	text 2; doi:10.1098/rsos.201577 doi:10.1371/journal.pone.0251524
 circuit	R(RQ)(RQ)Wo	2	text 1, review 1; doi:10.3390/ijms27052322 doi:10.1021/acsomega.9b00884
@@ -251,6 +253,7 @@ circuit	(RL)(RQ)	1	text 1; doi:10.1002/advs.202406934
 circuit	R(QQW)	1	text 1; doi:10.1007/s11696-022-02628-9
 circuit	(RQ)(WoWs)	1	review 1; doi:10.1039/d3dt00839h
 circuit	R(RQ)G	1	review 1; doi:10.1007/s11581-010-0515-1
+circuit	R(RQ)Ws	1	review 1; doi:10.3390/gels8050257
 circuit	R(Q[LR])	1	text 1; doi:10.1039/d1ra09189a
 circuit	(Q[RW])Q	1	text 1; doi:10.3390/bios12090727
 circuit	R(RW)C	1	text 1; doi:10.3390/molecules29092129
@@ -261,7 +264,6 @@ circuit	(CR[R(CW)])	1	review 1; doi:10.1016/j.pmatsci.2025.101473
 circuit	(C[R(RC)C])	1	review 1; doi:10.3390/ma16020768
 circuit	(Q[R(Q[RW])])	1	text 1; doi:10.3390/ma18153566
 circuit	(R[R(RC)C])	1	list 1; doi:10.1016/S0302-4598(98)00079-8
-circuit	(RQ)(RQC)	1	text 1; doi:10.1039/d2ra00530a
 circuit	R(RQC)C	1	text 1; doi:10.3390/nano9020288
 circuit	(RC)(C[RQ])	1	review 1; doi:10.7554/elife.13152
 circuit	(RC)(C[RW])	1	text 1; doi:10.3390/nano13091473
@@ -283,8 +285,10 @@ circuit	R(QQ[LR])	1	text 1; doi:10.1039/d1ra09189a
 circuit	L(RQ)(RQ)	1	review 1; doi:10.1021/acs.chemmater.0c04828
 circuit	(RQ)(RQ)Wo	1	text 1; doi:10.1039/c8ra02456a
 circuit	(RQ)(Q[RWo])	1	review 1; doi:10.1039/d6ta00585c
+circuit	R(RQ)(RW)	1	review 1; doi:10.1002/advs.202521216
 circuit	R(RQ)CW	1	text 1; doi:10.1016/j.ultsonch.2026.108119
 circuit	LR(RQ)G	1	review 1; doi:10.1016/j.electacta.2019.06.068
+circuit	LR(RQ)Q	1	review 1; doi:10.1039/d5ra00916b
 circuit	LR(RQ)W	1	list 1; doi:10.1016/j.jpowsour.2018.07.108
 circuit	R(RQW)C	1	text 1; doi:10.1039/d5ra03192c
 circuit	R(QR[RW])	1	text 1; doi:10.1039/d2ra05411f
@@ -397,6 +401,7 @@ circuit	R(Q[R(RQ)(Q[RW])])	1	text 1; doi:10.3390/gels8120791
 circuit	R(Q[RW])(Q[R(RQ)])	1	review 1; doi:10.1016/j.bioactmat.2020.02.008
 circuit	R(Q[R(Q[R(Q[RQ])])])	1	list 1; doi:10.1016/j.est.2021.103494
 circuit	R(Q[R(Q[R(Q[RW])])])	1	review 1; doi:10.3390/polym11091519
+circuit	R(RC)(RC)(RC)(RC)	1	review 1; doi:10.1038/s41598-021-90211-9
 circuit	R(RC)(RC)(RC)(RQ)	1	list 1; doi:10.1016/j.polymer.2020.122954
 circuit	R(RC)(RC)(C[RW])C	1	text 1; doi:10.1021/acsami.3c10480
 circuit	R(RC)(RC)(RQ)(RW)	1	review 1; doi:10.1007/s11581-010-0515-1
@@ -446,7 +451,6 @@ circuit	(R[(RC)C])	0.5	library: EC-Lab ZFit manual and application note 14
 circuit	(R[(RQ)Q])	0.5	library: github EIS-KISS/KissDatasetGenerator modellists/extractorPap
 circuit	R(RC)Wo	0.5	library: AIA-EIS
 circuit	R(C[LR])	0.5	drawing 42; doi:10.1002/jcc.27334
-circuit	R(RQ)Ws	0.5	library: github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE
 circuit	R(Q[RG])	0.5	library: textbook circuits of earlier versions
 circuit	R(Q[QW])	0.5	drawing 14; doi:10.1002/jcc.27334
 circuit	R(R[RW])	0.5	drawing 17; doi:10.1002/jcc.27334
@@ -458,7 +462,6 @@ circuit	(RC)(Q[RW])	0.5	library: github EIS-KISS/KissDatasetGenerator modellists
 circuit	R(RC)(RW)	0.5	library: AIA-EIS
 circuit	LR(RC)Q	0.5	library: AIA-EIS
 circuit	L(C[R(RC)])	0.5	library: github EIS-KISS/KissDatasetGenerator modellists/extractorPap
-circuit	LR(RQ)Q	0.5	library: AIA-EIS
 circuit	R(QR[RC])	0.5	library: github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE
 circuit	R(QR[RWo])	0.5	library: github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu
 circuit	R(QR[RWs])	0.5	library: AIA-EIS
@@ -513,7 +516,6 @@ circuit	R(C[R(Q[R(C[RW])])])	0.5	library: AIA-EIS
 circuit	R(RQ)(RQ)(Q[RW])	0.5	library: github.com/Emmylad4/eiskit eiskit/circuit.py LITERATURE
 circuit	LR(QR[LR][RC])	0.5	library: AIA-EIS
 circuit	LR(Q[R(RC)(RL)])	0.5	library: AIA-EIS
-circuit	R(RC)(RC)(RC)(RC)	0.5	library: textbook circuits of earlier versions
 circuit	R(RC)(QR[RC][RW])	0.5	library: AIA-EIS
 circuit	R(CR[LR][RC][RQ])	0.5	library: AIA-EIS
 circuit	R(CR[LR][LR][RWo])	0.5	library: github.com/DreamBoatOve/aia_eis circuits/imgs/02_selected_nu

@@ -1228,11 +1228,13 @@ Y.cmd = (function () {
       HELP.map(function (h) { return '<tr><td><code>' + ui.esc(h[0]) + '</code></td><td>' + ui.esc(h[1]) + '</td></tr>'; }).join('') + '</table>' });
   }
 
-  // the full help (help.html) in a window of its own; the same window is reused when it is still open
+  // the manual (help.html) in a window of its own; the same window is reused when it is still open. False when the browser
+  // blocks it: the link Help at the top of the window then opens the manual itself
   function openHelp() {
     var w = window.open('help.html', 'yappari-help', 'popup=yes,width=1120,height=880');
-    if (!w) { ui.toast('The browser blocked the help window. Open help.html, next to index.html.', 'warn'); return; }
+    if (!w) return false;
     try { w.focus(); } catch (e) { /* */ }
+    return true;
   }
 
   function runCommand(line) {
@@ -1323,8 +1325,7 @@ Y.cmd = (function () {
                  ['Z-HIT of selected datasets', zhitSelected, 'edit'],
                  ['Kramers–Kronig test of selected datasets', function () { kkSelected(); }, 'edit'], null,
                  ['Label a frequency on the Nyquist plot…', labelDialog, 'edit'], ['Clear Nyquist labels', clearLabels, 'unlabel'], null,
-                 ['Search models', function () { Y.modelSearch.open(); }, 'searchModels'], null,
-                 ['Help', openHelp]]
+                 ['Search models', function () { Y.modelSearch.open(); }, 'searchModels']]
     };
     document.querySelectorAll('[data-menu]').forEach(function (b) {
       b.addEventListener('click', function () {

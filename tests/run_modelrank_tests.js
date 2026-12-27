@@ -166,20 +166,91 @@ test('correlated residuals: share of independent points', () => {
 
 test('ranking: a smooth misfit lowers the value of a better fit; random residuals change nothing', () => {
   // an unpublished circuit that fits better by 100 ln units against a published one
-  const entry = (cdc, lnL, weight, chi2, rho) => ({ cdc, key: cdc, parameters: 5, rms: 1, curve: null, weight, chi2, rho, at: s => s * lnL });
+  const entry = (cdc, lnL, weight, chi2, rho) => ({ cdc, key: cdc, parameters: 5, rms: 1, curve: null, weight, chi2, rho, noise: { s2: chi2 / 100, dof: 95 }, at: s => s * lnL });
   for (const [rho, first] of [[0, 'odd'], [0.9, 'known']]) {
     const T = R.ranking(100); T.add(entry('known', 900, 30, 2, 0.95)); T.add(entry('odd', 1000, 1e-5, 1, rho));
-    assert.equal(T.rows[0].rep.cdc, 'odd'); assert.equal(T.settle(), rho > 0); assert.equal(T.settle(), false);
+    assert.equal(T.rows[0].rep.cdc, 'odd'); assert(T.settle()); assert.equal(T.settle(), false); assert(T.settle(true), 'the last ranking is always done');
+    assert.equal(T.best.cdc, 'odd'); assert.deepEqual(T.noise, { s2: 0.01, dof: 95 });
     assert.equal(T.rows[0].rep.cdc, first, 'rho ' + rho); assert.equal(T.rows.length, 2);
   }
-  // more entries than are kept: the same table and total as from all of them
-  const T = R.ranking(100), all = [];
-  for (let i = 0; i < 5000; i++) { const e = entry('c' + i, 900 + 100 * rnd(), Math.exp(12 * rnd() - 9), 2 + rnd(), 0.5); all.push(e); T.add(e); }
-  const last = entry('best', 1001, 1e-6, 1, 0.8); all.push(last); T.add(last); assert(T.settle());
-  const want = all.map(e => [e.cdc, e.at(T.share) + Math.log(e.weight)]).sort((a, b) => b[1] - a[1]);
-  assert.deepEqual(T.rows.map(r => r.rep.cdc), want.slice(0, 100).map(x => x[0]));
-  const total = want.reduce((s, x) => R.logAddExp(s, x[1]), -Infinity);
-  assert(Math.abs(R.logTotal(T.rows, T.other) - total) < 0.1, R.logTotal(T.rows, T.other) + ' ' + total);
+});
+
+// entries of made-up fits with the ln L of the program: k parameters that cost occam each
+const fake = (cdc, chi2, weight, rho, k = 5, occam = 3) => {
+  const o = { chi2, m: 200, energy: 1 };
+  return { cdc, key: cdc, parameters: k, rms: 1, curve: null, weight, chi2, rho, m: o.m, noise: R.noiseOf(o, k),
+           at: (share, noise) => R.likelihood(Object.assign({ share, noise }, o)).lnL - k * occam };
+};
+const lnW = (w, strength) => { w = R.STRENGTHS[strength](w); return w > 0 ? Math.log(w) : -Infinity; };
+
+test('ranking: more fits than are kept give the table and the total of all, for every strength of the prior', () => {
+  // shares of independent points on and between the values for which the dropped ones were summed
+  for (const rho of [0, 0.03, 0.12, 0.4, 0.7, 0.85, 0.97]) {
+    const T = R.ranking(100), all = [], add = e => { all.push(e); T.add(e); };
+    // the misfit falls from 30 % to 1 % while the fits come in: what is dropped early was judged with a larger noise
+    for (let i = 0; i < 9000; i++) { add(fake('c' + i, Math.pow(10, -1 - 3 * Math.min(1, i / 6000) * rnd()), Math.exp(16 * rnd() - 11), rho * rnd(), 2 + Math.floor(9 * rnd()))); if (i % 500 === 499) T.settle(); }
+    add(fake('best', 5e-5, 1e-3, rho, 9));
+    assert(T.settle(true)); assert.equal(T.best.cdc, 'best');
+    for (const strength of ['full', 'weak', 'none', 'full']) {
+      const was = T.strength; assert.equal(T.use(strength), strength !== was);
+      const want = all.map(e => [e.cdc, e.at(T.share, T.noise) + lnW(e.weight, strength)]).sort((a, b) => b[1] - a[1]), total = want.reduce((s, x) => R.logAddExp(s, x[1]), -Infinity);
+      assert.deepEqual(T.rows.map(r => r.rep.cdc), want.slice(0, 100).map(x => x[0]), strength + ', rho ' + rho);
+      assert(Math.abs(R.logTotal(T.rows, T.other) - total) < 0.1, strength + ', rho ' + rho + ': ' + R.logTotal(T.rows, T.other) + ' ' + total);
+    }
+    assert.equal(T.use('strong'), false); assert.equal(T.use('constructor'), false); assert.equal(T.strength, 'full');
+  }
+});
+
+test('ranking: the final table does not depend on the order of the fits, nor do its classes', () => {
+  // neighbours in a chain of curves are equivalent, its ends are not: which form comes first decides the classes
+  const all = Array.from({ length: 400 }, (_, i) => [1e-4 * (1 + 0.03 * rnd()), Math.exp(8 * rnd() - 4), 0.9 + 0.05 * rnd(), 3 + i % 6]);
+  const table = order => {
+    const T = R.ranking(100);
+    order.forEach((i, n) => { T.add(Object.assign(fake('c' + i, ...all[i]), i < 40 ? { key: 'chain', curve: new Float64Array(4).fill(1 + 4e-4 * i) } : {})); if (n % 37 === 0) T.settle(); });
+    T.settle(true); return T.rows.map(r => [r.members.map(m => m.cdc).join(' '), r.lw.toFixed(9)]);
+  };
+  const up = all.map((_, i) => i), first = table(up);
+  assert(first.some(r => r[0].includes(' ')), 'some are equivalent');
+  assert.deepEqual(first, table(up.slice().reverse()));
+});
+
+test('strength of the prior: weak takes the root above one paper only, none treats all alike, 0 excludes', () => {
+  const v = s => [0, 1e-4, 0.5, 1, 100].map(R.STRENGTHS[s]);
+  assert.deepEqual(v('full'), [0, 1e-4, 0.5, 1, 100]); assert.deepEqual(v('weak'), [0, 1e-4, 0.5, 1, 10]); assert.deepEqual(v('none'), [0, 1, 1, 1, 1]);
+});
+
+test('noise: what the best fit leaves, at least that of measured σ and never that of rounding', () => {
+  const o = { m: 100, energy: 50 }, close = (a, b) => assert(Math.abs(a - b) < 1e-9 * Math.abs(b), a + ' ' + b);
+  close(R.noiseOf({ chi2: 1e-3, ...o }, 5).s2, 1e-3 / 95); assert.equal(R.noiseOf({ chi2: 1e-3, ...o }, 5).dof, 95);
+  assert.deepEqual(R.noiseOf({ chi2: 40, sigma: true, ...o }, 5), { s2: 1, dof: Infinity }); assert.deepEqual(R.noiseOf({ chi2: 950, sigma: true, ...o }, 5), { s2: 10, dof: 95 });
+  close(R.noiseOf({ chi2: 1e-25, ...o }, 5).s2, 0.5e-10);
+  // ln L: the integral over the variance, whose prior is what the best fit says (scaled inverse chi-square); constants differ, so differences are compared
+  const lnInt = (chi2, noise, share) => { let top = -Infinity; const v = [], h = 0.01; for (let x = Math.log(noise.s2) - 12; x < Math.log(noise.s2) + 12; x += h) { const t = -share * (chi2 + noise.dof * noise.s2) / (2 * Math.exp(x)) - share * (100 + noise.dof) / 2 * x; v.push(t); top = Math.max(top, t); } return top + Math.log(v.reduce((s, t) => s + Math.exp(t - top) * h, 0)); };
+  for (const share of [1, 0.15]) { const noise = { s2: 0.01, dof: 92 }, L = c => R.likelihood({ chi2: c, noise, share, ...o }).lnL; for (const c of [1.5, 4, 300]) assert(Math.abs(L(c) - L(1) - lnInt(c, noise, share) + lnInt(1, noise, share)) < 1e-3, c + ' ' + share); }
+  // the more is known, the nearer to a Gaussian with that noise; known exactly with measured σ
+  assert(Math.abs(R.likelihood({ chi2: 1.5, noise: { s2: 0.01, dof: 1e9 }, ...o }).lnL - R.likelihood({ chi2: 1, noise: { s2: 0.01, dof: 1e9 }, ...o }).lnL + 25) < 1e-4);
+  assert.equal(R.likelihood({ chi2: 150, sigma: true, noise: { s2: 1, dof: Infinity }, share: 0.5, ...o }).lnL, -37.5);
+  // a minimum of independent values
+  assert.equal(R.independentShare(0.95, 100), 0.15); assert.equal(R.independentShare(0.95, 10), 1); close(R.independentShare(0.5, 100), 1 / 3);
+  // exact data: the simplest circuit wins, whatever the rounding left by its fit
+  const f = Y.dataops.logspace(1e5, 1e-1, 41), d = spectrum('R(RQ)', [20, 1000, 1e-6, 0.85], f, 0);
+  const metric = M.scoring(d, 'mod2', 0, { mode: 'bayes', priors: R.builtin() }), T = R.ranking(100);
+  for (const cdc of ['R(RQ)', 'R(RQ)L', 'R(RQ)(RQ)', 'R(RC)']) T.add(search(cdc, d, metric));
+  T.settle(true); assert.equal(T.rows[0].rep.canon, R.canon(Y.circuit.parse('R(RQ)')));
+});
+
+test('smooth errors: a popular circuit that misses the data does not win over the one that fits', () => {
+  // systematic errors of 0.7 % that vary slowly with frequency leave few independent points
+  const f = Y.dataops.logspace(1e5, 5e-2, 45), d = spectrum('R(RQ)(RQ)', [10, 80, 2e-5, 0.9, 60, 3e-4, 0.85], f, 0.001);
+  for (let i = 0; i < 45; i++) { const a = 1 + 0.007 * Math.sin(0.17 * i + 1), b = 0.007 * Math.cos(0.23 * i); [d.zr[i], d.zi[i]] = [d.zr[i] * a - d.zi[i] * b, d.zi[i] * a + d.zr[i] * b]; }
+  const priors = R.parsePriors('unlisted\t1\t0.001\ncircuit\tR(RQ)\t520\ncircuit\tR(RC)\t256\ncircuit\tR(RQ)(RQ)\t306\ncircuit\tR(RQ)(RQ)(RQ)\t28\n');
+  const metric = M.scoring(d, 'mod2', 0, { mode: 'bayes', priors }), E = ['R(RC)', 'R(RQ)', 'R(RQ)(RQ)', 'R(RQ)(RQ)(RQ)'].map(c => search(c, d, metric)), T = R.ranking(100);
+  E.forEach(e => T.add(e)); T.settle(true);
+  assert(T.share < 0.2, 'share ' + T.share); assert(E[1].rms > 4 * E[2].rms, E[1].rms + ' ' + E[2].rms);
+  for (const strength of ['full', 'weak', 'none']) { T.use(strength); assert.equal(T.rows[0].rep.cdc, E[2].cdc, strength + ': ' + T.rows.map(r => r.rep.cdc + ' ' + r.lw.toFixed(1)).join(', ')); }
+  // with its own misfit as noise, and without a minimum of independent values, R(RQ) would have won
+  const share = R.independentShare(T.best.rho);
+  assert(T.share > share && E[1].at(share) + Math.log(520) > E[2].at(share) + Math.log(306), 'the case that the common noise is for');
 });
 
 console.log(checks + ' model ranking checks passed.');

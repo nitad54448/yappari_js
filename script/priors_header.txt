@@ -25,7 +25,8 @@
 #   Wo = finite-space (reflective, coth) Warburg, Ws = finite-length (transmissive, tanh) Warburg.
 #
 # The search adds ln(weight) to the log evidence of a circuit: only ratios of weights matter. Against weight 1, weight
-# 100 is +4.6 and weight 0.001 is -6.9; data of good quality easily overrule that.
+# 100 is +4.6 and weight 0.001 is -6.9; data of good quality easily overrule that. The list Literature prior above the
+# results ranks the same fits again with the square roots of the weights above 1 (Weak) or without the weights (None).
 #
 # Sources ({circuits} circuits, {papers} papers and reviews)
 #   text    circuits written as a code, such as Rs(Qdl[RctW]), in the text of open-access papers. 24160 papers of Europe PMC

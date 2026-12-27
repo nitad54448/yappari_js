@@ -13,7 +13,9 @@
  * few of them follow any smooth curve, so circuits without resistors would win on clean data. A fit that ends at this
  * limit is rejected (quality).
  * Converged fits are kept; parameters at a limit or with a large standard error are noted in the table (and can be
- * discarded by the user), since a poorly determined parameter does not make the circuit wrong. */
+ * discarded by the user), since a poorly determined parameter does not make the circuit wrong.
+ * Ranking: Y.modelRank.ranking. The Literature prior list above the table ranks the same fits again with another strength
+ * of the prior; nothing is fitted again. */
 Y.modelSearch = (function () {
   'use strict';
   var kinds = ['R', 'C', 'L', 'Q', 'W', 'Wo', 'Ws', 'G', 'HN'];
@@ -212,11 +214,13 @@ Y.modelSearch = (function () {
     var e = { cdc: c.prog.cdc, elements: c.elements, parameters: c.prog.names.length, score: score, lw: score / 2,
       rms: 100 * Math.sqrt(mse), samples: samples, result: result, chi2: weighted, curve: curve, key: c.key || '', canon: c.canon || '' };
     if (metric.mode === 'bayes') {
-      // ln evidence when only the fraction share of the points is independent (Y.modelRank.ranking)
-      e.at = function (share) {
-        var ev = Y.modelRank.evidence({ prog: c.prog, p: result.p, jtj: result.jtj, free: result.free, chi2: weighted, m: m, sigma: metric.sigma, energy: metric.energy, share: share },
-                                      metric.priors, metric.ranges);
-        return ev ? ev.lnZ : (-share * loss - c.prog.names.length * Math.log(m)) / 2;   // no curvature: BIC approximation
+      var fit = { prog: c.prog, p: result.p, jtj: result.jtj, free: result.free, chi2: weighted, m: m, sigma: metric.sigma, energy: metric.energy };
+      e.noise = Y.modelRank.noiseOf(fit, c.prog.names.length); e.m = m;
+      // ln evidence when only the fraction share of the points is independent and the best fit says this of the noise (Y.modelRank.ranking)
+      e.at = function (share, noise) {
+        fit.share = share; fit.noise = noise;
+        var ev = Y.modelRank.evidence(fit, metric.priors, metric.ranges);
+        return ev ? ev.lnZ : Y.modelRank.likelihood(fit).lnL - c.prog.names.length * Math.log(m) / 2;   // no curvature: BIC approximation
       };
       var sorted = new Float64Array(2 * n);
       metric.byFreq.forEach(function (from, to) { sorted[2 * to] = res[2 * from]; sorted[2 * to + 1] = res[2 * from + 1]; });
@@ -239,6 +243,7 @@ Y.modelSearch = (function () {
         case 'cdc': return r.cdc;
         case 'equiv': return cl.members.length;
         case 'prob': case 'score': return cl.lw;
+        case 'evidence': return cl.lnZ != null ? cl.lnZ : r.lnZ;
         case 'prior': return cl.weight != null ? cl.weight : (r.weight == null ? 0 : r.weight);
         case 'status': return r.result.msg;
         case 'notes': return (r.notes || []).join('; ');
@@ -358,6 +363,7 @@ Y.modelSearch = (function () {
     if (reason) { Y.ui.toast('The search did not start: things changed while its settings were open. ' + reason, 'warn'); return; }
     var max = Number(setup.querySelector('.search-max').value), allowed = {};
     setup.querySelectorAll('.search-kinds input[type=checkbox]:checked').forEach(function (e) { allowed[e.value] = true; });
+    modeSel = setup.querySelector('.search-mode');
     var mode = modeSel && modeSel.value === 'bic' ? 'bic' : 'bayes';
     var large = setup.querySelector('.search-large'), anySize = !!(large && large.checked);
     var nStarts = Number(setup.querySelector('.search-starts').value), seed = Number(setup.querySelector('.search-seed').value.trim()) >>> 0;
@@ -372,17 +378,20 @@ Y.modelSearch = (function () {
     catch (e) { Y.ui.toast(Y.ui.sentence(e.message), 'err'); return; }
     var settings = { method: st.method, weight: st.weight, maxIter: st.maxIter, tol: st.tol, hessian: mode === 'bayes' };
     var ranked = Y.modelRank.ranking(100), rows = ranked.rows, selected = null, stopped = false, closed = false, active = null, controller = new AbortController();
-    var activeModels = [], priorText = '';
+    var activeModels = [], priorText = '', chosen = null;
     var scanned = 0, listed = 0, fitted = 0, invalid = 0, excluded = 0, attempts = 0, rejected = 0, total = null, workers = workerCount(), label = 'Loading catalogue', dirty = true;
     var sortKey = 'score', ascending = false;
     var body = document.createElement('div');
     // [key, title, class of the column (style.css: c-num right-aligned, c-code circuit codes …)]
     var columns = [['rank', 'Rank', 'c-num'], ['cdc', 'Circuit', 'c-code'], ['equiv', 'Equivalent', 'c-eq'], ['elements', 'Elements', 'c-num'], ['parameters', 'Parameters', 'c-num'],
-                   ['prob', 'P %', 'c-num c-prob'], ['score', 'Δ ln P', 'c-num'], ['prior', 'Prior', 'c-num'], ['rms', 'RMS %', 'c-num'], ['hits', 'Same minimum', 'c-num'],
+                   ['prob', 'P %', 'c-num c-prob'], ['score', 'Δ ln P', 'c-num'], ['evidence', 'Δ ln Z', 'c-num'], ['prior', 'Prior', 'c-num'], ['rms', 'RMS %', 'c-num'], ['hits', 'Same minimum', 'c-num'],
                    ['status', 'Fit status', 'c-status'], ['notes', 'Notes', 'c-notes'], ['residuals', 'Residuals', 'c-res']];
     body.innerHTML = '<p class="search-status" role="status"></p><progress class="search-progress" aria-label="Model search progress"></progress>' +
       '<p class="search-note" role="alert"></p>' +
-      '<details class="search-how"><summary>How the ranking works, and the counts of this search</summary><p class="search-count"></p><p>' + (mode === 'bayes' ? 'Ranked by posterior probability: Laplace evidence of the fit (fit quality and an Occam factor for each parameter, against priors scaled to the measured window) × literature prior of the circuit (Prior: its weight in catalog/priors.txt). When the residuals of the best fit vary smoothly with frequency, the points count as fewer independent ones, so a slightly better fit does not outweigh the prior; if that share is low, try more elements. ' :
+      (mode === 'bayes' ? '<p class="search-prior"><label>Literature prior <select class="search-strength"><option value="full" selected>Full: the weights of catalog/priors.txt</option>' +
+        '<option value="weak">Weak: square root of the weights above 1</option><option value="none">None: evidence of the data only</option></select></label></p>' : '') +
+      '<details class="search-how"><summary>How the ranking works, and the counts of this search</summary><p class="search-count"></p><p>' + (mode === 'bayes' ? 'Ranked by posterior probability: Laplace evidence of the fit (fit quality and an Occam factor for each parameter, against priors scaled to the measured window) × literature prior of the circuit (Prior: its weight in catalog/priors.txt). All circuits are compared with the noise that the best fit of the search leaves (or with measured σ). When its residuals vary smoothly with frequency, the points count as fewer independent ones (at least 15 values), so a slightly better fit does not outweigh the prior; if that share is low, try more elements. ' +
+        'Δ ln Z is the evidence alone against the first row: above 0, the data favour that circuit and only the prior puts it lower. The list Literature prior ranks the same fits again with a weaker prior or without it: a circuit that stays first does not owe it to its popularity. ' :
         'Ranked by BIC (fit weighting, ln m per parameter and λ ln m per element); P % from BIC weights. ') +
       'P % is relative to all circuits searched (equivalent ones counted once); Δ ln P against the best. Equivalent: circuits with the same elements whose model curves differ by less than ' + (100 * Y.modelRank.EQUIV) + '% of the residuals (they cannot be told apart on these data) are one row, ranked as one model (highest prior of its forms, mean evidence); choose one in the list to apply it. ' +
       'Circuits that need a CPE with n of ' + N_MIN + ' or less are rejected: such a CPE stands for a resistor. ' +
@@ -393,10 +402,10 @@ Y.modelSearch = (function () {
       return '<th data-sort="' + c[0] + '" class="' + c[2] + '"><button type="button">' + c[1] + '</button></th>'; }).join('') + '</tr></thead><tbody></tbody></table></div>';
     body.querySelectorAll('th[data-sort]').forEach(function (th) {
       th.querySelector('button').onclick = function () {
-        var key = th.getAttribute('data-sort'); ascending = sortKey === key ? !ascending : ['score', 'prob', 'prior'].indexOf(key) < 0; sortKey = key; dirty = true; holdSelect = null; selectMouse = false; render();
+        var key = th.getAttribute('data-sort'); ascending = sortKey === key ? !ascending : ['score', 'prob', 'evidence', 'prior'].indexOf(key) < 0; sortKey = key; dirty = true; holdSelect = null; selectMouse = false; render();
       };
     });
-    var buttons, dlgEl = null, timer, holdSelect = null, selectMouse = false, focusAfter = false;
+    var buttons, dlgEl = null, timer, holdSelect = null, selectMouse = false, focusAfter = false, byUser = false;
     function selectActive(table) {
       if (!holdSelect) return false;
       if (table && table.contains && !table.contains(holdSelect)) { holdSelect = null; selectMouse = false; return false; }
@@ -419,33 +428,47 @@ Y.modelSearch = (function () {
       e.starts = item.started; e.lo = item.job0.lo; e.hi = item.job0.hi;
       if (ranked.add(e)) dirty = true;
     }
-    // ranks again when a better fit has changed the share of independent points; the chosen row stays chosen
-    function settle() {
+    // ranks again when a better fit has changed the noise or the share of independent points, or with another strength of the
+    // prior; the row chosen by the user stays chosen, the one chosen at the end of the search is the first
+    function rerank(change) {
       var was = selected;
-      if (!ranked.settle()) return;
+      if (!change()) return;
       dirty = true;
       if (!was) return;
       var cdc = was.pick || was.rep.cdc;
-      selected = rows.find(function (cl) { return cl.members.some(function (m) { return m.cdc === cdc; }); }) || null;
-      if (selected && was.pick) selected.pick = was.pick;
+      selected = byUser ? rowOf(cdc) : rows[0] || null;
+      if (selected && byUser && was.pick) selected.pick = was.pick;
     }
+    // the row of a circuit in the table as it is now: it may have been ranked again while a list in it was open
+    function rowOf(cdc) { return rows.find(function (cl) { return cl.members.some(function (m) { return m.cdc === cdc; }); }) || null; }
+    function settle(exact) { rerank(function () { return ranked.settle(exact); }); }
+    function selectFirst() { if (!selected && rows.length) { selected = rows[0]; byUser = false; } }
+    var strength = body.querySelector('.search-strength');
+    if (strength) strength.onchange = function () {
+      holdSelect = null; selectMouse = false;
+      rerank(function () { return ranked.use(strength.value); });
+      if (stopped) selectFirst();
+      render();
+    };
     // all fits of a circuit are done
     function finished(item) { fitted++; if (item.kept) retain(item); else rejected++; }
     function stop() {
       var wasStopped = stopped;
       stopped = true; controller.abort(); if (active) active.cancel();
       activeModels.forEach(retain); activeModels = [];
-      if (!wasStopped) { label = 'Stopped, results kept'; settle(); if (!selected && rows.length) selected = rows[0]; dirty = true; render(); }
+      if (!wasStopped) { label = 'Stopped, results kept'; settle(true); selectFirst(); dirty = true; render(); }
     }
     function render() {
       if (closed) return;
       if (!stopped && !holdSelect) settle();
       body.querySelector('.search-status').textContent = total === null ? label + (stopped ? '.' : ', counting eligible models…') :
-        label + ' · ' + fitted + ' of ' + total + ' models done' + (stopped || fitted >= total ? '' : ', ' + (total - fitted) + ' remaining') + '.';
+        label + ' · ' + fitted + ' of ' + total + ' models done' + (stopped || fitted >= total ? '' : ', ' + (total - fitted) + ' remaining') + '.' +
+        ({ weak: ' Ranked with the weak prior.', none: ' Ranked by the evidence only.' }[ranked.strength] || '') +
+        (stopped && selected ? selected === rows[0] ? ' The top circuit is selected.' : ' ' + (selected.pick || selected.rep.cdc) + ' is selected.' : '');
       body.querySelector('.search-count').textContent = scanned + ' models scanned · ' + (listed ? listed + ' added from catalog/priors.txt · ' : '') + fitted + ' circuits fitted · ' + attempts + ' fits completed · ' +
         invalid + ' invalid/skipped · ' + (excluded ? excluded + ' excluded (prior weight 0) · ' : '') +
         rejected + ' rejected (no converged fit, or n of a CPE at ' + N_MIN + (filters.bounds || filters.se ? ', or discarded by your filters' : '') + ') · ' + workers + ' workers' + (priorText ? ' · ' + priorText : '') +
-        (mode === 'bayes' && rows.length ? ' · independent points: ' + pct(100 * ranked.share) + ' %' : '') + '.';
+        (mode === 'bayes' && ranked.best ? ' · noise: ' + (ranked.best.noise.dof === Infinity ? 'the measured σ' : 'residuals of ' + ranked.best.cdc + ' (rms ' + ranked.best.rms.toPrecision(3) + ' %)') + ' · independent points: ' + pct(100 * ranked.share) + ' %' : '') + '.';
       var progress = body.querySelector('.search-progress');
       if (total !== null) { progress.max = Math.max(1, total); progress.value = total ? fitted : 1; }
       else if (stopped) { progress.max = 1; progress.value = 0; }           // a stopped search: no running bar
@@ -466,6 +489,7 @@ Y.modelSearch = (function () {
         th.querySelector('button').textContent = col[1] + (key === sortKey ? (ascending ? ' ↑' : ' ↓') : '');
       });
       var best = rows.length ? rows[0].lw : 0, logTotal = Y.modelRank.logTotal(rows, ranked.other);
+      function lnPrior(w) { w = w > 0 ? Y.modelRank.STRENGTHS[ranked.strength](w) : 0; return w > 0 ? Math.log(w).toFixed(2) : '−∞'; }
       displayRows(rows, sortKey, ascending).forEach(function (cl) {
         var r = cl.rep, tr = document.createElement('tr'); tr._cl = cl; tr.tabIndex = 0; tr.className = cl === selected ? 'selected' : '';
         if (cl === selected) tr.setAttribute('aria-current', 'true');      // the row chosen for Apply (aria-selected is for grids)
@@ -488,9 +512,8 @@ Y.modelSearch = (function () {
             if (ev && ev.key === 'Escape' && holdSelect === sel) { holdSelect = null; selectMouse = false; render(); }
           };
           sel.onchange = function () {
-            // the table may have been ranked again while the list was open
-            cl = rows.find(function (x) { return x.members.some(function (m) { return m.cdc === sel.value; }); }) || cl;
-            cl.pick = sel.value; selected = cl; dirty = true;
+            cl = rowOf(sel.value) || cl;
+            cl.pick = sel.value; selected = cl; byUser = true; dirty = true;
             if (selectMouse) { holdSelect = null; selectMouse = false; render(); }
             else syncSelection(table);
           };
@@ -501,12 +524,13 @@ Y.modelSearch = (function () {
         var cw = cl.weight != null ? cl.weight : r.weight, cLnZ = cl.lnZ != null ? cl.lnZ : r.lnZ, pCanon = cl.priorCanon || r.canon;
         var pProb = isFinite(cl.lw) && isFinite(logTotal) ? 100 * Math.exp(cl.lw - logTotal) : 0;
         cell(pct(pProb));
-        cell(isFinite(cl.lw) && isFinite(best) ? (cl.lw - best).toFixed(1) : '−∞', mode === 'bayes' && cLnZ != null ? 'ln evidence ' + cLnZ.toFixed(1) + ', ln prior ' + (cw > 0 ? Math.log(cw).toFixed(2) : '−∞') : '');
+        cell(isFinite(cl.lw) && isFinite(best) ? (cl.lw - best).toFixed(1) : '−∞', mode === 'bayes' && cLnZ != null ? 'ln evidence ' + cLnZ.toFixed(1) + ', ln prior ' + lnPrior(cw) : '');
+        cell(mode === 'bayes' && isFinite(cLnZ) ? (cLnZ - rows[0].lnZ).toFixed(1) : '—', mode === 'bayes' ? 'Evidence of the data alone, against the circuit ranked first' : '');
         cell(mode === 'bayes' ? weightText(cw) : '—', mode === 'bayes' ? ((Y.modelRank && metric.priors.circuits[pCanon]) ? 'Listed in catalog/priors.txt: ' + (metric.priors.circuits[pCanon].note || metric.priors.circuits[pCanon].code) : metric.priors.unlisted.length ? 'Not listed in catalog/priors.txt: weight from the number of elements and the structure' : 'Not listed: default weight') : '');
         cell(r.rms.toPrecision(4)); cell((r.hits || 0) + ' / ' + (r.starts || 0)); cell(r.result.msg); cell((r.notes || []).join('; '));
         var td = document.createElement('td'); td.className = 'c-res';
         var canvas = document.createElement('canvas'); canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'Zr and Zi relative residuals of ' + r.cdc); td.appendChild(canvas); tr.appendChild(td); plot(canvas, r.samples);
-        function choose() { selected = cl; dirty = true; holdSelect = null; selectMouse = false; render(); }
+        function choose() { selected = rowOf(r.cdc) || cl; byUser = true; dirty = true; holdSelect = null; selectMouse = false; render(); }
         tr.onclick = choose; tr.onkeydown = function (e) { if (e.target && (e.target.tagName === 'SELECT' || e.target.tag === 'select')) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } }; table.appendChild(tr);
       });
       body.querySelector('.search-results').classList.toggle('no-equiv', !rows.some(function (cl) { return cl.members.length > 1; }));
@@ -523,6 +547,8 @@ Y.modelSearch = (function () {
       { label: 'Stop', close: false, onClick: stop }, { label: 'Cancel', value: null },
       { label: 'Apply circuit', primary: true, value: 'apply', onClick: function () {
         if (rows.indexOf(selected) < 0) { note(rows.length ? 'Choose a circuit in the list first.' : stopped ? 'No circuit to apply: this search kept none.' : 'No circuit to apply yet. Wait for the first results.'); return false; }
+        // taken before the search stops: the last ranking can move the row out of the table
+        chosen = selected.members.find(function (m) { return m.cdc === (selected.pick || selected.rep.cdc); }) || selected.rep;
         stop(); } }],
       onOpen: function (b) { var dlg = dlgEl = b.closest('dialog'); dlg.classList.add('search-dialog'); buttons = dlg.querySelectorAll('.btns button'); buttons[0].focus(); render(); } });
     timer = setInterval(render, 400);
@@ -605,8 +631,8 @@ Y.modelSearch = (function () {
         }, { workerCount: workers });
         await active.promise; active = null;
         if (!stopped) {
-          stopped = true; label = !total ? 'No eligible models' : rows.length ? 'Search complete. The top circuit is selected' : 'Search complete. No circuit converged';
-          settle(); if (!selected && rows.length) selected = rows[0];
+          stopped = true; label = !total ? 'No eligible models' : rows.length ? 'Search complete' : 'Search complete. No circuit converged';
+          settle(true); selectFirst();
           focusAfter = !buttons || !dlgEl || !document.activeElement || !dlgEl.contains(document.activeElement) || document.activeElement === buttons[0];
           dirty = true; render();
         }
@@ -625,9 +651,8 @@ Y.modelSearch = (function () {
     var task = run();
     var action = await dialog; closed = true; stop(); clearInterval(timer); await task;
     try {
-      if (action === 'apply' && selected) {
-        var chosen = selected.members.find(function (m) { return m.cdc === (selected.pick || selected.rep.cdc); }) || selected.rep;
-        if (chosen && Y.state.S.datasets.indexOf(ds) >= 0) {
+      if (action === 'apply' && chosen) {
+        if (Y.state.S.datasets.indexOf(ds) >= 0) {
           var tree = Y.circuit.parse(chosen.cdc), prog = Y.circuit.compile(tree), lims = {};
           // The search fits inside the default limits of each element (Settings). The limits already set for a
           // parameter of the same name are kept when the fitted value lies inside them; otherwise the limits of the

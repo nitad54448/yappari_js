@@ -1,7 +1,10 @@
-"""Drives index.html in headless Chromium (file://). Usage: python3 tests/browser_test.py [screenshot dir]"""
+"""Drives index.html in headless Chromium (file://, the model search over http). Usage: python3 tests/browser_test.py [screenshot dir]"""
 import json, os, sys, time
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Thread
 from browser_fixtures import write_fixtures
 from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -208,6 +211,20 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     print('report html length:', pg.evaluate('Y.report.build(Y.state.selected()).length'))
     pg.click('[data-menu="data"]'); pg.wait_for_timeout(150); shot(pg, '7_menu'); pg.keyboard.press('Escape')
     pg.evaluate("Y.cmd.runCommand('help')"); pg.wait_for_timeout(150); shot(pg, '8_help'); pg.keyboard.press('Escape')
+    # Help, in the top bar before About: one click, or Tab and Enter, opens the manual in a window of its own; the arrow keys go from tab to tab and pass it
+    assert pg.eval_on_selector_all('.tabs a, .tabs button', 'es => es.map(e => e.textContent)') == ['Spectra', 'Model', 'DRT', 'Log', 'Help', 'About'] and 'Help' not in [m[0] for m in menu_state('analysis')]
+    shown = pg.evaluate('Y.app.tab()'); manuals = []
+    with pg.expect_popup() as w: pg.click('#help-link')
+    w.value.wait_for_load_state(); manuals.append(w.value.inner_text('h1')); w.value.close(); assert pg.evaluate('Y.app.tab()') == shown
+    pg.focus('.tabs [aria-selected="true"]'); pg.keyboard.press('Tab')
+    with pg.expect_popup() as w: pg.keyboard.press('Enter')
+    w.value.wait_for_load_state(); manuals.append(w.value.inner_text('h1')); w.value.close()
+    pg.evaluate("window.open = (o => function () { window.open = o; return null; })(window.open)")            # a browser that blocks the window: the link opens the manual
+    with pg.expect_popup() as w: pg.click('#help-link')
+    w.value.wait_for_load_state(); manuals.append(w.value.inner_text('h1')); w.value.close()
+    print('Help opens:', manuals); assert manuals == ['Yappari JS help'] * 3
+    pg.click('[data-tab="log"]'); pg.keyboard.press('ArrowRight'); assert pg.evaluate('[Y.app.tab(), document.activeElement.textContent]') == ['about', 'About']
+    pg.keyboard.press('ArrowLeft'); assert pg.evaluate('Y.app.tab()') == 'log'; pg.evaluate('t => Y.app.showTab(t)', shown)
     proj = pg.evaluate('Y.writers.projectJSON(Y.state.S)')
     pg.evaluate('(t) => Y.state.loadProject(JSON.parse(t))', proj)
     print('project reload:', pg.evaluate('Y.state.S.datasets.length'), pg.evaluate('Y.state.S.model.cdc'), 'stats kept:', pg.evaluate('Y.state.S.datasets.filter(d => d.stats).length'))
@@ -786,6 +803,24 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     links = pg.evaluate("[...document.querySelectorAll('a[href^=\"#\"]')].map(a => a.getAttribute('href').slice(1)).filter(h => !document.getElementById(h))"); print('manual: wider than the window %s, links to nowhere %s' % (wide, links))
     assert wide[0] <= 0 and len(wide) == 1 and not links, (wide, links)
     b.close()
+    # ---- model search with the catalogue, which needs a web server: MeOH has an inductive loop that R(RQ), the most popular circuit, misses
+    class Files(SimpleHTTPRequestHandler):
+        def log_message(self, *a): pass
+    server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Files, directory=ROOT)); Thread(target=server.serve_forever, daemon=True).start()
+    b = p.chromium.launch(); pg = b.new_page(viewport={'width': 1440, 'height': 900}); watch(pg)
+    pg.goto('http://127.0.0.1:%d/index.html' % server.server_port); pg.wait_for_timeout(300)
+    pg.evaluate("t => { Y.state.addDatasets(Y.readers.autoRead(t, 'MeOH.txt', [])); Y.state.selectIds([Y.state.S.datasets[0].id]); Y.modelSearch.open(); }", open(os.path.join(ROOT, 'files', 'MeOH.txt'), encoding='utf-8', errors='replace').read())
+    pg.select_option('.search-max', '4'); pg.select_option('.search-starts', '8'); pg.fill('.search-seed', '5'); pg.locator('dialog[open] .btns button').nth(1).click()
+    pg.wait_for_function("/^Search (complete|stopped)/.test((document.querySelector('.search-status') || {}).textContent)", timeout=120000); found = {}
+    for strength in ('full', 'weak', 'none', 'full'):
+        pg.select_option('.search-strength', strength)
+        rows = pg.evaluate("[...document.querySelectorAll('.search-results tbody tr')].map(r => [1, 6, 7].map(i => r.children[i].textContent))"); say = pg.inner_text('.search-status')
+        assert 'L' in rows[0][0] and rows[0][1:] == ['0.0', '0.0'] and say.endswith('The top circuit is selected.'), (strength, rows[:3], say)
+        assert found.setdefault(strength, rows) == rows, 'the same strength gives the same table'
+        assert (strength == 'none') == all(r[1] == r[2] for r in rows), 'without a prior ln P is ln Z, with one it is not'
+    shot(pg, 'g_search'); print('model search of MeOH, first circuit:', {k: v[0][0] for k, v in found.items()})
+    pg.click('dialog[open] button:has-text("Apply circuit")'); pg.wait_for_function('!Y.state.S.busy'); assert pg.evaluate('Y.state.S.model.cdc') == found['full'][0][0]
+    b.close(); server.shutdown()
     # worker failures, simulated: an error event on the worker that received the last job (a wrapper records it)
     b = p.chromium.launch(); pg = b.new_page(); watch(pg)
     pg.add_init_script("""(() => { const W = window.Worker; window.__lastWorker = null;

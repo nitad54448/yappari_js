@@ -155,12 +155,16 @@ small.field-err.going { visibility: hidden; }
 .brand { display: flex; align-items: baseline; gap: 10px; padding-bottom: 9px; white-space: nowrap; }
 .kana { font-family: var(--font-kana); font-size: 23px; line-height: 1; color: var(--blue); letter-spacing: 0.06em; }
 .brand .name { color: var(--ink-2); letter-spacing: 0.02em; }
-.tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
-.tabs button {
+/* the tabs, and Help among them: a link (it opens the manual) that looks like the tabs */
+.tabs, .tabs nav { display: flex; gap: 2px; }
+.tabs { overflow-x: auto; scrollbar-width: none; }
+.tabs nav { flex: none; }
+.tabs button, .tabs a {
   border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none;
-  padding: 9px 12px 10px; color: var(--ink-2); white-space: nowrap;
+  padding: 9px 12px 10px; color: var(--ink-2); white-space: nowrap; text-decoration: none;
 }
-.tabs button:hover { color: var(--ink); border-bottom-color: var(--rule); }
+.tabs button:hover, .tabs a:hover { color: var(--ink); border-bottom-color: var(--rule); }
+.tabs :focus-visible { outline-offset: -2px; }
 .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--blue); font-weight: 600; }
 
 /* ---------- main layout ---------- */
@@ -483,7 +487,7 @@ dialog.xl { width: min(1000px, 96vw); }
 
 /* ---------- navigation: workspaces on top, plot views inside EIS ---------- */
 .top { gap: 22px; }
-.tabs button { font-size: 13.5px; padding: 9px 14px 10px; letter-spacing: 0.01em; }
+.tabs button, .tabs a { font-size: 13.5px; padding: 9px 14px 10px; letter-spacing: 0.01em; }
 .settings-btn, .fit-btn {
   margin-left: auto; align-self: center; display: inline-flex; align-items: center; gap: 6px;
   border: 1px solid transparent; background: none; color: var(--ink-2); padding: 5px 9px;
@@ -670,17 +674,19 @@ dialog.search-dialog { width: min(1480px, 98vw); }
 .search-dialog .body > p { color: var(--ink-2); font-size: 12px; }
 .search-dialog .search-status { color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; }
 .search-dialog .search-count { font-variant-numeric: tabular-nums; }
+.search-dialog .search-prior { margin: 0 0 4px; }
+.search-prior label { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
 .search-progress { width: 100%; height: 8px; accent-color: var(--blue); }
 .search-scroll { max-height: 60vh; overflow: auto; border: 1px solid var(--rule); border-radius: 4px; }
 .search-results { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
 .search-results th { position: sticky; top: 0; z-index: 1; background: var(--chrome); border-bottom: 1px solid var(--rule); padding: 0; text-align: left; vertical-align: bottom; }
 .search-results th button {
-  display: block; width: 100%; border: 0; border-radius: 0; background: none; padding: 6px 8px;
+  display: block; width: 100%; border: 0; border-radius: 0; background: none; padding: 6px;
   font: inherit; font-weight: 600; color: var(--ink-2); text-align: inherit; white-space: nowrap; cursor: pointer;
 }
 .search-results th button:enabled:hover { background: var(--blue-tint); color: var(--ink); }
 .search-results th[aria-sort="ascending"] button, .search-results th[aria-sort="descending"] button { color: var(--blue); }
-.search-results td { padding: 4px 8px; border-bottom: 1px solid var(--rule-2); vertical-align: middle; text-align: left; }
+.search-results td { padding: 4px 6px; border-bottom: 1px solid var(--rule-2); vertical-align: middle; text-align: left; }
 .search-results .c-num { text-align: right; white-space: nowrap; }
 .search-results th.c-num { text-align: right; }
 .search-results td.c-code { font-family: var(--font-code); white-space: nowrap; color: var(--ink); }
@@ -693,8 +699,9 @@ dialog.search-dialog { width: min(1480px, 98vw); }
 .search-dialog .search-note { color: var(--warn); min-height: 1.2em; margin: 0 0 6px; font-size: 12px; }
 .search-results tr.selected td.c-eq { color: var(--selection-ink); }
 .search-results td.c-eq select { width: 230px; max-width: 230px; box-sizing: border-box; text-overflow: ellipsis; font-family: var(--font-code); font-size: 11.5px; padding: 2px 22px 2px 4px; }
-.search-results td.c-status { min-width: 150px; color: var(--ink-2); }
-.search-results td.c-notes { min-width: 160px; color: var(--warn); }
+.search-results td.c-status { min-width: 130px; color: var(--ink-2); }
+.search-results td.c-notes { color: var(--warn); }
+.search-results td.c-notes:not(:empty) { min-width: 130px; }  /* without notes the room goes to the residuals */
 .search-results td.c-res { padding: 2px 6px; }
 .search-results tr { cursor: pointer; }
 .search-results tbody tr:hover td { background: var(--blue-tint); }

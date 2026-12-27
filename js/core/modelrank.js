@@ -7,18 +7,29 @@
  *    P(D | M)  evidence, Laplace approximation at the fitted optimum θ* (natural coordinates: ln p for parameters that span
  *              decades, p for n, α, β):
  *                ln P(D|M) ≈ ln L(θ*) + ln π(θ*) + (k/2) ln 2π − ½ ln det(JᵀJ / s² + Σπ⁻¹)
- *              Weighted residuals as in the fit. With measured σ: ln L = −χ²/2 (s² = 1). Otherwise the common noise scale
- *              is integrated out (Jeffreys prior): ln L = −(m/2) ln χ²w, s² = χ²w / m (m = 2N; constants common to all
- *              circuits are dropped and χ²w is divided by the weighted data energy, so the result does not depend on units).
+ *              Weighted residuals as in the fit, m = 2N of them. Measured σ: ln L = −χ²w / 2, s² = 1. Otherwise the variance
+ *              of the noise is integrated out, with what the best fit of the search says about it as its prior (scaled
+ *              inverse χ²): s0² = χ²w / (m − k) of that fit, known with ν = m − k degrees of freedom (noiseOf). Then
+ *                ln L = −(ν + m)/2 · ln(s²/s0²) − m/2 · ln s0²,  s² = (ν s0² + χ²w) / (ν + m),
+ *              with s² in units of the mean weighted data energy, so the result does not depend on units (other constants are
+ *              dropped). Measured σ that are too small for the best fit (χ²w > m − k) are scaled by it in the same way.
+ *              Without a best fit (ν = 0) a circuit would take its own misfit as the noise: when the residuals are correlated
+ *              (see below) few independent values are left, and a circuit that misses the data by 20 % then loses less than
+ *              its short list of parameters gains.
  *              π: independent priors per parameter (priors.txt): log-normal for R, C, L, Q, Aw, B, τ, centred on the values
  *              the measured window can show (frequencies and |Z| of the data), k standard deviations to either end; normal
  *              for n, α, β. A parameter the data do not determine costs little and gains nothing; a sharply determined one
  *              costs ln(prior width / posterior width): the Occam factor that replaces the k ln m of BIC.
  *              Residuals that vary smoothly with frequency (a systematic misfit) are not independent, and counting each point
  *              would let any circuit that follows the misfit a little better win by hundreds of ln units, whatever its prior.
- *              So ln L and JᵀJ are multiplied by share = (1 − ρ) / (1 + ρ), the fraction of independent points of a series
- *              with the correlation ρ of neighbours. ρ is that of the residuals of the best fit of the search, and share is
- *              the same for all circuits. Random residuals: ρ ≈ 0, share ≈ 1. Y.modelRank.ranking keeps it up to date.
+ *              So m, ν and χ²w above and JᵀJ are multiplied by share = (1 − ρ) / (1 + ρ), the fraction of independent points
+ *              of a series with the correlation ρ of neighbours. ρ is that of the residuals of the best fit of the search, and
+ *              share is the same for all circuits. Random residuals: ρ ≈ 0, share ≈ 1. At least MIN_VALUES of the m values
+ *              count as independent: with fewer than there are parameters, even a bad misfit would not count (tests on spectra
+ *              of known circuits with smooth errors: 10 to 20 values do equally well, fewer and more do worse).
+ *              Y.modelRank.ranking keeps the noise and the share up to date.
+ *  Strength of the literature prior (STRENGTHS; the user can change it while the table is shown): the weights as they are,
+ *  a weak prior (square roots) or none.
  *  Equivalent circuits: the same elements and model curves that differ on the data by less than EQUIV of the residuals
  *  (Voigt and ladder forms, which give the same spectra) form one class, ranked as one model: its prior is the highest
  *  prior among its written forms and its evidence the mean over them, so a model that the catalogue writes in many ways
@@ -28,7 +39,7 @@
  */
 Y.modelRank = (function () {
   'use strict';
-  var LN2PI = Math.log(2 * Math.PI), EQUIV = 0.1, EQUIV_FLOOR = 1e-5, MAX_CLASSES = 100;
+  var LN2PI = Math.log(2 * Math.PI), EQUIV = 0.1, EQUIV_FLOOR = 1e-5, NOISE_MIN = 1e-5, MIN_VALUES = 15, MAX_CLASSES = 100;
   var FIXED = { R: 1, C: 1, L: 1, W: 1 };
 
   // ---------------------------------------------------------------- canonical code
@@ -129,6 +140,10 @@ Y.modelRank = (function () {
     return Math.min(w, priors.maxUnlisted);
   }
   function logPrior(priors, key) { var w = weightOf(priors, key); return w > 0 ? Math.log(w) : -Infinity; }
+  // strength of the prior: what counts for a weight. weak takes the square root only above 1 (one paper): the weights below
+  // are estimates for the circuits that no paper uses, thousands of them, and their square roots would add up to more than
+  // half of the whole prior (3 % as they are, 16 % with weak). none: all circuits alike, but a weight 0 still excludes.
+  var STRENGTHS = { full: function (w) { return w; }, weak: function (w) { return w > 1 ? Math.sqrt(w) : w; }, none: function (w) { return w > 0 ? 1 : 0; } };
 
   // ---------------------------------------------------------------- parameter priors
   // natural coordinate of parameter j and its prior { x, mu, sd } (ranges: Y.modelSearch.dataRanges)
@@ -157,16 +172,30 @@ Y.modelRank = (function () {
   }
 
   // ---------------------------------------------------------------- evidence
+  // what a fit with k free parameters says about the noise: s2, the variance of its weighted residuals, and dof, the degrees
+  // of freedom that tell how well it is known. Measured σ that explain the residuals are taken as exact (dof Infinity). s2 is
+  // at least that of NOISE_MIN of the data: no spectrum is measured better, and the rounding of exact data is not a misfit.
+  function noiseOf(o, k) {
+    var dof = Math.max(1, o.m - k), s2 = o.chi2 / dof;
+    if (o.sigma && s2 <= 1) return { s2: 1, dof: Infinity };
+    return { s2: o.sigma ? s2 : Math.max(s2, NOISE_MIN * NOISE_MIN * (o.energy || 1) / o.m), dof: dof };
+  }
+  // ln L of a fit and the variance s2 of the noise in it (o: chi2, m, energy, sigma, share, noise as in evidence)
+  function likelihood(o) {
+    var share = o.share > 0 ? o.share : 1, unit = o.sigma ? 1 : (o.energy || 1) / o.m, m = share * o.m;
+    var noise = o.noise || (o.sigma ? { s2: 1, dof: Infinity } : { s2: 0, dof: 0 }), nu = share * noise.dof;
+    if (nu === Infinity) return { s2: noise.s2, lnL: -share * o.chi2 / (2 * noise.s2) };
+    var s2 = Math.max((nu * noise.s2 + share * o.chi2) / (nu + m), 1e-300 * unit), s0 = nu > 0 ? noise.s2 : s2;
+    return { s2: s2, lnL: -(nu + m) / 2 * Math.log(s2 / s0) - m / 2 * Math.log(s0 / unit) };
+  }
   // o: { prog, p, jtj (nf×nf natural JᵀJ of the weighted residuals), free (optional indices in prog), chi2 (weighted), m (2N), sigma (measured σ), energy,
-  //      share (optional: fraction of independent points, default 1) }
+  //      share (optional: fraction of independent points, default 1), noise (optional: noiseOf the best fit) }
   // -> { lnZ, lnL, lnPrior, logdet } or null without a usable curvature
   function evidence(o, priors, ranges) {
     var free = o.free, k = free ? free.length : o.prog.names.length, H = o.jtj;
     if (!k || !H || H.length !== k * k || !(o.chi2 >= 0)) return null;
-    var s2 = o.sigma ? 1 : Math.max(o.chi2 / o.m, 1e-300 * (o.energy || 1));
-    var lnL = o.sigma ? -o.chi2 / 2 : -(o.m / 2) * Math.log(Math.max(o.chi2 / (o.energy || 1), 1e-300));
+    var like = likelihood(o), s2 = like.s2, lnL = like.lnL;
     var A = new Float64Array(k * k), lnPrior = 0, share = o.share > 0 ? o.share : 1, i, j;
-    lnL *= share;
     for (i = 0; i < k * k; i++) A[i] = share * H[i] / s2;
     for (j = 0; j < k; j++) {
       var pj = free ? free[j] : j;
@@ -250,50 +279,77 @@ Y.modelRank = (function () {
     for (var i = 0; i < r.length; i++) { b += r[i] * r[i]; if (i > 1) a += r[i] * r[i - 2]; }
     return b > 0 ? a / b : 0;
   }
-  function independentShare(rho) { var r = Math.min(0.98, Math.max(0, rho || 0)); return (1 - r) / (1 + r); }
+  // fraction of independent values among m (without m: no minimum)
+  function independentShare(rho, m) {
+    var r = Math.min(0.98, Math.max(0, rho || 0));
+    return Math.min(1, Math.max((1 - r) / (1 + r), m > 0 ? MIN_VALUES / m : 0));
+  }
 
-  // The table of a search: rows (classes, best first), other (log weight of what left the table), share. Entries with a
-  // function at(share) -> ln evidence are ranked with the share of the best fit so far. settle() ranks them again when a
-  // better fit has changed the share, and returns true when it did. For this the entries are kept, at most POOL of them:
-  // beyond that only those that would be among the KEEP best for one of the shares in GRID.
+  // The table of a search: rows (classes, best first), other (log weight of what left the table), best (the fit with the
+  // least noise), its share and noise, strength of the prior. Entries have a function at(share, noise) -> ln evidence, their
+  // own noise and rho, the number m of values and a weight; those without at keep their lw (BIC).
+  // settle() ranks them again when a better fit has changed the share or the noise by more than 2 %, settle(true) always (at
+  // the end of a search, so that neither the values nor the classes depend on the order of the fits), use(strength) with
+  // another strength of the prior; both return true when they did. For this the entries are kept, about POOL of them: beyond that
+  // only those that would be among the KEEP best for one of the shares in GRID and one of the STRENGTHS, or by their χ²
+  // (they gain when the noise falls). lost: for each time, the sums of the weights of the others, for each strength and
+  // share. They are kept against the evidence of the best fit of that time: this difference changes little between two shares
+  // of GRID, the values themselves by tens of ln units.
   var POOL = 3000, KEEP = 500, GRID = [1, 0.3, 0.1, 0.03];
   function ranking(max) {
-    var T = { rows: [], other: -Infinity, share: 1 }, pool = [], best = null, lost = GRID.map(function () { return -Infinity; });
+    var T = { rows: [], other: -Infinity, best: null, share: 1, noise: null, strength: 'full' }, pool = [], limit = POOL, lost = [];
     function sink(lw) { T.other = logAddExp(T.other, lw); }
-    function weigh(e, share) { return e.weight > 0 ? e.at(share) + Math.log(e.weight) : -Infinity; }
+    function logWeight(e, strength) { var w = e.weight > 0 ? STRENGTHS[strength](e.weight) : 0; return w > 0 ? Math.log(w) : -Infinity; }
     function trim() {
-      var keep = pool.map(function () { return false; });
-      var values = GRID.map(function (s) { return pool.map(function (e) { return weigh(e, s); }); });
-      values.forEach(function (v) {
-        v.map(function (_, i) { return i; }).sort(function (i, j) { return v[j] - v[i]; }).slice(0, KEEP).forEach(function (i) { keep[i] = true; });
+      var keep = pool.map(function () { return false; }), sums = [], best = T.best, noise = best.noise, gone = { best: best, noise: noise };
+      function mark(v) { v.map(function (_, i) { return i; }).sort(function (i, j) { return v[j] - v[i]; }).slice(0, KEEP).forEach(function (i) { keep[i] = true; }); }
+      GRID.forEach(function (share, g) {
+        var ref = best.at(share, noise), lnZ = pool.map(function (e) { return e.at(share, noise) - ref; });
+        Object.keys(STRENGTHS).forEach(function (s) {
+          var v = pool.map(function (e, i) { return lnZ[i] + logWeight(e, s); });
+          mark(v); sums.push([s + g, v]);
+        });
       });
-      values.forEach(function (v, g) { v.forEach(function (x, i) { if (!keep[i]) lost[g] = logAddExp(lost[g], x); }); });
+      mark(pool.map(function (e) { return -e.chi2; }));
+      sums.forEach(function (x) { gone[x[0]] = x[1].reduce(function (sum, v, i) { return keep[i] ? sum : logAddExp(sum, v); }, -Infinity); });
+      lost.push(gone);
       pool = pool.filter(function (_, i) { return keep[i]; });
+      limit = Math.max(POOL, pool.length + POOL / 4);
     }
-    function place(e) { e.lnZ = e.at(T.share); e.lw = e.weight > 0 ? e.lnZ + Math.log(e.weight) : -Infinity; }
+    function place(e) { e.lnZ = e.at(T.share, T.noise); e.lw = e.lnZ + logWeight(e, T.strength); }
+    function rank() {
+      var near = 0;
+      GRID.forEach(function (s, g) { if (Math.abs(Math.log(s / T.share)) < Math.abs(Math.log(GRID[near] / T.share))) near = g; });
+      T.rows.length = 0; T.other = -Infinity;
+      lost.forEach(function (gone) { sink(gone[T.strength + near] + gone.best.at(T.share, gone.noise)); });
+      pool.forEach(place);
+      pool.sort(function (a, b) { return b.lw - a.lw || (a.cdc < b.cdc ? -1 : a.cdc > b.cdc ? 1 : 0); });
+      pool.forEach(function (e, i) { if (i < KEEP) addEntry(T.rows, e, max, sink); else sink(e.lw); });
+      return true;
+    }
     T.add = function (e) {
       if (e.at) {
-        pool.push(e); if (pool.length > POOL) trim();
-        if (!best || e.chi2 < best.chi2) best = e;
+        if (!T.best || e.noise.s2 < T.best.noise.s2 || e.noise.s2 === T.best.noise.s2 && e.chi2 < T.best.chi2) T.best = e;
+        pool.push(e); if (pool.length > limit) trim();
         place(e);
       }
       return addEntry(T.rows, e, max, sink);
     };
-    T.settle = function () {
-      var share = best ? independentShare(best.rho) : 1;
-      if (Math.abs(Math.log(share / T.share)) < 0.02) return false;
-      T.share = share; T.rows.length = 0;
-      var near = 0;
-      GRID.forEach(function (s, g) { if (Math.abs(Math.log(s / share)) < Math.abs(Math.log(GRID[near] / share))) near = g; });
-      T.other = lost[near];
-      pool.forEach(place);
-      pool.sort(function (a, b) { return b.lw - a.lw; });
-      pool.forEach(function (e, i) { if (i < KEEP) addEntry(T.rows, e, max, sink); else sink(e.lw); });
-      return true;
+    T.settle = function (exact) {
+      if (!T.best) return false;
+      var share = independentShare(T.best.rho, T.best.m), noise = T.best.noise;
+      if (!exact && T.noise && Math.abs(Math.log(share / T.share)) < 0.02 && Math.abs(Math.log(noise.s2 / T.noise.s2)) < 0.02) return false;
+      T.share = share; T.noise = noise;
+      return rank();
+    };
+    T.use = function (strength) {
+      if (strength === T.strength || !Object.prototype.hasOwnProperty.call(STRENGTHS, strength)) return false;
+      T.strength = strength;
+      return pool.length ? rank() : false;
     };
     return T;
   }
 
-  return { canon: canon, correlation: correlation, independentShare: independentShare, ranking: ranking, elementKey: elementKey, structure: structure, parsePriors: parsePriors, builtin: builtin, weightOf: weightOf, logPrior: logPrior,
+  return { canon: canon, correlation: correlation, independentShare: independentShare, noiseOf: noiseOf, likelihood: likelihood, STRENGTHS: STRENGTHS, ranking: ranking, elementKey: elementKey, structure: structure, parsePriors: parsePriors, builtin: builtin, weightOf: weightOf, logPrior: logPrior,
            paramPrior: paramPrior, evidence: evidence, equivalent: equivalent, addEntry: addEntry, logTotal: logTotal, logAddExp: logAddExp, EQUIV: EQUIV };
 })();

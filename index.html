@@ -10,13 +10,17 @@
 <body>
 <header class="top">
   <h1 class="vh">Yappari JS</h1>
-  <nav class="tabs" role="tablist" aria-label="Views" aria-owns="tab-params">
-    <button role="tab" data-tab="eis" title="Measured and model spectra">Spectra</button>
-    <button role="tab" data-tab="model" title="Equivalent circuit">Model</button>
-    <button role="tab" data-tab="drt" title="Distribution of relaxation times">DRT</button>
-    <button role="tab" data-tab="log">Log</button>
-    <button role="tab" data-tab="about">About</button>
-  </nav>
+  <!-- Help is a link among the tabs, not a tab: it opens the manual in a window of its own. The tab list owns the tabs after it (aria-owns) -->
+  <div class="tabs">
+    <nav role="tablist" aria-label="Views" aria-owns="tab-about tab-params">
+      <button role="tab" data-tab="eis" title="Measured and model spectra">Spectra</button>
+      <button role="tab" data-tab="model" title="Equivalent circuit">Model</button>
+      <button role="tab" data-tab="drt" title="Distribution of relaxation times">DRT</button>
+      <button role="tab" data-tab="log">Log</button>
+    </nav>
+    <a id="help-link" href="help.html" target="yappari-help" title="The manual, in a window of its own">Help</a>
+    <button role="tab" id="tab-about" data-tab="about">About</button>
+  </div>
   <div class="menus" role="group" aria-label="Commands">
     <button type="button" class="menu-btn" data-menu="file" aria-haspopup="menu" aria-controls="menu-pop" aria-expanded="false">File</button>
     <button type="button" class="menu-btn" data-menu="data" aria-haspopup="menu" aria-controls="menu-pop" aria-expanded="false">Data</button>
@@ -157,10 +161,10 @@
           <tr><td>Drawing</td><td>click to select, or <kbd>←</kbd> <kbd>→</kbd> next and previous element or group, <kbd>↑</kbd> the group around it, <kbd>↓</kbd> its first part; <kbd>Delete</kbd> or <kbd>Backspace</kbd> to remove, <kbd>Ctrl</kbd>+<kbd>Z</kbd> to undo, <kbd>Esc</kbd> to deselect</td></tr>
           <tr><td>Templates</td><td><kbd>↑</kbd> <kbd>↓</kbd> choose a template, <kbd>Enter</kbd> inserts it (a mouse pick inserts at once)</td></tr>
           <tr><td>Anywhere</td><td><kbd>F9</kbd> fit selected, <kbd>Ctrl</kbd>+<kbd>S</kbd> save project (both first take the value still being typed in a field); command line at the bottom (<kbd>?</kbd> or <code>help</code> lists commands, <kbd>↑</kbd> <kbd>↓</kbd> history); drag the left edge of the side panel to resize (<kbd>←</kbd> <kbd>→</kbd> when focused, double-click to reset)</td></tr>
-          <tr><td>Menus, tabs</td><td><kbd>↑</kbd> <kbd>↓</kbd> in a menu, <kbd>←</kbd> <kbd>→</kbd> the next menu or tab (also the plot views), <kbd>Home</kbd> <kbd>End</kbd>, <kbd>Esc</kbd> closes a menu; a greyed button or menu entry says why it cannot run when it is activated</td></tr>
+          <tr><td>Menus, tabs</td><td><kbd>↑</kbd> <kbd>↓</kbd> in a menu, <kbd>←</kbd> <kbd>→</kbd> the next menu or tab (also the plot views), <kbd>Home</kbd> <kbd>End</kbd>, <kbd>Esc</kbd> closes a menu; Help, among the tabs, is a link: reach it with <kbd>Tab</kbd>, <kbd>Enter</kbd> opens the manual; a greyed button or menu entry says why it cannot run when it is activated</td></tr>
         </table>
         <h2>Citing and manual</h2>
-        <p>N. Dragoe, Materials Lab 2024, 3, 230031, <a href="https://doi.org/10.54227/mlab.20230031" target="_blank" rel="noopener">doi.org/10.54227/mlab.20230031</a>. Full manual: <a href="help.html" target="_blank" rel="noopener">help.html</a> (also Analysis, Help). Source and documentation: <a href="https://github.com/nitad54448/yappari_js" target="_blank" rel="noopener">github.com/nitad54448/yappari_js</a>.</p>
+        <p>N. Dragoe, Materials Lab 2024, 3, 230031, <a href="https://doi.org/10.54227/mlab.20230031" target="_blank" rel="noopener">doi.org/10.54227/mlab.20230031</a>. Full manual: Help, next to About at the top of the window (the file <a href="help.html" target="_blank" rel="noopener">help.html</a>). Source and documentation: <a href="https://github.com/nitad54448/yappari_js" target="_blank" rel="noopener">github.com/nitad54448/yappari_js</a>.</p>
       </article>
     </div>
   </section>

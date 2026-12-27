@@ -29,9 +29,9 @@ test('top 100 classes replace the worst and keep the best fit of a circuit',()=>
  assert(!R.addEntry(rows,e('R119',-500)));R.addEntry(rows,e('R119',1));assert.equal(rows[0].lw,1);assert.equal(rows.length,100);});
 test('availability individual exactly one dataset and idle',()=>{Y.state={S:{busy:false},selected:()=>[{}],busyText:()=>'A fit is running.'};Y.app={fitMode:()=> 'single'};assert.equal(M.why(),'');Y.app.fitMode=()=> 'global';assert(M.why());Y.app.fitMode=()=> 'single';Y.state.selected=()=>[{},{}];assert(M.why());Y.state.selected=()=>[{}];Y.state.S.busy=true;assert(M.why());});
 test('display sorting toggles without changing top-100 retention',()=>{
- const a={cdc:'Q1',score:10,lw:5,elements:1,parameters:2,rms:3,hits:1,starts:8,weight:2,notes:['at limit: Q1_n'],result:{msg:'converged'}},b={cdc:'R1',score:5,lw:2.5,elements:1,parameters:1,rms:1,hits:4,starts:4,weight:0.5,notes:[],result:{msg:'iteration limit'}};
+ const a={cdc:'Q1',score:10,lw:5,lnZ:4,elements:1,parameters:2,rms:3,hits:1,starts:8,weight:2,notes:['at limit: Q1_n'],result:{msg:'converged'}},b={cdc:'R1',score:5,lw:2.5,lnZ:3,elements:1,parameters:1,rms:1,hits:4,starts:4,weight:0.5,notes:[],result:{msg:'iteration limit'}};
  const rows=[{rep:a,members:[a],lw:5},{rep:b,members:[b,b],lw:2.5}];
- for(const key of ['rank','cdc','equiv','elements','parameters','prob','score','prior','rms','hits','status','notes','residuals']){const asc=M.displayRows(rows,key,true),desc=M.displayRows(rows,key,false);assert.equal(asc.length,2);assert.equal(desc.length,2);if(key!=='elements')assert.equal(asc[0],desc[1],key);}
+ for(const key of ['rank','cdc','equiv','elements','parameters','prob','score','evidence','prior','rms','hits','status','notes','residuals']){const asc=M.displayRows(rows,key,true),desc=M.displayRows(rows,key,false);assert.equal(asc.length,2);assert.equal(desc.length,2);if(key!=='elements')assert.equal(asc[0],desc[1],key);}
  assert.equal(rows[0].lw,5);
 });
 test('scaled residual plot includes percent and frequency labels',()=>{
@@ -140,6 +140,7 @@ async function lifecycle(action){
     assert(b.controls['.search-status'].textContent.includes('2 of 2 models done'));
     assert.equal(b.controls['.search-progress'].value,2);assert.equal(b.controls['.search-progress'].max,2);
     assert(b.controls['.search-count'].textContent.includes((action==='noSeed'?32:34)+' fits completed'),b.controls['.search-count'].textContent);
+    if(action==='applySigma')assert(b.controls['.search-count'].textContent.includes(' · noise: the measured σ · '),b.controls['.search-count'].textContent);
    }
    if(action==='reject'||action==='noSeed'){
     assert(b.controls['.search-count'].textContent.includes('2 rejected'));
@@ -196,14 +197,14 @@ async function nextGroups(){
   assert.deepEqual(sizes,good===0?[16,6]:[16,6,2],'fits per phase');
   const rows=body.controls['tbody'].children,count=body.controls['.search-count'].textContent;
   assert.equal(rows.length,good===99?0:1);assert(count.includes(good===99?'1 rejected':'0 rejected'),count);assert(count.includes('1 circuits fitted'),count);
-  if(good===0)assert.equal(rows[0].children[9].textContent,'2 / 16','same minimum: the two starts of the best group');
+  if(good===0)assert.equal(rows[0].children[10].textContent,'2 / 16','same minimum: the two starts of the best group');
  }
  console.log('PASS best groups finished first');
 }
 async function equivSelectHold(){
  const css=fs.readFileSync(path.join(__dirname,'../style.css'),'utf8');
  assert(/\.search-results\s+td\.c-eq\s+select\s*\{[^}]*\bwidth:\s*230px\b/.test(css),'equivalent select should have uniform width: 230px');
- let ds={id:'eq',fit:{},p:{}},applied=null,busy=false,calls=0,finished,finish=new Promise(r=>finished=r),body;
+ let ds={id:'eq',fit:{},p:{}},applied=null,busy=false,calls=0,finished,finish=new Promise(r=>finished=r),body,press;
  const f=Float64Array.from([1,10,100,1000,1e4]), pV=[10,100,1e-5,200,1e-4], pL=[10,9.090909090909098e-6,120.39800995024875,179.60199004975124,1.0174011583983883e-4];
  const z=Y.circuit.impedance(Y.circuit.compile(Y.circuit.parse('R(RC)(RC)')),f,Float64Array.from(pV)), eqData={f,zr:z.re,zi:z.im};
  global.fetch=async url=>({ok:true,status:200,text:async()=>/models_5_elements/.test(url)?'R(RC)(RC)\nR(C[R(RC)])\n':/models_3_elements/.test(url)?'R(RC)\n':/priors/.test(url)?'default\t1\n':''});
@@ -217,7 +218,7 @@ async function equivSelectHold(){
   }
   body.controls['.search-status']=new Node('p');body.controls['.search-progress']=new Node('progress');body.controls['.search-count']=new Node('p');body.controls['tbody']=new Node('tbody');
   body.controls['.search-note']=new Node('p');body.controls['.search-results']={classList:{toggle(){}}};
-  opts.onOpen(body);return finish;
+  press=opts.buttons[2].onClick;opts.onOpen(body);return finish;
  }};
  Y.app={fitMode:()=>'single'};
  Y.state={S:{busy:false,datasets:[ds],settings:{method:'TRDL',weight:'mod',maxIter:50,tol:1e-8}},selected:()=>[ds],fitData:()=>eqData,
@@ -268,7 +269,7 @@ async function equivSelectHold(){
   assert.equal(tr2.attrs['aria-current'],'true');
   sel2.onkeydown({key:'Escape',stopPropagation(){}});
   await new Promise(r=>setTimeout(r,20));
-  finished('apply');await pOpen;assert(applied);console.log('PASS equivSelectHold');
+  const chosen=sel2.value;press();finished('apply');await pOpen;assert.equal(applied,chosen,'the form chosen in the list is applied');console.log('PASS equivSelectHold');
  }finally{finished(null);await pOpen.catch(()=>{});}
 }
 // circuits of the prior file that the catalogue does not contain
@@ -292,20 +293,39 @@ async function equivSelectHold(){
 async function listedSearch(mode){
  const f=Float64Array.from({length:25},(_,i)=>Math.pow(10,4-6*i/24)),z=Y.circuit.impedance(Y.circuit.compile(Y.circuit.parse('RWo')),f,Float64Array.from([20,50,2]));
  const d={f,zr:z.re.map((v,k)=>v*(1+2e-3*Math.sin(7*k))),zi:z.im.map((v,k)=>v*(1+2e-3*Math.cos(5*k)))},ds={id:'l',fit:{},p:{}};
- let finished,finish=new Promise(r=>finished=r),body,applied=null,fitted=new Set();
+ // the list Literature prior ranks the same fits again; the first row stays the selected one, or the row that the user chose
+ function strengths(c){
+  const list=c['.search-strength'],status=()=>c['.search-status'].textContent,rows=()=>c.tbody.children,col=k=>rows().map(r=>r.children[k].textContent),code=()=>col(1),n=fitted.size;
+  const rank=v=>{list.value=v;list.onchange();};
+  assert(/models done\. The top circuit is selected\.$/.test(status()),status());
+  assert.equal(code()[0],'R1Wo1');assert.equal(col(6)[0],'0.0');assert.equal(col(7)[0],'0.0');
+  assert(c['.search-count'].textContent.includes('noise: residuals of '),c['.search-count'].textContent);
+  const full=rows().map(r=>[r.children[1].textContent,+r.children[6].textContent,+r.children[7].textContent,+r.children[8].textContent]);
+  for(const [cdc,dP,dZ,w] of full)assert(Math.abs(dP-dZ-Math.log(w/full[0][3]))<0.11,cdc+': the two differences differ by the prior '+[dP,dZ,w]);
+  rank('none');assert(/Ranked by the evidence only\. The top circuit is selected\.$/.test(status()),status());assert.deepEqual(col(6),col(7),'without a prior ln P is ln Z');
+  assert(rows()[0]._cl.rep.cdc===rows()[0].children[1].textContent&&rows()[0].attrs['aria-current']==='true');
+  const last=rows()[rows().length-1],other=last.children[1].textContent;last.onclick();rank('weak');
+  assert(status().endsWith('Ranked with the weak prior. '+other+' is selected.'),status());assert.equal(rows().filter(r=>r.attrs['aria-current']==='true').map(r=>r.children[1].textContent).join(),other);
+  rank('full');assert.deepEqual(rows().map(r=>[r.children[1].textContent,+r.children[6].textContent,+r.children[7].textContent,+r.children[8].textContent]),full,'back to the first ranking');
+  rows()[0].onclick();assert.equal(fitted.size,n,'nothing is fitted again');
+ }
+ let failed=null,finished,finish=new Promise(r=>finished=r),body,applied=null,fitted=new Set();
  global.fetch=async url=>({ok:true,status:200,text:async()=>/priors/.test(url)?'default\t0.5\ncircuit\tRWo\t2\ncircuit\tR(QR)\t9\ncircuit\tRWs\t0\ncircuit\tR(C[RWo])\t3\ncircuit\tRG\t2\n':/models_2/.test(url)?'RC\nRQ\nRW\n':/models_3/.test(url)?'R(RQ)\nR(RC)\n':''});
- global.document={createElement:tag=>new Node(tag)};
+ global.document={createElement:tag=>{const n=new Node(tag);if(mode==='bayes')n.controls['.search-strength']=new Node('select');return n;}};
  Y.ui={toast:(m,k)=>{if(k==='err')throw Error(m)},modal:async opts=>{
   body=opts.body;const c=body.controls;
   if(opts.title==='Search models'){Object.assign(c,{'.search-max':{value:'3'},'.search-mode':{value:mode},'.search-large':{checked:mode==='bic'},'.search-kinds input[type=checkbox]:checked':['R','C','Q','W','Wo','Ws'].map(value=>({value})),
    '.search-starts':{value:'8'},'.search-seed':{value:'3'},'.search-maxse':{value:'50'},'.search-drop-bounds':{checked:false},'.search-drop-se':{checked:false}});return true;}
-  ['.search-status','.search-progress','.search-count','tbody','.search-note'].forEach(k=>c[k]=new Node('p'));c['.search-results']={classList:{toggle(){}}};opts.onOpen(body);
-  const wait=setInterval(()=>{if(/^Search (complete|stopped)/.test(c['.search-status'].textContent)){clearInterval(wait);finished('apply');}},20);return finish;}};
+  ['.search-status','.search-progress','.search-count','tbody','.search-note'].forEach(k=>c[k]=new Node('p'));c['.search-results']={classList:{toggle(){}}};
+  Object.defineProperty(c.tbody,'textContent',{set(){this.children=[]},get(){return ''}});         // as in a page: the old rows go
+  assert.equal(body.innerHTML.includes('class="search-strength"'),mode==='bayes','the strength of the prior is for the Bayesian ranking only');
+  opts.onOpen(body);
+  const wait=setInterval(()=>{if(/^Search (complete|stopped)/.test(c['.search-status'].textContent)){clearInterval(wait);try{if(mode==='bayes')strengths(c);opts.buttons[2].onClick();finished('apply');}catch(e){finished(null);failed=e;}}},20);return finish;}};
  Y.app={fitMode:()=>'single'};
  Y.state={S:{busy:false,datasets:[ds],settings:{method:'TRDL',weight:'mod2',maxIter:300,tol:1e-10}},selected:()=>[ds],fitData:()=>d,setBusy:v=>{Y.state.S.busy=v},setModel:t=>{applied=Y.circuit.compile(t).cdc},applyResult:()=>{}};
  Y.history={take:()=>{}};Y.bus={emit:()=>{}};
  Y.pool=rounds((batch,cb)=>({promise:new Promise(r=>setTimeout(()=>{batch.forEach((j,i)=>{fitted.add(j.cdc);cb(Y.fit.run(j),i);});r([]);},0)),cancel(){}}));
- await M.open();
+ await M.open();if(failed)throw failed;
  const big=mode==='bic';
  assert.equal(applied,'R1Wo1',mode+': the listed circuit wins on its own spectrum');
  assert.equal(fitted.has('R1(C1[R2Wo1])'),big,'more elements than the maximum only when asked for');

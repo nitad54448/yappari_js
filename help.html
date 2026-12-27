@@ -97,6 +97,7 @@ td:first-child { white-space: nowrap; }
 <main>
 <h1>Yappari JS help</h1>
 <p class="sub">Yet Another Program for Analysis and Research in Impedance: one equivalent circuit fitted to one or to thousands of impedance spectra, in the browser.</p>
+<p><b>Help</b>, at the top of the program window next to About, opens this manual in a window of its own, so you can keep it beside the program.</p>
 
 <h2 id="start">Getting started</h2>
 <ol>
@@ -514,12 +515,21 @@ kHz         mOhm cm2   mOhm cm2
   <tr><td>Equivalent</td><td>the other circuits of the class: same elements, and model curves that differ on these data by less than 10 % of the residuals (Voigt and ladder forms, which give the same spectra). Choose one in the list to apply it instead. A class is ranked as one model: the highest prior among its forms, and the mean evidence of the forms.</td></tr>
   <tr><td>P %</td><td>posterior probability of the class among all classes searched</td></tr>
   <tr><td>Δ ln P</td><td>log posterior against the best class (−2.3 = ten times less probable); the tooltip gives ln evidence and ln prior</td></tr>
+  <tr><td>Δ ln Z</td><td>log evidence against the first row: what the data alone say, without the literature prior. Above 0, the data favour this circuit over the first one, and only the prior puts it lower. Click the title to sort by it.</td></tr>
   <tr><td>Prior</td><td>weight of the circuit in the prior file, about the number of papers that use it (tooltip: the sources, or that the circuit is not listed and weighted by its structure)</td></tr>
   <tr><td>RMS %</td><td>rms residual relative to |Z|</td></tr>
   <tr><td>Same minimum</td><td>starts whose short fit led to the best fit, of those run: 1 / 32 means the best fit was found once, so a better one may exist</td></tr>
   <tr><td>Notes</td><td>parameters at a limit, without a standard error, or with one above the chosen % (poorly determined)</td></tr>
   <tr><td>Residuals</td><td>Zr (solid) and Zi (dashed) residuals in % of |Z| versus log f</td></tr>
 </table>
+<p><b>Literature prior</b>, the list above the table, sets how much the popularity of a circuit counts. It ranks the same fits again at once, during the search or after it; nothing is fitted again.</p>
+<table>
+  <tr><th>Choice</th><th>Weight of a circuit in the ranking</th></tr>
+  <tr><td>Full (default)</td><td>its weight in <a href="#priors"><code>catalog/priors.txt</code></a></td></tr>
+  <tr><td>Weak</td><td>the square root of a weight above 1: 100 papers count as 10. The weights of 1 and less, those of circuits found in one paper or none, stay as they are.</td></tr>
+  <tr><td>None</td><td>the same for all circuits: only the evidence counts. Circuits of weight 0 stay excluded.</td></tr>
+</table>
+<p>A circuit that stays first with <i>Weak</i> and <i>None</i> does not owe its place to its popularity. If the first circuit changes, the data do not decide between the two: look at both, and choose on physical grounds. Do not take the first circuit of <i>None</i> as the better answer by itself: most circuits of the catalogue are odd ones that no paper uses, and without the prior some of them follow the errors of the data by chance.</p>
 <p>When the search ends (or you press Stop) the top row is selected, so <i>Apply circuit</i> works at once; <i>How the ranking works</i>, above the table, opens the explanation and the counts of the search. Select another row and <i>Apply circuit</i>, or just <i>Apply circuit</i>: the circuit becomes the current one (the limits already set for a parameter of the same name are kept when the fitted value lies inside them, otherwise the limits used by the search apply), the dataset gets the fitted values, and the step can be undone.</p>
 
 <h2 id="bayes">Bayesian ranking</h2>
@@ -528,10 +538,13 @@ kHz         mOhm cm2   mOhm cm2
 <p><b>P(M)</b>, the prior of the circuit, is its weight in <a href="#priors"><code>catalog/priors.txt</code></a>: about the number of papers that use it. A circuit found in no paper gets a small weight, which depends on its size and structure. With the shipped file <code>R(RQ)</code> weighs about 500, a circuit seen in one paper 1, and five Q in parallel less than 0.0001.</p>
 <p><b>P(D | M)</b>, the evidence, integrates the fit over the prior of the parameters. It is computed with the Laplace approximation at the fitted optimum θ* (coordinates ln p for R, C, L, Q, Aw, B, τ; p for n, α, β):</p>
 <p class="eq">ln P(D | M) ≈ ln L(θ*) + ln π(θ*) + (k/2) ln 2π − ½ ln det(JᵀJ / s² + Σ<sub>π</sub><sup>−1</sup>)</p>
-<p>With measured σ, ln L = −χ²/2. Otherwise the common noise scale is integrated out: ln L = −N ln χ²<sub>w</sub> (N frequencies, 2N values), with s² = χ²<sub>w</sub>/2N. The parameter priors π are scaled to the data: a resistance between |Z|<sub>min</sub>/30 and 10 |Z|<sub>max</sub>, a capacitance whose impedance falls in that range inside the measured frequencies, and so on, as a log-normal spanning ± 2 standard deviations over that range; n of a CPE has a normal prior around 0.85.</p>
-<p>These formulas take the residuals as independent noise. The residuals of clean data mostly vary smoothly with frequency: they are small systematic errors of the model or of the measurement, not noise. Counted point by point, they would let any circuit that follows them a little better win by hundreds of ln units, whatever its prior. So ln L and JᵀJ are multiplied by the fraction of independent points,</p>
-<p class="eq">s = (1 − ρ) / (1 + ρ)</p>
-<p>where ρ is the correlation between the residuals of neighbouring frequencies for the best fit of the search (0 if negative). The same s applies to all circuits. With random residuals s is near 1 and changes little. The counts under <i>How the ranking works</i> give it as <i>independent points</i>. A low value (below about 20 %) means that even the best circuit leaves a systematic misfit: then the literature prior counts more, several circuits get similar probabilities, and a search with more elements, or with <i>Also fit the circuits listed …</i> ticked, may find a better one. The BIC ranking does not use s.</p>
+<p>The likelihood L compares the misfit χ²<sub>w</sub> of the circuit with the noise, for the m = 2N values of N frequencies. With measured σ, ln L = −χ²<sub>w</sub>/2 and s² = 1. Otherwise the noise is taken from the best fit of the search (the one with the smallest s<sub>0</sub>² = χ²<sub>w</sub>/(m − k), with its k parameters), and all circuits are compared with it:</p>
+<p class="eq">ln L = −½ (ν + m) ln(s²/s<sub>0</sub>²) + const,  s² = (ν s<sub>0</sub>² + χ²<sub>w</sub>) / (ν + m),  ν = m − k</p>
+<p>This is the integral over all values of the noise, given what the best fit says about it and how many values say so. The counts under <i>How the ranking works</i> name this fit. A circuit is therefore judged by how far it is from the best fit found, not by its own misfit alone: otherwise a popular circuit such as <code>R(RQ)</code> could win with 10 % rms over a circuit that fits to 1 %, when few points are independent (see below). Measured σ that are too small even for the best fit are scaled by it in the same way. The parameter priors π are scaled to the data: a resistance between |Z|<sub>min</sub>/30 and 10 |Z|<sub>max</sub>, a capacitance whose impedance falls in that range inside the measured frequencies, and so on, as a log-normal spanning ± 2 standard deviations over that range; n of a CPE has a normal prior around 0.85.</p>
+<p>These formulas take the residuals as independent noise. The residuals of clean data mostly vary smoothly with frequency: they are small systematic errors of the model or of the measurement, not noise. Counted point by point, they would let any circuit that follows them a little better win by hundreds of ln units, whatever its prior. So m, ν, χ²<sub>w</sub> and JᵀJ are multiplied by the fraction of independent points,</p>
+<p class="eq">q = (1 − ρ) / (1 + ρ), but at least 15 / m</p>
+<p>where ρ is the correlation between the residuals of neighbouring frequencies for the best fit of the search (0 if negative). The same q applies to all circuits. With random residuals q is near 1 and changes little. At least 15 of the m values count as independent: with fewer values than parameters, even a bad misfit would hardly count. The counts under <i>How the ranking works</i> give it as <i>independent points</i>. A low value (below about 20 %) means that even the best circuit leaves a systematic misfit: then the literature prior decides between circuits that fit about equally well, several circuits get similar probabilities, and a search with more elements, or with <i>Also fit the circuits listed …</i> ticked, may find a better one. The BIC ranking does not use q.</p>
+<p><b>Check.</b> Spectra of 45 points were computed from 16 known circuits, with random errors of 0.2 % or 1 %, or with random errors of 0.1 % and smooth systematic errors of about 0.7 %. About 11 000 circuits (all with up to 5 elements, and the listed ones with up to 8) were fitted to each. The true circuit came first in 29 of the 32 spectra with random errors and in 12 of the 16 with systematic errors, and among the first three in all of them. With a noise of its own for each circuit and no minimum of independent values, as before version 1.81, it was first in only 2 of the 16 with systematic errors. A minimum of 10 or 20 values gives the same counts as 15.</p>
 <p>The result works as an Occam factor: a parameter sharply determined by the data costs the ratio of its prior width to its posterior width, a parameter the data do not determine costs little but gains nothing, and an element that does not improve the fit lowers the evidence. Unlike BIC, the penalty depends on how well each parameter is determined, not only on how many there are.</p>
 <div class="note">Read P % as a ranking among the circuits searched, not as an absolute probability: it depends on the catalogue (another catalogue changes the normalisation), on the priors, and on the Laplace approximation, which is rough for parameters sitting on a limit or very poorly determined. A circuit that cannot be told apart from another on the data is merged with it; choose between them on physical grounds.</div>
 
@@ -542,7 +555,7 @@ kHz         mOhm cm2   mOhm cm2
 circuit   LR(RQ)    0     weight 0 excludes a circuit
 unlisted  5         0.002 circuits of 5 elements that are not listed
 unlisted  max       0.5
-rule      L         0.35  ... times 0.35 for each inductor
+rule      L         0.36  ... times 0.36 for each inductor
 param    *         window  2
 param    Q_n       normal  0.85  0.15</code></pre>
 <table>
@@ -568,22 +581,22 @@ param    Q_n       normal  0.85  0.15</code></pre>
 <table>
   <tr><th>Feature</th><th>Factor</th><th>Applied for</th></tr>
   <tr><td><code>R</code></td><td>8.5</td><td>each resistor</td></tr>
-  <tr><td><code>L</code></td><td>0.35</td><td>each inductor</td></tr>
-  <tr><td><code>W</code></td><td>1</td><td>each W, Wo, Ws or G</td></tr>
-  <tr><td><code>no_series_R</code></td><td>0.31</td><td>a circuit without a resistor in series with the whole of it</td></tr>
+  <tr><td><code>L</code></td><td>0.36</td><td>each inductor</td></tr>
+  <tr><td><code>W</code></td><td>1.1</td><td>each W, Wo, Ws or G</td></tr>
+  <tr><td><code>no_series_R</code></td><td>0.3</td><td>a circuit without a resistor in series with the whole of it</td></tr>
   <tr><td><code>C_beside_C</code></td><td>0.47</td><td>each C or Q directly in series or in parallel with another one</td></tr>
-  <tr><td><code>L_parallel</code></td><td>0.069</td><td>each inductor that is a parallel branch of its own, except <code>(LR)</code></td></tr>
-  <tr><td><code>parallel_without_C</code></td><td>0.076</td><td>each parallel group in which no branch is a single C, Q or L</td></tr>
+  <tr><td><code>L_parallel</code></td><td>0.068</td><td>each inductor that is a parallel branch of its own, except <code>(LR)</code></td></tr>
+  <tr><td><code>parallel_without_C</code></td><td>0.077</td><td>each parallel group in which no branch is a single C, Q or L</td></tr>
 </table>
 <p>The base weights use the Good–Turing estimate: the circuits of one size that were not found have together the weight of those found in exactly one paper. If S<sub>n</sub> circuits of n elements were found once, b<sub>n</sub> = S<sub>n</sub> / Σ Π f<sub>i</sub><sup>m<sub>i</sub></sup>, with the sum over the catalogue circuits of that size that are not listed.</p>
 <table>
   <tr><th>Elements</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7 or more</th></tr>
-  <tr><td>Base weight b<sub>n</sub></td><td>0.052</td><td>0.31</td><td>0.16</td><td>0.031</td><td>0.0022</td><td>0.00015</td><td>0.0000094</td></tr>
+  <tr><td>Base weight b<sub>n</sub></td><td>0.052</td><td>0.31</td><td>0.15</td><td>0.031</td><td>0.0021</td><td>0.00014</td><td>0.0000088</td></tr>
 </table>
 <p>Two examples of circuits found in no paper:</p>
 <ul>
-  <li><code>(QQQQQ)</code>: 5 elements, no series resistor, four Q beside another one: 0.0022 × 0.31 × 0.47<sup>4</sup> = 0.00003.</li>
-  <li><code>R(RQ)(R[RC])</code>: 6 elements, four resistors, one parallel group without a single C, Q or L as a branch: 0.00015 × 8.5<sup>4</sup> × 0.076 = 0.06.</li>
+  <li><code>(QQQQQ)</code>: 5 elements, no series resistor, four Q beside another one: 0.0021 × 0.3 × 0.47<sup>4</sup> = 0.00003.</li>
+  <li><code>R(RQ)(R[RC])</code>: 6 elements, four resistors, one parallel group without a single C, Q or L as a branch: 0.00014 × 8.5<sup>4</sup> × 0.077 = 0.06.</li>
 </ul>
 <p><b>Checks.</b> For circuits left out of the fit of the factors (five parts in turn), the mean ln P is −6.7 with the factors and −9.6 with equal weights for all circuits of a size. When half of the papers that write their circuit as a code were left out, a file built from all the other sources gave the circuits of these papers a mean ln P of −4.2; the prior file of version 1.65 gave −9.5.</p>
 <p><b>Limits.</b> The counts show what authors use, not what is right for a sample. The papers read one by one are a choice, not a random sample, some fields are over-represented, and a paper can be behind both a text and a drawing count. The search uses only ratios of weights, and data of good quality easily overrule them.</p>
@@ -624,21 +637,23 @@ param    Q_n       normal  0.85  0.15</code></pre>
 
 <h2 id="limits">Sizes and limits</h2>
 <p><b>Number of files, datasets and points.</b> The program sets no maximum. Read as many files as you like, together or one after the other: their spectra all go into one list, and one project holds them all.</p>
-<p><b>Size of a project.</b> The browser sets the limit, because a project is written and read as one text. In Chrome and Edge a text ends at 512 MB (536 870 888 characters). One project can therefore hold about <b>8 million points</b>, or 5 million with standard deviations: for example 80 000 spectra of 100 points, or 75 000 with the results of a fit of 11 parameters. This is for numbers with all their digits (about 60 characters for a point, 105 with σ). With the 5 or 6 digits of usual files a point takes about half of that, so up to twice as many fit. The results of a fit add about 1 kB to a dataset. A project that would be larger is not saved, and a message says so: delete datasets that are not needed, or save them in several projects. Firefox and Safari hold longer texts; this was not tested.</p>
+<p><b>Size of a project.</b> The browser sets the limit, because a project is written and read as one text. In Chrome and Edge a text ends at 512 MB (536 870 888 characters). One project can therefore hold about <b>8 million points</b>, or 5 million with standard deviations. For spectra of 200 points with the results of a fit of 11 parameters, that is about <b>39 000 spectra</b>, or 24 000 with σ. This is for numbers with all their digits (about 60 characters for a point, 105 with σ). With the 5 or 6 digits of usual files a point takes about half of that, and about 74 000 such spectra fit. The results of a fit add about 1 kB to a dataset. A project that would be larger is not saved, and a message says so: delete datasets that are not needed, or save them in several projects. Firefox and Safari hold longer texts; this was not tested.</p>
 <table>
-  <tr><th>Spectra of 100 points</th><th>Size of the file</th><th>Save</th><th>Open</th></tr>
-  <tr><td>1000, with fit results</td><td>7 MB</td><td>0.1 s</td><td>0.1 s</td></tr>
-  <tr><td>5000, with fit results</td><td>33 MB</td><td>0.3 s</td><td>0.2 s</td></tr>
-  <tr><td>20 000, with fit results</td><td>132 MB</td><td>1 s</td><td>0.7 s</td></tr>
-  <tr><td>80 000, without fit results</td><td>460 MB</td><td>3 s</td><td>2 s</td></tr>
+  <tr><th>Spectra of 200 points, with fit results</th><th>Size of the file</th><th>Save</th><th>Open</th><th>Memory of the page</th></tr>
+  <tr><td>1000</td><td>13 MB</td><td>0.1 s</td><td>0.1 s</td><td>0.3 GB</td></tr>
+  <tr><td>5000</td><td>64 MB</td><td>0.6 s</td><td>0.4 s</td><td>0.5 GB</td></tr>
+  <tr><td>20 000</td><td>257 MB</td><td>2.6 s</td><td>1.5 s</td><td>1.3 GB</td></tr>
+  <tr><td>39 000</td><td>501 MB</td><td>4.8 s</td><td>2.6 s</td><td>2.3 GB, 3.8 GB while saving</td></tr>
+  <tr><td>39 000, numbers with 6 digits</td><td>267 MB</td><td>3.5 s</td><td>2.2 s</td><td>1.8 GB</td></tr>
 </table>
-<p class="muted">Measured in Chromium on a desktop computer (Intel Core i7-12700).</p>
+<p><b>Speed.</b> With 5000 of these spectra, all selected, every step tried (select, change the data, undo, save, open) took less than a second; with 39 000, up to 5 seconds. Fits of 11 parameters from start values near the solution took 0.3 s for 1000 spectra and 2.6 s for 10 000; a global fit of 1000 spectra with 5 shared and 6 local parameters took 1.6 s. Poor start values take longer.</p>
+<p class="muted">Measured in Chromium on a desktop computer (Intel Core i7-12700, 12 workers).</p>
 <p><b>Other limits.</b></p>
 <table>
   <tr><th>What</th><th>Limit</th></tr>
   <tr><td>One data file</td><td>512 MB in Chrome and Edge, as for a project. A larger file is refused with a message.</td></tr>
   <tr><td>One file of <i>Save data</i> or <i>Save DRT</i></td><td>512 MB in Chrome and Edge as well. A message says when it would be larger: save fewer datasets or columns at a time.</td></tr>
-  <tr><td>Undo</td><td>200 restore points and 256 MB for all of them; the oldest go first. When the datasets alone take more (about 10 million points, or 6.5 million with σ), no restore point is kept: the Log says so, and Undo does nothing.</td></tr>
+  <tr><td>Undo</td><td>200 restore points and 256 MB for all of them; the oldest go first. With 1000 spectra of 200 points these are about 40 steps that change all the data, or 200 that change parameters; with 5000 spectra, 8 or 40. When the datasets alone take more (about 43 000 spectra of 200 points, or 28 000 with σ), no restore point is kept: the Log says so, and Undo does nothing.</td></tr>
   <tr><td>Log</td><td>the newest 500 lines are shown, the newest 5000 are kept for the project</td></tr>
   <tr><td>Datasets drawn together</td><td>60 (<i>Datasets drawn at most</i>, in Settings), and 24 names in a legend. Of a larger selection, an even choice is drawn; commands and fits act on all of it. The DRT tab draws up to 12 distributions.</td></tr>
   <tr><td>Points per spectrum</td><td>no limit for data that are read; Simulate and Spline make at most 100 000 points</td></tr>
@@ -688,7 +703,7 @@ param    Q_n       normal  0.85  0.15</code></pre>
   <tr><td>Templates list</td><td><kbd>↑</kbd> <kbd>↓</kbd> choose a template, <kbd>Enter</kbd> inserts it (a mouse pick inserts at once)</td></tr>
   <tr><td>Anywhere</td><td><kbd>F9</kbd> fit the selected datasets, <kbd>Ctrl</kbd>+<kbd>S</kbd> save the project; both first take the value that is still being typed in a field</td></tr>
   <tr><td>Side panel</td><td>drag its left edge to resize (<kbd>←</kbd> <kbd>→</kbd> when it has the focus), double-click to reset</td></tr>
-  <tr><td>Menus, tabs</td><td><kbd>↑</kbd> <kbd>↓</kbd> in a menu, <kbd>←</kbd> <kbd>→</kbd> the next menu or tab (also the plot views), <kbd>Home</kbd> <kbd>End</kbd>, <kbd>Esc</kbd> closes a menu. A greyed button or menu entry says why it cannot run when it is activated</td></tr>
+  <tr><td>Menus, tabs</td><td><kbd>↑</kbd> <kbd>↓</kbd> in a menu, <kbd>←</kbd> <kbd>→</kbd> the next menu or tab (also the plot views), <kbd>Home</kbd> <kbd>End</kbd>, <kbd>Esc</kbd> closes a menu. Help, among the tabs, is a link: reach it with <kbd>Tab</kbd>, <kbd>Enter</kbd> opens the manual. A greyed button or menu entry says why it cannot run when it is activated</td></tr>
 </table>
 
 <h2 id="settings">Settings</h2>
