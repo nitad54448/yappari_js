@@ -258,8 +258,8 @@ kHz         mOhm cm2   mOhm cm2
   <tr><td>MFLI CSV (LabOne)</td><td>Hz and Ω, fixed by the format; radians for the phase, unless a unit stands behind its name (<code>phasez (deg)</code>)</td></tr>
   <tr><td>VersaStudio .par</td><td>Hz and Ω, fixed by the format; for Z = E/I, V and A unless the headings say mV or mA</td></tr>
   <tr><td>Custom format, layout <i>Custom table</i></td><td>the definition decides (Hz, Ω and degrees when it says nothing). If the headings of the file, or the text above the numbers, say otherwise, a message says so.</td></tr>
-  <tr><td>Files of <i>Save data</i> and <i>Save DRT</i></td><td>headings, which always name the unit: <code>Zr/Ohm</code>, <code>Zr/Ohm.cm2</code> or <code>Zr/Ohm.cm</code>. <i>Auto</i>, <i>3 columns</i>, <i>Table with column headers</i> and <i>ZView</i> all read them.</td></tr>
-    <tr><td>Project</td><td>Hz and Ω. How projects of earlier versions are read: <a href="#project">What a project holds</a>.</td></tr>
+  <tr><td>Files of <i>Save data</i> and <i>Save DRT</i></td><td>headings, always in Ω: <code>Zr/Ohm</code>. <i>Auto</i>, <i>3 columns</i>, <i>Table with column headers</i> and <i>ZView</i> all read them.</td></tr>
+  <tr><td>Project</td><td>Hz and Ω, always (<a href="#project">What a project holds</a>)</td></tr>
 </table>
 
 <h3 id="unit-convert">Files in Ω·cm² or Ω·cm</h3>
@@ -271,7 +271,6 @@ kHz         mOhm cm2   mOhm cm2
 </table>
 <ul>
   <li>Enter the values by which the measuring program multiplied Z; the result is then what it measured. If you do not know them and want to keep the numbers of the file, enter 1: every result in Ω is then the one in Ω·cm² or Ω·cm.</li>
-  <li>Files of <i>Save data</i> of version 1.78 can name the area and the thickness (<code>#normalization</code> line). They stand in the dialog already. When they differ from file to file, choose <i>Those in the file</i> or <i>The same for all</i>.</li>
   <li><i>Cancel</i> leaves out the datasets in this unit and reads the others. A message names those left out.</li>
   <li>The area, the thickness and the unit in the file are kept with the dataset. A wrong area can be corrected later, without reading the file again (below).</li>
 </ul>
@@ -283,8 +282,9 @@ kHz         mOhm cm2   mOhm cm2
   <tr><td>Unit of the values read</td><td>the unit in which the numbers stand in the file. The choice always refers to the numbers of the file, so it can be changed again: kΩ and later Ω gives the numbers of the file. For a unit that is not in the list, choose the same one without its prefix, and a correction factor (nΩ: Ω and the factor 1e-9).</td></tr>
   <tr><td>Electrode area A</td><td>in cm²; shown for the units with an area or a length. Z in Ω is Z in Ω·cm² / A.</td></tr>
   <tr><td>Thickness L</td><td>in cm; shown for the units with a length. Z in Ω is Z in Ω·cm × L / A.</td></tr>
-  <tr><td>Correction factor k</td><td>Z in Ω is multiplied by k. 1 is no correction. When the selected datasets have different factors, each keeps its own unless you choose <i>The same for all</i>.</td></tr>
+  <tr><td>Correction factor k</td><td>Z in Ω is multiplied by k. 1 is no correction.</td></tr>
 </table>
+<p>When the selected datasets have different areas, thicknesses or factors, each keeps its own unless you choose <i>The same for all</i>. So a wrong unit can be corrected for all of them at once.</p>
 <ul>
   <li>The file names no unit and its values are in mΩ: choose mΩ.</li>
   <li>The values were already multiplied by the area, 0.5 cm², but the headings say Ohm: choose Ω·cm² and enter 0.5.</li>
@@ -293,7 +293,7 @@ kHz         mOhm cm2   mOhm cm2
 <p><b>What changes with Z:</b></p>
 <ul>
   <li><b>Standard deviations and parameters</b> are converted, so the model still goes through the points: R, L and Aw are multiplied by the same factor as Z, C and Q are divided by it, and n, τ, B, α and β stay.</li>
-  <li><b>χ²</b> is converted too. The results of a fit are cleared only when Zr and Zi change by two different factors.</li>
+  <li><b>χ²</b> is converted too. The results of a fit are cleared when Zr and Zi change by two different factors, and, after a global fit, when not all of its datasets are corrected by the same factor: the shared parameters are then no longer the same in all of them. The results of its datasets outside the selection go as well, and the message says how many.</li>
   <li><b>The DRT</b> is computed again.</li>
   <li><b>The limits stay</b>: a limit of 50 Ω is 50 Ω. A message says when parameters are now outside their limits.</li>
   <li><b>The plots</b> take new limits when the values change.</li>
@@ -305,7 +305,7 @@ kHz         mOhm cm2   mOhm cm2
 <table>
   <tr><th>File</th><th>Where the unit is</th></tr>
   <tr><td>Save data</td><td>in every heading (<code>freq/Hz</code>, <code>Zr/Ohm</code>, <code>Zi/Ohm</code>, <code>sigma_Zr/Ohm</code>, <code>Zr_calc/Ohm</code> …). A dataset with a correction factor also has the line <code>#normalization factor k=2.00000000E+0</code>; its values are already multiplied by this factor.</td></tr>
-  <tr><td>Save parameters</td><td>in the headings (<code>R1/Ohm</code>, <code>C1/F</code>). The line of the circuit says which unit χ² has.</td></tr>
+  <tr><td>Save parameters</td><td>in the headings (<code>R1/Ohm</code>, <code>C1/F</code>). The line of the circuit says which unit χ² has. When a dataset has a correction factor, a column <code>correction_factor</code> gives it for each dataset; the values include it.</td></tr>
   <tr><td>Save DRT</td><td>in every heading. The distribution <code>g(tau)</code> has no unit: its area over ln τ is 1, and R<sub>pol</sub> is its scale. <code>misfit_rms</code> is relative to |Z| (0.01 is 1 %).</td></tr>
   <tr><td>Report</td><td>next to every value; under the name of each dataset, how its values became Ω</td></tr>
   <tr><td>Project</td><td>in <code>units</code>: <code>f</code> (Hz), <code>Z</code> (Ohm) and each parameter; in <code>read</code> of each dataset, the unit in the file, the factors to Ω, and the area, the thickness and the correction factor</td></tr>
@@ -347,7 +347,7 @@ kHz         mOhm cm2   mOhm cm2
   <tr><td>The phase has no unit and never exceeds …: it was read in degrees but may be in radians.</td><td rowspan="2">Write rad or deg in the heading of the phase and read the file again.</td></tr>
   <tr><td>The phase was read in radians but reaches …, so it may be in degrees.</td></tr>
   <tr><td>The line … under the headings seems to give units, but Yappari JS cannot read one for each column, so it was not used.</td><td>Complete or correct the line in the file (a dash for a column without a unit) and read the file again, or set the unit.</td></tr>
-  <tr><td>The line … was not used: ….</td><td>The <code>#normalization</code> line of a dataset in a <i>Save data</i> file was changed, or written by version 1.77 or earlier. The message names the dataset. Set the unit, with the area, the thickness or the factor that the line names.</td></tr>
+  <tr><td>The line … was not used: ….</td><td>The <code>#normalization</code> line of a dataset in a <i>Save data</i> file does not give a correction factor, or the headings name no unit: the line was changed, or an earlier version of the program wrote it. The message names the dataset. If the line names an area or a factor, enter it in <i>Correct unit of Z</i>.</td></tr>
   <tr><td>The numbers above the first line "#dataset" were left out: no headings above them name f, Zr and Zi.</td><td>Something was added at the top of a <i>Save data</i> file. Nothing to do if it is not a spectrum.</td></tr>
   <tr><td>The file gives … in …, but the definition says …, which was used.</td><td>Correct the unit in the definition (Custom format), or ignore it if the heading is wrong.</td></tr>
   <tr><td>The column of Zi is headed …, but the definition reads it as …. Check the sign.</td><td>A capacitive arc must point upwards in the Nyquist plot. If not, change <i>Imaginary column contains −Zi</i>.</td></tr>
@@ -378,17 +378,13 @@ kHz         mOhm cm2   mOhm cm2
   <tr><td>The headings … name an admittance, and Yappari JS reads impedances.</td><td rowspan="3">The file was not read. Convert the column (Z = 1/Y; f instead of log f, 1/f or √f) and read it again.</td></tr>
   <tr><td>The heading … names a logarithm, and Yappari JS reads frequencies.</td></tr>
   <tr><td>The heading … does not name the frequency itself, and Yappari JS reads frequencies.</td></tr>
-  <tr><td>The headings of the dataset … do not name the unit of Z (Zr/Ohm, Zr/Ohm.cm2 or Zr/Ohm.cm).</td><td>The file was not read: a <i>Save data</i> file of version 1.77 or earlier, or one whose headings were changed. Read it with File, <i>Table with column headers</i>, then set the unit where it is not Ω.</td></tr>
+  <tr><td>The headings of the dataset … do not give Z in Ohm (Zr/Ohm).</td><td>The file was not read: a <i>Save data</i> file whose headings were changed, or one written by an earlier version of the program. Read it with File, <i>Table with column headers</i>.</td></tr>
   <tr><td>The columns are headed …, and no f, Zr and Zi (or |Z| and phase) were found among them.</td><td>The file was not read. If its first three columns are f, Zr and Zi, use File, <i>3 columns</i>. Otherwise write these names in the headings, or choose the columns by their number with <i>Custom format, xml</i>.</td></tr>
-  <tr><td>… were not read, as Z is in … and no electrode area was given to convert it to Ω.</td><td>You chose <i>Cancel</i> in the dialog <i>Convert Z to Ω</i>, or entered an area or a thickness that cannot be used. Read these files again and enter it (<a href="#unit-convert">how</a>).</td></tr>
-  <tr><td>The project was not opened: … were not converted, as Z is in … and no electrode area was given to convert it to Ω.</td><td>The same for a project of version 1.78 with datasets in Ω·cm² or Ω·cm. Nothing in memory has changed. Open the project again and enter the area.</td></tr>
-  <tr><td>The factor, the area and the thickness must be positive.</td><td>Said by <i>Correct unit of Z</i>. Enter numbers above 0.</td></tr>
-  <tr><td>These numbers would multiply Z by …, so nothing was changed.</td><td>The area, the thickness or the factor is far beyond any real one. Check the exponent: 1e-3 is 0.001.</td></tr>
+  <tr><td>… were not read, as Z is in … and no electrode area was given to convert it to Ω.</td><td>You chose <i>Cancel</i> in the dialog <i>Convert Z to Ω</i>. Read these files again and enter it (<a href="#unit-convert">how</a>).</td></tr>
+  <tr><td>Z would be multiplied by …. Check the exponents of the numbers.</td><td>Said in the dialogs <i>Convert Z to Ω</i> and <i>Correct unit of Z</i>, under a number: the area, the thickness or the factor is far beyond any real one. 1e-3 is 0.001.</td></tr>
+  <tr><td>The global fit results of … were cleared, as not all datasets of the fit were corrected by the same factor.</td><td>Said by <i>Correct unit of Z</i>: the parameters that a global fit shares are then no longer the same in all its datasets, also in those that were not selected. Run the global fit again.</td></tr>
   <tr><td>Parameters of … are now outside their limits: adjust the limits in Settings, or a fit with limits starts those parameters from the limit.</td><td>Said by <i>Correct unit of Z</i>: the parameters followed Z, and the limits, common to all datasets, stayed. Change the limits in Settings, <i>Parameter limits for the current circuit</i>.</td></tr>
-  <tr><td>The project was saved by an older version of the program and names no units, so its Z was taken as Ω.</td><td>A project of version 1.77 or earlier. Nothing to do if its values are in Ω. Otherwise set the unit.</td></tr>
-  <tr><td>The project had … normalized to Ω·cm² or Ω·cm: …. Z and the parameters were converted back to Ω.</td><td>A project of version 1.78 or earlier, which could show Z in these units. The area was in the project, so the values are those measured. For results per area, see <a href="#unit-where">Results per area</a>.</td></tr>
-  <tr><td>The limits of … in the project were set for Z in another unit than Ω, so the default limits are used.</td><td>The limits of version 1.78 or earlier could be numbers in Ω·cm² or Ω·cm. Set your own limits again in Settings.</td></tr>
-  <tr><td>The parameter limits that this browser kept were set with an earlier version of the program, for a unit of Z that could be another one than Ω, so the default limits are used.</td><td>Said once, at the first start after version 1.78 or earlier. Set your own limits again in Settings.</td></tr>
+  <tr><td>It has the project version …, and this program reads version 3 only.</td><td>The project was saved by version 1.78 or earlier of the program, in which Z could have another unit, or by a later one. Nothing of it was opened. The message says how to go on (<a href="#project">What a project holds</a>).</td></tr>
   <tr><td>Invalid project: the unit of Z (units.Z) is not Ohm.</td><td>The project file was changed or damaged after it was saved, and nothing of it was opened. Use another copy of the file.</td></tr>
 </table>
 <div class="note warn"><b>What no message can tell you.</b> A label can be wrong without any sign of it in the file: values already multiplied by the electrode area under headings in Ohm, or values in kΩ in a file without units. Compare |Z| with what you expect from the cell, and find out whether the measuring program normalised the data.</div>
@@ -607,12 +603,12 @@ param    Q_n       normal  0.85  0.15</code></pre>
 <table>
   <tr><th>Entry</th><th>Writes</th></tr>
   <tr><td>Save project</td><td>a <code>.json</code> file with all datasets, the circuit, the limits, the settings and the Log (<a href="#project">list</a>); File, <i>Open project</i> or a drop reads it back</td></tr>
-  <tr><td>Save parameters of selected</td><td>a tab-separated table: one line per dataset with R^2, χ²<sub>w</sub>, χ²<sub>red</sub>, then each parameter, with its unit in the heading, and its SE % (<i>at limit</i>, <i>fixed</i> or NaN when none)</td></tr>
+  <tr><td>Save parameters of selected</td><td>a tab-separated table: one line per dataset with the correction factor (only when one has it), R^2, χ²<sub>w</sub>, χ²<sub>red</sub>, then each parameter, with its unit in the heading, and its SE % (<i>at limit</i>, <i>fixed</i> or NaN when none)</td></tr>
   <tr><td>Save data of selected</td><td>one block per dataset: measured and/or model Zr, Zi, σ, the mask (when a point is masked; σ and the mask stand in all blocks as soon as one of the datasets has them), and optionally the contribution of each part of the series chain and the DRT, with the unit in every heading; <i>Auto</i> or <i>Table with column headers</i> reads it back</td></tr>
   <tr><td>Save the DRT of selected datasets</td><td>a table of R<sub>∞</sub>, R<sub>pol</sub> and the peaks, one line per dataset, then for each dataset the distribution g(τ), the measured and the rebuilt spectrum, and the peaks, with their units</td></tr>
   <tr><td>Report of selected datasets</td><td>an HTML report with the circuit drawing, settings, statistics, how the values of the file became Ω, parameters with units and standard errors, and six plots per dataset (opened in a new tab up to 30 datasets, saved as a file above)</td></tr>
 </table>
-<p>Settings, <i>Save settings</i> / <i>Load settings</i> keep the fit, data and plot settings and the start values and limits of new elements in a file. A setting that the program does not know, or whose value is not valid, is not used, and a message names it. The units in all these files are described under <a href="#unit-written">Units in the files that Yappari JS writes</a>.</p>
+<p>Settings, <i>Save settings</i> / <i>Load settings</i> keep the fit, data and plot settings and the start values and limits of new elements in a file. A setting that the program does not know, or whose value is not valid, is not used, and a message names it. A file of settings saved by version 1.79 or earlier is refused: enter its values in Settings and save them again. The units in all these files are described under <a href="#unit-written">Units in the files that Yappari JS writes</a>.</p>
 
 <h3 id="project">What a project holds</h3>
 <p>A project is one <code>.json</code> file with everything needed to go on, on any computer: the numbers themselves, not links to the data files. All digits are kept.</p>
@@ -624,13 +620,7 @@ param    Q_n       normal  0.85  0.15</code></pre>
 </ul>
 <p>Not in the project: zooms, DRT results (they are computed again) and restore points. Opening a project replaces the datasets, the circuit, the settings, the mode and the start values; Data, <i>Undo</i> brings them back.</p>
 <p>A project in which a part is missing or damaged is refused, and the message names that part; the datasets and the circuit in memory stay as they are. The settings are the exception: one that the program does not know, or whose value is not valid, is not used, and the Log names it. Only these parts may be missing: the frequency labels, the colours, the selection, the dataset shown, the mode, the Log, and the values of elements removed from the circuit.</p>
-<p><b>Projects of earlier versions</b> are opened, too, and become projects of this version when you save them:</p>
-<ul>
-  <li>Version 1.77 or earlier: they name no units, so Z is taken as Ω. The Log says so; if it is in another unit, set it (<a href="#unit-set">how</a>).</li>
-  <li>Datasets normalised with <i>Normalize</i> to Ω·cm² or Ω·cm are converted back to Ω, with their parameters, with the area and the thickness in the project. A correction factor stays.</li>
-  <li>Version 1.78, datasets that were read in Ω·cm² or Ω·cm: a dialog asks for the area, and the thickness, as when reading a file. <i>Cancel</i> does not open the project.</li>
-  <li>Limits that were set for Z in another unit than Ω are replaced by the default ones, and the Log names the parameters.</li>
-</ul>
+<p>A project saved by version 1.78 or earlier of the program, or by a later one with another project format, is refused as well. Open it in the version that saved it, save its data there with Data, <i>Save data of selected</i>, and read that file here. When its headings give Z in <code>Ohm.cm2</code> or <code>Ohm.cm</code>, read it with File, <i>Table with column headers</i>, which asks for the electrode area. The circuit can be copied as its code, from the Model tab.</p>
 
 <h2 id="limits">Sizes and limits</h2>
 <p><b>Number of files, datasets and points.</b> The program sets no maximum. Read as many files as you like, together or one after the other: their spectra all go into one list, and one project holds them all.</p>

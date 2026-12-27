@@ -308,8 +308,8 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     assert shown == ['', 'A,L', '', 'A'] and ratios == [6, 6, 0.166667, 1, 1], (shown, ratios)
     units = pg.evaluate("[Y.plots._plots.nyq.o.xlabel || Y.plots._plots.nyq.o.xname, ...['R2', 'Q1'].map(n => document.querySelector('#param-list .prow[data-name=\"' + n + '\"] .pu').textContent), document.querySelector('.ds.on .du').textContent, Y.state.first().stats ? 'stats kept' : 'stats lost']")
     print('  units:', units); assert 'Ω' in units[0] and units[1:] == ['Ω', 'F·s^(n−1)', '×3', 'stats kept'], units
-    rt = pg.evaluate("(() => { const t = Y.writers.dataText([Y.state.first()], { sep: 'tab' }, () => null); const r = Y.readers.headerTable(t, 'x.txt')[0]; return [t.split('\\n')[1], r.unit, r.norm]; })()")
-    print('  saved and read back:', rt); assert rt == ['#normalization factor k=3.00000000E+0', 'Ω', {'type': 'factor', 'k': 3}], rt
+    rt = pg.evaluate("(() => { const t = Y.writers.dataText([Y.state.first()], { sep: 'tab' }, () => null); const r = Y.readers.headerTable(t, 'x.txt')[0]; return [t.split('\\n')[1], r.unit, r.factor]; })()")
+    print('  saved and read back:', rt); assert rt == ['#normalization factor k=3.00000000E+0', 'Ω', 3], rt
     shot(pg, 'e_unit')
     pg.click('[data-menu="data"]'); pg.click('#menu-pop >> text=Correct unit of Z'); pg.wait_for_timeout(200)
     pg.select_option('[data-key="unit"]', 'Ohm'); pg.fill('[data-key="k"]', '1'); pg.click('dialog button:has-text("Apply")'); pg.wait_for_timeout(300)
@@ -643,6 +643,11 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     # values in Ω·cm²: the area is asked; an empty field is refused in place
     pg.evaluate(files, [['area.csv', 'freq/Hz,Zr/mOhm.cm2,Zi/mOhm.cm2\n' + points]]); pg.wait_for_selector('#dlg[open] .primary'); pg.click('#dlg .primary')
     assert pg.inner_text('#dlg .field-err') == 'Enter a number.' and pg.evaluate('document.activeElement.dataset.key') == 'A', pg.inner_text('#dlg')
+    # numbers far beyond any real ones are refused there, too, and the line goes with the next answer that is refused for another reason
+    for v, why in (('1e200', 'Z would be multiplied by 1.0e-200. Check the exponents of the numbers.'), ('-1', 'Enter a positive number.'), ('1e-99', 'Z would be multiplied by 1.0e+99. Check the exponents of the numbers.')):
+        pg.fill('#dlg [data-key="A"]', v); pg.click('#dlg .primary'); pg.wait_for_function("!document.querySelector('.field-err.coming, .field-err.going')")
+        assert pg.locator('#dlg .field-err').all_inner_texts() == [why] and pg.evaluate('[document.activeElement.dataset.key, document.activeElement.getAttribute("aria-invalid")]') == ['A', 'true'], pg.inner_text('#dlg')
+    shot(pg, 'units_convert_refused'); pg.fill('#dlg [data-key="A"]', '')
     convert(['Z of area_0 is in mΩ·cm², and the program works in Ω. Give the electrode area. Cancel leaves out what is in this unit.', 'A='], 'Convert', {'Electrode area A': '2'}); r = said(1)
     assert r == ['ok: Read 1 dataset (3 points) from 1 file: area_0. Z in Ω (mΩ·cm² in the file, with A = 2 cm²). Format: table with column headers.'] and status(pg) == r[0][4:], (r, status(pg))
     # Cancel leaves out the file in Ω·cm, and the one in Ω dropped with it is read
@@ -670,8 +675,8 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     pg.evaluate("Y.state.setModel(Y.circuit.parse('R(RC)')); Y.state.selectIds([Y.state.S.datasets[2].id]); Y.state.setParam('R1', 7)")
     # the unit of the values read, corrected, and corrected again: it always refers to the numbers of the file, Z stays in Ω, and the parameters follow
     seen = []; area = {'Electrode area A': '2'}
-    for unit, fields in (('kΩ', {}), ('mΩ·cm²', area), ('Ω·cm', {'Electrode area A': '2', 'Thickness L': '0.1'}), ('Ω', {'Correction factor k': '1.5'}), ('Ω', {'Correction factor k': '1'})):
-        unit_dialog(unit, fields); seen.append(first()[0][1:] + [pg.evaluate("+Y.state.first().p.R1.toPrecision(6)")])
+    for unit, sizes in (('kΩ', {}), ('mΩ·cm²', area), ('Ω·cm', {'Electrode area A': '2', 'Thickness L': '0.1'}), ('Ω', {'Correction factor k': '1.5'}), ('Ω', {'Correction factor k': '1'})):
+        unit_dialog(unit, sizes); seen.append(first()[0][1:] + [pg.evaluate("+Y.state.first().p.R1.toPrecision(6)")])
     print('unit set by hand:', seen); by_hand = 'Z in Ω; unit set by hand, the values read are in '
     assert seen == [[10000, by_hand + 'kΩ', 7000], [0.005, by_hand + 'mΩ·cm², converted with A = 2 cm²', 0.0035], [0.5, by_hand + 'Ω·cm, converted with A = 2 cm² and L = 0.1 cm', 0.35],
                     [15, by_hand + 'Ω; multiplied by the correction factor 1.5', 10.5], [10, by_hand + 'Ω', 7]], seen
@@ -685,24 +690,40 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     text = Path(d.value.path()).read_text(encoding='utf-8'); heads = [l for l in text.splitlines() if l.startswith('freq')]; print('headings saved:', [h[:44] for h in heads])
     assert len(heads) == 3 and all('Zr/Ohm\t' in h and 'Zi/Ohm\t' in h for h in heads) and text.count('#normalization') == 1 and '#normalization factor k=2' in text, heads
     was = sets('all'); drop('saved.txt', text); back = sets('all'); assert len(back) == 6 and [x[:2] for x in back[:3]] == [x[:2] for x in was] and back[0][2] == 'Z in Ω; as named in the file; multiplied by the correction factor 2', (was, back)
-    # a file that Save data of version 1.78 wrote in Ω·cm²: the area it names is in the field, and Enter takes it
-    pg.evaluate("Y.state.clearAll()"); pg.evaluate(files, [['old.txt', '#dataset cell\n#normalization area A/cm2=2.5\nfreq/Hz\tZr/Ohm.cm2\tZi/Ohm.cm2\n' + points.replace(',', '\t')]])
-    convert(['Z of cell is in Ω·cm², and the program works in Ω. Give the electrode area, or keep the one of the file. Cancel leaves out what is in this unit.', 'A=2.5'], 'Convert'); assert sets('all') == [['cell', 4, 'Z in Ω; converted from Ω·cm² with A = 2.5 cm²']], sets('all')
+    # Enter in the field of the question converts, too
+    pg.evaluate("Y.state.clearAll()"); pg.evaluate(files, [['cell.csv', 'freq/Hz,Zr/Ohm.cm2,Zi/Ohm.cm2\n' + points]]); pg.wait_for_selector('#dlg[open] .primary')
+    pg.keyboard.type('2.5'); pg.keyboard.press('Enter'); done(); assert sets('all') == [['cell_0', 4, 'Z in Ω; converted from Ω·cm² with A = 2.5 cm²']], sets('all')
+    # two readings with a question each, and a project behind them: the dialogs come one after the other, and none is lost; a dialog that the browser closes itself counts as cancelled
+    pg.evaluate("Y.state.clearAll()"); pg.evaluate("""l => { window.reading = Promise.all(l.map(([n, t]) => Y.cmd.readFiles([new File([t], n)], 'auto'))); }""",
+        [['one.csv', 'freq/Hz,Zr/Ohm.cm2,Zi/Ohm.cm2\n' + points], ['two.csv', 'freq/Hz,Zr/Ohm.cm,Zi/Ohm.cm\n' + points], ['three.csv', 'freq/Hz,Zr/Ohm.cm2,Zi/Ohm.cm2\n' + points], ['four.csv', 'freq/Hz,Zr/kOhm.cm2,Zi/kOhm.cm2\n' + points]])
+    asked = []
+    for close in (False, False, True, False):
+        pg.wait_for_function("w => { const i = document.querySelector('#dlg[open] .intro'); return i && i.textContent !== w; }", arg=asked[-1] if asked else ''); asked.append(pg.inner_text('#dlg .intro')); assert pg.evaluate('document.activeElement.dataset.key') == 'A', asked
+        if close: pg.evaluate("document.getElementById('dlg').close()"); continue
+        for key in ('A', 'L'):
+            if pg.locator('#dlg [data-key="%s"]' % key).count(): pg.fill('#dlg [data-key="%s"]' % key, '2')
+        pg.click('#dlg .primary')
+    done(); print('questions one after the other:', [a.split(',')[0] for a in asked], sets('all'))
+    assert [a.split(',')[0] for a in asked] == ['Z of one_0 is in Ω·cm²', 'Z of two_0 is in Ω·cm', 'Z of three_0 is in Ω·cm²', 'Z of four_0 is in kΩ·cm²'] and sorted(x[:2] for x in sets('all')) == [['four_0', 5000], ['one_0', 5], ['two_0', 10]], sets('all')
+    assert not pg.evaluate("document.getElementById('dlg').open") and any(m.startswith('warn: three_0 was not read, as Z is in Ω·cm²') for m in said(4)), said(4)
+    # after a global fit, a correction of one of its datasets clears the results of all of them
+    pg.evaluate("Y.state.selectAll(); Y.state.S.datasets.forEach((d, i, l) => { d.stats = { ok: true, chi2w: 1, chi2red: 1, r2: 1, iter: 3, msg: 'converged', weight: 'mod2', method: 'TRDL', se: {}, bound: {}, global: true, globalIds: l.map(x => x.id) }; }); Y.bus.emit('stats')")
+    unit_dialog(fields={'Correction factor k': '2'}); kept = pg.evaluate("Y.state.S.datasets.filter(d => d.stats).length"); pg.evaluate("Y.state.selectIds([Y.state.S.datasets[0].id])"); r = unit_dialog(fields={'Correction factor k': '3'})
+    assert kept == 3 and 'The global fit results of 3 datasets were cleared, as not all datasets of the fit were corrected by the same factor.' in r and pg.evaluate("Y.state.S.datasets.filter(d => d.stats).length") == 0, (kept, r)
+    pg.evaluate("Y.state.clearAll()"); pg.evaluate(files, [['cell.csv', 'freq/Hz,Zr/Ohm.cm2,Zi/Ohm.cm2\n' + points]]); pg.wait_for_selector('#dlg[open] .primary'); pg.keyboard.type('2.5'); pg.keyboard.press('Enter'); done()
     drop('saved.txt', text)
-    # a project keeps how the values became Ω; one of version 1, which names no units, opens with its Z taken as Ω, and the Log says so
+    # a project keeps how the values became Ω; one of another version is refused, and nothing changes
     pg.click('[data-menu="file"]')
     with pg.expect_download() as d: pg.locator('#menu-pop').get_by_role('menuitem', name='Save project').click()
     project = Path(d.value.path()).read_text(encoding='utf-8'); was = sets('all'); doc = json.loads(project); assert [doc['version']] + [doc['units'][k] for k in ('f', 'Z')] == [3, 'Hz', 'Ohm'], (doc['version'], doc['units'])
     pg.evaluate("Y.state.clearAll()"); drop('project.json', project); assert sets('all') == was, (was, sets('all')); r = said(1); assert r[0].startswith('ok: Opened a project with 4 datasets, the circuit R1(R2C1)'), r
-    old = dict(doc, version=1, log=[]); del old['units']
-    for x in old['datasets']: del x['read']
-    pg.evaluate("Y.state.clearAll()"); drop('old.json', json.dumps(old)); r = said(2); print('project of version 1:', r); assert [x[1:] for x in sets('all')] == [[x[1], 'Z in Ω'] for x in was], sets('all')
-    assert r[0] == 'warn: The project was saved by an older version of the program and names no units, so its Z was taken as Ω. If it is in another unit, set it in Data, Correct unit of Z.' and r[1].startswith('ok: Opened a project with 4 datasets'), r
-    drop('future.json', json.dumps(dict(doc, version=4))); assert 'has the project version 4, and this program reads versions 1 to 3' in status(pg), status(pg)
+    for version in (2, 4):
+        drop('other.json', json.dumps(dict(doc, version=version))); r = said(1); assert sets('all') == was, sets('all')
+        assert r == ['err: other.json: It has the project version %d, and this program reads version 3 only. Open it in the version of the program that saved it. To go on here, save its data there (Data, Save data) and read that file. If its headings give Z in Ohm.cm2 or Ohm.cm, read it with File, Table with column headers, which asks for the electrode area.' % version], r
     # with Autoscale off the limits of the plots follow the values when the unit is corrected, also when Undo brings back others
     pg.evaluate("Y.state.selectAll(); Y.app.showTab('zr'); Y.state.setSetting('plotAuto', false)"); pg.wait_for_timeout(200); assert pg.evaluate('Y.state.S.settings.plotAuto') is False
     top = lambda: pg.wait_for_timeout(200) or pg.evaluate('Y.plots._plots.zr.view.y1')
-    was, tops = first(), [top()]; r = unit_dialog('mΩ'); now = first(); tops.append(top()); print('unit of all corrected:', now, r); assert [x[1] for x in now] == [float('%.6g' % (x[1] / 1000)) for x in was], (was, now)
+    was, tops = first(), [top()]; r = unit_dialog('mΩ'); now = first(); tops.append(top()); print('unit of all corrected:', now, r); assert [x[1] for x in now] == [20, 2.5e-06, 0.01, 0.01], (was, now)      # the last one: 10 in the file, without its area
     pg.evaluate('Y.cmd.undo()'); tops.append(top()); print('top of Zr before, in mΩ, and after Undo:', tops)
     assert first() == was and abs(1000 * tops[1] / tops[0] - 1) < 1e-6 and abs(tops[2] / tops[0] - 1) < 1e-6, tops
     # a project of other datasets, with the mode Global and a Log of its own: Undo brings back the mode, the Log and the colours as well
@@ -721,6 +742,14 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     pg.focus(field); pg.press(field, 'Enter'); r += [status(pg), pg.evaluate("Y.state.S.datasets.map(d => d.p.R1)")]; pg.fill(field, '80'); pg.press(field, 'Enter'); r += [x[6:] for x in said(2)]; print('a limit and values with two datasets selected:', r)
     assert r == ['Limits of R1: 1.0000E-7 to 50 Ω.', 'R1 set to 12 Ω.', [12, 12], 'R1 kept within its limits, 1.0000E-7 to 50 Ω (see Settings).', 'R1 set to 50 Ω.'] and pg.evaluate("Y.state.S.datasets.map(d => d.p.R1)") == [50, 50], r
     assert pg.evaluate("Y.plots._plots.nyq.o.xlabel || Y.plots._plots.nyq.o.xname") == 'Zr /Ω', pg.evaluate("Y.plots._plots.nyq.o.xlabel || Y.plots._plots.nyq.o.xname")
+    # Enter on a value that was not edited changes nothing, also when a corrected unit took it outside its limits
+    pick(1); unit_dialog('kΩ'); outside = lambda: pg.evaluate("[Y.state.first().p.R1, Y.history.count()]"); was = outside(); pg.focus(field); pg.press(field, 'Enter'); assert was[0] == 50000 and outside() == was, (was, outside())
+    # datasets with different areas: each keeps its own while the unit is corrected, or gets the same; the fields follow both choices
+    pg.evaluate("Y.state.selectAll()"); unit_dialog('Ω·cm²', {'Electrode area A': '2'}); pick(0); unit_dialog(fields={'Electrode area A': '4'}); pg.evaluate("Y.state.selectAll()"); seen = []
+    pg.click('[data-menu="data"]'); pg.locator('#menu-pop button', has_text='Correct unit of Z').click(); pg.wait_for_selector('#dlg[open] .primary')
+    for key, v in (('unit', 'Ohm'), ('unit', 'mOhm.cm2'), ('howA', 'one'), ('unit', 'Ohm.cm'), ('unit', 'kOhm'), ('unit', 'mOhm.cm2'), ('howA', 'keep')): pg.select_option('#dlg [data-key="%s"]' % key, v); seen.append(fields())
+    shot(pg, 'units_dialog_areas'); pg.click('#dlg .primary'); pg.wait_for_timeout(100); r = sorted(x[1] for x in sets('all')); print('two areas kept:', seen, r)
+    assert seen == ['', 'howA', 'howA,A', 'howA,A,L', '', 'howA,A', 'howA'] and r == [0.0025, 0.005], (seen, r)
     # Ctrl+S and F9 take what is still being typed: a limit is in the project saved, Max iterations counts for the fit, and the field keeps the focus
     pick(0); pg.click('[data-tab="params"]'); pg.focus('#lim_R2_max'); pg.keyboard.press('Control+a'); pg.keyboard.type('4321')
     with pg.expect_download() as d: pg.keyboard.press('Control+s')
@@ -735,13 +764,14 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     pg.click('[data-tab="params"]')
     with pg.expect_download() as d: pg.click('#set-save')
     settings = json.loads(Path(d.value.path()).read_text(encoding='utf-8')); assert settings['units']['f'] == 'Hz', settings['units']; said_now = []
-    for name, change in (('same.json', {}), ('odd.json', {'settings': dict(settings['settings'], maxIter=-5, colour='red')}), ('mhz.json', {'units': {'f': 'MHz'}}), ('project.json', None)):
+    for name, change in (('same.json', {}), ('odd.json', {'settings': dict(settings['settings'], maxIter=-5, colour='red')}), ('mhz.json', {'units': {'f': 'MHz'}}), ('old.json', {'version': 1}), ('project.json', None)):
         text = project if change is None else json.dumps(dict(settings, **change))
         with pg.expect_file_chooser() as fc: pg.click('#set-load')
         was = status(pg); fc.value.set_files({'name': name, 'mimeType': 'application/json', 'buffer': text.encode('utf-8')}); pg.wait_for_function('w => document.getElementById("status-msg").textContent !== w', arg=was); said_now.append(status(pg))
     print('settings loaded:', said_now)
     assert said_now == ['Settings loaded from same.json.', 'Settings loaded from odd.json. Not used, as this program does not know them or their values are not valid: maxIter, colour.',
-                        'Settings not loaded: The unit of the frequencies (units.f) is not Hz.', 'Settings not loaded: This is a project, not a file of settings. Open it with File, Open project.'], said_now
+                        'Settings not loaded: The unit of the frequencies (units.f) is not Hz.', 'Settings not loaded: It has the settings version 1, and this program reads version 2 only. Load it in the version of the program that saved it to see its values, enter them here in Settings, and save the settings again.',
+                        'Settings not loaded: This is a project, not a file of settings. Open it with File, Open project.'], said_now
     # the units of all parameters can be read in the panel, in both modes, and no value is cut
     pick(0); pg.evaluate("Y.app.showTab('nyq'); Y.app.showSide('params')"); seen = {}
     for mode in ('single', 'global'):

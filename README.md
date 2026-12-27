@@ -233,8 +233,8 @@ comma, or as a sign for thousands where commas also separate the columns, and a 
   described in `config/definitions/README.md`.
 * **Custom format, xml** (Yappari JS 1.5 and later): select a filename from
   `config/definitions/index.json`, load a definition, or edit the fields. Definitions use the
-  application-native XML format (versions 1 to 3). Version 2 adds specialized file layouts; version 3 adds
-  `<detect>` rules for *Auto* and the Gamry, BioLogic, VersaStudio and column-header layouts. The dialog supports single datasets,
+  application-native XML format, version 3 only: the table layout described here, the specialized layouts of instruments, and
+  `<detect>` rules for *Auto*. The dialog supports single datasets,
   repeated literal headers, blank-line blocks, full or truncated labels, end markers, line skipping,
   Cartesian/polar impedance, units (any unit of the table in [Units](#units)), imaginary sign reversal, explicit delimiters and decimal
   separators, comments, missing values and invalid-row policies. With the column-header layout, rows can be
@@ -242,7 +242,8 @@ comma, or as a sign for thousands where commas also separate the columns, and a 
   the two SP2M presets do (see *SP2M formats* above). Preview data before importing it.
   The units of the definition count; without any, Hz, Ω and degrees. When the headings of the file, or the text above the numbers, say otherwise,
   a message says so.
-  Save definition downloads XML version 3. LabVIEW XML, INI and JSON definitions of Yappari 5.1 are no longer read.
+  LabVIEW XML, INI and JSON definitions of Yappari 5.1 are not read, nor are XML definitions of version 1 or 2: the message says what to
+  change in the file.
 
   Presets require HTTP(S) hosting (including GitHub Pages). Add your XML to `config/definitions/` and
   its filename to the `definitions` array in `index.json`; no Actions or build step is needed.
@@ -336,8 +337,6 @@ datasets of the reading that are in the same unit; files in Ω are read without 
 
 * Enter the values by which the measuring program multiplied Z; the result is then what it measured. To keep the numbers of the file, enter 1:
   every result in Ω is then the one in Ω·cm² or Ω·cm.
-* Files of *Save data* of version 1.78 can name the area and the thickness (`#normalization` line); they stand in the dialog already. When they
-  differ from file to file, each can keep its own.
 * *Cancel* leaves out the datasets in this unit and reads the others; a message names those left out.
 * The area, the thickness and the unit in the file are kept with the dataset, so a wrong area can be corrected without reading the file again.
 
@@ -365,7 +364,7 @@ files are not uploaded to the static server. After publishing updates, hard-refr
 * **Open project**: a `.json` project written by *Save project* (also opens when dropped), one at a time. It replaces the datasets, the
   circuit, the settings and the start values of new elements (Undo brings them back). The Log saved with it is
   shown in the Log tab, with its dates, and the Log kept for the project continues from it. Projects of
-  earlier versions are opened, too: see [What a project holds](#what-a-project-holds).
+  version 1.78 or earlier are refused: see [What a project holds](#what-a-project-holds).
 * **Dropped files** are read as with *File → Auto*. Drop an XML definition together with data files to read them
   with it instead.
 
@@ -999,13 +998,18 @@ The result is always in Ω.
 | Unit of the values read | The unit in which the numbers stand in the file. The choice always refers to the numbers of the file, so it can be changed again: kΩ and later Ω gives the numbers of the file. The list has Ω, kΩ, MΩ, mΩ and µΩ, the first four also ·cm² and ·cm, Ω·m² and Ω·m; for another one, choose the same unit without its prefix and a correction factor (nΩ: Ω and the factor 1e-9). |
 | Electrode area A | In cm², for the units with an area or a length. Z in Ω is Z in Ω·cm² / A. |
 | Thickness L | In cm, for the units with a length. Z in Ω is Z in Ω·cm × L / A. |
-| Correction factor k | Z in Ω is multiplied by k; 1 is no correction. When the selected datasets have different factors, each keeps its own unless you choose *The same for all*. |
+| Correction factor k | Z in Ω is multiplied by k; 1 is no correction. |
+
+When the selected datasets have different areas, thicknesses or factors, each keeps its own unless you choose *The same for all*. So a wrong unit
+can be corrected for all of them at once.
 
 What changes with Z:
 
 * **Standard deviations and parameters** are converted, so the model still goes through the points: R, L and A_w are multiplied by the same factor
   as Z, C and Q are divided by it, and n, τ, B, α and β stay.
-* **χ²w and χ²red** are converted too. Fit results are cleared only when Zr and Zi change by two different factors.
+* **χ²w and χ²red** are converted too. Fit results are cleared when Zr and Zi change by two different factors, and, after a global fit, when not
+  all of its datasets are corrected by the same factor: the shared parameters are then no longer the same in all of them. The results of its
+  datasets outside the selection go as well, and the message says how many.
 * **The DRT** is computed again.
 * **The limits stay**: a limit of 50 Ω is 50 Ω. A message says when parameters are now outside their limits.
 * **The plots** take new limits when the values change.
@@ -1016,14 +1020,14 @@ What changes with Z:
 
 | Item | Content |
 |---|---|
-| **Save parameters of selected** | Tab-separated: one line per dataset with R², χ²w, χ²red, and value and SE % of each parameter, whose heading names its unit (`R1/Ohm`, `C1/F`). The line of the circuit says which unit χ² has. Yappari JS does not read this file back. |
+| **Save parameters of selected** | Tab-separated: one line per dataset with the correction factor of Z (`correction_factor`, only when a dataset has one; the values include it), R², χ²w, χ²red, and value and SE % of each parameter, whose heading names its unit (`R1/Ohm`, `C1/F`). The line of the circuit says which unit χ² has. Yappari JS does not read this file back. |
 | **Decimal mark** | The parameters, data and DRT text files write numbers with the *Local* mark (the one the browser's language uses), a point or a comma: *Settings → Data files*, and also in the *Save data* dialog. With the comma separator they are always points. |
 | **Save data of selected…** | Measured and/or model Zr, Zi (and σ when present), one block per dataset, chosen separator, the unit in every heading ([layout](#layout-of-the-save-data-file)); masked points included, marked in a `masked` column. **Contributions** (off by default) adds `partK_Zr/Ohm`, `partK_Zi/Ohm` (at the row's frequency) for each part in series of the circuit (named on a `#contributions` line); values below 10⁻⁹ of the part's largest \|Z\| are written as 0. These columns are ignored when reading. Read back with *Auto*, the `Yappari_JS.xml` preset or *Table with column headers*, with names, units, σ, the correction factor and masks; a file with the model values only reads back as data. |
 | **Report of selected datasets** | HTML: statistics, how the values of the file became Ω, parameters with their units, and six plots per dataset (Nyquist, Zr, Zi with residuals, \|Z\|, phase). Up to 30 datasets it opens in a new tab; otherwise it is downloaded (about 1000 datasets in one file at most). |
 | **Save project** (Ctrl+S) | One JSON file with everything needed to go on, see [What a project holds](#what-a-project-holds). |
 | **Save PNG** | The current plot. |
 | **Save DRT** | *Save DRT* in the DRT tab, or *Analysis → Save the DRT of selected datasets…*: see [Save DRT](#save-drt). |
-| **Settings file** | *Settings → Save settings… / Load settings… / Reset settings*: the fit, data and plot settings, and the start values and limits of new elements. Its `units` name the unit of f (Hz) and of each start value and limit. A setting that the program does not know, or whose value is not valid, is not used, and a message names it. |
+| **Settings file** | *Settings → Save settings… / Load settings… / Reset settings*: the fit, data and plot settings, and the start values and limits of new elements. Its `units` name the unit of f (Hz) and of each start value and limit. A setting that the program does not know, or whose value is not valid, is not used, and a message names it. A file saved by version 1.79 or earlier is refused: enter its values in Settings and save them again. |
 
 The text files (parameters, data, DRT) write numbers with 9 significant digits, and units in plain letters: `Ohm`, `F`,
 `F.s^(n-1)`. A project keeps all digits.
@@ -1038,8 +1042,7 @@ freq/Hz  Zr/Ohm  Zi/Ohm  sigma_Zr/Ohm  sigma_Zi/Ohm  Zr_calc/Ohm  Zi_calc/Ohm  m
 ```
 
 One such block per dataset, always in Ω. The `#normalization` line is there only for a dataset with a correction factor: its values are already
-multiplied by it, and the factor can still be changed after reading (*Correct unit of Z*). Files of version 1.78 can be in `Ohm.cm2` or `Ohm.cm`, with
-a line `#normalization area A/cm2=…` or `resistivity A/cm2=… L/cm=…`: they are converted to Ω like any other file in these units. The `_calc` columns are there with *Model Zr, Zi*, the σ columns when a dataset has σ (NaN where a point has none), and `masked` when a point is
+multiplied by it, and the factor can still be changed after reading (*Correct unit of Z*). The `_calc` columns are there with *Model Zr, Zi*, the σ columns when a dataset has σ (NaN where a point has none), and `masked` when a point is
 masked; σ and `masked` stand in all blocks as soon as one of the saved datasets has them. *Contributions* adds a line `#contributions` with the name of each part and its columns; *DRT* adds a table
 `#drt` after the block of each dataset. Both are left out when the file is read.
 
@@ -1070,18 +1073,14 @@ whether the unit was fixed by the `format` of the file or by a `definition` (mis
 came from no file. `units.parameters` gives the unit of each parameter (also of removed elements). χ² (`chi2w`, `chi2red` in `stats`) has no unit with the
 weights `mod2` and `sigma`, Ω with `mod`, and Ω² with `unit`.
 
-A project in which a part is missing or damaged (a parameter, the limits …), or of a later version, is refused
+A project in which a part is missing or damaged (a parameter, the limits …) is refused
 with the name of that part, and nothing in memory changes. Only these parts may be missing: the frequency labels, the colours, the selection, the
 dataset shown, the mode, the Log, and the values of elements removed from the circuit.
 
-**Projects of earlier versions** are opened, too, and become projects of this version when you save them:
-
-* Version 1 (program 1.77 or earlier) names no units, so Z is taken as Ω. The Log says so; if it is in another unit, set it with *Data → Correct unit of Z…*.
-* Datasets normalized to Ω·cm² or Ω·cm (versions 1 and 2) are converted back to Ω, with their parameters, with the area and the thickness in the
-  project. A correction factor stays.
-* Version 2 (program 1.78), datasets that were read in Ω·cm² or Ω·cm: a dialog asks for the area, and the thickness, as when reading a file.
-  *Cancel* does not open the project.
-* Limits that were set for Z in another unit than Ω are replaced by the default ones, and the Log names the parameters.
+A project of another `version` than 3 (saved by version 1.78 or earlier of the program, or by a later one with another format) is refused as well.
+Open it in the version that saved it, save its data there with *Data → Save data of selected…*, and read that file here; when its headings give Z in
+`Ohm.cm2` or `Ohm.cm`, with *File → Table with column headers*, which asks for the electrode area. The circuit can be copied as its code, from the
+Model tab.
 
 ### Sizes and limits
 
@@ -1168,8 +1167,9 @@ more, and Undo then says that the last change cannot be undone), and are lost wh
 Settings read from a settings or project file, or kept by the browser, are checked the same way: a value of the wrong
 type or outside its range (a non-positive frequency, more than 100 000 points, a DRT λ outside 10⁻¹² – 10³ or more than
 100 000 Gold iterations, an unknown separator, theme or method) is not used; for a file, a message or the Log names it. Limits of the circuit that are not two
-numbers with min below max fall back to those of the element when the browser kept them, and so do all limits kept by version 1.78 or earlier, which
-could be for another unit of Z than Ω (the Log says so once); a project with such limits is refused. Spline: 3 to 100 000 frequencies; smoothing: 1 to 1000
+numbers with min below max fall back to those of the element when the browser kept them; a project with such limits is refused. Limits of the
+circuit kept by the browser from version 1.78 or earlier, and start values and limits of new elements kept from version 1.79 or earlier, are
+not used, and the Log says so once. Spline: 3 to 100 000 frequencies; smoothing: 1 to 1000
 points on each side, degree 0 to 10. The fit statistics of a project keep only the fields a fit writes, each with its
 type, and dataset names are one line (line breaks and tabs become spaces).
 

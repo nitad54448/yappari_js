@@ -18,11 +18,9 @@
  */
 Y.units = (function () {
   'use strict';
-  var Z = ['Ω', 'Ω·cm²', 'Ω·cm'], FILE = { 'Ω': 'Ohm', 'Ω·cm²': 'Ohm.cm2', 'Ω·cm': 'Ohm.cm' };
+  var Z = ['Ω', 'Ω·cm²', 'Ω·cm'];
 
   // ---------------------------------------------------------------- names in files
-  // the unit of Z that a file of Yappari JS names (Ohm; Ohm.cm2 and Ohm.cm in files of version 1.78), null for any other text
-  function fromFile(name) { return Z.filter(function (u) { return FILE[u] === name; })[0] || null; }
   // a unit in plain ASCII: kΩ·cm² is kOhm.cm2, Ω·s^−½ is Ohm.s^-0.5, F·s^(n−1) is F.s^(n-1)
   function ascii(u) {
     return String(u || '').replace(/Ω/g, 'Ohm').replace(/·/g, '.').replace(/½/g, '0.5').replace(/[−⁻]/g, '-').replace(/²/g, '2').replace(/¹/g, '1').replace(/μ/g, 'u');
@@ -400,5 +398,5 @@ Y.units = (function () {
     return r;
   }
 
-  return { Z: Z, fromFile: fromFile, ascii: ascii, clean: clean, parse: parse, split: split, isLine: isLine, quote: quote, unitOf: unitOfColumn, column: column, table: table };
+  return { Z: Z, ascii: ascii, clean: clean, parse: parse, split: split, isLine: isLine, quote: quote, unitOf: unitOfColumn, column: column, table: table };
 })();

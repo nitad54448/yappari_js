@@ -14,8 +14,16 @@ const defs={};
 test('all indexed presets parse, are version 3 and have detection rules',()=>{assert.equal(files.length,8);for(const f of files){defs[f]=R.parseDefinition(read('config/definitions/'+f));assert.equal(defs[f].format_version,3);assert(defs[f].detect,f);}});
 test('all presets round-trip through XML',()=>{for(const d of Object.values(defs))assert.deepStrictEqual(R.parseDefinition(W.definitionXML(d)),d);});
 test('legacy LabVIEW XML, INI and JSON definitions are rejected',()=>{for(const t of ['<LVData><Cluster/></LVData>','[header]=x','{"header":"x"}'])assert.throws(()=>R.parseDefinition(t),/impedanceFormat/);});
-test('version 1 and 2 definitions still read',()=>{const v1=R.parseDefinition('<impedanceFormat version="1"><columns><frequency column="1"/><real column="2"/><imaginary column="3"/></columns></impedanceFormat>');assert.equal(v1.reader,'table');const v2=R.parseDefinition('<impedanceFormat version="2" reader="zview"><description>z</description></impedanceFormat>');assert.equal(v2.reader,'zview');});
-test('detect and new readers require version 3',()=>{assert.throws(()=>R.parseDefinition('<impedanceFormat version="2" reader="gamryDTA"/>'),/version 3/);assert.throws(()=>R.parseDefinition('<impedanceFormat version="2" reader="zview"><detect><contains>x</contains></detect></impedanceFormat>'),/version 3/);});
+test('definitions of another version than 3 are refused with what to do, and follow it',()=>{
+  const table=v=>'<impedanceFormat'+v+'><columns><frequency column="1"/><real column="2"/><imaginary column="3"/></columns></impedanceFormat>',zview=v=>'<impedanceFormat'+v+' reader="zview"><description>z</description></impedanceFormat>';
+  const todo=' only\\. Write <impedanceFormat version="3" …> in it: the rest stays as it is\\. Then load it again\\.$';
+  for(const make of [table,zview]){
+    for(const v of ['1','2','1.5'])assert.throws(()=>R.parseDefinition(make(' version="'+v+'"')),new RegExp('^Error: It has the XML version '+v+', and this program reads version 3'+todo));
+    assert.throws(()=>R.parseDefinition(make('')),new RegExp('^Error: It names no XML version, and this program reads version 3'+todo));
+    assert.throws(()=>R.parseDefinition(make(' version="4"')),/^Error: It has the XML version 4, and this program reads version 3 only\. Use a later version of the program\.$/);
+  }
+  assert.equal(R.parseDefinition(table(' version="3"')).reader,'table');assert.equal(R.parseDefinition(zview(' version="3"')).reader,'zview');
+});
 test('detect validation: empty rules, bad regex, unknown children',()=>{for(const det of ['<detect/>','<detect><matches>(</matches></detect>','<detect><bogus>x</bogus></detect>','<detect priority="1.5"><contains>x</contains></detect>'])assert.throws(()=>R.parseDefinition('<impedanceFormat version="3" reader="zview">'+det+'</impedanceFormat>'),undefined,det);});
 
 // ---------- detection and File, Auto
@@ -100,7 +108,7 @@ for(const sep of ['tab','space','comma','semicolon'])test('Yappari measured/mode
   const text=W.dataText([sample],{sep,calc:true},calc),def=defs['Yappari_JS.xml'];
   const measured=R.custom(text,'data', {...def,data_source:'measured'})[0],model=R.custom(text,'data',{...def,data_source:'model'})[0];
   assert.equal(measured.zr[0],20);assert.equal(model.zr[0],40);assert.equal(model.zi[1],-6);assert.equal(measured.sr[1],2);assert(!model.sr);
-  assert.equal(model.mask[1],1);assert.deepEqual({...model.norm},{type:'factor',k:2});assert.equal(model.name,'my cell');
+  assert.equal(model.mask[1],1);assert.equal(model.factor,2);assert.equal(model.name,'my cell');
 });
 test('Yappari source missing rejects instead of silently substituting',()=>{
   const def=defs['Yappari_JS.xml'];
@@ -127,7 +135,7 @@ test('Save data with contributions reads back unchanged (Yappari JS, table, Auto
     assert.deepStrictEqual(row2,[50,0,0,-2e-3]);
     for(const got of [R.custom(text,'d',def),R.custom(text,'d',{...def,data_source:'measured'}),R.headerTable(text,'d'),R.autoRead(text,'d.txt',presets)]){
       assert.equal(got.length,2,sep);assert.deepStrictEqual(Array.from(got[0].zr),[20,30]);assert.deepStrictEqual(Array.from(got[0].zi),[-2,-3]);
-      assert.equal(got[0].name,'my cell');assert.equal(got[0].mask[1],1);assert.equal(got[0].norm.type,'factor');assert.equal(got[0].unit,'Ω');}
+      assert.equal(got[0].name,'my cell');assert.equal(got[0].mask[1],1);assert.equal(got[0].factor,2);assert.equal(got[0].unit,'Ω');}
     const model=R.custom(text,'d',{...def,data_source:'model'});assert.deepStrictEqual(Array.from(model[1].zr),[40,60]);
     const onlyModel=W.dataText([sample],{sep,exp:false,calc:true,contrib:true},calc,parts);
     assert.deepStrictEqual(Array.from(R.headerTable(onlyModel,'d')[0].zi),[-4,-6]);assert.deepStrictEqual(Array.from(R.custom(onlyModel,'d',def)[0].zr),[40,60]);

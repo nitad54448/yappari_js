@@ -161,7 +161,7 @@ Y.paramsPanel = (function () {
     // the text of the value shown: nothing was typed, so nothing changes (the fit statistics stay). Only Enter gives
     // that exact value (not the rounded text) to the other selected datasets, when some of them have another one
     var shown = inp.value === fmtVal(ds.p[n]);
-    if (shown && !enter) return;
+    if (shown && (!enter || Y.state.selected().every(function (d) { return d.p[n] === ds.p[n]; }))) return;
     var v = shown ? ds.p[n] : Y.ui.parseNum(inp.value);
     if (!isFinite(v)) { inp.value = fmtVal(ds.p[n]); Y.ui.toast('Not a number: ' + n + ' unchanged.', 'warn'); return; }
     var c = clampVal(n, v);

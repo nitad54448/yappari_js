@@ -9,13 +9,15 @@ To add a preset:
 3. Add its filename to `index.json` under `definitions` (valid JSON, no trailing comma).
 4. Publish both files and reopen the dialog. No GitHub Actions are required.
 
-Save definition downloads a file (XML version 3); it does not write to your hosted folder or modify the index. Unlisted files are ignored.
+Save definition downloads a file; it does not write to your hosted folder or modify the index. Unlisted files are ignored.
 
-## Generic table schema (versions 1 to 3)
+There is one version of the format, 3. A definition of version 1 or 2 is refused; write `version="3"` in its `<impedanceFormat>`, and leave the rest as it is.
+
+## Generic table schema
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
-<impedanceFormat version="1">
+<impedanceFormat version="3">
   <description>Example magnitude and phase export</description>
   <table delimiter="tab" decimalSeparator="." commentPrefix="#" missingValues="NA;NaN;N/A"/>
   <datasets mode="repeatedHeader">
@@ -54,7 +56,7 @@ column of −phase a message says that the sign of Zi is wrong, and the reader `
 
 | Setting | Accepted values / behaviour |
 |---|---|
-| Root version | `1`, `2` or `3`; unknown versions are rejected. `<detect>` and the readers added in 3 need version 3 |
+| Root version | `3`; any other version is refused |
 | Dataset mode | `single`, `repeatedHeader`, `blankLines`; default `single` when omitted in XML |
 | Header match | `contains` (default), `startsWith`, `exact`; case-sensitive and line-based; spaces significant |
 | Header | Required for repeatedHeader; ignored in other modes; preceding text is discarded |
@@ -82,14 +84,14 @@ The generic table layout does not support column-name mapping, grouping by colum
 Only this native XML is read; the LabVIEW XML, INI and JSON definitions of Yappari 5.1 are rejected. XML parsing uses the browser DOMParser; the numerical readers are DOM-free.
 
 
-## Specialized layouts (version 2 and 3)
+## Specialized layouts
 
 These definitions select built-in readers for structures that are not generic three-column tables.
 The dialog shows File layout and Description; generic table fields are hidden because they do not apply.
 Yappari JS additionally shows **Impedance to load**.
 
 ```xml
-<impedanceFormat version="2" reader="mfliCsv">
+<impedanceFormat version="3" reader="mfliCsv">
   <description>LabOne sweeper CSV</description>
 </impedanceFormat>
 ```
@@ -98,16 +100,16 @@ Reader values:
 
 - `mfliCsv`: MFLI/MFIA LabOne CSV, one row per quantity and chunk, including frequency/grid and realz/imagz or absz/phasez (radians). Units fixed by the format: Hz, Ω, radians (a unit behind the name of the phase counts before: `phasez (deg)`). A LabOne table whose line of headings begins with `chunk` and has one column per quantity is read by its headings, with their units; for any other table use `columnHeaders`. Points still `nan` are skipped and reported. Incomplete exports without frequency and impedance cannot be read.
 - `zview`: MFLI ZView text / ZView .z: f, Zr and Zi in columns 1, 5 and 6, each block of numbers a dataset. Hz and Ω, unless the headings or a line of units name another unit. A file that ZView did not write is read as *Auto* reads it, except a table without headings and with six columns or more.
-- `yappariJS`: Save data exports. Add `source="auto"`, `source="measured"` or `source="model"` on the root. Auto prefers measured per dataset, falling back to model only when measured headings are absent. Explicit choices require the selected pair in every dataset. All four Save data delimiters are supported. Every heading must name the unit of Z (`Zr/Ohm`; `Zr/Ohm.cm2` or `Zr/Ohm.cm` in files of version 1.78), as Save data writes it.
-- `gamryDTA` (v3): Gamry DTA, every `ZCURVE TABLE` section, columns found by heading, units from the units row.
-- `biologicMPT` (v3): BioLogic EC-Lab ASCII `.mpt`, split by cycle number, units from the headings (`freq/Hz`, `Re(Z)/Ohm`).
-- `versaPar` (v3): VersaStudio `.par`, each `<Segment>` with impedance (or E and I) columns; Hz and Ω, fixed by the format.
-- `columnHeaders` (v3): any table whose headings name frequency and Zr/Zi or |Z|/phase, in English, French, German, Spanish or Italian (File → Table with column headers), with the units of the headings or of a line of units under or above them.
+- `yappariJS`: Save data exports. Add `source="auto"`, `source="measured"` or `source="model"` on the root. Auto prefers measured per dataset, falling back to model only when measured headings are absent. Explicit choices require the selected pair in every dataset. All four Save data delimiters are supported. Every heading must give Z in Ohm (`Zr/Ohm`), as Save data writes it.
+- `gamryDTA`: Gamry DTA, every `ZCURVE TABLE` section, columns found by heading, units from the units row.
+- `biologicMPT`: BioLogic EC-Lab ASCII `.mpt`, split by cycle number, units from the headings (`freq/Hz`, `Re(Z)/Ohm`).
+- `versaPar`: VersaStudio `.par`, each `<Segment>` with impedance (or E and I) columns; Hz and Ω, fixed by the format.
+- `columnHeaders`: any table whose headings name frequency and Zr/Zi or |Z|/phase, in English, French, German, Spanish or Italian (File → Table with column headers), with the units of the headings or of a line of units under or above them.
   An optional `<groupBy>` splits the rows into datasets by the value of a column (see below).
 - `table` (default when reader is absent): the generic schema above.
 
 ```xml
-<impedanceFormat version="2" reader="yappariJS" source="model">
+<impedanceFormat version="3" reader="yappariJS" source="model">
   <description>Read calculated impedance from Save data</description>
 </impedanceFormat>
 ```
@@ -187,13 +189,13 @@ second time (the same temperature and bias) gets the dataset number added (`run_
 
 ### Presets and local use
 
-There are eight indexed presets, all version 3 with detection rules. Older app versions cannot read version 3.
+There are eight indexed presets, all with detection rules.
 
 For a double-clicked file:// index.html, use Load definition to select XML manually. Automatic index/XML
 fetching requires HTTP(S). See the main README section on local versus server use.
 
 
-## Detection rules (version 3)
+## Detection rules
 
 `<detect>` makes a definition usable by File → Auto. It may appear in table and specialized definitions.
 

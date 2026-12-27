@@ -90,18 +90,20 @@ Y.writers = (function () {
   }
 
   // One line per dataset: name, R^2 (coefficient of determination; not "R2", which can be a parameter), chi2_w, chi2_red, then value and SE% of
-  // every parameter. info.units: the unit of each parameter, for the headings (R1/Ohm)
+  // every parameter. When Z of a dataset was multiplied by a correction factor, the factors follow the names, as R, C ... include them.
+  // info.units: the unit of each parameter, for the headings (R1/Ohm)
   function paramsText(list, names, info) {
     var num = numberText(info.dec), units = info.units || {};
     var out = ['Yappari JS - parameters saved : ' + stamp(),
                '# circuit: ' + info.cdc + '   method: ' + info.method + '   weight: ' + info.weight +
                (info.iter ? '   iterations, tolerance: ' + info.iter : '') + '   SE in % of the value' +
                '   chi2 without unit, but in Ohm with the weight 1/|Z| and in Ohm^2 with the weight 1'];
-    var head = ['Dataset', 'R^2', 'chi2_w', 'chi2_red'];
+    function factor(ds) { return (ds.read && ds.read.factor) || 1; }
+    var some = list.some(function (ds) { return factor(ds) !== 1; }), head = ['Dataset'].concat(some ? ['correction_factor'] : [], ['R^2', 'chi2_w', 'chi2_red']);
     names.forEach(function (n) { var u = Y.units.ascii(units[n]); head.push(n + (u ? '/' + u : ''), 'SE%_' + n); });
     out.push(head.join('\t'));
     list.forEach(function (ds) {
-      var st = ds.stats, row = [nameField(ds.name, '\t'), st ? num(st.r2) : '', st ? num(st.chi2w) : '', st ? num(st.chi2red) : ''];
+      var st = ds.stats, row = [nameField(ds.name, '\t')].concat(some ? [num(factor(ds))] : [], [st ? num(st.r2) : '', st ? num(st.chi2w) : '', st ? num(st.chi2red) : '']);
       names.forEach(function (n) {
         row.push(num(ds.p[n]));
         var se = st && st.se ? st.se[n] : undefined;
@@ -122,7 +124,7 @@ Y.writers = (function () {
   }
   // the file of settings. format comes first: the readers recognise the file by it
   function settingsJSON(settings, elements) {
-    return JSON.stringify({ format: 'yappari-js-settings', version: 1, units: { f: 'Hz', elements: elementUnits() }, settings: settings, elements: elements }, null, 2);
+    return JSON.stringify({ format: 'yappari-js-settings', version: 2, units: { f: 'Hz', elements: elementUnits() }, settings: settings, elements: elements }, null, 2);
   }
 
   // The project: everything needed to go on in another browser. units names, also for other programs that read the file, those of f and Z (Hz and

@@ -45,10 +45,11 @@ The setup in `tests/run_plot_tests.js` is the model to copy. If a change could n
 - **Units.** Z is in memory in Ω, f in Hz, and a parameter in the unit of its element (`Y.state.baseUnit`); no dataset has a unit of its own.
   A reader never parses or converts a unit itself: it gives the headings and the line of units to `Y.units.table`, uses the factors it
   returns, and adds its `doubts` to `warnings`. A raw dataset can be in `Ω·cm²` or `Ω·cm` (`raw.unit`): the commands ask for the area and the
-  thickness and call `Y.state.toOhm` before `addDatasets` or `commitProject`, which refuse any other unit than Ω. `ds.read` remembers how the
+  thickness and call `Y.state.toOhm` before `addDatasets`, which refuses any other unit than Ω. `ds.read` remembers how the
   values became Ω, for *Correct unit of Z*. No unit clearly named means Ω; whatever is missing, contradictory or unreadable is a warning,
-  never a guess. Every file the program writes names the unit of each value (`Y.units.ascii`). Projects of versions 1 and 2 are read too,
-  and become Ω.
+  never a guess. Every file the program writes names the unit of each value (`Y.units.ascii`).
+- **No legacy formats.** The program reads only the current format of its own files (project version 3, settings version 2, XML definitions
+  version 3, *Save data* with Z in Ohm) and of what the browser keeps. When a format changes, raise its version and refuse the older one with a message that says what to do instead.
 - Colours, fonts and sizes live in `style.css` custom properties and are read through `Y.theme`. Do not
   hard-code colours in JS.
 - `Y.bus` events are synchronous.
@@ -60,7 +61,8 @@ The setup in `tests/run_plot_tests.js` is the model to copy. If a change could n
   wheel edits, pass `{ merge: key }`, and make the key specific to the thing being edited (one parameter or one
   row). A toast merge key that goes with it must match.
 - After any `await` (`ui.confirm`, `ui.prompt`), check the state again before acting. The page stays live while
-  a dialog is open (file drops, for example), so recompute or verify what was computed before the question.
+  a dialog is open (a file that finishes reading, for example), so recompute or verify what was computed before the question.
+  Dialogs open one at a time: one asked for while another is open waits for it to close.
 - Ask before an action that leaves a dataset with no unmasked points, or deletes data. Exception: deleting whole
   datasets asks nothing and offers Undo in the status bar instead (`Y.ui.offerUndo` with the restore point).
 - Parse a frequency typed by the user with `parseFreq` (SI prefixes k, M, m, u, µ, μ; case-sensitive), not

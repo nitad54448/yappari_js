@@ -26,13 +26,19 @@ Y.ui = (function () {
 
   // ---------------------------------------------------------------- modal
   // o: {title, body (html | Node), wide, buttons: [{label, value | fn(body), primary, danger, left, close:false, onClick(body) -> false keeps it open}]}
-  // A dialog opened while another one is open replaces it; the one replaced resolves with null, as if cancelled,
-  // so code waiting for it goes on.
-  var closeOpen = null;
+  // One dialog at a time: one asked for while another is open (a second file that finishes reading and needs the electrode area)
+  // waits until that one is closed. What the code of the closed dialog opens at once goes first, so its questions stay together.
+  var isOpen = false, waiting = [];
   function modal(o) {
-    var dlg = $('#dlg');
-    if (closeOpen) closeOpen(null);
-    if (dlg.open) dlg.close();
+    return new Promise(function (resolve) {
+      if (isOpen) waiting.push(function () { show(o, resolve); }); else show(o, resolve);
+    });
+  }
+  function nextDialog() { if (!isOpen && waiting.length) waiting.shift()(); }
+  function show(o, resolve) {
+    var dlg = $('#dlg'), done = false;
+    isOpen = true;
+    function finish(v) { if (done) return; done = true; isOpen = false; dlg.close(); resolve(v); setTimeout(nextDialog, 0); }
     dlg.innerHTML = '';
     dlg.className = o.size === 'xl' ? 'xl' : (o.wide ? 'wide' : '');
     var box = h('div', { class: 'dlg' });
@@ -44,37 +50,34 @@ Y.ui = (function () {
     var row = h('div', { class: 'btns' });
     box.appendChild(row);
     dlg.appendChild(box);
-    return new Promise(function (resolve) {
-      var done = false;
-      function finish(v) { if (done) return; done = true; if (closeOpen === finish) closeOpen = null; dlg.close(); resolve(v); }
-      closeOpen = finish;
-      (o.buttons || [{ label: 'Close', value: null, primary: true }]).forEach(function (b) {
-        var bt = h('button', { type: 'button', class: [b.primary ? 'primary' : '', b.danger ? 'danger' : '', b.left ? 'left' : ''].join(' ').trim(), text: b.label });
-        bt.addEventListener('click', function () {
-          if (b.onClick && b.onClick(body) === false) return;
-          if (b.close === false) return;
-          finish(typeof b.value === 'function' ? b.value(body) : (b.value === undefined ? null : b.value));
-        });
-        row.appendChild(bt);
+    (o.buttons || [{ label: 'Close', value: null, primary: true }]).forEach(function (b) {
+      var bt = h('button', { type: 'button', class: [b.primary ? 'primary' : '', b.danger ? 'danger' : '', b.left ? 'left' : ''].join(' ').trim(), text: b.label });
+      bt.addEventListener('click', function () {
+        if (b.onClick && b.onClick(body) === false) return;
+        if (b.close === false) return;
+        finish(typeof b.value === 'function' ? b.value(body) : (b.value === undefined ? null : b.value));
       });
-      dlg.oncancel = function (e) { e.preventDefault(); finish(null); };
-      body.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') {
-          var prim = row.querySelector('.primary');
-          if (prim) { e.preventDefault(); prim.click(); }
-        }
-      });
-      dlg.showModal();
-      // first field that can take input; else the safe button: Cancel when the action is destructive, so a stray
-      // Enter does not delete, otherwise the primary button
-      var first = body.querySelector('input:not([type=checkbox]):not(:disabled), select:not(:disabled), textarea:not(:disabled)') ||
-        (row.querySelector('.danger') ? row.querySelector('button:not(.danger)') : row.querySelector('.primary')) || row.querySelector('button');
-      if (first) { first.focus(); if (first.select) first.select(); }
-      if (o.onOpen) o.onOpen(body);
+      row.appendChild(bt);
     });
+    dlg.oncancel = function (e) { e.preventDefault(); finish(null); };
+    dlg.onclose = function () { if (!dlg.open) finish(null); };      // closed by the browser itself, which may do so without a cancel event
+    body.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') {
+        var prim = row.querySelector('.primary');
+        if (prim) { e.preventDefault(); prim.click(); }
+      }
+    });
+    dlg.showModal();
+    // first field that can take input; else the safe button: Cancel when the action is destructive, so a stray
+    // Enter does not delete, otherwise the primary button
+    var first = body.querySelector('input:not([type=checkbox]):not(:disabled), select:not(:disabled), textarea:not(:disabled)') ||
+      (row.querySelector('.danger') ? row.querySelector('button:not(.danger)') : row.querySelector('.primary')) || row.querySelector('button');
+    if (first) { first.focus(); if (first.select) first.select(); }
+    if (o.onOpen) o.onOpen(body);
   }
 
-  // fields: [{key, label, type: number|text|select|checkbox, value, options [[v, label]], hint, boxFirst, positive}]
+  // fields: [{key, label, type: number|text|select|checkbox, value, options [[v, label]], hint, boxFirst, positive, when}]
+  // when: 'unit:kOhm,Ohm' shows the field only while the field unit has one of these values; several conditions are joined by &
   // positive (number): 0 and negative numbers are refused at the field
   // boxFirst (checkbox): the box, then its label, on one row across both columns (a list of things to tick)
   function fieldHTML(f) {
@@ -143,19 +146,31 @@ Y.ui = (function () {
   }
   function showWhen(body) {
     body.querySelectorAll('[data-when]').forEach(function (el) {
-      var w = el.getAttribute('data-when').split(':'), ctl = body.querySelector('[data-key="' + w[0] + '"]');
-      el.hidden = !!ctl && w[1].split(',').indexOf(ctl.value) < 0;
+      el.hidden = el.getAttribute('data-when').split('&').some(function (c) {
+        var w = c.split(':'), ctl = body.querySelector('[data-key="' + w[0] + '"]');
+        return !!ctl && w[1].split(',').indexOf(ctl.value) < 0;
+      });
     });
   }
-  function prompt(title, fields, okLabel, intro) {
-    var result = null;
+  // check(values), optional: what is wrong with the values together, { key, text }, told at the field key and keeping the dialog open;
+  // null when they can be used
+  function prompt(title, fields, okLabel, intro, check) {
+    var result = null, marked = null;
+    function accept(body) {
+      if (marked) { fieldError(marked, ''); marked = null; }
+      result = collect(body, fields);
+      var wrong = result && check && check(result);
+      if (!wrong) return !!result;
+      marked = body.querySelector('[data-key="' + wrong.key + '"]');
+      fieldError(marked, wrong.text); marked.focus(); if (marked.select) marked.select();
+      return false;
+    }
     return modal({
       title: title,
       body: (intro ? '<p class="intro">' + intro + '</p>' : '') + '<div class="form-grid">' + fields.map(fieldHTML).join('') + '</div>',
       onOpen: function (body) { showWhen(body); body.addEventListener('change', function () { showWhen(body); }); },
       buttons: [{ label: 'Cancel', value: null },
-                { label: okLabel || 'OK', primary: true, onClick: function (body) { result = collect(body, fields); return !!result; },
-                  value: function () { return result; } }]
+                { label: okLabel || 'OK', primary: true, onClick: accept, value: function () { return result; } }]
     });
   }
   function confirm(msg, okLabel, danger, title) {

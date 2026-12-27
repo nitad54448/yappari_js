@@ -184,11 +184,11 @@ function makeEl(tag) {
     assert.deepStrictEqual(Array.from(zv[0].zi), [-2.5, -5]);
 
     const tbl = Y.readers.headerTable(
-      '#dataset First\n#normalization area A/cm2=2\nf/Hz\tZr/Ohm.cm2\tZi/Ohm.cm2\n1\t10\t-1\n10\t5\t-2\n' +
+      '#dataset First\n#normalization factor k=2\nf/Hz\tZr/Ohm.cm2\tZi/Ohm.cm2\n1\t10\t-1\n10\t5\t-2\n' +
       '#dataset Second\nf\tZr\tZi\n1\t20\t-3\n10\t10\t-4\n', 'multi.txt');
     assert.strictEqual(tbl.length, 2);
-    assert.deepStrictEqual([{ ...tbl[0].norm }, tbl[0].unit], [{ type: 'area', k: 2, A: 2 }, 'Ω·cm²']);
-    assert(!tbl[1].norm && tbl[1].unit === 'Ω', 'the second dataset has the normalization or the unit of the first');
+    assert.deepStrictEqual([tbl[0].factor, tbl[0].unit], [2, 'Ω·cm²']);
+    assert(!tbl[1].factor && tbl[1].unit === 'Ω', 'the second dataset has the factor or the unit of the first');
   }
   console.log('ok core + readers checks');
 }
@@ -223,7 +223,7 @@ process.exitCode = 1;
 })().then(async () => {
   // Fix 5, 7, 8, 9, 12, 13: UI & commands tests inside isolated browser-like vm context
   const toasts = [], logs = [], downloads = [];
-  let confirmReply = true, promptReply = null, modalFn = null, fetchFn = null;
+  let confirmReply = true, promptReply = null, refusedAt = '', modalFn = null, fetchFn = null;
   const undoOffers = [];
   const dlg = makeEl('dialog'); dlg.open = false;
   const dsListEl = makeEl('div'), dsCountEl = makeEl('div'), dataMenuBtn = makeEl('button'), fileMenuBtn = makeEl('button');
@@ -286,7 +286,8 @@ process.exitCode = 1;
     log(msg, kind) { logs.push({ msg, kind }); },
     progress() {},
     confirm: async () => (typeof confirmReply === 'function' ? confirmReply() : confirmReply),
-    prompt: async () => (typeof promptReply === 'function' ? promptReply() : promptReply),
+    // the fields refuse a number that is not positive, as in the dialog itself
+    prompt: async (title, fields) => { const v = typeof promptReply === 'function' ? promptReply() : promptReply, low = v && fields.filter(f => f.positive && v[f.key] !== undefined && !(v[f.key] > 0)); refusedAt = low ? low.map(f => f.key).join() : ''; return refusedAt ? null : v; },
     modal: async opts => (modalFn ? modalFn(opts) : null),
     readText: async f => f._text,
     menu(btn, items) { btn._lastMenu = items; },
@@ -356,7 +357,7 @@ process.exitCode = 1;
   dataMenuBtn.dispatchEvent({ type: 'click' });
   const normItem = dataMenuBtn._lastMenu.find(x => x && /Correct unit of Z/.test(x.label));
   await normItem.act();
-  assert(toasts.some(t => t.kind === 'err'), 'Correct unit of Z must reject negative A and L');
+  assert.strictEqual(refusedAt, 'A,L', 'Correct unit of Z must reject negative A and L');
 
   // 1.77: the file dialog of every File entry shows the types of data files, not all files; Auto adds the definitions and
   // the projects it reads, too, and Open project shows projects only

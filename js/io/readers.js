@@ -4,14 +4,14 @@
  *             by which the numbers of the file were multiplied to give zr and zi (none: as in the file); from: what fixed the units when the file
  *             does not name them, "format" or "definition"; degrees, radians: a phase without a unit was read so (radians: LabOne)
  *    sr, si   the standard deviations of zr and zi, and mask (Uint8Array), when the file has them
- *    norm     how Z was multiplied or normalized before, in files written by Save data
+ *    factor   the correction factor by which Z was multiplied before, in files written by Save data
  *  Z in Ω·cm² or Ω·cm is given as such: Y.state.toOhm converts it to Ω with the area and the thickness, which the program asks for.
  *  The array also carries skipped (the number of rows left out), warnings (sentences about what is unclear in the file, its
  *  units above all) and format (automatic reading).
  *  Every reader takes the units from Y.units, so all follow one set of rules (help.html, "Units"). Decimal commas are
  *  accepted whenever the field separator is not a comma.
- *  Definitions are native XML (<impedanceFormat>, versions 1-3) parsed with the browser DOMParser; numerical readers
- *  are DOM-free. writers.definitionXML writes XML version 3. autoRead picks a format from <detect> rules and built-ins.
+ *  Definitions are native XML (<impedanceFormat>, version 3 only) parsed with the browser DOMParser; numerical readers
+ *  are DOM-free. writers.definitionXML writes them. autoRead picks a format from <detect> rules and built-ins.
  */
 Y.readers = (function () {
   'use strict';
@@ -834,21 +834,13 @@ Y.readers = (function () {
   // a line that opens another section of a file written by Yappari JS ends the dataset above it
   function sectionLine(t) { return /^#\s*(dataset|normali[sz]ation|drt|summary)\b/i.test(t); }
 
-  // "#normalization factor k=1.5", written by Save data under "#dataset name", or, in files of version 1.78 or before, "#normalization area A/cm2=2"
-  // or "#normalization resistivity A/cm2=2 L/cm=0.1": how Z, in the unit of the headings, was obtained from the measured values (norm, missing when it cannot be read). null: not such a line.
+  // "#normalization factor k=1.5", written by Save data under "#dataset name": the correction factor by which the values were multiplied
+  // ({ line, factor }; no factor when the line cannot be read). null: not such a line.
   function normLine(t) {
-    var m = /^#\s*normali[sz]ation\b\s*(\w*)(.*)$/i.exec(t);
-    if (!m) return null;
-    var o = { line: t }, v = {}, pos = function (x) { return x > 0 && x < Infinity; };
-    m[2].replace(/(\S+?)\s*=\s*([-+0-9.eE]+)/g, function (_, key, x) { v[key] = Number(x); });
-    var A = v['A/cm2'], len = v['L/cm'];
-    if (m[1] === 'area' && pos(A)) o.norm = { type: 'area', k: A, A: A };
-    else if (m[1] === 'resistivity' && pos(A) && pos(len)) o.norm = { type: 'resist', k: A / len, A: A, L: len };
-    else if (m[1] === 'factor' && pos(v.k)) o.norm = { type: 'factor', k: v.k };
-    return o;
+    if (!/^#\s*normali[sz]ation\b/i.test(t)) return null;
+    var m = /^#\s*normali[sz]ation\s+factor\s+k\s*=\s*([-+0-9.eE]+)\s*$/i.exec(t), k = m ? Number(m[1]) : NaN;
+    return k > 0 && k < Infinity ? { line: t, factor: k } : { line: t };
   }
-  // the unit of Z after a normalization (a factor leaves it unchanged)
-  var NORM_UNIT = { area: 'Ω·cm²', resist: 'Ω·cm' };
   function headerTable(text, fileName) { refuse(text, fileName); return isMfliCsv(text) ? mfliCsv(text, fileName) : tableRows(text, fileName); }
   // whether a line under the headings h has numbers in the columns of f, Zr and Zi, or d places behind them
   function holdsRow(line, h, sep, dec, d) { var v = splitter(sep)(line); return [h.cf, h.cr, h.ci].every(function (k) { return isFinite(num(v[k + (d || 0)], sep !== 'comma', dec)); }); }
@@ -908,7 +900,7 @@ Y.readers = (function () {
       var nm = nameLine(L[i].trim());
       if (nm) { pendingName = nm; pendingSaved = /^#(dataset|drt spectrum)\s/.test(L[i]); pendingNorm = null; i++; continue; }
       var nz = normLine(L[i].trim());
-      if (nz && (nz.norm || pendingSaved)) { pendingNorm = nz; i++; continue; }
+      if (nz && (nz.factor || pendingSaved)) { pendingNorm = nz; i++; continue; }
       var h = byWideSpaces(parseHeader(L[i]), L, i);
       if (!h) { if (loose.length < 200 && /[A-Za-z]/.test(L[i])) loose.push(L[i]); i++; continue; }
       var labelColumn = -1;
@@ -986,9 +978,9 @@ Y.readers = (function () {
         if (other) h.t.doubts.push(leftOut(other));
         modulusDoubt(h, ratios);
         if (!pendingSaved || !h.t.z) tell(h.t.doubts, mention(loose, h.t));      // the text of Save DRT explains the units of its own tables
-        // a normalization holds only with the unit it leads to
-        var norm = pendingNorm && pendingNorm.norm && h.t.z && (NORM_UNIT[pendingNorm.norm.type] || h.t.unit) === h.t.unit ? pendingNorm.norm : null;
-        if (pendingNorm && !norm) h.t.doubts.push('The line ' + quote(pendingNorm.line, 120) + (pendingName ? ' of the dataset ' + pendingName : '') + ' was not used: ' + (!pendingNorm.norm ? 'it cannot be read' : h.t.z ? 'Z is in ' + h.t.unit : 'the headings name no unit of Z') + '.' +
+        // the factor holds only with the unit of Z that the headings name
+        var factor = pendingNorm && h.t.z && pendingNorm.factor;
+        if (pendingNorm && !factor) h.t.doubts.push('The line ' + quote(pendingNorm.line, 120) + (pendingName ? ' of the dataset ' + pendingName : '') + ' was not used: ' + (pendingNorm.factor ? 'the headings name no unit of Z' : 'it cannot be read') + '.' +
           (h.t.z ? '' : ' Z was read as Ω. If it is in another unit, set the unit in Data, Correct unit of Z.'));
         tell(doubts, h.t.doubts);
         var groups = [], byKey = Object.create(null);
@@ -1004,7 +996,7 @@ Y.readers = (function () {
           var o = pack(name, g.map(function (r) { return r[0]; }), g.map(function (r) { return r[1]; }), g.map(function (r) { return r[2]; }),
                         g.map(function (r) { return r[4]; }), g.map(function (r) { return r[5]; }));
           mark(o, h.t);
-          if (norm) o.norm = Object.assign({}, norm);          // the block's normalization, for each of its datasets
+          if (factor) o.factor = factor;                       // for each dataset of the block
           if (g.some(function (r) { return r[6]; })) o.mask = Uint8Array.from(g, function (r) { return r[6]; });
           out.push(o);
           count++;
@@ -1332,17 +1324,17 @@ Y.readers = (function () {
     return d.reader === 'table' ? customModern(text, fileName, d) : SPECIAL[d.reader](text, fileName, d);
   }
 
-  // Versioned, application-native definitions (XML versions 1 to 3; version 3 adds <detect> and more readers).
-  var MODERN_DEFAULTS = {
-    format_version: 3, reader: 'table', data_source: 'auto', description: '', mode: 'repeatedHeader', header: '', header_match: 'contains',
+  // Application-native definitions (XML version 3).
+  var XML_VERSION = 3, MODERN_DEFAULTS = {
+    format_version: XML_VERSION, reader: 'table', data_source: 'auto', description: '', mode: 'repeatedHeader', header: '', header_match: 'contains',
     label_source: 'afterHeader', label_length: 0, end_marker: '', ignore_first: 0, ignore_last: 0,
     footer_policy: 'keepNumeric', separator: 'tab', decimal_separator: 'auto', comment_prefix: '',
     missing_values: 'NA;NaN;N/A', representation: 'cartesian', column_freq: 1, column_zr: 2, column_zi: 3,
     frequency_unit: 'Hz', impedance_unit: 'Ohm', phase_unit: 'deg', negate_zi: false, invalid_rows: 'skipAndReport', detect: null,
     group_column: '', group_label: '', group_suffix: ''          // columnHeaders reader only (<groupBy>)
   };
-  var READERS = ['table'].concat(Object.keys(SPECIAL)), V3_READERS = ['gamryDTA', 'biologicMPT', 'versaPar', 'columnHeaders'];
-  // <detect> rules (XML version 3): fileName globs (any may match), contains / matches (all must hold),
+  var READERS = ['table'].concat(Object.keys(SPECIAL));
+  // <detect> rules: fileName globs (any may match), contains / matches (all must hold),
   // excludes (none may occur). Text rules look at the first SCAN characters. A pattern starting with (?i) ignores case.
   var SCAN = 65536;
   function compileRx(p) {
@@ -1376,16 +1368,15 @@ Y.readers = (function () {
   function normalizeModern(input) {
     if (!input || input.format_version == null) throw new Error('Not a native definition (XML <impedanceFormat>).');
     var d = Object.assign({}, MODERN_DEFAULTS, input);
-    if ([1, 2, 3].indexOf(Number(d.format_version)) < 0) throw new Error('Unsupported XML definition version: ' + d.format_version);
     d.format_version = Number(d.format_version);
+    if (d.format_version !== XML_VERSION)
+      throw new Error((input.format_version === '' ? 'It names no XML version' : 'It has the XML version ' + String(input.format_version).slice(0, 20)) + ', and this program reads version ' + XML_VERSION + ' only.' +
+        (d.format_version > XML_VERSION ? ' Use a later version of the program.' : ' Write <impedanceFormat version="' + XML_VERSION + '" …> in it: the rest stays as it is. Then load it again.'));
     if (READERS.indexOf(d.reader) < 0) throw new Error('Unknown reader: ' + d.reader);
     if (['auto', 'measured', 'model'].indexOf(d.data_source) < 0) throw new Error('Unknown impedance source: ' + d.data_source);
-    if (V3_READERS.indexOf(d.reader) >= 0 && d.format_version < 3) throw new Error('Reader ' + d.reader + ' requires XML version 3.');
     d.detect = normalizeDetect(d.detect);
-    if (d.detect && d.format_version < 3) throw new Error('<detect> requires XML version 3.');
     ['group_column', 'group_label', 'group_suffix'].forEach(function (k) { d[k] = String(d[k] == null ? '' : d[k]).trim(); });
     if (d.reader !== 'table') {
-      if (d.format_version < 2) throw new Error('Specialized readers require XML version 2 or later.');
       var profile = { format_version: d.format_version, reader: d.reader, description: String(d.description), detect: d.detect };
       if (d.reader === 'yappariJS') profile.data_source = d.data_source;
       if (d.reader === 'columnHeaders') {
@@ -1533,7 +1524,7 @@ Y.readers = (function () {
     return out;
   }
 
-  // Files written by Save data: "#dataset name" lines, and headings that name the unit of Z (Zr/Ohm.cm2) in every dataset.
+  // Files written by Save data: "#dataset name" lines, and headings with Z in Ohm (Zr/Ohm) in every dataset.
   // Columns of sigma, of the model and of the mask are optional: found by heading, for each dataset.
   // A table above the first #dataset line (which was deleted, or stands above a table added by hand) is read as an ordinary one.
   function isSaveData(text) { var h = lines(String(text).slice(0, SCAN)).map(plain).join('\n'); return /^#dataset\s/m.test(h) && /^"?freq\/Hz"?[\t,; ].*\bZr(_calc)?\/Ohm/m.test(h); }
@@ -1555,14 +1546,14 @@ Y.readers = (function () {
       var name = block[0].replace(/^#dataset\s+/, ''), h = block.findIndex(function (line) { return SAVED_HEAD.test(line); });
       if (h < 0) throw new Error(base + ': the line of column headings (freq/Hz ...) of the dataset ' + name + ' is missing.');
       var line = block[h], sep = line.indexOf('\t') >= 0 ? 'tab' : line.indexOf(';') >= 0 ? 'semicolon' : line.indexOf(',') >= 0 ? 'comma' : 'space';
-      // a heading is its column and, for an impedance, the unit: Zr/Ohm.cm2 is { column: 'Zr', unit: '/Ohm.cm2' }
+      // a heading is its column and, for an impedance, the unit: Zr/Ohm is { column: 'Zr', unit: '/Ohm' }
       var heads = splitter(sep)(line).map(function (x) { var m = /^((?:sigma_)?Z[ri](?:_calc)?)(\/.*)?$/.exec(x.trim()); return m ? { column: m[1], unit: m[2] || '' } : { column: x, unit: '' }; });
       function has(a, b) { return [a, b].every(function (c) { return heads.some(function (x) { return x.column === c; }); }); }
       var measured = has('Zr', 'Zi'), model = has('Zr_calc', 'Zi_calc');
       var selected = source === 'auto' ? (measured ? 'measured' : 'model') : source;
       if (!(selected === 'measured' ? measured : model)) throw new Error(base + ': the dataset ' + name + ' has no ' + (selected === 'measured' ? 'measured values (columns Zr and Zi)' : 'values of the model (columns Zr_calc and Zi_calc)') + '.');
-      if (!heads.every(function (x) { return !/^Z[ri]/.test(x.column) || U.fromFile(x.unit.slice(1)); }))
-        throw new Error(base + ': the headings of the dataset ' + name + ' do not name the unit of Z (Zr/Ohm, Zr/Ohm.cm2 or Zr/Ohm.cm). Read the file with Table with column headers.');
+      if (!heads.every(function (x) { return !/^Z[ri]/.test(x.column) || x.unit === '/Ohm'; }))
+        throw new Error(base + ': the headings of the dataset ' + name + ' do not give Z in Ohm (Zr/Ohm). Read the file with Table with column headers.');
       if (source === 'auto' && !measured) tell(doubts, 'The file holds no measured values of Zr and Zi, so the values of the model were read as data.');
       block[h] = heads.map(function (x) {
         if (selected === 'model' && /^(sigma_)?Z[ri]$/.test(x.column)) return 'unused';
