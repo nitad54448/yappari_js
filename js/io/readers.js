@@ -36,11 +36,12 @@ Y.readers = (function () {
   }
 
   // \r\n, \r\r\n (MFLI ZView exports) and a lone \r all end a line. Inside a quoted heading of two to four lines, as spreadsheets write them, a line
-  // break is a space (short lines only, so that a lone quote cannot join rows of numbers).
+  // break is a space (short lines only, so that a lone quote cannot join rows of numbers, and no line that begins with #: two names of datasets
+  // may hold a quote each).
   var BROKEN_HEADING = /(^|[\t,;\n])"([^"\n]{0,60}(?:\n[^"\n]{0,60}){1,3})"(?=[\t,;\n]|$)/g;
   function lines(text) {
     var s = String(text).replace(/\r+\n/g, '\n').replace(/\r/g, '\n');
-    if (s.indexOf('"') >= 0) s = s.replace(BROKEN_HEADING, function (_, a, b) { return a + '"' + b.replace(/\n/g, ' ') + '"'; });
+    if (s.indexOf('"') >= 0) s = s.replace(BROKEN_HEADING, function (all, a, b) { return /\n#/.test(b) ? all : a + '"' + b.replace(/\n/g, ' ') + '"'; });
     return s.split('\n');
   }
   function baseName(name) { return String(name || 'data').replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, ''); }
@@ -104,9 +105,10 @@ Y.readers = (function () {
   // The decimal sign of a table separated by sep, told by all its numbers: { dec, doubt }. 0,125  1,5  1234,567  1,5e3 and 1.234,5 have a decimal
   // comma, 1.5  1,234,567 and 1,234.5 a point. dec is '' when no number tells it (10,000 can be both), or when they contradict each other: num then
   // takes each number for itself, and doubt is a sentence about the numbers that could be read in both ways. A line that is no row of a table (0,5 V bias,
-  // 1. Messung) has no say: a row holds three numbers or more, as many as the one before or after it (any three when no two lines are alike).
+  // 1. Messung) has no say: a row holds three numbers or more, as many as the one before or after it (any three when no two lines are alike). It may
+  // begin with a text or an empty field. Without a comma in the file only a number with two groups of points, 1.000.000, tells something.
   function decimalSign(L, sep) {
-    var comma = false, point = false, both = '', split = splitter(sep), sign = sep === 'comma' ? '"' : ',';         // no number with a comma: nothing to tell
+    var comma = false, point = false, both = '', split = splitter(sep), sign = sep === 'comma' ? '"' : ',';
     function look(x) {
       var s = x.trim().replace(/^"|"$/g, ''), m = /^[-+\u2212\u2013]?(\d*)([.,])(\d*)([eE][-+]?\d+)?$/.exec(s);
       if (m && m[3].length === 3 && m[1].length < 4 && !/^0*$/.test(m[1]) && !m[4]) { if (m[2] === ',') both = both || s; }
@@ -114,11 +116,11 @@ Y.readers = (function () {
       else if (/^[-+]?\d{1,3}(,\d{3})+(\.\d*)?$/.test(s)) point = true;
       else if (/^[-+]?\d{1,3}(\.\d{3})+(,\d*)?$/.test(s)) comma = true;
     }
-    if (L.some(function (l) { return l.indexOf(sign) >= 0; })) {
+    if (L.some(function (l) { return l.indexOf(sign) >= 0 || /\d\.\d{3}\.\d{3}/.test(l); })) {
       var last = null, alone = [], alike = false;
       for (var i = 0; i < L.length && !(comma && point); i++) {
         if (!L[i].trim()) continue;
-        var row = DIGIT.test(L[i].trim()) ? split(L[i]).filter(function (x) { return NUMBER_LIKE.test(x); }) : [];
+        var row = split(L[i]).filter(function (x) { return NUMBER_LIKE.test(x); });
         if (row.length > 2 && last && last.length === row.length) {
           if (!last.seen) last.forEach(look);
           row.forEach(look); row.seen = alike = true;
@@ -164,6 +166,16 @@ Y.readers = (function () {
   function incomplete(line, sep) {
     var v = splitter(sep)(line);
     return DIGIT.test(line.trim()) && v.length >= 3 && !v.every(function (x) { return !x.trim() || (/[a-z]/i.test(x) && !isFinite(num(x, sep !== 'comma', '')) && !startsWithNumber(x)); });
+  }
+  // The same for a row that begins with a text (the name of a sample), with nothing or with a mark of a missing value. k: the columns of f, Zr and Zi.
+  // One of them holds a number, and the others a number, nothing or such a mark; behind a number for f any text (error) in a file with separators.
+  // With spaces between the columns a remark (Sweep 2 of 3) looks much the same, so the row must be complete.
+  var MISSING = /^\s*"?(?:nan|#?n\/?a|[-\u2212\u2013]*|[-+]?inf(?:inity)?|ovl?|ol|overload|over|error)?"?\s*$/i;
+  function lostRow(line, sep, k) {
+    if (DIGIT.test(line.trim())) return false;
+    var v = splitter(sep)(line), x = k.map(function (j) { return v[j] == null ? '' : v[j]; });
+    if (v.length < 3 || (sep === 'space' && v.length <= Math.max.apply(null, k)) || !x.some(function (y) { return NUMBER_LIKE.test(y); })) return false;
+    return x.every(function (y) { return NUMBER_LIKE.test(y) || MISSING.test(y); }) || (sep !== 'space' && NUMBER_LIKE.test(x[0]));
   }
   // a row that ends before the last column needed (100  20 under f  Zr  Zi): two numbers or more, fewer than n, and nothing else
   function endsEarly(line, sep, dec, n) {
@@ -504,7 +516,7 @@ Y.readers = (function () {
         if (ab && ab.heads && numbering(L, i, splitter(s))) { tell(t.doubts, numbered(line)); return; }
         f.push(v[0] * (now.kf / t.kf)); zr.push(v[1] * (now.ka / t.ka)); zi.push(v[2] * (now.kb / t.kb) * (now.neg === t.neg ? 1 : -1));
       }
-      else if (incomplete(line, s) || (f.length && endsEarly(line, s, sign.dec, 3))) skipped++;
+      else if (incomplete(line, s) || lostRow(line, s, [0, 1, 2]) || (f.length && endsEarly(line, s, sign.dec, 3))) skipped++;
       else if (/[a-z]/i.test(line)) text = true;
     });
     if (!f.length) throw new Error(baseName(fileName) + ': no rows with three numbers (separator ' + SEP_LABEL[s] + ')');
@@ -969,7 +981,7 @@ Y.readers = (function () {
           if (ok && h.polar) { most = Math.max(most, Math.abs(iv)); var th = iv; iv = rv * Math.sin(th); rv = rv * Math.cos(th); }
           if (ok && h.cz >= 0) ratios.push(value(fields, h.cz) * kz / Math.sqrt(rv * rv + iv * iv));
         }
-        if (!ok && (incomplete(L[j], sep) || endsEarly(L[j], sep, sign.dec, h.maxCol + 1))) bad++;
+        if (!ok && (incomplete(L[j], sep) || lostRow(L[j], sep, [h.cf, h.cr, h.ci]) || endsEarly(L[j], sep, sign.dec, h.maxCol + 1))) bad++;
         if (ok) {
           if (h.cc < 0 && !saved) {
             if (seenF[fv] && fv !== prevF) {                 // from: the first row of the sweep that ends here
@@ -1247,7 +1259,9 @@ Y.readers = (function () {
   }
 
   function numericBlocks(text, fileName, sep) {
-    var L = lines(text), s = (!sep || sep === 'auto') ? detectSeparator(L) : sep, blocks = [], cur = null, before = null, base = baseName(fileName), sign = decimalSign(L, s);
+    var L = lines(text), s = (!sep || sep === 'auto') ? detectSeparator(L) : sep, blocks = [], cur = null, before = null, base = baseName(fileName), sign = decimalSign(L, s), lost = 0;
+    // a row of numbers that lacks Zr or Zi before the first good row of a run (an overload at the highest frequencies); not a date or another text
+    function lead(line) { var v = splitter(s)(line); return incomplete(line, s) && [1, 2].every(function (k) { return NUMBER_LIKE.test(v[k]) || MISSING.test(v[k]); }); }
     // whether the run before the text above line i goes on there with the values v
     function goesOnAt(i, v) {
       if (!before || before.seen[v[0]] || interrupted(before.f, v[0])) return false;
@@ -1273,10 +1287,12 @@ Y.readers = (function () {
           if (numbering(L, i, splitter(s)) && above(L, i, v.length, s, sign.dec).heads) { cur.numbers = line; return; }
         }
         cur.f.push(v[0]); cur.zr.push(v[1]); cur.zi.push(v[2]); cur.seen[v[0]] = true;
-      } else if (cur && (incomplete(line, s) || endsEarly(line, s, sign.dec, 3))) cur.skipped++;          // inside a run: the row is dropped, the run goes on
+      } else if (cur && (incomplete(line, s) || lostRow(line, s, [0, 1, 2]) || endsEarly(line, s, sign.dec, 3))) cur.skipped++;          // inside a run: the row is dropped, the run goes on
+      else if (!cur && (lead(line) || lostRow(line, s, [0, 1, 2]))) lost++;
       else if (/[A-Za-z]/.test(t)) { before = cur || before; cur = null; }
     });
     var good = blocks.filter(function (b) { return b.f.length >= 2; }), alone = blocks.filter(function (b) { return b.f.length === 1; }).length;
+    if (!good.length && alone) throw new Error(base + ': every row with three numbers stands alone between lines of text, and a dataset needs two points or more, one row below the other. Take out the lines between them, or put f, Zr and Zi in columns of one table');
     if (!good.length) throw new Error(base + ': no rows with three numbers');
     var last = null, doubts = [], left = [], out = [], f = null;      // f: the frequencies of the run before
     good.forEach(function (b) {
@@ -1298,7 +1314,7 @@ Y.readers = (function () {
     tell(doubts, left);
     if (alone) doubts.push((alone > 1 ? 'Rows of numbers that stand alone between lines of text were left out, ' + alone + ' in all' : 'A row of numbers that stands alone between lines of text was left out') + ': a dataset needs two points or more.');
     out.warnings = doubts;
-    out.skipped = blocks.reduce(function (a, b) { return a + b.skipped; }, 0);
+    out.skipped = lost + blocks.reduce(function (a, b) { return a + b.skipped; }, 0);
     return out;
   }
 
@@ -1324,7 +1340,7 @@ Y.readers = (function () {
         cur.rows.push(v); cur.n = Math.max(cur.n, v.length);
         return;
       }
-      if (incomplete(line, s) || (cur && endsEarly(line, s, sign.dec, 3))) { skipped++; return; }        // a bad row must not split the sweep
+      if (incomplete(line, s) || lostRow(line, s, [0, 1, 2]) || (cur && endsEarly(line, s, sign.dec, 3))) { skipped++; return; }        // a bad row must not split the sweep
       cur = null;
       var h = parseHeader(line);
       if (h) { heads = h; h.odd = ''; h.under = i > 0 && unitsLine(L[i - 1], h); }
@@ -1516,7 +1532,7 @@ Y.readers = (function () {
     return d;
   }
   function customModern(text, fileName, d) {
-    var base = baseName(fileName), blocks = [], cur = null, skipped = 0, examples = [], L = lines(text), doubts = [];
+    var base = baseName(fileName), blocks = [], cur = null, ended = false, skipped = 0, examples = [], L = lines(text), doubts = [];      // ended: behind the end marker
     var start = function (label) { cur = { label: label || '', rows: [] }; blocks.push(cur); };
     if (d.mode === 'single') start('');
     L.forEach(function (line, n) {
@@ -1531,10 +1547,10 @@ Y.readers = (function () {
           start(label.trim()); return;
         }
       }
-      if (d.end_marker && line.indexOf(d.end_marker) >= 0) { cur = null; return; }
+      if (d.end_marker && line.indexOf(d.end_marker) >= 0) { cur = null; ended = true; return; }
       if (d.mode === 'blankLines') {
-        if (!line.trim()) { cur = null; return; }
-        if (!cur) start('');
+        if (!line.trim()) { cur = null; ended = false; return; }
+        if (!cur && !ended) start('');
       }
       if (cur) cur.rows.push({ text: line, line: n + 1 });
     });
@@ -1574,18 +1590,10 @@ Y.readers = (function () {
       var texts = body.map(function (r) { return r.text; }), sep = d.separator === 'auto' ? detectSeparator(texts) : d.separator;
       // auto and "," find the sign from the numbers; "," on a file with decimal points reads them, too
       var sign = d.decimal_separator === 'auto' ? decimalSign(texts, sep) : { dec: d.decimal_separator === '.' ? '.' : decimalSign(texts, sep).dec === ',' ? ',' : '', doubt: '' };
-      // Quotes protect delimiters; multiline quoted fields are intentionally unsupported.
+      // Quotes at the start of a field protect delimiters (splitQuoted); multiline quoted fields are intentionally unsupported.
       function fields(line) {
         if (sep === 'space') return line.trim().split(/\s+/);
-        var delimiter = { tab: '\t', comma: ',', semicolon: ';' }[sep], values = [], v = '', quoted = false;
-        for (var i = 0; i < line.length; i++) {
-          var c = line[i];
-          if (c === '"') {
-            if (quoted && line[i + 1] === '"') { v += '"'; i++; } else quoted = !quoted;
-          } else if (c === delimiter && !quoted) { values.push(v); v = ''; } else v += c;
-        }
-        if (quoted) return [];
-        values.push(v); return values;
+        return splitter(sep)(line);
       }
       function value(s) {
         if (s == null || missing.indexOf(s.trim().toLowerCase()) >= 0) return NaN;
@@ -1745,7 +1753,8 @@ Y.readers = (function () {
     d.frequency_unit = attr(f, 'unit', 'Hz'); d.impedance_unit = attr(a, 'unit', 'ohm');
     d.phase_unit = polar ? attr(b, 'unit', 'deg') : 'deg';
     if (!polar) {
-      if (attr(b, 'unit', d.impedance_unit) !== d.impedance_unit) throw new Error('Real and imaginary units must match.');
+      var ua = U.parse(d.impedance_unit), ub = U.parse(attr(b, 'unit', d.impedance_unit));             // Ohm and ohm are the same
+      if (!ub || (ua && U.ascii(ua.name) !== U.ascii(ub.name))) throw new Error('Real and imaginary units must match.');
       var sign = attr(b, 'sign', 'Zi'); if (['Zi', '-Zi'].indexOf(sign) < 0) throw new Error('Imaginary sign must be Zi or -Zi.');
       d.negate_zi = sign === '-Zi';
     }
@@ -1833,17 +1842,40 @@ Y.readers = (function () {
   // A file cut off in its last row (a copy that was stopped, a full disk): nothing ends this row, and it has fewer values than the one before, or its last number
   // stops before those above it (1.2 under 4.56E+02; decimals count only when zeros at the end are written). This number may be only the start of the
   // one measured, so it is taken out. { text, note }, null for a complete file. Not for LabOne, whose lines have any length (see mfliCsv).
+  // Rows may begin with a text (the name of a sample): then the last line is one of them when its fields are of the same kind, number or text.
   function cutOff(text) {
-    var s = String(text), tail = s.slice(-20000), L = tail.split(/[\r\n]+/), last = L.pop(), above = [];
-    if (!DIGIT.test(last.trim()) || isMfliCsv(s)) return null;
+    var s = String(text), tail = s.slice(-20000), L = tail.split(/[\r\n]+/), last = L.pop(), above = [], CH = { tab: '\t', semicolon: ';', comma: ',' }, sep, split;
+    if (!last.trim() || isMfliCsv(s)) return null;
     if (tail.length < s.length) L.shift();                   // it may be a part of a line
-    while (L.length && DIGIT.test(L[L.length - 1].trim())) above.push(L.pop());
-    if (!above.length) return null;
-    var ch = ['\t', ';', ','].filter(function (c) { return above[0].indexOf(c) >= 0; })[0], split = ch ? splitChar(ch) : splitter('space'), v = split(last), n = split(above[0]).length, end = v[v.length - 1].trim();
-    if (!isFinite(num(v.filter(function (x) { return x.trim(); })[0], ch !== ',', '')) || !/^[-+]?\d*[.,]?\d*(?:e[-+]?\d*)?$/i.test(end)) return null;
+    var prev = L.length ? L[L.length - 1] : '', digits = DIGIT.test(last.trim()) && DIGIT.test(prev.trim());
+    function count(l) { return split(l).filter(function (x) { return NUMBER_LIKE.test(x); }).length; }
+    function fits(name) {                                    // the lines above that are rows, when this separator splits them
+      var out = [];
+      sep = name; split = splitter(sep);
+      for (var k = L.length - 1, m = split(prev).length; k >= 0 && (digits ? DIGIT.test(L[k].trim()) : count(L[k]) > 2 && split(L[k]).length === m); k--) out.push(L[k]);
+      return out;
+    }
+    function alike(v, a) {                                   // all fields but the last one, which may have been cut
+      return v.length > 1 && v.slice(0, -1).every(function (x, k) { return MISSING.test(x) || MISSING.test(a[k] || '') || NUMBER_LIKE.test(x) === NUMBER_LIKE.test(a[k]); });
+    }
+    if (digits) {
+      above = fits('space'); sep = detectSeparator(above);
+      if (sep !== 'space' && above[0].indexOf(CH[sep]) < 0) sep = ['tab', 'semicolon', 'comma'].filter(function (c) { return above[0].indexOf(CH[c]) >= 0; })[0] || 'space';
+      split = splitter(sep);
+      digits = isFinite(num(split(last).filter(function (x) { return x.trim(); })[0], sep !== 'comma', ''));
+    }
+    if (!digits) {                                           // the separator that finds the most numbers in the row above
+      sep = ['tab', 'semicolon', 'comma', 'space'].reduce(function (a, b) { split = splitter(a); var n1 = count(prev); split = splitter(b); return count(prev) > n1 ? b : a; });
+      above = fits(sep);
+      if (!above.length || !alike(split(last), split(prev))) return null;
+    }
+    var ch = CH[sep], v = split(last), a0 = split(above[0]), n = a0.length, end = v[v.length - 1].trim();
+    if (!/^[-+]?\d*[.,]?\d*(?:e[-+]?\d*)?$/i.test(end)) return null;
     function form(x) { var m = /[.,][^.,]*$/.exec(x.trim()); return m ? m[0].replace(/\d/g, '0').replace(/e[-+]?/i, 'E+') : ''; }
     var ends = above.map(function (l) { return split(l)[n - 1] || ''; }), one = form(ends[0]), short = v.length < n || (!end && v.length === n && ends.every(function (x) { return x.trim(); }));
-    if (!short && !(v.length === n && end && ends.length > 2 && form(end) !== one && one.indexOf(form(end).replace(/E\+$/, 'E')) === 0 && ends.every(function (x) { return form(x) === one; }) &&
+    // three rows above show the form of the last column; one is enough when every number of both rows has an exponent and as many decimals, as in Save data
+    var strict = v.length === n && v.slice(0, -1).every(function (x, k) { return /\de/i.test(x) && form(x) === form(a0[k]); });
+    if (!short && !(v.length === n && end && (ends.length > 2 || strict) && form(end) !== one && one.indexOf(form(end).replace(/E\+$/, 'E')) === 0 && ends.every(function (x) { return form(x) === one; }) &&
         (/E/.test(one) || ends.some(function (x) { return /0\s*$/.test(x); })))) return null;
     return { text: s.slice(0, s.length - (ch ? last.length - last.lastIndexOf(ch) - 1 : /\S*\s*$/.exec(last)[0].length)),
              note: 'The file seems to be cut off: nothing ends its last row, ' + quote(last) + ', and ' + (short ? 'it has fewer values than the row before' : 'its last number is shorter than those above it') +
@@ -1860,6 +1892,7 @@ Y.readers = (function () {
         if (flat.length) tell(out.warnings, what + ' in every row' + (out.length > 1 ? ' of ' + (flat.length === out.length ? 'every dataset' : listOf(flat.slice(0, 3).map(function (d) { return d.name; })) + (flat.length > 3 ? ' ...' : '')) : '') + ': ' + then);
       }
       doubt('Zi is 0', function (d) { return d.zi.every(function (v) { return v === 0; }); }, 'the columns may not hold an impedance. Check them in the file.');
+      doubt('Zr is negative', function (d) { return d.zr.every(function (v) { return v < 0; }); }, 'the columns may stand in another order, such as Zr, Zi, f. Check them in the file.');
       doubt('The frequency is the same', function (d) { return d.f.every(function (v) { return v === d.f[0]; }); }, 'the column may not hold the frequency of each point. Check it in the file.');
       var many = out.filter(function (d) { return severalSweeps(d.f); });
       if (many.length && !SAVED_LINE.test(text)) tell(out.warnings, (many.length === 1 ? 'The dataset ' : 'The datasets ') + listOf(many.slice(0, 3).map(function (d) { return d.name; })) + (many.length > 3 ? ' ...' : '') +
@@ -1869,7 +1902,7 @@ Y.readers = (function () {
   }
 
   return { gamryDTA: checked(gamryDTA), biologicMPT: checked(biologicMPT), threeColumns: checked(threeColumns), headerTable: checked(headerTable), mfliCsv: checked(mfliCsv), zview: checked(zview), versa: checked(versa),
-           custom: checked(custom), numericBlocks: checked(numericBlocks), auto: checked(auto), autoRead: checked(autoRead), detects: detects, parseDefinition: parseDefinition, readerNames: READERS,
-           detectSeparator: detectSeparator, parseHeader: parseHeader, colName: colName, modernDefaults: MODERN_DEFAULTS, normalizeModern: normalizeModern,
+           custom: checked(custom), numericBlocks: checked(numericBlocks), auto: checked(auto), autoRead: checked(autoRead), detects: detects, parseDefinition: parseDefinition,
+           parseHeader: parseHeader, modernDefaults: MODERN_DEFAULTS, normalizeModern: normalizeModern,
            baseName: baseName, lines: lines, decode: decode };
 })();

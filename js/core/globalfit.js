@@ -192,7 +192,7 @@ Y.defineCore('globalfit', function (Y) {
           for (a = 0; a < nX; a++) if (!hold[a]) { nFree++; gmax = Math.max(gmax, Math.abs(grad(a))); maxd = Math.max(maxd, diagOf(a)); }
           if (!nFree) { msg = 'all fitted parameters are at their limits'; break; }
           if (f === 0 || (maxd > 0 ? gmax <= 1e-14 * Math.sqrt(maxd * f) : f <= 1e-16 * dataScale())) { msg = 'converged: zero gradient'; break; }
-          if (!(maxd > 0)) { msg = 'zero sensitivity to the fitted parameters at these values'; break; }
+          if (!(maxd > 0)) { msg = Y.fit.NO_EFFECT; break; }
         }
         if (!step(mu, hold)) { mu *= nu; nu *= 2; if (mu > 1e30) { msg = 'singular system'; break; } continue; }
         for (a = 0; a < nX; a++) st[a] = Xn[a] - X[a];

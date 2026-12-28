@@ -538,7 +538,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     pg.evaluate("""() => { const S = Y.state.S, f = Array.from({ length: 21 }, (_, k) => 10 ** (5 - k / 4)), num = (a, b) => Math.abs(a - b) <= 1e-4 * b;
       const raw = n => ({ name: n, f, zr: f.map(x => 10 + 100 / (1 + (x / 100) ** 2)), zi: f.map(x => -100 * (x / 100) / (1 + (x / 100) ** 2)) });
       const each = v => ({ R1: v, R2: v, C1: v });
-      window.file = { format: 'yappari-js-project', version: 3, units: { f: 'Hz', Z: 'Ohm' }, settings: {}, elements: {}, model: { cdc: 'R(RC)', limits: { R1: { min: 7, max: 70 }, R2: { min: 1, max: 1e6 }, C1: { min: 1e-9, max: 1 } }, shared: { R1: true, R2: false, C1: true } }, datasets: ['p1', 'p2', 'p3', 'p4'].map(n => ({ read: null, mask: f.map(() => 0), sr: null, si: null, p: { R1: 10, R2: 100, C1: 1e-3 }, fit: each(true), stats: null, ...raw(n) })) };
+      window.file = { format: 'yappari-js-project', version: 4, units: { f: 'Hz', Z: 'Ohm' }, settings: {}, elements: {}, model: { cdc: 'R(RC)', limits: { R1: { min: 7, max: 70 }, R2: { min: 1, max: 1e6 }, C1: { min: 1e-9, max: 1 } }, shared: { R1: true, R2: false, C1: true } }, datasets: ['p1', 'p2', 'p3', 'p4'].map(n => ({ read: null, mask: f.map(() => 0), sr: null, si: null, p: { R1: 10, R2: 100, C1: 1e-3 }, fit: each(true), stats: null, ...raw(n) })) };
       Y.state.setModel(Y.circuit.parse('R(RC)')); Y.state.addDatasets(['a', 'b', 'c'].map(raw));
       Y.state.setLimit('R1', 'min', 2); Y.state.setLimit('R1', 'max', 20); Y.bus.emit('model'); Y.state.setShared('C1', false);
       // where the limits table differs from the limits, shared flags and units in use; its limits of R1 and shared ticks; the dataset shown in Parameters
@@ -741,11 +741,11 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     # a project keeps how the values became Ω; one of another version is refused, and nothing changes
     pg.click('[data-menu="file"]')
     with pg.expect_download() as d: pg.locator('#menu-pop').get_by_role('menuitem', name='Save project').click()
-    project = Path(d.value.path()).read_text(encoding='utf-8'); was = sets('all'); doc = json.loads(project); assert [doc['version']] + [doc['units'][k] for k in ('f', 'Z')] == [3, 'Hz', 'Ohm'], (doc['version'], doc['units'])
+    project = Path(d.value.path()).read_text(encoding='utf-8'); was = sets('all'); doc = json.loads(project); assert [doc['version']] + [doc['units'][k] for k in ('f', 'Z')] == [4, 'Hz', 'Ohm'], (doc['version'], doc['units'])
     pg.evaluate("Y.state.clearAll()"); drop('project.json', project); assert sets('all') == was, (was, sets('all')); r = said(1); assert r[0].startswith('ok: Opened a project with 4 datasets, the circuit R1(R2C1)'), r
-    for version in (2, 4):
+    for version in (3, 5):
         drop('other.json', json.dumps(dict(doc, version=version))); r = said(1); assert sets('all') == was, sets('all')
-        assert r == ['err: other.json: It has the project version %d, and this program reads version 3 only. Open it in the version of the program that saved it. To go on here, save its data there (Data, Save data) and read that file. If its headings give Z in Ohm.cm2 or Ohm.cm, read it with File, Table with column headers, which asks for the electrode area.' % version], r
+        assert r == ['err: other.json: It has the project version %d, and this program reads version 4 only. Open it in the version of the program that saved it. To go on here, save its data there (Save data, in the menu File or Data) and read that file. If its headings give Z in Ohm.cm2 or Ohm.cm, read it with File, Table with column headers, which asks for the electrode area.' % version], r
     # with Autoscale off the limits of the plots follow the values when the unit is corrected, also when Undo brings back others
     pg.evaluate("Y.state.selectAll(); Y.app.showTab('zr'); Y.state.setSetting('plotAuto', false)"); pg.wait_for_timeout(200); assert pg.evaluate('Y.state.S.settings.plotAuto') is False
     top = lambda: pg.wait_for_timeout(200) or pg.evaluate('Y.plots._plots.zr.view.y1')
@@ -796,7 +796,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
         was = status(pg); fc.value.set_files({'name': name, 'mimeType': 'application/json', 'buffer': text.encode('utf-8')}); pg.wait_for_function('w => document.getElementById("status-msg").textContent !== w', arg=was); said_now.append(status(pg))
     print('settings loaded:', said_now)
     assert said_now == ['Settings loaded from same.json.', 'Settings loaded from odd.json. Not used, as this program does not know them or their values are not valid: maxIter, colour.',
-                        'Settings not loaded: The unit of the frequencies (units.f) is not Hz.', 'Settings not loaded: It has the settings version 1, and this program reads version 2 only. Load it in the version of the program that saved it to see its values, enter them here in Settings, and save the settings again.',
+                        'Settings not loaded: The unit of the frequencies (units.f) is not Hz.', 'Settings not loaded: It has the settings version 1, and this program reads version 3 only. Load it in the version of the program that saved it to see its values, enter them here in Settings, and save the settings again.',
                         'Settings not loaded: This is a project, not a file of settings. Open it with File, Open project.'], said_now
     # the units of all parameters can be read in the panel, in both modes, and no value is cut
     pick(0); pg.evaluate("Y.app.showTab('nyq'); Y.app.showSide('params')"); seen = {}

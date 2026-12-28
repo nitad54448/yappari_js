@@ -188,7 +188,6 @@ Y.modelSearch = (function () {
       filters.se && (poor.length || undetermined.length) ? 'standard error above ' + maxSE + '%' : '';
     return { reject: reject, notes: notes };
   }
-  function unreliable(c, result, filters) { return quality(c, result, filters).reject; }
 
   // ---------------------------------------------------------------- figure of merit
   // opts.mode: 'bayes' (evidence × literature prior, Y.modelRank; needs opts.priors and opts.ranges) or 'bic' (default)
@@ -210,7 +209,7 @@ Y.modelSearch = (function () {
              mode: opts.mode === 'bayes' ? 'bayes' : 'bic', priors: opts.priors || Y.modelRank.builtin(), ranges: opts.ranges || dataRanges(data) };
   }
   // entry of one fit: score (BIC form, higher is better), lw (log weight used for ranking and probabilities: log posterior,
-  // or score/2 for BIC, both approximations of ln evidence), rms (%), the model curve relative to |Z| (to find equivalent circuits)
+  // or score/2 for BIC, both approximations of ln evidence), rms (% of |Z|, as the misfit of Y.state), the model curve relative to |Z| (to find equivalent circuits)
   function assess(c, result, data, metric) {
     if (!result.ok || !result.p || Array.from(result.p).some(function (p) { return !isFinite(p); })) return null;
     metric = metric || scoring(data, 'mod2', 1);
@@ -227,14 +226,14 @@ Y.modelSearch = (function () {
       if (i % step === 0 || i === n - 1) samples.push([Math.log10(data.f[i]), 100 * r, 100 * v]);
     }
     samples.sort(function (a, b) { return a[0] - b[0]; });
-    var m = 2 * n, mse = sum / m;
+    var m = 2 * n;
     if (!isFinite(weighted)) return null;
     // Known sigma: Gaussian deviance. Otherwise estimate a common weighted noise scale.
     // Weighted data energy is constant across models; normalizing it makes display unit-invariant.
     var loss = metric.sigma ? weighted : m * Math.log(Math.max(weighted / metric.energy, 1e-24));
     var score = -loss - (c.prog.names.length + metric.penalty * c.elements) * Math.log(m);
     var e = { cdc: c.prog.cdc, elements: c.elements, parameters: c.prog.names.length, score: score, lw: score / 2,
-      rms: 100 * Math.sqrt(mse), samples: samples, result: result, chi2: weighted, curve: curve, key: c.key || '', canon: c.canon || '' };
+      rms: 100 * Math.sqrt(sum / n), samples: samples, result: result, chi2: weighted, curve: curve, key: c.key || '', canon: c.canon || '' };
     if (metric.mode === 'bayes') {
       var fit = { prog: c.prog, p: result.p, jtj: result.jtj, free: result.free, chi2: weighted, m: m, sigma: metric.sigma, energy: metric.energy };
       e.noise = Y.modelRank.noiseOf(fit, c.prog.names.length); e.m = m;
@@ -509,6 +508,8 @@ Y.modelSearch = (function () {
       var table = body.querySelector('tbody');
       if (selectActive(table)) return;
       dirty = false;
+      // the row with the keyboard focus gets it back in the new table, wherever its circuit stands there
+      var at = document.activeElement, from = at && Array.prototype.find.call(table.children, function (tr) { return tr === at || (tr.contains && tr.contains(at)); }), code = from && from._cl.rep.cdc;
       table.textContent = '';
       body.querySelectorAll('th[data-sort]').forEach(function (th) {
         var key = th.getAttribute('data-sort'), col = columns.find(function (c) { return c[0] === key; });
@@ -567,6 +568,9 @@ Y.modelSearch = (function () {
         focusAfter = false;
         var row = table.querySelector('tr.selected');
         if (row) row.focus(); else if (buttons) buttons[1].focus();
+      } else if (code) {
+        var now = rowOf(code), tr = now && Array.prototype.find.call(table.children, function (x) { return x._cl === now; });
+        if (tr) tr.focus({ preventScroll: true });
       }
     }
     function note(msg) { body.querySelector('.search-note').textContent = msg; }
@@ -712,5 +716,5 @@ Y.modelSearch = (function () {
   }
   return { open: open, why: why, candidate: candidate, listedCircuits: listedCircuits, jobs: jobs, startValues: startValues, dataRanges: dataRanges, streamFor: streamFor,
            assess: assess, displayRows: displayRows, workerCount: workerCount, plot: plot, scoring: scoring, loadPriors: loadPriors,
-           quality: quality, unreliable: unreliable, shortJob: shortJob, finishJob: finishJob, groups: groups, consider: consider, newItem: newItem };
+           quality: quality, shortJob: shortJob, finishJob: finishJob, groups: groups, consider: consider, newItem: newItem };
 })();

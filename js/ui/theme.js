@@ -19,17 +19,15 @@ Y.theme = (function () {
     function list(prefix) { var out = []; for (var i = 1; i <= 64; i++) { var v = str(prefix + i); if (!v) break; out.push(v); } return out; }
     var t = {
       bg: col('--plot-bg'), grid: col('--plot-grid'), minor: col('--plot-minor'), axis: col('--plot-axis'),
-      ink: col('--ink'), ink2: col('--ink-2'), blue: col('--blue'), panel: col('--panel'), rule: col('--rule'), rule2: col('--rule-2'),
-      font: str('--font-ui') || 'sans-serif', fontCode: str('--font-code') || 'monospace',
+      ink: col('--ink'), ink2: col('--ink-2'), blue: col('--blue'),
+      font: str('--font-ui') || 'sans-serif',
       zoomFill: col('--plot-zoom-fill'), zoomLine: col('--plot-zoom-line'),
       fontSize: num('--plot-font-size', 11), titleSize: num('--plot-title-size', 12),
       marker: num('--plot-marker-size', 3.2), line: num('--plot-line-width', 1.5),
       masked: num('--plot-masked-opacity', 0.45), area: num('--plot-area-opacity', 0.3), band: num('--plot-band-opacity', 0.15), errorbar: num('--plot-errorbar-opacity', 0.5),
       series: list('--series-'), parts: list('--part-'), map: list('--map-'),
       drt: { g: col('--drt-g'), zr: col('--drt-zr'), zi: col('--drt-zi'), misfit: col('--drt-misfit'), cv: col('--drt-cv'), chosen: col('--drt-chosen') },
-      reportZr: col('--report-zr'), reportZi: col('--report-zi'),
-      schematic: { wire: str('--schematic-wire') || '1px', line: str('--schematic-line') || '1px', box: str('--schematic-box') || '1px',
-                   font: str('--schematic-font-size') || '12px', symbol: str('--schematic-symbol-size') || '11px' }
+      reportZr: col('--report-zr'), reportZi: col('--report-zi')
     };
     if (!t.series.length) t.series = [t.ink];
     if (!t.parts.length) t.parts = [t.ink2];

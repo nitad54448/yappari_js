@@ -1,7 +1,8 @@
 /*  Operations on datasets. A dataset here is any object with Float64Array f, zr, zi and Uint8Array mask
  *  (mask[k] = 1: point left out of fits). Every operation here uses all the points it is given, masked ones included;
- *  with Settings → Analysis "Analyses leave out masked points" on, the callers (spline, smooth and average, as the
- *  DRT, Z-HIT and the Kramers–Kronig test) give it the dataset without its masked points (Y.state.analysisData).
+ *  with Settings → Analysis "Analyses leave out masked points" on, the callers (spline and smooth, as the DRT, Z-HIT
+ *  and the Kramers–Kronig test) give it the dataset without its masked points (Y.state.analysisData). Only average
+ *  gets whole datasets: it leaves out the masked points of each itself, when asked to.
  *  DOM-free (also used by the Node tests).
  */
 Y.dataops = (function () {

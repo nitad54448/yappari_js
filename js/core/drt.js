@@ -8,8 +8,8 @@
  *    in the frequencies leave no holes in the distribution) and at most 20 (the cost grows as the cube of it).
  *    Every point given is used: the caller leaves out the masked ones when Settings → Analysis "Analyses leave out
  *    masked points" is on (Y.state.analysisData). The system is divided by the span of Zr (Zr at the lowest
- *    minus Zr at the highest frequency, close to Rpol; with Zi alone and no such span, 2·max(−Zi)), so lambda does
- *    not depend on the size of the impedance.
+ *    minus Zr at the highest frequency, close to Rpol; with Zi alone and no such span, 2·max(−Zi)), so its numbers are
+ *    near 1 for every impedance. The result does not depend on it: lambda is relative to the kernels, not to Z.
  *    'tikhonov'  min |A g - y|^2 + lambda^2 |g|^2 with g >= 0 (active-set NNLS of Bro & De Jong, normal equations)
  *    'gold'      Gold's multiplicative deconvolution of the non-negative system; the iterations regularise
  *                (GOLD_ITER = 50 000 by default, fewer = smoother)
@@ -53,8 +53,8 @@ Y.drt = (function () {
       var mod = Math.hypot(c.zr[k], c.zi[k]);
       if (!(mod > 0 && mod < Infinity)) throw new Error('Z must be finite and nonzero at every frequency for the DRT');
     }
-    // scale of the system: the span of Zr, close to Rpol, so that lambda does not depend on the size of Z. A DRT of
-    // Zi alone does not need Zr: there the scale is 2 max(−Zi) (R of one RC arc) when Zr gives none.
+    // scale of the system: the span of Zr, close to Rpol. It keeps the numbers near 1 and is the reference of `rises`; a dataset
+    // without one has nothing to distribute. A DRT of Zi alone does not need Zr: there the scale is 2 max(−Zi) (R of one RC arc) when Zr gives none.
     var scale = c.zr[0] - c.zr[n - 1];
     if (!(scale > 0) && source === 'im') { for (k = 0; k < n; k++) scale = Math.max(scale, -2 * c.zi[k]); }
     if (!(scale > 0)) throw new Error(source === 'im' ? 'the DRT of Zi needs some capacitive points (−Zi above 0)'

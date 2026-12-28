@@ -80,7 +80,7 @@ Y.kk = (function () {
 
   // ---------------------------------------------------------------- the test
   // Kramers-Kronig test of a dataset (see header). o: { M: fixed number of RC elements (1 .. N-2); otherwise the elbow
-  // of the rms residual, or with c (0 < c < 1) the mu criterion; maxM: 50, largest automatic M (also at most N/2);
+  // of the rms residual, or with c (0 < c < 1) the mu criterion; maxM: 50, largest automatic M (also at most N − 2);
   // fit: 'complex' | 'real' | 'imag'; cap: true (series capacitance) }. The points are those of
   // Y.dataops.cleanSorted (ascending, duplicates averaged, every point given included). zr, zi: Z_KK at these points;
   // resRe, resIm: (Z - Z_KK)/|Z| parts; dev: |Z - Z_KK|/|Z|; chi2ps: Boukamp's pseudo chi-square, sum(resRe² + resIm²).

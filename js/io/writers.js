@@ -29,7 +29,7 @@ Y.writers = (function () {
   function fileStamp() { return stamp().replace(/[-: ]/g, '').slice(0, 12); }
 
   // list: datasets; calcFor(ds) -> {re, im} at the data frequencies or null
-  // opts: {sep, exp, calc, drt, dec (decimal mark, '.' or ',')}; standard deviations are written when a dataset has them
+  // opts: {sep, exp, calc, drt (with drtOf(ds): the results to write, else those kept with the datasets), dec (decimal mark, '.' or ',')}; standard deviations are written when a dataset has them
   // opts.contrib with partsFor(ds): after the other columns, partK_Zr, partK_Zi (at the freq/Hz of the row) for each part of the
   // series chain (#contributions line names them). Values below 1e-9 of the part's largest |Z| are written as 0.
   // The part columns match no heading the readers look for, so the file reads back as before.
@@ -70,8 +70,8 @@ Y.writers = (function () {
         out.push(row.join(s));
       }
       out.push('');
-      if (opts.drt && ds.drt) {
-        var r = ds.drt;
+      var r = !opts.drt ? null : opts.drtOf ? opts.drtOf(ds) : ds.drt;
+      if (r) {
         out.push('#drt ' + ds.name + ': ' + r.method + (r.method === 'gold' ? ', ' + r.iterations + (r.iterations === 1 ? ' iteration' : ' iterations') : ', lambda ' + e(r.lambda)) +
                  ', data ' + r.source + ', Rinf ' + e(r.rinf) + ' Ohm, Rpol ' + e(r.rpol) + ' Ohm');
         out.push(['tau/s', 'f_tau/Hz', 'g(tau)', 'freq/Hz', 'drt_Zr/Ohm', 'drt_Zi/Ohm'].join(s));
@@ -87,8 +87,10 @@ Y.writers = (function () {
   }
 
   // The name of a dataset as one field of a table: in quotes when it holds the separator or begins with a quote, as spreadsheets write it.
-  // With spaces between the columns it becomes one word.
+  // With spaces between the columns it becomes one word. A name that a spreadsheet would take for a formula (=, +, - or @ first, and no number) gets an
+  // apostrophe before it: the program never reads these tables back. The blocks of Save data keep every name as it is.
   function nameField(name, s) {
+    if (/^\s*[=+\-@]/.test(name) && !isFinite(Number(name))) name = "'" + name;
     return s === ' ' ? name.replace(/\s+/g, '_') : name.indexOf(s) >= 0 || name.charAt(0) === '"' ? '"' + name.replace(/"/g, '""') + '"' : name;
   }
 
@@ -127,7 +129,7 @@ Y.writers = (function () {
   }
   // the file of settings. format comes first: the readers recognise the file by it
   function settingsJSON(settings, elements) {
-    return JSON.stringify({ format: 'yappari-js-settings', version: 2, units: { f: 'Hz', elements: elementUnits() }, settings: settings, elements: elements }, null, 2);
+    return JSON.stringify({ format: 'yappari-js-settings', version: 3, units: { f: 'Hz', elements: elementUnits() }, settings: settings, elements: elements }, null, 2);
   }
 
   // The project: everything needed to go on in another browser. units names, also for other programs that read the file, those of f and Z (Hz and
@@ -167,7 +169,7 @@ Y.writers = (function () {
     // positions of the datasets with these ids
     function places(ids) { return ids.filter(function (id) { return at.has(id); }).map(function (id) { return at.get(id); }); }
     var doc = {
-      format: 'yappari-js-project', version: 3, program: Y.version, saved: stamp(),
+      format: 'yappari-js-project', version: 4, program: Y.version, saved: stamp(),
       units: { f: 'Hz', Z: 'Ohm', parameters: params, elements: elementUnits() },
       settings: state.settings,
       elements: Y.elementOverrides || {},
@@ -263,5 +265,5 @@ Y.writers = (function () {
   }
 
   return { dataText: dataText, paramsText: paramsText, projectJSON: projectJSON, settingsJSON: settingsJSON, definitionXML: definitionXML, drtText: drtText, download: download,
-           stamp: stamp, fileStamp: fileStamp, decimalMark: decimalMark, e: e };
+           stamp: stamp, fileStamp: fileStamp, decimalMark: decimalMark };
 })();

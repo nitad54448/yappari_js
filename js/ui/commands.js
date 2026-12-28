@@ -16,7 +16,7 @@ Y.cmd = (function () {
   function sel() { return Y.state.selected(); }
   // keepDrt: the points themselves did not change (mask, unmask; the DRT uses masked points too). Otherwise the DRT kept
   // with the dataset is dropped, so Save data cannot write a distribution computed from the earlier values.
-  // With "analyses leave out masked points" the DRT depends on the masks as well.
+  // With "analyses leave out masked points" the DRT depends on the masks as well, also a DRT computed so before this setting was turned off.
   // The datasets lose their fit results, and so do all the others in memory, selected or not, with results of a global fit that one of them
   // took part in: its standard errors and χ²red come from the points of all its datasets. Returns what the message adds about the others.
   function changed(list, keepDrt) {
@@ -24,7 +24,7 @@ Y.cmd = (function () {
       return !ids.has(ds.id) && ds.stats && ds.stats.globalIds && ds.stats.globalIds.some(function (id) { return ids.has(id); });
     });
     others.forEach(function (ds) { ds.stats = null; });
-    list.forEach(function (ds) { ds.stats = null; if (!keepDrt || S.settings.analysisMasked) ds.drt = null; Y.state.invalidate(ds); });
+    list.forEach(function (ds) { ds.stats = null; if (!keepDrt || S.settings.analysisMasked || (ds.drt && ds.drt.skipMasked)) ds.drt = null; Y.state.invalidate(ds); });
     Y.bus.emit('data');
     return others.length ? ' The global fit results of ' + plural(others.length, 'other dataset') + ' were cleared, too.' : '';
   }
@@ -68,7 +68,6 @@ Y.cmd = (function () {
     biologic: function (t, n) { return Y.readers.biologicMPT(t, n); },
     zview: function (t, n) { return Y.readers.zview(t, n); },
     versa: function (t, n) { return Y.readers.versa(t, n); },
-    mfli: function (t, n) { return Y.readers.mfliCsv(t, n); },
     auto: function (t, n) { return Y.readers.autoRead(t, n, presetCache || [], S.settings.sep); }
   };
 
@@ -173,14 +172,14 @@ Y.cmd = (function () {
     by.forEach(function (files, text) { out.push([files.length > 3 ? text + ' Files: ' + files.join(', ') + '.' : files.join(', ') + ': ' + text, 'warn']); });
     return out;
   }
-  // The messages about one reading, [[text, kind] ...]. All are in the Log; the status bar has room for the start of one, the last, so it first tells how many there are.
+  // The messages about one reading, [[text, kind, restore point] ...]. All are in the Log; the status bar has room for the start of one, the last, so it first tells how many there are.
   function tell(lines) {
     var last = lines[lines.length - 1];
-    lines.forEach(function (m) { ui.toast(m[0], m[1]); });
+    lines.forEach(function (m) { ui.toast(m[0], m[1], false, m[2]); });
     if (lines.length > 1) ui.status(lines.length + ' messages about this reading, see Log. The last: ' + last[0], last[1]);
   }
 
-  // kind: three | table | zview | versa | custom (with def) | project | auto (File, Auto and files dropped on the window).
+  // kind: three | table | zview | gamry | biologic | versa | custom (with def) | project | auto (File, Auto and files dropped on the window).
   // With auto, an XML definition dropped together with data files is used to read them; otherwise the format of each
   // file is detected from the <detect> rules of the presets, then from the built-in recognisers.
   async function readFiles(files, kind, def) {
@@ -243,11 +242,12 @@ Y.cmd = (function () {
       return;
     }
     if (all.length) {
-      snapshot('reading ' + plural(reads.length, 'file'));
+      var snap = snapshot('reading ' + plural(reads.length, 'file'));
+      Y.history.takePending();                             // a name being typed in the list is taken now, with a restore point of its own
       Y.state.addDatasets(all);
       var pts = all.reduce(function (a, d) { return a + d.f.length; }, 0);
       lines.push(['Read ' + plural(all.length, 'dataset') + ' (' + plural(pts, 'point') + ') from ' + plural(reads.length, 'file') + ': ' + listNames(all) + '.' + unitsRead(all) +
-        (formats.length ? ' Format: ' + formats.join(', ') + '.' : ''), 'ok']);             // the first message: it takes the Restore before button
+        (formats.length ? ' Format: ' + formats.join(', ') + '.' : ''), 'ok', snap]);             // the first message: it takes the Restore before button
     }
     if (left.length) lines.push([leftText(left), 'warn']);
     if (skipped.length) lines.push(['Rows without a frequency above 0, or with a missing or non-numeric value, were skipped: ' + skipped.join(', ') + '.', 'warn']);
@@ -470,7 +470,7 @@ Y.cmd = (function () {
       ui.toast('Tick "fit" next to at least one parameter.', 'warn'); return;
     }
     var b = Y.state.bounds(), cdc = S.model.cdc, jobs = list.map(function (ds) { return Y.state.jobFor(ds, b); });
-    var nSig = jobs.filter(function (j) { return j.sr; }).length;
+    var nSig = jobs.filter(function (j) { return j.sr; }).length, sigmaOn = S.settings.useSigma;      // the setting may change while the fit runs
     warnOutside(list, function (ds, n) { return ds.fit[n]; });
     var snapId = snapshot('fit of ' + plural(list.length, 'dataset'));
     Y.history.takePending();
@@ -519,10 +519,10 @@ Y.cmd = (function () {
       ui.toast(farOf + (stopped ? 'Stopped. ' : '') + 'Fitted ' + (n - nNone) + ' of ' + plural(list.length, 'dataset') + ' in ' + dt + ' s: ' + nOk + ' converged' +
         (nLim ? ', ' + nLim + ' converged with a parameter at a limit (the minimum lies outside the limits, or the fit went to a wrong one)' : '') +
         (nMax ? ', ' + nMax + ' stopped at the iteration limit' : '') + (nStall ? ', ' + nStall + ' stalled before a minimum' : '') +
-        (nOther ? ', ' + nOther + ' ended otherwise (singular system, or all fitted parameters at their limits)' : '') +
+        (nOther ? ', ' + nOther + ' ended otherwise (singular system, all fitted parameters at their limits, or parameters without effect on the curve)' : '') +
         (nBad ? ', ' + nBad + ' failed' : '') +
-        (S.settings.useSigma ? '; measured σ used for ' + nSig + ' of them' : '') + '.' +
-        (stopped && n < list.length ? ' The ' + (list.length - n) + ' not fitted keep their values.' : '') +
+        (sigmaOn ? '; measured σ used for ' + nSig + ' of them' : '') + '.' +
+        (stopped && n < list.length ? (list.length - n > 1 ? ' The ' + (list.length - n) + ' not fitted keep their values.' : ' The one not fitted keeps its values.') : '') +
         (nNone ? ' ' + nNone + (nNone > 1 ? ' have' : ' has') + ' no parameter ticked, so only χ² and R² of ' + (nNone > 1 ? 'their' : 'its') + ' values were calculated.' : ''),
         farOf || stopped || nBad || nMax || nStall || nOther || nLim || nNone ? 'warn' : 'ok', false, snapId);
     }
@@ -726,8 +726,7 @@ Y.cmd = (function () {
     ui.toast('Unmasked ' + plural(n, 'point') + ' in ' + plural(list.length, 'dataset') + '.' + also, 'info');
   }
 
-  // no question first: the status bar offers Undo for a few seconds (and Data, Undo or the Log restore it later)
-  // No question first, as Undo is offered. When no restore point can be kept (the datasets take more than the
+  // No question first: the status bar offers Undo for a few seconds (and Data, Undo or the Log restore it later). When no restore point can be kept (the datasets take more than the
   // memory for them), there is no Undo, so it asks.
   async function deleteDatasets() {
     if (!idle() || !haveSel()) return;
@@ -823,7 +822,9 @@ Y.cmd = (function () {
 
   function simulate() {
     if (!idle() || !haveModel()) return;
-    var st = S.settings, f = Y.dataops.logspace(st.simStart, st.simEnd, Math.min(Y.state.LIMITS.points, Math.max(2, st.simPoints | 0))), src = Y.state.first();
+    var st = S.settings;
+    if (st.simStart === st.simEnd) { ui.toast('The start and the end frequency of the simulation are both ' + Y.plots.fmtF(st.simStart) + ', which gives no spectrum. Change one of them in Settings, Simulation.', 'warn'); return; }
+    var f = Y.dataops.logspace(st.simStart, st.simEnd, Math.min(Y.state.LIMITS.points, Math.max(2, st.simPoints | 0))), src = Y.state.first();
     var pv = src ? Y.state.vector(src) : Float64Array.from(S.model.prog.params, function (pp) { return Y.paramDefault(pp.kind, pp.pi).def; });
     var z = Y.circuit.impedance(S.model.prog, f, pv);
     for (var k = 0; k < f.length; k++) {
@@ -834,8 +835,11 @@ Y.cmd = (function () {
     }
     snapshot('simulate');
     S.simCount++;
+    // the parameters that made the spectrum, also when they are the start values: the others would come from its data (Y.dataStarts)
+    var from = { p: {}, fit: {} };
+    S.model.prog.params.forEach(function (pp, j) { from.p[pp.name] = pv[j]; from.fit[pp.name] = src ? src.fit[pp.name] : Y.paramDefault(pp.kind, pp.pi).fit; });
     Y.state.addDatasets([{ name: 'sim_' + S.simCount, f: f, zr: z.re, zi: z.im,
-                           p: src ? Object.assign({}, src.p) : undefined, fit: src ? Object.assign({}, src.fit) : undefined }]);
+                           p: from.p, fit: from.fit }]);
     ui.toast('Simulated sim_' + S.simCount + ': ' + f.length + ' points from ' + Y.plots.fmtF(st.simStart) + ' to ' + Y.plots.fmtF(st.simEnd) +
       (src ? ', parameters of ' + src.name : ', default parameters') + '.', 'ok');
   }
@@ -951,16 +955,17 @@ Y.cmd = (function () {
     var list = sel();
     if (!list.length) return;
     if (v.drt && S.busy) { ui.toast(Y.state.busyText().replace(/ Wait for .*$/, '') + ' The data are saved without the DRT; save again once it has finished to include it.', 'warn'); v.drt = false; }
-    var drtCount = 0, drtBad = 0;
+    var drtCount = 0, drtBad = 0, drts = new Map();        // the results by dataset: those kept with the datasets may be computed again with another λ meanwhile
     if (v.drt) {
       var made = await Y.drtTab.computeAll(list);
       if (made.error || made.stopped) { ui.toast('The data were not saved: ' + (made.error ? ui.sentence(made.error.message || String(made.error)) : 'you stopped the DRT. Save again without the DRT, or wait for it.'), made.error ? 'err' : 'warn'); return; }
       drtCount = made.items.length; drtBad = made.bad;
+      made.items.forEach(function (it) { drts.set(it.id, it.r); });
     }
     var dec = Y.writers.decimalMark(v.decimal, v.sep);
     if (dec !== Y.writers.decimalMark(v.decimal)) ui.log('Saved with decimal points: decimal commas cannot be used with the comma separator. Choose TAB or Semicolon to have commas.', 'warn');
     try {
-      var txt = Y.writers.dataText(list, { dec: dec, sep: v.sep, exp: v.exp, calc: v.calc && !!S.model.prog, contrib: v.contrib, drt: v.drt },
+      var txt = Y.writers.dataText(list, { dec: dec, sep: v.sep, exp: v.exp, calc: v.calc && !!S.model.prog, contrib: v.contrib, drt: v.drt, drtOf: function (ds) { return drts.get(ds.id); } },
         function (ds) { return Y.state.calcFor(ds); }, function (ds) { return Y.state.partsFor(ds); });
       Y.writers.download('yappari_data_' + Y.writers.fileStamp() + '.txt', txt);
     } catch (e) {                                          // a RangeError: longer than the longest text of the browser
@@ -1225,12 +1230,12 @@ Y.cmd = (function () {
 
   // ---------------------------------------------------------------- command line
   var HELP = [
-    ['rndz>>x', 'noise up to ±x % of |Z| on Zr and Zi of the selected datasets'],
+    ['rndz>>x', 'noise up to ±x % of |Z| on Zr and Zi of the selected datasets (1 % when x is left out)'],
     ['rndzr>>x, rndzi>>x', 'noise on Zr only, or on Zi only'],
     ['rndf>>x', 'noise of ±x % of each frequency (x below 100), for tests'],
     ['negate_zi', 'change the sign of Zi'],
-    ['spline>>n', 'new datasets on n log-spaced frequencies'],
-    ['smooth>>s&d', 'Savitzky–Golay, s points on each side, degree d'],
+    ['spline>>n', 'new datasets on n log-spaced frequencies (128 when n is left out)'],
+    ['smooth>>s&d', 'Savitzky–Golay, s points on each side, degree d (5 and 2 when left out)'],
     ['average', 'mean of the selected datasets'],
     ['fit, globalfit', 'fit the selected datasets one by one, or together'],
     ['clone_all, clone_active', 'copy the parameters of the dataset shown in Parameters to all, or to the selected datasets'],
@@ -1287,7 +1292,7 @@ Y.cmd = (function () {
     m = /^([a-z_]+)(?:>>(.*))?$/i.exec(s.replace(/\s+/g, ''));
     if (!m) { ui.toast('Unknown command: ' + s + '. Type help for the list.', 'err'); return; }
     var cmd = m[1].toLowerCase(), rawArgs = (m[2] || '').split('&').filter(Boolean), a = rawArgs.map(function (x) { return ui.parseNum(x); });
-    var noiseT = { rndz: 'z', rndzr: 'zr', rndzr_: 'zr', rndzi: 'zi', rndzi_: 'zi', rndf: 'f' };
+    var noiseT = { rndz: 'z', rndzr: 'zr', rndzi: 'zi', rndf: 'f' };
     if (cmd in noiseT) {
       if (rawArgs.length && !isFinite(a[0])) { ui.toast('Give a number, for example ' + cmd + '>>1.', 'err'); return; }
       applyNoise(rawArgs.length ? a[0] : 1, noiseT[cmd]);
@@ -1305,7 +1310,7 @@ Y.cmd = (function () {
         break;
       case 'average': average(); break;
       case 'fit': fitSelected(); break;
-      case 'globalfit': case 'global_fit': globalFit(); break;
+      case 'globalfit': globalFit(); break;
       case 'clone_all': cloneTo(true); break;
       case 'clone_active': cloneTo(false); break;
       case 'mask': if (m[2]) { var fr = m[2].split('&').filter(Boolean).map(parseFreq); maskRange(fr[0], fr[1]); } else inView(false); break;

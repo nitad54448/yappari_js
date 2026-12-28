@@ -64,13 +64,13 @@ test('unknown-scale FOM invariant under impedance unit scaling',()=>{
 test('quality: failures rejected; limits and large SE noted, discarded only on request',()=>{
  const c=M.candidate('R',allowed,1), good={ok:true,p:[100],msg:'converged',se:[2],atBound:[0]};
  assert.deepEqual(M.quality(c,good),{reject:'',notes:[]});
- for(const bad of [{ok:false},{msg:'iteration limit'},{msg:'stopped: no further progress'},{se:null},{atBound:null},{p:[NaN]},{p:[]}])assert(M.unreliable(c,{...good,...bad}));
+ for(const bad of [{ok:false},{msg:'iteration limit'},{msg:'stopped: no further progress'},{se:null},{atBound:null},{p:[NaN]},{p:[]}])assert(M.quality(c,{...good,...bad}).reject);
  for(const weak of [{atBound:[1],se:[NaN]},{se:[NaN]},{se:[Infinity]},{se:[51]}]){const q=M.quality(c,{...good,...weak});assert.equal(q.reject,'');assert.equal(q.notes.length,1);}
  assert(/R1 51%/.test(M.quality(c,{...good,se:[51]}).notes[0]));
- assert.equal(M.unreliable(c,{...good,se:[51]},{se:true}),'standard error above 50%');
- assert.equal(M.unreliable(c,{...good,se:[51]},{se:true,maxSE:60}),'');
- assert.equal(M.unreliable(c,{...good,atBound:[1],se:[NaN]},{bounds:true}),'parameter at a limit');
- assert.equal(M.unreliable(c,{...good,se:[50]},{se:true}),'');
+ assert.equal(M.quality(c,{...good,se:[51]},{se:true}).reject,'standard error above 50%');
+ assert.equal(M.quality(c,{...good,se:[51]},{se:true,maxSE:60}).reject,'');
+ assert.equal(M.quality(c,{...good,atBound:[1],se:[NaN]},{bounds:true}).reject,'parameter at a limit');
+ assert.equal(M.quality(c,{...good,se:[50]},{se:true}).reject,'');
 });
 test('exponent of a CPE: not below 0.4 in the search, a fit that ends there is rejected',()=>{
  const q=M.candidate('R(RQ)',allowed,3),at=q.prog.names.indexOf('Q1_n'),rg=M.dataRanges(data),lo=()=>M.startValues(q,()=>.5,rg).lo[at];

@@ -141,7 +141,10 @@ Y.drtTab = (function () {
     ['selection', 'data', 'datasets'].forEach(function (ev) { Y.bus.on(ev, function () { if (visible()) schedule(); }); });
     Y.bus.on('settings', function (k) {
       if (k === '*' || k === 'analysisMasked') { syncControls(); if (visible()) schedule(); }
-      else if (k === 'resid' && current) render(true);
+      else if (k === 'resid' && current) {                    // another unit of y: the x range that the user chose stays
+        render(false);
+        if (P.res.view && !P.res.auto) P.res.setXView(P.res.view.x0, P.res.view.x1);
+      }
     });
     Y.bus.on('theme', function () { if (current) render(false); });
     [P.res, P.g, P.z].forEach(function (p) { p.setOptions({ xlabel: xLabel() }); });
@@ -293,14 +296,14 @@ Y.drtTab = (function () {
   }
 
   // DRT of these datasets with the current settings, in slices with the progress bar and Stop (Y.ui.slices). What to know of each goes to the Log.
-  // Resolves to { items: [{ name, r }], bad: how many have none, stopped, error }
+  // Resolves to { items: [{ id, name, r }], bad: how many have none, stopped, error }
   function computeAll(list) {
     var o = opts(), items = [], bad = 0;
     return new Promise(function (resolve) {
       Y.ui.slices('the DRT', list, function (ds) {
         try {
           var r = matches(ds.drt, o) ? ds.drt : ds.drt = calc(ds, o);
-          items.push({ name: ds.name, r: r });
+          items.push({ id: ds.id, name: ds.name, r: r });
           if (cautions(r)) Y.ui.log(ds.name + ' (DRT): ' + cautions(r), 'warn');
         } catch (e) { ds.drt = null; bad++; Y.ui.log(ds.name + ' (DRT): ' + Y.ui.sentence(e.message), 'warn'); }
       }, function (error, stopped) { resolve({ items: items, bad: bad, stopped: stopped, error: error }); });

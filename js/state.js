@@ -1,5 +1,6 @@
 /*  Application state and event bus.
- *  Events: 'datasets' (list changed), 'selection', 'params' (values / fit flags), 'model', 'settings',
+ *  Events: 'datasets' (list changed), 'selection', 'params' (values / fit flags), 'model', 'settings', 'shared' (one shared flag),
+ *          'elements' (start values of new elements, by Undo), 'history' (restore points: Undo and Redo),
  *          'data' (points changed: mask, delete, noise ...), 'stats' (fit results), 'busy',
  *          'labels' (frequency labels added or removed), 'fitmode' (Individual or Global chosen), 'theme' (light or dark switched)
  *
@@ -67,7 +68,7 @@ Y.state = (function () {
     // The start values and limits of new elements and the limits of the circuit are for Z in Ω. Those kept by another version of the program
     // could be for another unit, and are not used
     var ov = load('elements'), m = load('model');
-    if (isObj(ov) && ov.version === SETTINGS_VERSION) Y.elementOverrides = cleanElementOverrides(ov.elements);
+    if (isObj(ov) && ov.version === ELEMENTS_VERSION) Y.elementOverrides = cleanElementOverrides(ov.elements);
     else if (isObj(ov) && Object.keys(ov).length) { lost.push('start values of new elements'); saveElementOverrides(); }
     if (m && m.cdc) {
       var known = m.version === 3;
@@ -116,7 +117,7 @@ Y.state = (function () {
   function replaceSettings(st) { S.settings = cleanSettings(st); store('settings', S.settings); Y.bus.emit('settings', '*'); }
   // light or dark is not one of the settings of that tab: it stays
   function resetSettings() { S.settings = Object.assign(defaults(), { theme: S.settings.theme }); store('settings', S.settings); Y.bus.emit('settings', '*'); }
-  function saveElementOverrides() { store('elements', { version: SETTINGS_VERSION, elements: Y.elementOverrides }); }
+  function saveElementOverrides() { store('elements', { version: ELEMENTS_VERSION, elements: Y.elementOverrides }); }
 
   // start value and limits of new elements (Settings): ov = {def, min, max, fit} for parameter i of an element kind,
   // missing values taken from the built-in ones. '' when usable, otherwise what is wrong.
@@ -301,7 +302,8 @@ Y.state = (function () {
   function vector(ds) { return Float64Array.from(names(), function (n) { return ds.p[n]; }); }
 
   function setParam(name, value, list) {
-    (list || selected()).forEach(function (ds) { ds.p[name] = value; ds.stats = null; invalidate(ds); });
+    // a dataset that has this very value already keeps its fit result
+    (list || selected()).forEach(function (ds) { if (ds.p[name] === value) return; ds.p[name] = value; ds.stats = null; invalidate(ds); });
     Y.bus.emit('params', { name: name });
   }
   function setFit(name, on, list) {
@@ -314,7 +316,7 @@ Y.state = (function () {
   }
   function copyParams(from, list) {
     list.forEach(function (ds) {
-      if (ds === from) return;
+      if (ds === from || names().every(function (n) { return ds.p[n] === from.p[n] && !!ds.fit[n] === !!from.fit[n]; })) return;      // nothing changes: the fit result stays
       names().forEach(function (n) { ds.p[n] = from.p[n]; ds.fit[n] = from.fit[n]; });
       ds.stats = null; invalidate(ds);
     });
@@ -399,7 +401,6 @@ Y.state = (function () {
 
   // ---------------------------------------------------------------- model values (cached)
   function invalidate(ds) { ds.calc = null; ds.curve = null; ds.parts = null; }
-  function invalidateAll() { S.datasets.forEach(invalidate); }
 
   function calcFor(ds) {
     if (!S.model.prog) return null;
@@ -510,7 +511,9 @@ Y.state = (function () {
   // Everything is checked and built before anything in memory changes, so a bad file leaves the
   // current circuit, datasets and settings as they were. Returns the prepared project for commitProject.
   // f is in Hz and every Z in Ω. Projects of other versions are refused.
-  var PROJECT_VERSION = 3, SETTINGS_VERSION = 2;           // SETTINGS_VERSION: also of the start values kept by the browser
+  // A new setting raises both versions, as a file without it would open with a start value in its place. ELEMENTS_VERSION: the start values of
+  // new elements that the browser keeps
+  var PROJECT_VERSION = 4, SETTINGS_VERSION = 3, ELEMENTS_VERSION = 2;
   var STAT_NUM = ['chi2w', 'chi2red', 'r2', 'globalChi2red'];
   // Fit statistics read from a project: only the fields a fit writes, each with its type (numbers, texts, flags, and
   // the standard errors and limit marks per parameter); anything else is dropped, so that no text from a file reaches
@@ -558,7 +561,7 @@ Y.state = (function () {
       throw new Error(doc && doc.format === 'yappari-js-settings' ? 'this is a file of settings, not a project. Open it with Load settings, in Settings' : 'not a Yappari JS project file');
     if (doc.version !== PROJECT_VERSION)
       throw new Error((doc.version == null ? 'it names no project version' : 'it has the project version ' + String(doc.version).slice(0, 20)) + ', and this program reads version ' + PROJECT_VERSION +
-        ' only. Open it in the version of the program that saved it. To go on here, save its data there (Data, Save data) and read that file. If its headings give Z in Ohm.cm2 or Ohm.cm, ' +
+        ' only. Open it in the version of the program that saved it. To go on here, save its data there (Save data, in the menu File or Data) and read that file. If its headings give Z in Ohm.cm2 or Ohm.cm, ' +
         'read it with File, Table with column headers, which asks for the electrode area');
     function bad(what) { throw new Error('invalid project: ' + what); }
     // the parts that Save project always writes: a file without one was changed or damaged, and no start value may stand in for what is missing
@@ -824,7 +827,7 @@ Y.state = (function () {
     rename: rename, move: move,
     selectIds: selectIds, toggle: toggle, range: range, selectAll: selectAll, selected: selected, first: first,
     vector: vector, setParam: setParam, setFit: setFit, copyParams: copyParams, applyResult: applyResult,
-    invalidate: invalidate, invalidateAll: invalidateAll, calcFor: calcFor, curveFor: curveFor,
+    invalidate: invalidate, calcFor: calcFor, curveFor: curveFor,
     bounds: bounds, unmasked: unmasked, fitData: fitData, sigmaFor: sigmaFor, jobFor: jobFor, jobMeta: jobMeta, misfit: misfit, misfitText: misfitText, poorFit: poorFit, fitted: fitted, overOne: overOne, fitRemarks: fitRemarks, fitSummary: fitSummary, loadProject: loadProject, prepareProject: prepareProject, prepareSettings: prepareSettings, commitProject: commitProject, setBusy: setBusy, busyText: busyText, noPoints: noPoints, fromRecord: fromRecord,
     toOhm: toOhm, geometry: geometry, readAs: readAs, ratio: ratio, correctReadUnit: correctReadUnit, scaleKey: scaleKey, geoText: geoText, unitNote: unitNote, chiUnit: chiUnit, baseUnit: baseUnit,
     cleanName: cleanName, cleanStats: cleanStats

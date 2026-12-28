@@ -76,6 +76,37 @@ def run(p, root, watch, shot):
     pg.wait_for_function("document.querySelector('#dlg .btns button.primary').getAttribute('aria-disabled') !== 'true'", timeout=60000); r.append(pg.inner_text('#scan-msg')[:9]); pg.click(use); pg.wait_for_timeout(100); r.append(status()[:12]); print('DRT search:', r)
     assert r == ['true', 'The search is still running. Wait for it to finish.', 'Chosen: λ', 'DRT λ set to'], r
 
+    # Search λ: a greyed button says why in the dialog; a click chooses a value once the double-click time has passed, a double-click only autoscales
+    pg.evaluate("void Y.drtTab.searchDialog()"); pg.wait_for_selector(use); pg.click(use, force=True); r = [pg.inner_text('#dlg-msg')]
+    pg.wait_for_function("document.querySelector('#dlg .btns button.primary').getAttribute('aria-disabled') !== 'true'", timeout=60000)
+    c = pg.locator('#scan-plot canvas').bounding_box(); at = lambda q: (c['x'] + c['width'] * q, c['y'] + c['height'] * .4); msg = lambda: pg.inner_text('#scan-msg')
+    pg.mouse.click(*at(.5)); pg.wait_for_timeout(450); one = msg(); pg.mouse.dblclick(*at(.9)); pg.wait_for_timeout(450); r.append(msg() == one); pg.mouse.click(*at(.9)); pg.wait_for_timeout(450); r.append(msg() != one and msg().startswith('Chosen: '))
+    pg.keyboard.press('Escape'); pg.wait_for_function("!document.getElementById('dlg').open"); print('Search λ, clicks:', r); assert r == ['The search is still running. Wait for it to finish.', True, True], r
+
+    # Ctrl+Z after a value is entered undoes it; a tick of the limits and of the start values keeps the focus through Undo
+    load(); pg.evaluate("Y.app.showTab('spectra'); Y.app.showSide('params')"); R1 = lambda: pg.evaluate('Y.state.first().p.R1'); was = R1(); shown = pg.input_value(field); pg.fill(field, '33'); pg.press(field, 'Enter'); r = [R1()]; pg.keyboard.press('Control+z'); pg.wait_for_timeout(100); r += [R1() == was, pg.input_value(field) == shown]
+    pg.fill(field, '44'); pg.keyboard.press('Control+z'); pg.wait_for_timeout(100); r.append(R1() == was); pg.press(field, 'Escape')
+    pg.evaluate("Y.app.showTab('params')")
+    for box in ('#lim_R1_shared', '#ef_R_0_fit'):
+        pg.focus(box); on = pg.is_checked(box); pg.keyboard.press('Space'); pg.wait_for_timeout(80); r.append([pg.is_checked(box) != on, focused()]); pg.keyboard.press('Control+z'); pg.wait_for_timeout(100); r.append([pg.is_checked(box) == on, focused()])
+    print('undo of a value and of ticks:', r); assert r == [33, True, True, True] + [[True, i] for i in ('lim_R1_shared', 'lim_R1_shared', 'ef_R_0_fit', 'ef_R_0_fit')], r
+
+    # while a fit runs, Apply, the palette and the Fit ticks stay in the Tab order, say why and change nothing; without a dataset the ticks say so
+    pg.evaluate("Y.app.showTab('model'); Y.state.setBusy(true, 'fit')"); tick = '#pf_R1'; r = [pg.get_attribute(q, 'aria-disabled') for q in ('#cdc-apply', '#palette button', '#templates', tick)]; cdc = pg.evaluate('Y.state.S.model.cdc'); on = pg.is_checked(tick)
+    pg.locator('#palette button').first.click(force=True); r.append(status()); pg.click(tick, force=True); r += [status(), pg.is_checked(tick) == on, pg.evaluate('Y.state.S.model.cdc') == cdc]; pg.evaluate('Y.state.setBusy(false)'); r += [pg.get_attribute(q, 'aria-disabled') for q in ('#cdc-apply', '#palette button', tick)]
+    pg.evaluate('Y.state.selectIds([])'); r.append(pg.get_attribute(tick, 'title')); pg.evaluate('Y.state.selectIds([Y.state.S.datasets[0].id])'); busy = 'A fit is running. Wait for it to finish or press Stop.'; print('during a fit:', r)
+    assert r == ['true'] * 4 + [busy, busy, True, True, None, None, None, 'Select a dataset to choose which parameters are fitted.'], r
+
+    # with nothing selected, the hint says where the next element goes in each mode
+    r = []
+    for m in ('s', 'p', 'r'): pg.click(f'#mode-seg [data-mode="{m}"]'); r.append(pg.inner_text('#model-hint').split('goes. ')[1])
+    pg.click('#mode-seg [data-mode="s"]'); assert r == ['With nothing selected, it goes at the end of the circuit.', 'With nothing selected, it goes in parallel with the whole circuit.', 'Replace needs a selected element or group.'], r
+
+    # a tap on a plot closes an open menu
+    ctx = b.new_context(viewport={'width': 1440, 'height': 900}, has_touch=True); t = ctx.new_page(); t.set_default_timeout(8000); watch(t); t.goto('file://' + os.path.join(root, 'index.html')); t.wait_for_timeout(400); t.evaluate(DATA.replace('N;', '1;'))
+    t.locator('[data-menu="file"]').tap(); r = [t.is_visible('#menu-pop')]; c = t.locator('#nyq-host canvas').bounding_box(); t.touchscreen.tap(c['x'] + c['width'] * .4, c['y'] + c['height'] * .7); t.wait_for_timeout(200); r.append(t.is_visible('#menu-pop')); ctx.close()
+    print('menu, then a tap on the plot:', r); assert r == [True, False], r
+
     # a definition: file names one per line, a space is part of a pattern
     pg.click('[data-menu="file"]'); pg.locator('#menu-pop button', has_text='Custom format').click(); pg.wait_for_selector('#dlg[open] [data-key="detect_file_names"]')
     r = [pg.evaluate("document.querySelector('#dlg [data-key=\"detect_file_names\"]').tagName")]; pg.fill('#dlg [data-key="detect_file_names"]', 'run 1 *.dat\n  *.txt \n\n'); shot(pg, 'p_detect')
@@ -85,6 +116,8 @@ def run(p, root, watch, shot):
     pg.evaluate("void Y.modelSearch.open()"); pg.wait_for_selector('.search-setup'); r = [pg.eval_on_selector_all('.search-max option', 'o => o.map(x => x.textContent).join()'), 'up to 5 elements' in pg.inner_text('.search-setup')]; shot(pg, 'p_search_disk')
     pg.select_option('.search-max', '3'); pg.select_option('.search-starts', '8')
     pg.click('#dlg .btns button.primary'); pg.wait_for_function("/^Search (complete|stopped)/.test((document.querySelector('.search-status') || {}).textContent || '')", timeout=60000)
+    # a row chosen with the keyboard keeps the focus
+    pg.locator('#dlg tbody tr').nth(1).focus(); pg.keyboard.press('Enter'); pg.wait_for_timeout(100); kept = pg.evaluate("(e => [e.tagName, e.classList.contains('selected'), [...e.parentNode.children].indexOf(e)])(document.activeElement)"); assert kept == ['TR', True, 1], kept
     r += [pg.inner_text('.search-status')[:15], pg.evaluate("[...document.querySelectorAll('#dlg tbody tr')].length") > 3, 'catalog/bundle.js' in pg.evaluate("document.querySelector('#dlg').textContent")]; shot(pg, 'p_search_done')
     pg.click('#dlg .btns button.primary'); pg.wait_for_function('!Y.state.S.busy'); r.append(status()[:8]); print('model search from disk:', r)
     assert r == ['1,2,3,4,5', True, 'Search complete', True, True, 'Applied '], r

@@ -24,6 +24,7 @@ node tests/run_review10_tests.js
 node tests/run_review11_tests.js
 node tests/run_review12_tests.js
 node tests/run_review13_tests.js
+node tests/run_review14_tests.js
 python tests/browser_test.py          # needs Python Playwright + Chromium (see README §18); runs browser_panels.py too
 python tests/browser_panels.py        # panels, menus, dialogs, model search from disk alone (10 s)
 ```
@@ -51,8 +52,8 @@ The setup in `tests/run_plot_tests.js` is the model to copy. If a change could n
   thickness and call `Y.state.toOhm` before `addDatasets`, which refuses any other unit than Ω. `ds.read` remembers how the
   values became Ω, for *Correct unit of Z*. No unit clearly named means Ω; whatever is missing, contradictory or unreadable is a warning,
   never a guess. Every file the program writes names the unit of each value (`Y.units.ascii`).
-- **No legacy formats.** The program reads only the current format of its own files (project version 3, settings version 2, XML definitions
-  version 3, *Save data* with Z in Ohm) and of what the browser keeps. When a format changes, raise its version and refuse the older one with a message that says what to do instead.
+- **No legacy formats.** The program reads only the current format of its own files (project version 4, settings version 3, XML definitions
+  version 3, *Save data* with Z in Ohm) and of what the browser keeps. When a format changes, raise its version and refuse the older one with a message that says what to do instead. A new, renamed or removed setting changes both the project and the settings format.
 - Colours, fonts and sizes live in `style.css` custom properties and are read through `Y.theme`. Do not
   hard-code colours in JS.
 - `Y.bus` events are synchronous.

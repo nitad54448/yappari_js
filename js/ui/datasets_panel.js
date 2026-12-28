@@ -1,9 +1,9 @@
 /*  Dataset list: click selects, Ctrl+click toggles, Shift+click selects a range, Ctrl+A all,
- *  arrows move, Delete removes, double-click or F2 renames, drag a row to reorder.
+ *  arrows, Home and End move, Delete removes, double-click or F2 renames, drag a row to reorder.
  *  Keys only: Shift+arrows extend the selection, Ctrl+arrows move the cursor without selecting and Space (or
  *  Ctrl+Space) then adds or removes the row under it, Alt+arrows move that row up or down the list.
- *  The mark on the right shows the fit state by colour and shape (green dot fitted, amber triangle iteration limit,
- *  red square failed). The list is an ARIA listbox: the row under the cursor is its active descendant.
+ *  The mark on the right shows the fit state by colour and shape (green dot fitted, amber triangle fitted but not to be
+ *  used as it is: iteration limit, stalled, a parameter at a limit, a misfit above 5 %; red square failed). The list is an ARIA listbox: the row under the cursor is its active descendant.
  */
 Y.datasetsPanel = (function () {
   'use strict';

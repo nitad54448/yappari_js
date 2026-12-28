@@ -21,7 +21,8 @@
  *  Mouse: drag = zoom box (thin box = one axis; on an equal-scale plot both axes by the same factor), shift-drag or
  *         right-drag = pan, wheel = zoom,
  *         double-click = autoscale and show hidden series, click on a legend entry = hide/show that group (data, Fit,
- *         a contribution; opts.onHide passes it on to a linked plot).
+ *         a contribution; opts.onHide passes it on to a linked plot). A click elsewhere is passed on (onPointClick, onClick)
+ *         once the time of a double-click has passed.
  *  Touch: one finger = pan, two fingers = zoom and pan (fingers side by side: the x axis only, one above the other: the y axis only;
  *         on an equal-scale plot always both). On a page that scrolls (phones), one finger scrolls it while the plot is autoscaled; tap = as a click, and the tooltip of the point near it, double tap = as a double-click.
  *  Keys, when the plot has the focus (Tab): arrows = pan (Shift: small steps), + and - = zoom, x / y = zoom in on one
@@ -243,6 +244,7 @@ Y.Plot2D = (function () {
   P.setSeries = function (list, keep) {
     var k = this._kbd, h = this._hov;
     this.series = list || [];
+    if (this._leg && !this._legClick) this._leg.kept = false;      // other data: the legend may have to make room for them
     // the chosen point (keys) and the point under the mouse are looked up again in the new series (the old ones are
     // no longer drawn), so a refresh during a fit keeps the tooltip the user is reading
     this._kbd = k ? this._findPoint(k) : null;
@@ -447,8 +449,10 @@ Y.Plot2D = (function () {
     // tick labels
     c.fillStyle = T.ink2; c.textAlign = 'center'; c.textBaseline = 'top';
     xt.ticks.forEach(function (v, i) { var p = self.px(v); if (p >= b.x0 - 1 && p <= b.x1 + 1) c.fillText(xt.labels[i], p, b.y1 + 5); });
+    // a long label (5012.300, after a deep zoom) is drawn narrower rather than over the axis title: the frames of linked plots stay in line
+    var yw = Math.max(20, b.x0 - 8 - (this.o.ylabel ? 7 + T.titleSize : 0));
     c.textAlign = 'right'; c.textBaseline = 'middle';
-    yt.ticks.forEach(function (v, i) { var p = self.py(v); if (p >= b.y0 - 1 && p <= b.y1 + 1) c.fillText(yt.labels[i], b.x0 - 6, p); });
+    yt.ticks.forEach(function (v, i) { var p = self.py(v); if (p >= b.y0 - 1 && p <= b.y1 + 1) c.fillText(yt.labels[i], b.x0 - 6, p, yw); });
     if (xt.exp) {                                          // without an axis title there is no room below the labels: inside the frame
       c.textAlign = 'right';
       if (this.o.xlabel) { c.textBaseline = 'top'; c.fillText('×10' + sup(xt.exp), b.x1, b.y1 + 8 + T.fontSize); }
@@ -495,7 +499,7 @@ Y.Plot2D = (function () {
 
   // Where the legend goes: right top; when it would cover points there, the first corner where it covers none, else the one with the
   // most room, with fewer names (at least 4, or all). w: its width, rows: the lines it needs. { right, top, rows }. It stays where it is as
-  // long as it covers nothing there, while the user zooms, and after a click on it (the next entry is still under the mouse).
+  // long as it covers nothing there, while the user zooms, and after a click on it (the next entry is still under the mouse) until the data change.
   P._corner = function (key, w, rows, lh) {
     var was = this._leg, b = this.box, self = this, room = [0, 1, 2, 3].map(function () { return b.y1 - b.y0; });       // from the edge to the nearest point
     if (was && was.key === key && (was.kept || !this.auto || this.drag)) return was;
@@ -632,17 +636,24 @@ Y.Plot2D = (function () {
       if (hit) {
         if (self.hidden.has(hit.group)) self.hidden.delete(hit.group); else self.hidden.add(hit.group);   // draw() drops a point on it
         if (self._leg) self._leg.kept = true;
-        Plot2D.together([self], function () {
-          if (self.auto) self.autoscale(true); else self.draw();
-          if (self.o.onHide) self.o.onHide(hit.group, self.hidden.has(hit.group));
-        });
+        self._legClick = true;                               // the legend also stays when the owner gives the series again for this click
+        try {
+          Plot2D.together([self], function () {
+            if (self.auto) self.autoscale(true); else self.draw();
+            if (self.o.onHide) self.o.onHide(hit.group, self.hidden.has(hit.group));
+          });
+        } finally { self._legClick = false; }
       }
-      else if (self.o.onPointClick && (!self.o.pointClickActive || self.o.pointClickActive())) {
-        // as the hover: same radius, not a point hidden past the frame. Run once the double-click time has passed,
-        // so a double-click (autoscale) does not also click the point twice; a second press cancels it
-        var nb = again ? null : self._nearest([x, y], self._reach || HIT, true);
-        if (nb) { var tok = self._pc = setTimeout(function () { if (self._pc !== tok) return; self._pc = 0; self.o.onPointClick(nb.s, nb.i); }, DBL_MS); }
-      } else if (self.o.onClick) { var dv = self.dataAt(x, y); self.o.onClick(dv[0], dv[1]); }
+      else if (!again) {
+        // Run once the double-click time has passed, so a double-click (autoscale) is not also a click: a second press cancels it.
+        // A point: as the hover, same radius, not one hidden past the frame
+        var act = null;
+        if (self.o.onPointClick && (!self.o.pointClickActive || self.o.pointClickActive())) {
+          var nb = self._nearest([x, y], self._reach || HIT, true);
+          if (nb) act = function () { self.o.onPointClick(nb.s, nb.i); };
+        } else if (self.o.onClick) { var dv = self.dataAt(x, y); act = function () { self.o.onClick(dv[0], dv[1]); }; }
+        if (act) { var tok = self._pc = setTimeout(function () { if (self._pc !== tok) return; self._pc = 0; act(); }, DBL_MS); }
+      }
     }
 
     // ---- touch. A touch that starts in the frame is that of the plot: the page does not scroll and gets no mouse events. One in the margin

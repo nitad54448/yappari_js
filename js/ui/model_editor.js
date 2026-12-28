@@ -1,6 +1,6 @@
 /*  Model tab: circuit code field, element palette, templates, schematic with selection, undo.
  *  Insert modes: in series with the selection, in parallel with it, or replacing it.
- *  Without a selection, new elements are added at the end of the circuit.
+ *  Without a selection, the whole circuit counts as selected: in series is at its end, in parallel is beside all of it; replacing needs a selection.
  *  The code in the field is checked while it is typed: an error is shown at once, a valid code that differs from the
  *  circuit in use is announced as not applied yet (with its parameter count) and Apply becomes the primary button.
  *  It is not lost: a fit, or an element clicked, applies it first. It gives way only when another circuit comes (a project, Undo).
@@ -57,7 +57,8 @@ Y.modelEditor = (function () {
   function hint() {
     var h = $('#model-hint'), nd = nodeFromKey(selKey), t;
     if (!S.model.tree) t = 'Pick an element to start, or type a code such as R(RQ)(Q[RW]) and press Enter.';
-    else if (!nd) t = 'Click an element or a group in the drawing (or use the arrow keys there) to choose where the next element goes. With nothing selected, new elements are added at the end.';
+    else if (!nd) t = 'Click an element or a group in the drawing (or use the arrow keys there) to choose where the next element goes. ' + { s: 'With nothing selected, it goes at the end of the circuit.',
+      p: 'With nothing selected, it goes in parallel with the whole circuit.', r: 'Replace needs a selected element or group.' }[mode];
     else t = 'Selected ' + describe(nd) + '. The next element goes ' + { s: 'in series with it', p: 'in parallel with it', r: 'in its place' }[mode] + '.';
     if (h.textContent !== t) h.textContent = t;            // a status line: read out when it changes, and only then
     $('#schematic-box').setAttribute('aria-label', 'Circuit drawing' + (S.model.cdc ? ' of ' + S.model.cdc + (nd ? ', selected ' + describe(nd) : ', nothing selected') : ', empty'));
@@ -129,12 +130,14 @@ Y.modelEditor = (function () {
     hint();
     syncButtons();
   }
-  // Delete, Undo and Clear only when they have something to act on
+  // Delete, Undo and Clear only when they have something to act on; Apply, the palette and the templates not during a fit
   function syncButtons() {
     var busy = S.busy ? Y.state.busyText() : '';
     Y.ui.able($('#node-del'), busy || (selKey != null ? '' : 'Click an element or a group in the drawing first.'));
     Y.ui.able($('#node-undo'), busy || Y.history.why());
     Y.ui.able($('#node-clear'), busy || (S.model.tree ? '' : 'No circuit to clear.'));
+    Y.ui.able($('#cdc-apply'), busy); Y.ui.able($('#templates'), busy);
+    document.querySelectorAll('#palette button').forEach(function (b) { Y.ui.able(b, busy); });
   }
   // The code that the program last put in the field. Another text there was typed and is not applied yet: it stays while the circuit
   // is the same (Undo of something else), and gives way when another circuit comes, also with the cursor in the field: else the
@@ -303,7 +306,7 @@ Y.modelEditor = (function () {
           E.params.map(function (p) { return '<span class="pname">' + k + '1' + p.suffix + '</span> ' + esc(p.label) + (p.unit ? ' /' + sup(p.unit) : ''); }).join(', ') +
           '</td></tr>';
       }).join('') + '</tbody></table>' +
-      '<p class="note">Equations as in Yappari 5.1; see <a href="help.html#elements" target="_blank" rel="noopener">Elements</a> in the manual. For large B, Wo and Ws tend to W with an Aw larger by √2, because W is written with √ω and Wo, Ws with √(jω).</p>';
+      '<p class="note">Equations as in Yappari 5.1; see <a href="help.html#elements" target="_blank" rel="noopener">Elements</a> in the manual. For large B, Wo and Ws become a W whose Aw is their own Aw divided by √2, because W is written with √ω and Wo, Ws with √(jω).</p>';
     // another circuit (Undo, a project, the model search ...): the element or group selected, a place in the tree, and the
     // message belong to the earlier one. commit() sets those of an edit made here afterwards
     var shown = S.model.cdc;
@@ -320,9 +323,9 @@ Y.modelEditor = (function () {
       valTimer = requestAnimationFrame(function () { valTimer = 0; draw(); });
     }
     ['params', 'stats', 'selection', 'datasets', 'data'].forEach(function (ev) { Y.bus.on(ev, redrawValues); });
-    Y.bus.on('busy', function (b) { $('#pane-model').classList.toggle('locked', !!b); syncButtons(); });
+    Y.bus.on('busy', syncButtons);
     sync();
   }
 
-  return { init: init, applyCode: applyCode, takeTyped: takeTyped, typed: typed };
+  return { init: init, takeTyped: takeTyped, typed: typed };
 })();

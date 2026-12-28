@@ -167,7 +167,6 @@
       Y.state.store('drtsec', name);
     }
     sel.addEventListener('change', function () { open(sel.value); });
-    Y.app.drtView = open;
     open(Y.state.load('drtsec') || 'g');
   }
 
@@ -186,10 +185,10 @@
     if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && !a.classList.contains('pv')) { a.blur(); a.focus(); }
     return bad;
   }
-  // a field with a text that is not in use yet: a value, a circuit, a command or another text being typed
+  // a field with a text that is not in use yet: a value, a limit, a circuit, a command or another text being typed
   function typing(el) {
     if (!/^(INPUT|TEXTAREA)$/.test(el.tagName) || /^(checkbox|radio|range|button)$/.test(el.type)) return false;
-    return el.classList.contains('pv') ? el.value !== el.dataset.shown : el.id === 'cdc' ? el.value !== S.model.cdc : el.id === 'cmdline' ? !!el.value : true;
+    return el.id === 'cdc' ? el.value !== S.model.cdc : el.id === 'cmdline' ? !!el.value : Y.paramsPanel.typed(el);
   }
   // a number that was refused is not in use: the fit would start from another one than the screen shows, so it waits
   function runFit() {

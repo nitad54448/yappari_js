@@ -22,7 +22,7 @@ Y.report = (function () {
     return '<h1>Yappari report</h1><p class="muted">' + Y.writers.stamp() + ', Yappari JS ' + esc(Y.version) + ', ' + list.length + ' dataset' + (list.length === 1 ? '' : 's') + '</p>' +
       '<h2>Circuit</h2><p><code>' + esc(S.model.cdc) + '</code></p>' + Y.schematic.svgString(S.model.tree) +
       '<table><tr><th>Method</th><td>' + esc(fs.method) + '</td></tr><tr><th>Weight</th><td>' + esc(fs.weight) +
-      '</td></tr><tr><th>Iterations, tolerance</th><td>' + esc(fs.iter) + '</td></tr><tr><th>Standard errors</th><td>% of the value, from s²(JᵀJ)⁻¹ with s² = χ²red, DOF = 2N − p</td></tr></table>' +
+      '</td></tr><tr><th>Iterations, tolerance</th><td>' + esc(fs.iter) + '</td></tr><tr><th>Standard errors</th><td>% of the value, from s²(JᵀJ)⁻¹ with s² = χ²red (with measured σ, the larger of 1 and χ²red; in a global fit, χ²red of all datasets together), DOF = 2N − p (in a global fit, all points and all fitted parameters)</td></tr></table>' +
       '<table><tr><th>Parameter</th><th>Min</th><th>Max</th><th>Global fit</th></tr>' + lim + '</table>';
   }
 

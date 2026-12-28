@@ -518,7 +518,7 @@ Y.plots = (function () {
     var zl = { nyq: '−Zi /Ω', nyqcalc: '−Zi calc /Ω', zr: 'Zr /Ω', zi: 'Zi /Ω', zrdiff: 'Zr − calc /Ω', zidiff: 'Zi − calc /Ω' }[mode];
     var empty = !list.length ? 'Select datasets to see them in 3D.' : needCalc && !S.model.prog ? 'Build a circuit in the Model tab for this 3D view.' :
       xs.length ? '' : noneDrawn(list);
-    return { x: xs, y: ys, z: zs, xlog: fBased, empty: empty, labels: { x: fBased ? 'f /Hz' : 'Zr /Ω', y: 'dataset', z: zl } };
+    return { x: xs, y: ys, z: zs, xlog: fBased, empty: empty, labels: { x: fBased ? 'f /Hz' : mode === 'nyqcalc' ? 'Zr calc /Ω' : 'Zr /Ω', y: 'dataset', z: zl } };
   }
 
   // the tab on screen, also one without plots: then none is drawn, and the changes wait until a view is shown again
@@ -612,5 +612,5 @@ Y.plots = (function () {
 
   return { init: init, show: show, refresh: refresh, reframe: reframe, viewFor: viewFor, color: color, plotted: plotted, redrawAll: redrawAll, _plots: P,
            colorVar: colorVar, nearestPoint: nearestPoint,
-           imagesFor: imagesFor, seriesDialog: seriesDialog, ghost: setGhost, current: function () { return current; }, fmtF: fmtF, fmtZ: fmtZ };
+           imagesFor: imagesFor, seriesDialog: seriesDialog, ghost: setGhost, current: function () { return current; }, fmtF: fmtF };
 })();

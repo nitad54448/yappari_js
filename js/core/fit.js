@@ -247,7 +247,7 @@ Y.defineCore('fit', function (Y) {
       var F = [], gmax = 0, maxd = 0;
       for (q = 0; q < nf; q++) if (!act[q]) { F.push(q); gmax = Math.max(gmax, Math.abs(g[q])); maxd = Math.max(maxd, A[q * nf + q]); }
       if (f === 0 || (maxd > 0 ? gmax <= 1e-14 * Math.sqrt(maxd * f) : f <= 1e-16 * dataScale(P))) { msg = 'converged: zero gradient'; break; }
-      if (!(maxd > 0)) { msg = 'zero sensitivity to the fitted parameters at these values'; break; }
+      if (!(maxd > 0)) { msg = NO_EFFECT; break; }
       var nF = F.length, M = new Float64Array(nF * nF), b = new Float64Array(nF);
       for (a = 0; a < nF; a++) {
         b[a] = -g[F[a]];
@@ -394,7 +394,7 @@ Y.defineCore('fit', function (Y) {
       var F = [], gmax = 0, maxd = 0;
       for (q = 0; q < nf; q++) if (!act[q]) { F.push(q); gmax = Math.max(gmax, Math.abs(g[q])); maxd = Math.max(maxd, A[q * nf + q]); }
       if (f === 0 || (maxd > 0 ? gmax <= 1e-14 * Math.sqrt(maxd * f) : f <= 1e-16 * dataScale(P))) { msg = 'converged: zero gradient'; break; }
-      if (!(maxd > 0)) { msg = 'zero sensitivity to the fitted parameters at these values'; break; }
+      if (!(maxd > 0)) { msg = NO_EFFECT; break; }
       // The dogleg of the free variables; when a free variable sits on a limit that the Gauss-Newton step pushes out
       // of the box, also the dogleg of the others with that variable held there (gnStep), and the step with the larger
       // predicted decrease is taken (the usual step alone stops at such a limit after a tiny move). The step taken is
@@ -578,6 +578,7 @@ Y.defineCore('fit', function (Y) {
   // noise ...). Before a stop is reported as convergence, one bounded Gauss-Newton step is tried from the
   // final point: if it still lowers χ² by more than max(1e-6, 100·tol) (relative), the fit stalled.
   var STALL_MSG = 'stopped: no further progress, but χ² can still decrease (not a minimum; try other start values or another method)';
+  var NO_EFFECT = 'zero sensitivity: at these values the fitted parameters have no effect on the curve (give them other start values, or hold them fixed)';
   function dataScale(P) {
     var s = 0;
     for (var k = 0; k < P.n; k++) { var a = P.swr[k] * P.zr[k], b = P.swi[k] * P.zi[k]; s += a * a + b * b; }
@@ -683,7 +684,7 @@ Y.defineCore('fit', function (Y) {
     }
   }
 
-  Y.fit = { run: run, naturalJtJ: naturalJtJ, status: status, r2Of: r2Of, LIMIT_NOTE: LIMIT_NOTE, stalled: stalled, STALL_MSG: STALL_MSG, getProg: getProg, weights: weights, Problem: Problem, normalEq: normalEq,
+  Y.fit = { run: run, naturalJtJ: naturalJtJ, status: status, r2Of: r2Of, LIMIT_NOTE: LIMIT_NOTE, stalled: stalled, STALL_MSG: STALL_MSG, NO_EFFECT: NO_EFFECT, getProg: getProg, weights: weights, Problem: Problem, normalEq: normalEq,
             methods: { TRDL: 'Trust-region dogleg (bounded)', LMB: 'Levenberg–Marquardt (bounded)',
                        LM: 'Levenberg–Marquardt (unbounded)', NM: 'Nelder–Mead (bounded)' },
             weightModes: { mod: '|Z|  (w = 1/|Z|)', mod2: '|Z|²  (w = 1/|Z|²)', unit: 'equal  (w = 1)' } };

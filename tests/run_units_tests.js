@@ -804,7 +804,7 @@ test('a project comes back whole', () => {
   S.selectIds([b.id, c.id]); S.setFocus(c.id); S.setLimit('R1', 'min', 0.5); S.S.simCount = 4;
   a.stats = b.stats = { ok: true, global: true, globalIds: [a.id, b.id], chi2w: 1, chi2red: 0.1, r2: NaN, se: { R1: 0.2 }, bound: { C1: true }, weight: 'mod', method: 'TRDL', msg: 'x' };
   const doc = save({ fitMode: 'global', log: [{ t: '2026-12-26T10:00:00.000Z', kind: 'warn', msg: 'hello' }] });
-  assert.equal(doc.version, 3); assert.deepEqual([doc.units.f, doc.units.Z], ['Hz', 'Ohm']); assert.deepEqual(doc.units.parameters, { R1: 'Ohm', R2: 'Ohm', C1: 'F', W1: 'Ohm.s^-0.5' });      // W1, of a removed element, too: the first dataset keeps its value
+  assert.equal(doc.version, 4); assert.deepEqual([doc.units.f, doc.units.Z], ['Hz', 'Ohm']); assert.deepEqual(doc.units.parameters, { R1: 'Ohm', R2: 'Ohm', C1: 'F', W1: 'Ohm.s^-0.5' });      // W1, of a removed element, too: the first dataset keeps its value
   assert.deepEqual(doc.datasets.map(d => d.read), [{ unit: 'mOhm.cm2', k: [5e-4, 5e-4], hand: false, A: 2 }, null, { unit: '', k: [3, 3], hand: false, factor: 3 }, { unit: 'Ohm.cm', k: [0.05, 0.05], hand: false, A: 2, L: 0.1 }]);
   assert(doc.datasets.every(d => !('unit' in d) && !('factor' in d))); assert.deepEqual(doc.model.limits, { R1: { min: 0.5, max: 1e10 }, R2: { min: 1e-7, max: 1e10 }, C1: { min: 1e-14, max: 1e5 } });
   const before = S.S.datasets.map(d => ({ ...d })), notes = S.S.datasets.map(S.unitNote);
@@ -840,8 +840,8 @@ test('a project without a part that Save project always writes is refused, with 
 });
 test('a project of another version is refused, with what to do instead', () => {
   reset([src()]); const other = v => { const d = save(); if (v === undefined) delete d.version; else d.version = v; return () => S.prepareProject(d); };
-  const say = what => new RegExp('^Error: ' + what + ', and this program reads version 3 only\\. Open it in the version of the program that saved it\\. To go on here, save its data there \\(Data, Save data\\) and read that file\\. If its headings give Z in Ohm\\.cm2 or Ohm\\.cm, read it with File, Table with column headers, which asks for the electrode area$');
-  [1, 2, 4, '3'].forEach(v => assert.throws(other(v), say('it has the project version ' + v))); [undefined, null].forEach(v => assert.throws(other(v), say('it names no project version')));
+  const say = what => new RegExp('^Error: ' + what + ', and this program reads version 4 only\\. Open it in the version of the program that saved it\\. To go on here, save its data there \\(Save data, in the menu File or Data\\) and read that file\\. If its headings give Z in Ohm\\.cm2 or Ohm\\.cm, read it with File, Table with column headers, which asks for the electrode area$');
+  [1, 2, 3, 5, '4'].forEach(v => assert.throws(other(v), say('it has the project version ' + v))); [undefined, null].forEach(v => assert.throws(other(v), say('it names no project version')));
 });
 test('settings that cannot be used are named, those of a project and those of a settings file', () => {
   reset([src()]); const doc = save(); assert.equal(S.prepareProject(doc).left, '');
@@ -853,8 +853,8 @@ test('settings that cannot be used are named, those of a project and those of a 
   const got = S.prepareSettings(file()); assert.deepEqual([got.left, got.settings.maxIter, got.settings.simStart, got.elements.Q[1].fit], ['', 321, 5, false]);
   const odd = file(); Object.keys(odd.settings).forEach(k => { odd.settings['x' + k] = 1; }); assert.match(S.prepareSettings(odd).left, /^(x\w+, ){7}x\w+ and \d+ more$/);
   const no = (fn, rx) => { const d = file(); fn(d); assert.throws(() => S.prepareSettings(d), rx); };
-  const say = what => new RegExp('^Error: ' + what + ', and this program reads version 2 only\\. Load it in the version of the program that saved it to see its values, enter them here in Settings, and save the settings again$');
-  [1, 3, '2'].forEach(v => no(d => { d.version = v; }, say('it has the settings version ' + v))); no(d => { delete d.version; }, say('it names no settings version')); no(d => { d.units.f = 'kHz'; }, /^Error: the unit of the frequencies \(units\.f\) is not Hz$/);
+  const say = what => new RegExp('^Error: ' + what + ', and this program reads version 3 only\\. Load it in the version of the program that saved it to see its values, enter them here in Settings, and save the settings again$');
+  [1, 2, 4, '3'].forEach(v => no(d => { d.version = v; }, say('it has the settings version ' + v))); no(d => { delete d.version; }, say('it names no settings version')); no(d => { d.units.f = 'kHz'; }, /^Error: the unit of the frequencies \(units\.f\) is not Hz$/);
   no(d => { delete d.settings; }, /^Error: the part "settings" is missing/); no(d => { delete d.elements; }, /^Error: the part "elements" is missing, so the file is incomplete or damaged\. Save the settings again$/); no(d => { d.format = 'x'; }, /^Error: this is not a file written by Save settings$/);
   assert.throws(() => S.prepareSettings(save()), /^Error: this is a project, not a file of settings\. Open it with File, Open project$/); [null, 5, []].forEach(x => assert.throws(() => S.prepareSettings(x), /not a file written by Save settings/));
   no(d => { delete d.units; }, /^Error: the unit of the frequencies \(units\.f\) is not Hz$/);
@@ -1015,7 +1015,7 @@ test('a file cut off in its last row: the last number is not used', () => {
     assert.equal(cut(d), whole && n !== table.length - 3 ? 0 : 1, n + ' ' + d.warnings);      // that 30 or 3 was 300 cannot be told, and T is not used
   }
   const e = 'f/Hz,Zr/Ohm,Zi/Ohm\n1.00E+03,1.05E+01,-5.25E+00\n1.00E+02,2.05E+01,-8.25E+00\n1.00E+01,3.05E+01,-9.75E+00\n1.00E+00,3.15E+01,-1.25E+00';
-  for (let n = e.length; n > e.length - 30; n--) { const d = R.autoRead(e.slice(0, n), 'x.csv', []); assert.equal(d[0].f.length, n === e.length ? 4 : 3, JSON.stringify(e.slice(n - 20, n))); if (n < e.length && n > e.length - 18) assert.equal(cut(d), 1, d.warnings.join()); }
+  for (let n = e.length; n > e.length - 47; n--) { const d = R.autoRead(e.slice(0, n), 'x.csv', []), k = e.length - n; assert.equal(d[0].f.length, !k ? 4 : k < 29 ? 3 : 2, JSON.stringify(e.slice(n - 20, n))); if (n < e.length && n > e.length - 18) assert.equal(cut(d), 1, d.warnings.join()); }
   // not cut off: a last row without an end but complete, with a line end, numbers that drop their zeros, a line of text at the end
   for (const t of [table, table + '\n', 'f Zr Zi\n1000 10 -5.1\n100 20 -9.3\n10 30 -4.2\n1 31 -2', table + '\n2026-12-28 10:00', table + '\n3 rows']) assert.equal(cut(R.autoRead(t, 'x.txt', [])), 0, t.slice(-20));
   // LabOne: a line cut off, and a sweep without all its lines
@@ -1311,7 +1311,7 @@ await atest('projects: any order of the keys, and a damaged file', async () => {
   for (const text of ['freq/Hz,Zr/Ohm,Zi/Ohm\n1000,10,-5', 'hello', '<definition/>', '7 8']) { begin(); await C.readFiles([file('data.csv', text)], 'project'); assert.equal(shown, 'data.csv: This is not a project file. Read data files with File, Auto: detect the format.', text); }
   for (const text of ['', ' \n', '{', '{"format":"yappari-js-project"']) { begin(); await C.readFiles([file('p.json', text)], 'project'); assert.match(shown, /incomplete or damaged/, text); }
   begin(); await C.readFiles([file('s.json', W.settingsJSON(S.S.settings, {}))], 'project'); assert.equal(shown, 's.json: This is a file of settings, not a project. Open it with Load settings, in Settings.');
-  begin(); doc.version = 4; await C.readFiles([file('new.json', JSON.stringify(doc))], 'project'); assert.equal(shown, 'new.json: It has the project version 4, and this program reads version 3 only. Open it in the version of the program that saved it. To go on here, save its data there (Data, Save data) and read that file. If its headings give Z in Ohm.cm2 or Ohm.cm, read it with File, Table with column headers, which asks for the electrode area.'); assert.equal(S.S.datasets.length, 1);
+  begin(); doc.version = 5; await C.readFiles([file('new.json', JSON.stringify(doc))], 'project'); assert.equal(shown, 'new.json: It has the project version 5, and this program reads version 4 only. Open it in the version of the program that saved it. To go on here, save its data there (Save data, in the menu File or Data) and read that file. If its headings give Z in Ohm.cm2 or Ohm.cm, read it with File, Table with column headers, which asks for the electrode area.'); assert.equal(S.S.datasets.length, 1);
 });
 await atest('a project replaces only the datasets it asked about: a file that finishes reading behind the question is asked about, too', async () => {
   reset([src({ name: 'x' })]); const doc = JSON.stringify(save()), was = Y.ui.confirm, names = () => S.S.datasets.map(d => d.name); let sure = [], said = [];

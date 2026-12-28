@@ -117,7 +117,11 @@ Y.modelRank = (function () {
       } else if (what === 'param') {
         var name = f[1], type = (f[2] || '').toLowerCase();
         if (name !== '*' && !(name in PARAM_KEYS) && !/^(R|C|L|Q|W|Wo|Ws|G|HN)$/.test(name)) { bad('unknown parameter ' + name); return; }
-        if (type === 'window') {
+        // a window for what spans decades, a normal prior for the linear parameters: the other pairs would have no effect
+        var linear = name in PARAM_KEYS && PARAM_KEYS[name] !== 'log';
+        if (type === 'window' && linear) bad('window is for parameters that span decades; ' + name + ' takes normal');
+        else if (type === 'normal' && !linear) bad('normal is for Q_n, HN_a and HN_b; ' + name + ' takes window');
+        else if (type === 'window') {
           var kk = Number(f[3]);
           if (kk > 0 && isFinite(kk)) pr.params[name] = { type: 'window', k: kk }; else bad('window needs a positive number of standard deviations');
         } else if (type === 'normal') {

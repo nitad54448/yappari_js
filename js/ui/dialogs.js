@@ -40,6 +40,7 @@ Y.ui = (function () {
   function nextDialog() { if (!isOpen && waiting.length) waiting.shift()(); }
   function show(o, resolve) {
     var dlg = $('#dlg'), done = false;
+    closeMenu();                                          // a menu left open would stay over the dialog and take its Escape
     isOpen = true;
     function finish(v) { if (done) return; done = true; isOpen = false; document.removeEventListener('keydown', escape, true); dlg.close(); resolve(v); setTimeout(nextDialog, 0); }
     dlg.innerHTML = '';
@@ -344,9 +345,10 @@ Y.ui = (function () {
     var first = pop.querySelector('button:not([aria-disabled="true"])') || pop.querySelector('button');
     if (first) first.focus();
   }
-  document.addEventListener('mousedown', function (e) {
-    if (openFor && !e.target.closest('#menu-pop') && !openFor.contains(e.target)) closeMenu();
-  });
+  // a press outside closes it. pointerdown, in the capture phase: a finger on a plot sends no mouse event
+  document.addEventListener('pointerdown', function (e) {
+    if (openFor && !(e.target.closest && e.target.closest('#menu-pop')) && !openFor.contains(e.target)) closeMenu();
+  }, true);
   document.addEventListener('keydown', function (e) {
     if (!openFor) return;
     var a = openFor, bs = Array.prototype.slice.call($('#menu-pop').querySelectorAll('button'));
@@ -376,8 +378,8 @@ Y.ui = (function () {
     if (reason) el.title = reason; else if (el.dataset.tip) el.title = el.dataset.tip; else el.removeAttribute('title');
   }
   function isOff(el) { return !!el && (el.disabled || el.getAttribute('aria-disabled') === 'true'); }
-  // the status line only: these lines are reminders, not actions, and stay out of the log
-  function toastOnly(msg) { var el = $('#status-msg'); if (el) { el.textContent = ''; el.textContent = msg; el.className = 'msg warn'; el.title = msg; } }
+  // the status line (and the dialog that covers it) only: these lines are reminders, not actions, and stay out of the log
+  function toastOnly(msg) { if (isOpen) dialogMsg(msg, 'warn'); var el = $('#status-msg'); if (el) { el.textContent = ''; el.textContent = msg; el.className = 'msg warn'; el.title = msg; } }
   document.addEventListener('click', function (e) {
     var b = e.target && e.target.closest ? e.target.closest('button[aria-disabled="true"]') : null;
     if (!b || b.getAttribute('role') === 'menuitem') return;                 // menu items answer for themselves

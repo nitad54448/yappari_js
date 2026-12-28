@@ -120,6 +120,7 @@ button[aria-disabled="true"]:not([role="menuitem"]) { opacity: 0.5; cursor: defa
 button[aria-disabled="true"]:not([role="menuitem"]):not(.primary):hover { border-color: var(--control-border); background: var(--control-bg); }
 button.primary { background: var(--blue); border-color: var(--blue); color: var(--on-blue); font-weight: 600; }
 button.primary:hover { background: var(--blue-2); border-color: var(--blue-2); }
+button.primary[aria-disabled="true"]:hover { background: var(--blue); border-color: var(--blue); }   /* keeps its resting look */
 button.danger { background: var(--err); border-color: var(--err); color: var(--on-err); font-weight: 600; }
 button.link { border: 0; background: none; padding: 0; color: var(--blue); text-decoration: underline; }
 input, select, textarea {
@@ -152,9 +153,6 @@ small.field-err.going { visibility: hidden; }
   display: flex; align-items: flex-end; gap: 26px; padding: 6px 16px 0;
   background: var(--panel); border-bottom: 1px solid var(--rule);
 }
-.brand { display: flex; align-items: baseline; gap: 10px; padding-bottom: 9px; white-space: nowrap; }
-.kana { font-family: var(--font-kana); font-size: 23px; line-height: 1; color: var(--blue); letter-spacing: 0.06em; }
-.brand .name { color: var(--ink-2); letter-spacing: 0.02em; }
 /* the tabs, and Help among them: a link (it opens the manual) that looks like the tabs */
 .tabs, .tabs nav { display: flex; gap: 2px; }
 .tabs { overflow-x: auto; scrollbar-width: none; }
@@ -211,18 +209,19 @@ body.busy .plot-canvas { cursor: progress; }
 .seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 3px; overflow: hidden; }
 .seg button { border: 0; border-right: 1px solid var(--rule); border-radius: 0; padding: 5px 11px; }
 .seg button:last-child { border-right: 0; }
+.seg button:focus-visible { outline: 2px solid var(--blue); outline-offset: -3px; }      /* inside: the group cuts what lies outside */
+.seg button[aria-pressed="true"]:focus-visible, .seg button[aria-selected="true"]:focus-visible { outline-color: var(--on-blue); }
 .seg button[aria-pressed="true"] { background: var(--blue); color: var(--on-blue); }
 .palette { display: flex; gap: 4px; flex-wrap: wrap; }
 .palette button {
   display: flex; flex-direction: column; align-items: center; gap: 1px;
   min-width: 50px; padding: 4px 6px 3px; font-size: 11px; color: var(--ink-2);
 }
-.palette button:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-tint); }
+.palette button:not([aria-disabled="true"]):hover { border-color: var(--blue); color: var(--blue); background: var(--blue-tint); }
 .tool-gap { flex: 1; }
 /* buttons that belong together wrap as one block (Delete, Undo, Clear), never one by one */
 .tool-group { display: inline-flex; gap: 10px; flex: none; }
 .model-hint { margin: 0; color: var(--ink-2); font-size: 12px; }
-.model-pane.locked .model-head, .model-pane.locked .model-tools { opacity: 0.5; pointer-events: none; }
 .schematic {
   flex: 1 1 0; min-height: 240px; overflow: auto; padding: 30px; border: 1px solid var(--rule); outline: none;
   background-color: var(--panel);
@@ -332,10 +331,10 @@ table.grid small { color: var(--ink-3); }
 .prow .pl { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; color: var(--ink-3); }
 .prow .pl[hidden] { display: none; }
 .prow .pl.local { color: var(--warn); }
-.prow .pl:disabled { cursor: default; opacity: .5; }
 .prow .pl[aria-disabled="true"]:hover { border-color: transparent; background: none; }   /* keeps its resting look */
 .param-list.global .prow { grid-template-columns: 62px minmax(0, 1fr) 46px 52px 24px 24px; }
 .prow .pf { justify-self: center; }
+.prow .pf[aria-disabled="true"] { cursor: default; opacity: .5; }
 .prow .pf:indeterminate { accent-color: var(--warn); }
 .param-stats { padding: 2px 10px 8px; }
 .param-stats dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1px 10px; margin: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -352,6 +351,7 @@ table.grid small { color: var(--ink-3); }
 .ds:hover { background: var(--blue-tint); }
 .ds.on { background: var(--selection); color: var(--selection-ink); box-shadow: inset 3px 0 0 var(--blue); }
 .ds .sw { width: 8px; height: 8px; flex: none; }
+.ds.on .sw { box-shadow: 0 0 0 2px var(--panel); }       /* the colours have 3:1 on the panel, not all on the selection */
 .ds .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* fit state, by shape as well as colour: round fitted, triangle iteration limit, square failed */
 .ds .st { width: 8px; height: 8px; border-radius: 50%; flex: none; }
@@ -462,7 +462,6 @@ label.chk { display: inline-flex; align-items: center; gap: 6px; color: var(--in
 table.grid.compact td, table.grid.compact th { padding: 2px 10px; }
 dialog.xl { width: min(1000px, 96vw); }
 .dlg-plot { position: relative; height: 340px; }
-.dlg-plot.tall { height: 460px; }
 .scan-msg { color: var(--ink-2); font-variant-numeric: tabular-nums; min-height: 1.4em; }
 
 /* ---------- short windows: panes scroll instead of spilling over the status bar ---------- */

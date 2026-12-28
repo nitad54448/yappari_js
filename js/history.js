@@ -6,7 +6,7 @@
  *  (counted once). Restore points stay in memory up to 256 MB (at most 200); the oldest are dropped first, and none is
  *  kept when the datasets alone take more: that change cannot be undone, and Undo says so. The Log shows a "Restore before" button on the line of each action whose
  *  restore point is still kept; "undo" goes back one step, and "redo" takes a step undone again, until something else is changed. Both also bring back the settings, the start values, the mode and
- *  the Log that the actions undone replaced; a single setting changed by hand has no restore point.
+ *  the Log that the actions undone replaced; a single setting changed by hand has no restore point, but it ends a Redo that would replace the settings.
  */
 Y.history = (function () {
   'use strict';
@@ -123,7 +123,8 @@ Y.history = (function () {
   // id of the restore point taken for the action now being reported (used once, by Y.ui.toast)
   function takePending() { var p = pending; pending = null; return p; }
 
-  function apply(pt) {
+  function apply(pt) { applying = true; try { put(pt); } finally { applying = false; } }
+  function put(pt) {
     if (pt.elements) { Y.elementOverrides = JSON.parse(JSON.stringify(pt.elements)); Y.state.saveElementOverrides(); }
     if (pt.settings) Y.state.replaceSettings(JSON.parse(JSON.stringify(pt.settings)));
     else if (pt.elements) Y.bus.emit('elements');
@@ -199,7 +200,10 @@ Y.history = (function () {
     Y.ui.toast('Redone: ' + to.label + '.', 'ok');
   }
 
+  var applying = false;                                    // Undo, Redo or a restore is setting the state
   function init() {
+    // A setting changed by hand: Redo would put the one of before back. Autoscale is switched by every zoom, so it does not count
+    Y.bus.on('settings', function (k) { if (k !== '*' && k !== 'plotAuto' && !applying && ahead.some(function (a) { return a.settings; })) { noRedo(); info(); } });
     document.getElementById('log-list').addEventListener('click', function (e) {
       var b = e.target.closest('[data-restore]');
       if (b) restore(+b.getAttribute('data-restore'));

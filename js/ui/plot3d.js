@@ -216,14 +216,5 @@ Y.Plot3D = (function () {
     });
   };
 
-  P.destroy = function () {
-    if (this._winMove) window.removeEventListener('mousemove', this._winMove);
-    if (this._winUp) window.removeEventListener('mouseup', this._winUp);
-    if (this.ro) this.ro.disconnect();
-    if (Y.Plot2D && Y.Plot2D.unwatchDpr) Y.Plot2D.unwatchDpr(this);
-  };
-
-  P.toDataURL = function () { return this.canvas.toDataURL('image/png'); };
-
   return Plot3D;
 })();

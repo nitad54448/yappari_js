@@ -454,7 +454,7 @@ test('a plot without points neither widens the frequency range of its view nor u
 // a project as Save project writes it: default limits, start values, nothing masked, and what a test gives for its datasets and for the rest
 function project(cdc, list, more) {
   const params = Y.circuit.compile(Y.circuit.parse(cdc)).params, each = fn => Object.fromEntries(params.map(p => [p.name, fn(Y.paramDefault(p.kind, p.pi))]));
-  return { format: 'yappari-js-project', version: 3, units: { f: 'Hz', Z: 'Ohm' }, settings: {}, elements: {}, model: { cdc, limits: each(d => ({ min: d.min, max: d.max })), shared: each(() => true) },
+  return { format: 'yappari-js-project', version: 4, units: { f: 'Hz', Z: 'Ohm' }, settings: {}, elements: {}, model: { cdc, limits: each(d => ({ min: d.min, max: d.max })), shared: each(() => true) },
            datasets: list.map(d => ({ read: null, mask: Array.from(d.f, () => 0), sr: null, si: null, p: each(v => v.def), fit: each(v => v.fit), stats: null, ...d })), ...more };
 }
 test('a view opens on the data selected: Autoscale turned off in another view, project opened and undone', () => {
@@ -923,7 +923,6 @@ test('the 3D view: whole dataset numbers from 1, decimals by the step, one power
   const [a, b] = Y.state.addDatasets(['a', 'b'].map(name => ({ name, f: [1, 10], zr: [2, 1], zi: [-1, -1] }))); Y.state.selectIds([a.id, b.id]);
   Y.state.setSetting('view3d', 'zr'); show('d3'); assert.deepStrictEqual([...P.d3.data.y], [1, 1, 2, 2]);
   Y.state.setSetting('view3d', 'nyq'); Y.state.removeDatasets([a.id, b.id]); Y.state.selectIds([ds.id]); show('nyq');
-  p.destroy();
 });
 (async () => {
   const asked = []; let answer = true;
