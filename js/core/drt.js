@@ -3,7 +3,9 @@
  *  DRT, distribution of relaxation times (series RC behaviour):
  *    Z(w) = Rinf + Rpol * integral g(tau) / (1 + j w tau) dln(tau),   integral g dln(tau) = 1
  *    Rinf is fitted with the distribution: one more unknown (>= 0, not regularised) of the same least squares, and
- *    Rpol is the area of the fitted distribution. With Zi alone (source 'im') Rinf is the mean of what remains of Zr.
+ *    Rpol is the area of the fitted distribution. With Zi alone (source 'im') Rinf is the mean of what remains of Zr, each
+ *    point weighted by 1/|Z|² as in the fit (the least squares of these rows: the plain mean follows the largest |Z|, and was
+ *    several times too large for a small Rinf beside a large arc).
  *    tau grid: log-spaced over 1/w_max .. 1/w_min with the density of the data, at least 10 per decade (so gaps
  *    in the frequencies leave no holes in the distribution) and at most 20 (the cost grows as the cube of it).
  *    Every point given is used: the caller leaves out the masked ones when Settings → Analysis "Analyses leave out
@@ -18,7 +20,7 @@
  *                (GOLD_ITER = 50 000 by default, fewer = smoother)
  *    source: 'both' (Zr and Zi), 're' (Zr only), 'im' (Zi only)
  *    lambda search: rms misfit of the DRT, and re-im cross-validation (Zr predicted by a DRT of Zi alone, its Rinf
- *    the mean of what remains of Zr, compared with the measured Zr, shown for information). The suggested value is the strongest regularisation whose
+ *    the weighted mean of what remains of Zr, compared with the measured Zr, shown for information). The suggested value is the strongest regularisation whose
  *    misfit stays within 5 % of the best one and at most 0.05 percentage point above it: the elbow where more
  *    smoothing starts to cost accuracy. suggest() finds the same value without the cross-validation, in half the time (Auto in the DRT tab).
  *    Peaks: R = Rpol * area, tau = exp(g-weighted mean of ln tau), C = tau / R.
@@ -208,7 +210,8 @@ Y.defineCore('drt', function (Y) {
   }
 
   // From a solution x: Rinf and Rpol (in the unit of Z), the distribution g normalised to an area of 1, and the spectrum it gives.
-  // For Zi alone (no Rinf unknown), Rinf is the mean of what remains of Zr.
+  // For Zi alone (no Rinf unknown), Rinf is the mean of what remains of Zr, each point weighted by 1/|Z|²: the value that the least squares of
+  // the rows of Zr give, each divided by |Z| as in system().
   function unpack(P, K, sy, x) {
     var n = P.n, nt = P.nt, off = sy.off, area = 0, j, m;
     for (j = 0; j < nt; j++) area += x[off + j] * P.dl[j];
@@ -218,7 +221,11 @@ Y.defineCore('drt', function (Y) {
       for (j = 0; j < nt; j++) { a += K.re[row + j] * x[off + j]; b += K.im[row + j] * x[off + j]; }
       zr[m] = P.scale * a; zi[m] = P.scale * b;
     }
-    if (!off) { for (m = 0; m < n; m++) rinf += P.zr[m] - zr[m]; rinf /= n; }
+    if (!off) {
+      var sum = 0;
+      for (m = 0; m < n; m++) { var wt = 1 / (P.zr[m] * P.zr[m] + P.zi[m] * P.zi[m]); rinf += wt * (P.zr[m] - zr[m]); sum += wt; }
+      rinf /= sum;
+    }
     for (m = 0; m < n; m++) zr[m] += rinf;
     var g = new Float64Array(nt);
     if (area > 0) for (j = 0; j < nt; j++) g[j] = x[off + j] / area;

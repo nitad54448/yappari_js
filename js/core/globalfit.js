@@ -241,7 +241,9 @@ Y.defineCore('globalfit', function (Y) {
       var nPts = 0;
       probs.forEach(function (P) { nPts += 2 * P.n; });
       var dof = nPts - nX, chi2red = dof > 0 ? f / dof : NaN;
-      // scale of the covariance: reduced chi2, or with measured standard deviations max(1, reduced chi2) (see Y.fit)
+      // The errors are those of a single fit (Y.fit, sandwich), for all the parameters of all the datasets together: each variance is the larger of that of
+      // s2 (JᵀJ)⁻¹ and that of the covariance in which the square of each residual stands for the variance of its own value. s2: reduced χ² of all the datasets,
+      // or with measured standard deviations in every dataset max(1, reduced χ²); also for a value that the fit follows exactly (see Y.fit)
       var s2 = probs.every(function (P) { return P.sigma; }) ? Math.max(1, chi2red) : chi2red;
       var seS = new Float64Array(nS).fill(NaN), seL = probs.map(function () { return new Float64Array(nL).fill(NaN); });
       // wide: with the parameters on a limit that the data determine. False when a matrix cannot be inverted
@@ -313,13 +315,42 @@ Y.defineCore('globalfit', function (Y) {
             if (Math.abs(part) * Math.sqrt(D2[i][b * nL + b]) > 1e-6 * Math.sqrt(diagOf(a))) undL[i][b] = 1;
           }
         }
-        for (a = 0; a < nS; a++) if (!offS[a] && !undS[a]) seS[a] = Math.sqrt(Math.max(0, s2 * Sinv[a * nS + a]));
+        // The sum over the residuals of e² u uᵀ, with u = (JᵀJ)⁻¹ g and the gradient g of the residual: it has entries for the shared parameters (s) and for the
+        // local ones of its own dataset (l) only. With Z = D⁻¹Bᵀ of that dataset, u is Sinv (s − Zᵀ l) for the shared parameters (uS), D⁻¹ l − Z uS for its own
+        // local ones (uL), and −Z′ uS for the local ones of every other dataset (Z′: its Z). e = r / (1 − gᵀu). T: the sum of e² uS uSᵀ, Tset: that of each
+        // dataset, vL: that of e² uL² of its own residuals. The parameters left out above have no entry: their rows of Sinv, of Z and of D⁻¹ are 0.
+        var T = new Float64Array(nS * nS), Tset = [], vL = [], uS = new Float64Array(nS), wS = new Float64Array(nS), l = new Float64Array(nL), uL = new Float64Array(nL), row, t7;
+        for (i = 0; i < nd; i++) {
+          var mm = 2 * probs[i].n, Jd = Js[i], Rd = R[i], Ti = new Float64Array(nS * nS), vi = new Float64Array(nL);
+          for (row = 0; row < mm; row++) {
+            var lev = 0;
+            for (b = 0; b < nL; b++) l[b] = offL[i][b] ? 0 : Jd[(nS + b) * mm + row];
+            for (a = 0; a < nS; a++) { t7 = Jd[a * mm + row]; for (b = 0; b < nL; b++) t7 -= Z[i][b * nS + a] * l[b]; wS[a] = t7; }
+            for (a = 0; a < nS; a++) { t7 = 0; for (c = 0; c < nS; c++) t7 += Sinv[a * nS + c] * wS[c]; uS[a] = t7; lev += t7 * Jd[a * mm + row]; }
+            for (b = 0; b < nL; b++) {
+              t7 = 0;
+              for (c = 0; c < nL; c++) t7 += Dinv[i][b * nL + c] * l[c];
+              for (a = 0; a < nS; a++) t7 -= Z[i][b * nS + a] * uS[a];
+              uL[b] = t7; lev += t7 * l[b];
+            }
+            var left = 1 - lev, e2 = left > Y.fit.LEVERAGE ? Rd[row] * Rd[row] / (left * left) : s2;
+            for (a = 0; a < nS; a++) for (c = 0; c <= a; c++) { t7 = e2 * uS[a] * uS[c]; T[a * nS + c] += t7; Ti[a * nS + c] += t7; }
+            for (b = 0; b < nL; b++) vi[b] += e2 * uL[b] * uL[b];
+          }
+          for (a = 0; a < nS; a++) for (c = 0; c < a; c++) Ti[c * nS + a] = Ti[a * nS + c];
+          Tset.push(Ti); vL.push(vi);
+        }
+        for (a = 0; a < nS; a++) for (c = 0; c < a; c++) T[c * nS + a] = T[a * nS + c];
+        for (a = 0; a < nS; a++) if (!offS[a] && !undS[a]) seS[a] = Math.sqrt(Math.max(0, T[a * nS + a], s2 * Sinv[a * nS + a]));
         for (i = 0; i < nd && nL; i++) {
           for (b = 0; b < nL; b++) {
             if (offL[i][b] || undL[i][b]) continue;
-            var vv = Dinv[i][b * nL + b];
-            for (a = 0; a < nS; a++) for (c = 0; c < nS; c++) vv += Z[i][b * nS + a] * Sinv[a * nS + c] * Z[i][b * nS + c];
-            seL[i][b] = Math.sqrt(Math.max(0, s2 * vv));
+            var vv = Dinv[i][b * nL + b], rv = vL[i][b];           // vv: of (JᵀJ)⁻¹; rv: its own residuals, then those of the other datasets
+            for (a = 0; a < nS; a++) for (c = 0; c < nS; c++) {
+              var zz = Z[i][b * nS + a] * Z[i][b * nS + c];
+              vv += zz * Sinv[a * nS + c]; rv += zz * (T[a * nS + c] - Tset[i][a * nS + c]);
+            }
+            seL[i][b] = Math.sqrt(Math.max(0, rv, s2 * vv));
           }
         }
         return true;

@@ -269,7 +269,7 @@ Y.drtTab = (function () {
       (np ? np + (np === 1 ? ' peak' : ' peaks') + (ns ? ', ' + ns + ' of them below 5 % of Rpol.' : '.') : 'no peak.') + others + without(none), cautions(r) && name + ': ' + cautions(r));
     $('#drt-peaks').innerHTML = '<table class="grid compact"><thead><tr><th>Peaks of ' + esc(name) + '</th><th>1/(2πτ) /Hz</th><th>τ /s</th><th>R /Ω</th><th>C = τ/R /F</th><th>of Rpol</th></tr></thead><tbody>' +
       (rows || '<tr><td colspan="6">No peak</td></tr>') + '</tbody></table><p class="hint">R∞ ' +
-      (r.source === 'im' ? 'is the mean of what remains of Zr' : 'is fitted with g') + ', Rpol is the area of the distribution before it is normalised to 1. ' + r.f.length + ' points, ' + r.tau.length + ' τ values, ' +
+      (r.source === 'im' ? 'is the mean of what remains of Zr, each point weighted by 1/|Z|²' : 'is fitted with g') + ', Rpol is the area of the distribution before it is normalised to 1. ' + r.f.length + ' points, ' + r.tau.length + ' τ values, ' +
       Math.round(current.ms) + ' ms. R and C of each peak are estimates, useful as start values.' +
       (ns ? ' A peak marked ? has less than 5 % of Rpol: noise and the wide arc of a Q make such peaks, too.' : '') + '</p>';
   }

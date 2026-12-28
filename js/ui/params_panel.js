@@ -24,7 +24,9 @@ Y.paramsPanel = (function () {
     var a = Math.abs(v);
     return a >= 1e-3 && a < 1e4 ? String(+v.toPrecision(5)) : v.toExponential(3).replace('e', 'E');
   }
-  function fmtPct(v) { return v >= 100 ? '>100%' : (v >= 10 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v.toFixed(2)) + '%'; }
+  // above 100 %: the data do not determine the parameter. The same rule as in the message of the fit (Y.fit.noted), which names the parameters whose error is not
+  // at most 100 %: an error of exactly 100 % is not marked here and not named there
+  function fmtPct(v) { return v > 100 ? '>100%' : (v >= 10 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v.toFixed(2)) + '%'; }
   function info(name) {
     var ps = S.model.prog ? S.model.prog.params : [];
     for (var i = 0; i < ps.length; i++) if (ps[i].name === name) return ps[i];
@@ -121,9 +123,9 @@ Y.paramsPanel = (function () {
       var se = row.querySelector('.ps'), st = ds && ds.stats;
       if (st && st.bound && st.bound[n]) { se.textContent = 'limit'; se.title = 'At its limit, no standard error'; se.className = 'ps lim'; }
       else if (st && st.se && Number.isFinite(st.se[n])) {
-        se.textContent = st.se[n] >= 100 ? '>100%' : '±' + fmtPct(st.se[n]);
-        se.title = 'Standard error, % of the value' + (st.se[n] >= 100 ? '. The data do not determine this parameter: the error is larger than the value. Fix it, or use a simpler circuit' : st.se[n] > 30 ? '. Above about 30 % the parameter is poorly determined by the data and ± is only indicative' : '');
-        se.className = st.se[n] >= 100 ? 'ps lim' : 'ps';
+        se.textContent = st.se[n] > 100 ? '>100%' : '±' + fmtPct(st.se[n]);
+        se.title = 'Standard error, % of the value' + (st.se[n] > 100 ? '. The data do not determine this parameter: the error is larger than the value. Fix it, or use a simpler circuit' : st.se[n] > 30 ? '. Above about 30 % the parameter is poorly determined by the data and ± is only indicative' : '');
+        se.className = st.se[n] > 100 ? 'ps lim' : 'ps';
       }
       else { se.textContent = ''; se.title = ''; se.className = 'ps'; }
     });
@@ -132,7 +134,7 @@ Y.paramsPanel = (function () {
 
   // C and the peak frequency of each R‖Q: a row of the statistics, without a fit too, as they follow from the values
   function arcRows(ds) {
-    function error(se) { return !(se >= 0) ? '' : se >= 100 ? ' (>100%)' : ' ±' + fmtPct(se); }
+    function error(se) { return !(se >= 0) ? '' : se > 100 ? ' (>100%)' : ' ±' + fmtPct(se); }
     return Y.state.arcs(ds).map(function (a) {
       return '<dt>' + a.r + '‖' + a.q + '</dt><dd class="arc" title="Capacitance and peak frequency of this arc, from its values: C = (R^(1−n)·Q)^(1/n), f = 1/(2π·(R·Q)^(1/n)). ' +
         'After a fit with their standard errors, in which the errors of R, Q and n, which go together, are taken into account.">C ' + esc(Y.modelEditor.valueText(a.C, 'F') + error(a.seC) + ', peak at ' + Y.modelEditor.valueText(a.f, 'Hz') + error(a.seF)) + '</dd>';

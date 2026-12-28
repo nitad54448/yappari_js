@@ -138,13 +138,15 @@ Y.defineCore('dataops', function (Y) {
 
   // Savitzky-Golay: least-squares polynomial of degree deg in ln f on 2*side+1 neighbours, so a missing point or uneven
   // spacing does not bend the curve; windows are shifted at the ends instead of shrunk (masked points included).
-  // The polynomial is in x from -1 to 1 over its window: powers of a wider or one-sided range lose digits at a high degree
+  // The polynomial is in x from -1 to 1 over its window: powers of a wider or one-sided range lose digits at a high degree.
+  // shift: how far the points were moved, rms of |ΔZ| / |Z| (the measure of noise()). Smoothing that takes away noise alone moves them by less than their
+  // noise; what goes beyond is the curve itself, flattened by a window too wide for it (see smoothN in js/ui/commands.js).
   function smooth(ds, side, deg) {
     var c = cleanSorted(ds), n = c.f.length, w = 2 * side + 1;
     if (n < 3) throw new Error('smoothing needs at least 3 points');
     if (w > n) { side = (n - 1) >> 1; w = 2 * side + 1; }
     deg = Math.max(0, Math.min(deg, w - 1));
-    var zr = new Float64Array(n), zi = new Float64Array(n), nc = deg + 1, lf = c.f.map(Math.log), a, v;
+    var zr = new Float64Array(n), zi = new Float64Array(n), nc = deg + 1, lf = c.f.map(Math.log), a, v, moved = 0, counted = 0;
     function at(p, x) { for (var s = 0, q = deg; q >= 0; q--) s = s * x + p[q]; return s; }
     for (var i = 0; i < n; i++) {
       var s0 = Math.min(Math.max(0, i - side), n - w), A = new Float64Array(nc * nc), br = new Float64Array(nc), bi = new Float64Array(nc);
@@ -161,8 +163,10 @@ Y.defineCore('dataops', function (Y) {
       if (!L) { zr[i] = c.zr[i]; zi[i] = c.zi[i]; continue; }
       zr[i] = at(Y.linalg.cholSolve(L, br, nc), xi);
       zi[i] = at(Y.linalg.cholSolve(L, bi, nc), xi);
+      var m2 = c.zr[i] * c.zr[i] + c.zi[i] * c.zi[i], dr = zr[i] - c.zr[i], di = zi[i] - c.zi[i];
+      if (m2 > 0 && m2 < Infinity) { moved += (dr * dr + di * di) / m2; counted++; }
     }
-    var out = { f: c.f, zr: zr, zi: zi };
+    var out = { f: c.f, zr: zr, zi: zi, shift: counted ? Math.sqrt(moved / counted) : NaN };
     return descending(ds) ? reverseAll(out) : out;
   }
 

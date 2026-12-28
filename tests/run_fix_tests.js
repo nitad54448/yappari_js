@@ -235,16 +235,19 @@ module.exports = function (Y, ok, close) {
     }
     const ga = Y.globalFit.run(Object.assign({ cdc: A.cdc, sets: setsA, fit: Uint8Array.from([1, 1, 1, 1, 0]), shared: Uint8Array.from([0, 1, 1, 0, 1]), weight: 'mod', method: 'LMB', maxIter: 500, tol: 1e-12 }, limits(A)));
     const gb = Y.globalFit.run(Object.assign({ cdc: B.cdc, sets: setsB, fit: Uint8Array.from([1, 1, 1]), shared: Uint8Array.from([0, 1, 1]), weight: 'mod', method: 'LMB', maxIter: 500, tol: 1e-12 }, limits(B)));
-    const ratio = j => (ga.sets[0].se[j] / Math.sqrt(ga.chi2red)) / (gb.sets[0].se[j] / Math.sqrt(gb.chi2red));
-    ok(Math.abs(ratio(1) - 1) < 1e-3 && Math.abs(ratio(2) - 1) < 1e-3, 'parameter without effect in a local block: shared SE as without it (' + ratio(1).toFixed(4) + ', ' + ratio(2).toFixed(4) + ')');
+    // each variance is the larger of two: that of the residuals, the same in both fits, and that of (JᵀJ)⁻¹, the same but for its factor χ²red (the parameter
+    // without effect counts in the degrees of freedom). So the ratio of the errors lies between 1 and the root of the ratio of the χ²red
+    const ratio = j => ga.sets[0].se[j] / gb.sets[0].se[j], k = Math.sqrt(ga.chi2red / gb.chi2red), same = v => v > Math.min(1, k) - 1e-3 && v < Math.max(1, k) + 1e-3;
+    ok(same(ratio(1)) && same(ratio(2)) && Math.abs(k - 1) < 0.02, 'parameter without effect in a local block: shared SE as without it (' + ratio(1).toFixed(4) + ', ' + ratio(2).toFixed(4) + '; χ²red ' + k.toFixed(4) + ')');
     ok(ga.sets.every(s => isFinite(s.se[0]) && isNaN(s.se[3])), 'its own SE is missing, the other local SE of that dataset is kept');
     const pr = Y.circuit.compile(Y.circuit.parse('R(RQ)')), L = limits(pr), sets = [];
     L.hi[3] = 0.7;                                                          // n held against a limit below its true 0.88
     for (let i = 0; i < 4; i++) { const z = noisy(sim('R(RQ)', [20 + 5 * i, 1000 * (1 + i), 2e-6, 0.88], f), 30 + i); sets.push({ id: i, f, zr: z.zr, zi: z.zi, p: Float64Array.from([30, 1500, 3e-6, 0.7]) }); }
     const job = fit => Object.assign({ cdc: pr.cdc, sets, fit: Uint8Array.from(fit), shared: Uint8Array.from([0, 0, 1, 1]), weight: 'mod', method: 'LMB', maxIter: 2000, tol: 1e-12 }, L);
     const g1 = Y.globalFit.run(job([1, 1, 1, 1])), g2 = Y.globalFit.run(job([1, 1, 1, 0]));
-    const rq = (g1.sets[1].se[2] / Math.sqrt(g1.chi2red)) / (g2.sets[1].se[2] / Math.sqrt(g2.chi2red));
-    // the whole JᵀJ (R1 and R2 of each dataset, then Q1 and n1) from numerical derivatives of the weighted residuals, and its inverse
+    const rq = g1.sets[1].se[2] / g2.sets[1].se[2];
+    // the whole JᵀJ (R1 and R2 of each dataset, then Q1 and n1) from numerical derivatives of the weighted residuals, its inverse M, and the
+    // covariance M Jᵀ diag(e²) J M of Y.fit, with e = r / (1 − h) and h the leverage of the residual r: each variance is the larger of that one and χ²red M
     const P0 = g1.sets.flatMap(s => [s.p[0], s.p[1]]).concat(g1.sets[0].p[2], g1.sets[0].p[3]), W = sets.flatMap(s => [...s.zr].map((v, k) => 1 / Math.sqrt(Math.hypot(v, s.zi[k]))));
     const model = v => sets.flatMap((s, i) => { const z = Y.circuit.impedance(pr, f, Float64Array.from([v[2 * i], v[2 * i + 1], v[8], v[9]])); return [[...z.re], [...z.im]]; });
     const flat = v => { const z = model(v), out = []; for (let i = 0; i < 4; i++) for (const part of [z[2 * i], z[2 * i + 1]]) part.forEach((q, k) => out.push(q * W[i * f.length + k])); return out; };
@@ -252,7 +255,12 @@ module.exports = function (Y, ok, close) {
     const dot = (a, b) => J[a].reduce((s, q, k) => s + q * J[b][k], 0), most = Math.max(...J.map((c, j) => dot(j, j)));
     const use = J.map((c, j) => j).filter(j => dot(j, j) > 1e-10 * most), M = use.length;                          // a resistance that ended at 0, its limit, has no effect
     const G = new Float64Array(M * M); use.forEach((a, i) => use.forEach((b, k) => { G[i * M + k] = dot(a, b); }));
-    const inv = Y.linalg.invSPD(G, M), want = j => { const i = use.indexOf(j); return i < 0 ? NaN : 100 * Math.sqrt(g1.chi2red * inv[i * M + i]); };
+    const inv = Y.linalg.invSPD(G, M), measured = sets.flatMap((s, i) => [...s.zr, ...s.zi].map((v, k) => v * W[i * f.length + k % f.length])), V = new Float64Array(M);
+    flat(P0).forEach((v, k) => {
+      const g = use.map(j => J[j][k]), u = use.map((_, i) => g.reduce((s, q, c) => s + inv[i * M + c] * q, 0)), h = g.reduce((s, q, i) => s + q * u[i], 0), e = (v - measured[k]) / (1 - h);
+      u.forEach((q, i) => { V[i] += e * e * q * q; });
+    });
+    const want = j => { const i = use.indexOf(j); return i < 0 ? NaN : 100 * Math.sqrt(Math.max(V[i], g1.chi2red * inv[i * M + i])); };
     ok(g1.sets[0].atBound[3] === 1 && isNaN(g1.sets[0].se[3]) && rq > 2 && Math.abs(g1.sets[1].se[2] / want(8) - 1) < 1e-3 && M >= 9 && [0, 1, 2, 3].every(i => [0, 1].every(j => isNaN(want(2 * i + j)) ? isNaN(g1.sets[i].se[j]) : Math.abs(g1.sets[i].se[j] / want(2 * i + j) - 1) < 1e-3)),
       'shared parameter on its limit: no SE, but the others include what is not known about it (Q1 SE ' + rq.toFixed(2) + ' times that with n1 fixed; full matrix ' + (g1.sets[1].se[2] / want(8)).toFixed(4) + ')');
   }

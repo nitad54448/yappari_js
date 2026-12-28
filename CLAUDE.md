@@ -27,6 +27,7 @@ node tests/run_review13_tests.js
 node tests/run_review14_tests.js
 node tests/run_review15_tests.js
 node tests/run_review16_tests.js
+node tests/run_review17_tests.js
 python tests/browser_test.py          # needs Python Playwright + Chromium (see README §18); runs browser_panels.py too
 python tests/browser_panels.py        # panels, menus, dialogs, model search from disk, recovery copies, Save PNG alone (25 s); with `<out_dir> features` only the last two, the wheel, Series and errors (15 s)
 ```

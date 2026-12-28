@@ -526,28 +526,61 @@ and error bars are drawn on the plots, except |Z|, θ.
 
 * Standard errors, in % of the value:
 
-  $$\mathrm{SE}(p_j) = \frac{100}{\lvert p_j\rvert}\sqrt{\left[\chi^2_\text{red}\,(J^\mathsf{T}J)^{-1}\right]_{jj}}$$
+  $$\mathrm{SE}(p_j) = \frac{100}{\lvert p_j\rvert}\sqrt{\max\left(\chi^2_\text{red}\,M_{jj},\ V_{jj}\right)}, \qquad M = (J^\mathsf{T}J)^{-1}, \qquad V = M\,J^\mathsf{T}\operatorname{diag}(e_i^2)\,J\,M, \qquad e_i = \frac{r_i}{1 - h_i}, \qquad h_i = \left(J M J^\mathsf{T}\right)_{ii}$$
 
-  with J the Jacobian of the weighted residuals at the solution (central differences, one-sided next to a limit).
+  with J the Jacobian of the weighted residuals r at the solution (central differences, one-sided next to a limit): the larger of two
+  variances of the parameter. $\chi^2_\text{red}\,M$ is the usual covariance, and the only one in versions before 1.89. It takes every
+  value to have the same variance in units of its weight, which holds when the weights follow the noise. When they do not, its errors are too
+  small for the parameters that hang on the noisier values, and too large for the others. V takes the square of each residual for the
+  variance of its own value, whatever the weights are ("sandwich" covariance of White, in the form HC3 of MacKinnon and White, close to the
+  jackknife): $h_i$ is the leverage of residual i, and $e_i$ the residual that value would have against a fit made without it. Mean error
+  divided by the scatter of repeated fits, the smallest and the largest over the parameters, on simulated spectra (400 fits each; in brackets
+  how often the true value lies within ±1.96 errors):
+
+  | Spectra | SE (the larger of the two) | χ²red M alone | V alone |
+  |---|---|---|---|
+  | two arcs, 60 points, weight 1/\|Z\|², noise ∝ \|Z\| (the weights follow the noise) | 1.02 – 1.20 (96 %) | 0.97 – 1.12 (95 %) | 0.99 – 1.16 (95 %) |
+  | the same, constant noise | 0.92 – 4.99 (97 %) | 0.44 – 4.99 (90 %) | 0.92 – 0.99 (93 %) |
+  | the same, weight 1, noise ∝ \|Z\| | 1.04 – 6.87 (98 %) | 0.65 – 6.87 (94 %) | 1.04 – 1.14 (96 %) |
+  | the same, weight 1/\|Z\|², noise 10 times larger at low frequency | 1.08 – 3.06 (98 %) | 0.79 – 3.06 (95 %) | 1.05 – 1.16 (96 %) |
+  | the same, one point in ten with 8 times the noise | 1.03 – 1.09 (98 %) | 0.90 – 0.98 (94 %) | 0.87 – 0.98 (97 %) |
+  | an inductance seen at the highest frequencies only, constant noise | 1.01 – 1.68 (94 %) | 0.47 – 1.68 (82 %) | 1.00 – 1.21 (93 %) |
+  | R(RQ), 8 points, the weights follow the noise | 1.22 – 1.35 (96 %) | 0.93 – 1.05 (94 %) | 1.16 – 1.27 (93 %) |
+  | R(RQ), 8 points, constant noise | 1.16 – 1.78 (94 %) | 0.47 – 1.77 (85 %) | 1.14 – 1.33 (93 %) |
+
+  V alone would do for noise. The larger of the two is taken because of the fits in which the circuit does not describe the data: their
+  residuals are not noise. The curve passes on one side of several points in a row, the residuals are small where the fit is good, and V
+  then gives the parameters taken from that part errors far below their distance from the true values. On a simulated spectrum with an
+  inductance that the circuit leaves out (misfit 3.4 %, noise 0.1 %) the errors of V are 0.08 to 0.22 times those of χ²red M, and the values
+  lie 3.3 to 3.7 such errors from the true ones (0.3 to 0.8 errors of χ²red M). On a measured spectrum fitted to 13 %, a resistance would
+  get ±0.26 % in place of ±1.8 %. χ²red M spreads the misfit over all the values. So no error is smaller than in earlier versions, and
+  none is smaller than what the residuals of the values it hangs on say.
+
+  Four things to know. The errors say what noise does to the values of this circuit: they do not hold the error of a circuit that does
+  not describe the data, and with a misfit well above the [noise](#end-of-a-fit) of the data a value can lie many errors from the truth
+  (3 to 50 with a small third arc left out). The errors of the values are taken as independent of each other. When the weights do not
+  follow the noise, the errors of some parameters stay too large, as before (up to 7 times in the table). And with few points the error
+  is on the large side (by 20 to 35 % with 8 points). A result that a project holds from a version before 1.89 keeps its errors until
+  the dataset is fitted again.
+
   Given for every method; a parameter that ends on a limit gets none, but it stays in $J^\mathsf{T}J$ when the data
-  determine it, so the errors of the others include what is not known about it. With measured σ as weights the factor is $\max(1, \chi^2_\text{red})$: the σ give the scale, and a fit
+  determine it, so the errors of the others include what is not known about it. With measured σ as weights the factor of M is $\max(1, \chi^2_\text{red})$: the σ give the scale, and a fit
   worse than they allow widens the errors, never narrows them. A parameter the data do not determine (it has no
   effect, or cannot be told apart from another one, as R1 and R2 in series) gets none, and the errors of the others
   are given with it left out; the message of the fit [names it](#end-of-a-fit). A fit needs more values (2N) than fitted parameters;
-  otherwise it is refused. On simulated spectra with noise matching the weights, these errors agree
-  with the scatter of repeated fits. Large errors (tens of %) or strongly correlated parameters usually mean the
+  otherwise it is refused. Large errors (tens of %) or strongly correlated parameters usually mean the
   data do not determine that parameter: fix it or simplify the circuit.
 
-* Standard errors of C and of the peak frequency $f_0$ of an R‖Q, in %, from the same matrix:
+* Standard errors of C and of the peak frequency $f_0$ of an R‖Q, in %, the larger of the two in the same way:
 
-  $$100\sqrt{\chi^2_\text{red}\; g^\mathsf{T} (J^\mathsf{T}J)^{-1} g}, \qquad g = \left(\tfrac{1}{n} - 1,\ \tfrac{1}{n},\ -\tfrac{\ln RQ}{n^2}\right) \text{ for } C, \quad g = \left(-\tfrac{1}{n},\ -\tfrac{1}{n},\ \tfrac{\ln RQ}{n^2}\right) \text{ for } f_0$$
+  $$100\sqrt{\max\left(\chi^2_\text{red}\; g^\mathsf{T} M g,\ g^\mathsf{T} V g\right)}, \qquad g = \left(\tfrac{1}{n} - 1,\ \tfrac{1}{n},\ -\tfrac{\ln RQ}{n^2}\right) \text{ for } C, \quad g = \left(-\tfrac{1}{n},\ -\tfrac{1}{n},\ \tfrac{\ln RQ}{n^2}\right) \text{ for } f_0$$
 
-  the derivatives with respect to ln R, ln Q and n. These errors agree with the scatter of repeated fits. Do not add up the errors of R, Q and
+  the derivatives with respect to ln R, ln Q and n. With weights that follow the noise these errors agree with the scatter of repeated fits. Do not add up the errors of R, Q and
   n instead: Q and n always go together, and the sum is up to 6 times too large.
 
-* Correlation of two parameters, from the same matrix:
+* Correlation of two parameters, from M: how the circuit and the frequencies tie two parameters together, whatever the residuals are:
 
-  $$r_{ij} = \frac{C_{ij}}{\sqrt{C_{ii}\,C_{jj}}}, \qquad C = (J^\mathsf{T}J)^{-1}$$
+  $$r_{ij} = \frac{M_{ij}}{\sqrt{M_{ii}\,M_{jj}}}, \qquad M = (J^\mathsf{T}J)^{-1}$$
 
   The Parameters panel (*Correlated*) and the report name the pairs with |r| above 0.995, or above 0.999 for two parameters of the same
   element (Q and n of a CPE always go together). A change of one is then almost made up for by a change of the other: the curve can be
@@ -708,9 +741,10 @@ change by at most a factor e³ per iteration), so a poor start cannot send a par
 Typical uses: a series of spectra at several temperatures
 with a common geometric capacitance, or spectra where a shared n of a CPE is wanted.
 
-Standard errors come from the covariance of all the parameters together, scaled by the pooled χ²red of all
-datasets (with measured σ, by max(1, χ²red)). A global fit in which every parameter is local therefore gives the
-same values as single fits, but slightly different standard errors: each single fit uses its own χ²red. A parameter
+Standard errors are those of a single fit (see [Statistics](#statistics)), with M and V of all the parameters of all the datasets together and the χ²red of all the
+datasets (with measured σ in every dataset, max(1, χ²red)). A global fit in which every parameter is local therefore gives the
+same values as single fits, but standard errors that can differ: each single fit has its own χ²red. One in which every parameter is shared gives the
+values and the errors of a single fit of all the points together. A parameter
 that ends on a limit gets none, but stays in JᵀJ for the others when the data determine it, as in a single fit (see above). A parameter that the data cannot
 determine, local or shared (it has no effect, or cannot be told apart from another one), gets none either, and the message of the fit names it; the other standard errors
 are not affected. A global fit is not [tried again](#running-fits) from other start values: when in doubt, fit the datasets in Individual mode first.
@@ -879,7 +913,8 @@ The DRT needs at least 6 distinct frequencies.
 $$Z(\omega) = R_\infty + R_\text{pol}\int_{-\infty}^{\infty} \frac{g(\tau)}{1 + j\omega\tau}\,d\ln\tau, \qquad \int g(\tau)\,d\ln\tau = 1$$
 
 * $R_\infty$ is fitted together with g: one more unknown (≥ 0, not regularised) of the same least squares;
-  $R_\text{pol}$ is the area of the fitted distribution. With Zi alone, $R_\infty$ is the mean of what remains of Zr.
+  $R_\text{pol}$ is the area of the fitted distribution. With Zi alone, $R_\infty$ is the mean of what remains of Zr,
+  each point weighted by 1/|Z|² as in the fit.
   (Yappari 5.1 took $R_\infty$ = Zr at the highest frequency, too high when the high-frequency arc is not complete,
   the missing part showing up as extra peaks.)
 * τ is log-spaced over $1/\omega_\text{max} … 1/\omega_\text{min}$ with the density of the data, at least 10 points
@@ -938,7 +973,7 @@ Too small a λ turns the noise into peaks, too large a λ merges arcs. In 40 sim
 So *Auto* is on by default.
 
 *Search λ…* shows how the value is found. It scans λ from 10⁻⁶ to 1 (or Gold iterations from 100 to 50 000) and plots the rms misfit of the DRT and a re–im cross-validation (Zr predicted by a DRT
-of Zi alone, its R∞ the mean of what remains of Zr, compared with the measured Zr, for information). The suggested value is the strongest regularisation
+of Zi alone, its R∞ the weighted mean of what remains of Zr, compared with the measured Zr, for information). The suggested value is the strongest regularisation
 whose misfit stays within 5 % (and 0.05 percentage point) of the best one: the elbow where more smoothing starts to
 cost accuracy. Click the plot to choose another value. The value chosen is used for every distribution drawn, for
 *Save DRT* and for the DRT columns of *Save data*, and turns *Auto* off. With *Auto*, each dataset has its own λ in all of these.
@@ -1116,7 +1151,7 @@ All act on the selected datasets (Data menu, or the command line).
 | **Negate Zi** | $Z_i \to -Z_i$ (files written with the opposite sign convention). |
 | **Add random noise** | Uniform noise in ±x % of \|Z\| added to Zr and Zi, Zr only or Zi only; or ±x % of each frequency added to f (tests; x below 100 %, so that the frequencies stay positive). A dataset with measured standard deviations of Z gets larger ones, √(σ² + (x % of \|Z\|)²/3): the uniform noise has a standard deviation of x/√3 % of \|Z\|. |
 | **Spline to a log frequency grid** | New datasets (a selected dataset with fewer than 3 frequencies is left out, and named): natural cubic spline of Zr and Zi versus log f, on n log-spaced frequencies. Masked points are used. Points closer than 2 % of the median log-frequency spacing are averaged first. |
-| **Smooth (Savitzky–Golay)** | New datasets (a selected dataset with fewer than 3 points is left out, and named): least-squares polynomial of degree d in ln f on 2s + 1 neighbours, so a missing point or unevenly spaced frequencies do no harm; windows are shifted at the ends instead of shrunk. Masked points are used. |
+| **Smooth (Savitzky–Golay)** | New datasets (a selected dataset with fewer than 3 points is left out, and named): least-squares polynomial of degree d in ln f on 2s + 1 neighbours, so a missing point or unevenly spaced frequencies do no harm; windows are shifted at the ends instead of shrunk. Masked points are used. The dialog starts with s = 2 and d = 2, and tells how many points per decade the selected data have: with p of them the window spans 2s/p decades. A window much wider than half a decade flattens the arcs, and pays only for noisy data (with 10 points per decade, s = 5 brings the points nearer to the true curve only when their noise is 1 % or more; s = 2 does so at every noise). Smoothing that takes away noise alone moves the points by less than their [noise](#end-of-a-fit): when the smoothed curve lies farther from them than 1.5 times that noise (and 0.1 %, rms relative to \|Z\|), the message names the dataset and the two values, and says to take fewer points or a higher degree. |
 | **Average selected datasets** | New dataset: point-by-point mean, masked points included; all datasets must have the same frequencies. A point masked in every dataset is masked in the average. With at least two values at a point, the average also has the standard deviations of the mean, s/√n of Zr and of Zi, from the scatter of the datasets: they are its error bars, are saved with the data, and serve as weights with *Settings → Use measured standard deviations as weights*. From two or three datasets they are rough estimates. |
 | **Simulate spectrum** | New dataset from the circuit and the values of the dataset shown, which it keeps as its own parameters; frequencies from *Settings → Simulation* (the start and end must differ). |
 | **Mask / Unmask / Delete points** | See [Masked points](#masked-points). |
@@ -1344,7 +1379,7 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 | `rndf>>x` | Noise of ±x % of each frequency (tests), x below 100 (1 % when x is left out) |
 | `negate_zi` | Change the sign of Zi |
 | `spline>>n` | New datasets on n log-spaced frequencies (128 when n is left out) |
-| `smooth>>s&d` | Savitzky–Golay, s points on each side, degree d (5 and 2 when left out) |
+| `smooth>>s&d` | Savitzky–Golay, s points on each side, degree d (2 and 2 when left out) |
 | `average` | Mean of the selected datasets, with its standard deviations |
 | `fit`, `globalfit` | Fit the selected datasets one by one, or together |
 | `seriesfit` | Fit the selected datasets as a series: each one starts from the result of its neighbour in the list, beginning at the dataset shown in Parameters |
@@ -1429,7 +1464,7 @@ tests/                node tests/run_core_tests.js runs core, IO, DRT, Z-HIT and
                       run_xml_tests.js, run_plot_tests.js, run_modelrank_tests.js, run_priors_tests.js, run_model_search_tests.js,
                       run_worker_search_tests.js cover XML presets, plot limits and masking, and model search;
                       run_review9_tests.js, run_review10_tests.js, run_review11_tests.js, run_review12_tests.js,
-                      run_review13_tests.js, run_review14_tests.js, run_review15_tests.js, run_review16_tests.js hold the tests of faults found
+                      run_review13_tests.js, run_review14_tests.js, run_review15_tests.js, run_review16_tests.js, run_review17_tests.js hold the tests of faults found
                       in reviews;
                       pool_rounds.js, xml_shim.js, browser_fixtures.py and browser_panels.py (panels, menus, the search from disk, recovery copies, Save PNG; also runs alone) are
                       parts used by these tests;
@@ -1456,6 +1491,7 @@ node tests/run_review13_tests.js
 node tests/run_review14_tests.js
 node tests/run_review15_tests.js
 node tests/run_review16_tests.js
+node tests/run_review17_tests.js
 ```
 
 For browser tests, install Python Playwright, Pillow and Chromium once, then run:

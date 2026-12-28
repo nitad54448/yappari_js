@@ -400,11 +400,27 @@ Y.state = (function () {
 
   // The job of a result at its end, for what the covariance of the parameters tells (kept by result, as the misfit): with the weights of the result, whatever
   // the settings are now. None for a global fit, whose parameters depend on all its datasets, nor for very long spectra.
+  // The limits can have been changed since the fit, and a result does not hold those it was made with. For the covariance they matter in one way: which fitted
+  // parameters ended on a limit, and that the result tells (st.bound). So such a parameter is put on a limit (the one it is on or beyond, else the nearer one), and a
+  // limit that one of the others touches or lies beyond is opened. With the limits of now alone, a parameter that ended on a limit moved since would count as free, and
+  // a value outside a limit set since would be moved onto it: the pairs and the errors of C and of the peak would not go with the standard errors shown.
   function ended(ds) {
     var st = ds.stats;
     if (!fitted(ds) || st.global || !S.model.prog || ds.f.length > 20000) return null;
-    var b = bounds(), u = fitData(ds, st.weight === 'sigma');
-    return { cdc: S.model.cdc, f: u.f, zr: u.zr, zi: u.zi, sr: u.sr, si: u.si, p: vector(ds), lo: b.lo, hi: b.hi, method: st.method,
+    var b = bounds(), u = fitData(ds, st.weight === 'sigma'), p = vector(ds), on = st.bound || {}, kinds = S.model.prog.params;
+    function far(v, L) { return v > 0 && L > 0 ? Math.abs(Math.log(v / L)) : Math.abs(v - L); }
+    function near(v, L) { return isFinite(L) && far(v, L) <= 1e-6 * (v > 0 && L > 0 ? 1 : 1 + Math.abs(v) + Math.abs(L)); }
+    names().forEach(function (n, j) {
+      var v = p[j], lo = Math.min(b.lo[j], b.hi[j]), hi = Math.max(b.lo[j], b.hi[j]);
+      if (!ds.fit[n] || !isFinite(v)) return;
+      if (on[n]) { if (v <= lo || (v < hi && far(v, lo) <= far(v, hi))) lo = v; else hi = v; }
+      else {
+        if (v < lo || near(v, lo)) lo = kinds[j].scale === 'log' && v > 0 ? 0 : -Infinity;      // 0: no lower limit for a value fitted as its logarithm (Y.fit)
+        if (v > hi || near(v, hi)) hi = Infinity;
+      }
+      b.lo[j] = lo; b.hi[j] = hi;
+    });
+    return { cdc: S.model.cdc, f: u.f, zr: u.zr, zi: u.zi, sr: u.sr, si: u.si, p: p, lo: b.lo, hi: b.hi, method: st.method,
              weight: st.weight === 'sigma' ? 'mod2' : st.weight, fit: Uint8Array.from(names(), function (n) { return ds.fit[n] ? 1 : 0; }) };
   }
   // the pairs of fitted parameters that the data hardly tell apart (Y.fit.correlated)

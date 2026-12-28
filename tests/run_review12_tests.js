@@ -145,12 +145,21 @@ test('a global fit counts a parameter on a limit as a single fit does', () => {
   const job = (shared, list) => ({ cdc, fit: names.map(() => 1), shared: names.map(() => shared), lo: names.map(n => n[0] === 'n' ? .3 : 1e-12), hi: names.map((n, j) => n[0] === 'n' ? 1 : top[j]), weight: 'mod2', method: 'LMB', maxIter: 500, tol: 1e-12, sets: list });
   const one = s => { const r = Y.fit.run(Object.assign({}, job(0, []), s, { p: Float64Array.from(s.p, (v, j) => Math.min(v, top[j])) })); assert(r.ok, r.msg); return r; };
   const near = (a, b, what) => names.forEach((n, j) => assert(n === 'R3' ? !(a[j] > 0) && !(b[j] > 0) : Math.abs(a[j] / b[j] - 1) < 2e-2, what + ' ' + n + ' ' + a[j] + ' ' + b[j]));
-  // every parameter local: the errors of the single fits, with the χ²red of both
+  // every parameter local: each variance is the larger of two, that of the residuals of the dataset (as in its single fit) and that of (JᵀJ)⁻¹ with the χ²red
+  // of both datasets (the single fit has its own there). So each error lies between that of the single fit and that one times √(χ²red of both / its own)
   const loc = Y.globalFit.run(job(0, sets)); assert(loc.ok, loc.msg);
-  sets.forEach((s, i) => { const r = one(s); assert(r.atBound[names.indexOf('R3')]); near(loc.sets[i].se, r.se.map(v => v * Math.sqrt(loc.chi2red / r.chi2red)), 'local'); });
-  // the same spectrum twice, every parameter shared: √2 smaller
-  const two = Y.globalFit.run(job(1, [sets[0], Object.assign({}, sets[0], { id: 7 })])), r = one(sets[0]);
-  near(two.sets[0].se, r.se.map(v => v * Math.sqrt(two.chi2red / r.chi2red / 2)), 'shared');
+  sets.forEach((s, i) => {
+    const r = one(s), k = Math.sqrt(loc.chi2red / r.chi2red); assert(r.atBound[names.indexOf('R3')]);
+    names.forEach((n, j) => { const a = loc.sets[i].se[j], b = r.se[j]; assert(n === 'R3' ? !(a > 0) && !(b > 0) : a / b > Math.min(1, k) - 2e-2 && a / b < Math.max(1, k) + 2e-2, 'local ' + n + ' ' + a + ' ' + b + ' ' + k); });
+  });
+  // the same spectrum twice, every parameter local: the χ²red of both is that of one, and the errors are those of the single fit
+  const twin = Y.globalFit.run(job(0, [sets[0], Object.assign({}, sets[0], { id: 7 })])); assert(twin.ok, twin.msg);
+  twin.sets.forEach(s => near(s.se, one(sets[0]).se, 'local, the same spectrum twice'));
+  // the same spectrum twice, every parameter shared: the errors of a single fit of all these points together
+  const twice = key => Float64Array.from([...sets[0][key], ...sets[0][key]]);
+  const two = Y.globalFit.run(job(1, [sets[0], Object.assign({}, sets[0], { id: 7 })])), r = one(Object.assign({}, sets[0], { f: twice('f'), zr: twice('zr'), zi: twice('zi') }));
+  assert(two.ok && two.sets[0].atBound[names.indexOf('R3')], two.msg);
+  near(two.sets[0].se, r.se, 'shared');
 });
 
 // ---------------------------------------------------------------- how far the curve is from the points

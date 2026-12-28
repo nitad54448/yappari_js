@@ -134,7 +134,7 @@ def run(p, root, watch, shot):
 
 
 def features(p, root, watch, shot):
-    """The wheel, errors inside the program, Series, correlated parameters, Save PNG, closing the page and recovery copies"""
+    """The wheel, errors inside the program, Series, correlated parameters, an error of 100 %, Save PNG, closing the page and recovery copies"""
     from PIL import Image
     b = p.chromium.launch(); pg = b.new_page(viewport={'width': 1440, 'height': 900}, accept_downloads=True); pg.set_default_timeout(8000); watch(pg)
     pg.goto('file://' + os.path.join(root, 'index.html')); pg.wait_for_timeout(400)
@@ -166,6 +166,10 @@ def features(p, root, watch, shot):
     pg.evaluate("""async () => { Y.state.clearAll(); Y.state.setModel(Y.circuit.parse('R(RQ)(RQ)')); const v = [10, 50, 1e-5, .9, 80, 2e-5, .9], f = Y.dataops.logspace(1e5, .1, 61), z = Y.circuit.impedance(Y.state.S.model.prog, f, Float64Array.from(v));
       const [d] = Y.state.addDatasets([{ name: 'near', f, zr: z.re.map((x, k) => x * (1 + .002 * Math.sin(k * k * 3.1))), zi: z.im.map((x, k) => x * (1 + .002 * Math.cos(k * k * 1.7))) }]); Y.state.names().forEach((n, j) => { d.p[n] = v[j]; }); Y.app.showSide('params'); await Y.cmd.fitSelected(); }""")
     pg.wait_for_timeout(100); r = [pg.inner_text('#param-stats .pairs'), 'hardly told apart by the data: R2 and R3' in pg.evaluate('Y.report.build(Y.state.selected())')]; shot(pg, 'p_correlated'); print('correlated:', r); assert r[0].startswith('R2 and R3 (r = −0.99') and r[1], r
+    # an error of exactly 100 % is shown as it is, and only one above 100 % is marked: the rule of the message of the fit
+    r = pg.evaluate("""() => { const d = Y.state.first(), n = Y.state.names()[0], was = d.stats.se[n], cell = v => { d.stats.se[n] = v; Y.bus.emit('stats'); const e = document.querySelector('#param-list .prow .ps'); return [e.textContent, e.className]; };
+      const out = [cell(100), cell(100.4)]; cell(was); return out; }""")
+    print('an error of 100 %:', r); assert r == [['±100%', 'ps'], ['>100%', 'ps lim']], r
 
     # a series in the workers, from 500 to 860 °C: the data of the first spectrum hardly tell its arcs apart, and a wrong minimum there is not handed on; twice the same result, whichever worker is ready first
     r = pg.evaluate("""async () => { Y.state.clearAll(); Y.state.setModel(Y.circuit.parse('R(RQ)(RQ)GWs')); const S = Y.state.S, f = Y.dataops.logspace(1e6, .1, 57), rnd = Y.randomStream(5, 'series'), names = Y.state.names(), true_ = [], raws = [];

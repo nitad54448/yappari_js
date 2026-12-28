@@ -5,8 +5,11 @@
  *  reduced chi2 = chi2_w / DOF,  DOF = 2N - p  (N frequencies, real and imaginary parts both counted, p fitted parameters)
  *  R2 = 1 - chi2_w / SS_tot, with the weights of the fit: SS_tot = sum_k w_k [ (Zr_obs - <Zr>)^2 + (Zi_obs - <Zi>)^2 ],
  *          <Zr> and <Zi> the weighted means of the real and of the imaginary parts (each part around its own mean).
- *  SE (%) = 100 * sqrt(diag(s2 (J^T J)^-1)) / |p|, s2 = reduced chi2, J of the weighted residuals at the solution
- *          (central differences, one-sided next to a limit). With measured standard deviations s2 = max(1, reduced
+ *  SE (%) = 100 * sqrt(v) / |p|, v the larger of two variances of the parameter: the diagonal of s2 M and that of V (see sandwich).
+ *          M = (J^T J)^-1, s2 = reduced chi2, J of the weighted residuals r at the solution (central differences, one-sided next to a
+ *          limit): every value with the same variance in units of its weight. V = M J^T diag(e_i^2) J M, e_i = r_i / (1 - h_i), h_i the
+ *          leverage of residual i (the diagonal of J M J^T): the square of each residual for the variance of its own value, so that an
+ *          error is not too small when the weights do not follow the noise. With measured standard deviations s2 = max(1, reduced
  *          chi2): the sigmas give the scale, and a fit worse than they allow widens the errors, never narrows them.
  *          A parameter sitting on a limit gets no SE, but its column stays in J^T J when the data determine it, so
  *          the SE of the others include what is not known about it. A fit that converges with a parameter on a
@@ -502,7 +505,38 @@ Y.defineCore('fit', function (Y) {
     return sst > 0 && isFinite(sst) ? 1 - ssr / sst : NaN;
   }
 
-  function finalStats(P, x, chi2, r2, getJ) {
+  // The standard error of a parameter comes from the larger of two variances: that of s2 M (M = (JᵀJ)⁻¹ over the columns cols of J, s2 = reduced χ²) and that of
+  // V = M Jᵀ diag(e_i²) J M, computed here, with e_i = r_i / (1 − h_i) and h_i = g_iᵀ M g_i the leverage of residual i (g_i: row i of J).
+  // s2 M is M Jᵀ diag(s2) J M: every value with the same variance in units of its weight. That holds only when the weights follow the noise; with constant noise and
+  // the weight 1/|Z|², or the weight 1 and noise that grows with |Z|, its errors are 0.4 to 7 times the scatter of repeated fits. In V the square of each residual
+  // stands for the variance of its own value ("sandwich" covariance, White 1980). A fit pulls the curve towards a value it depends on, which leaves that residual
+  // too small by 1 − h_i; dividing by it gives the residual of that value against a fit made without it (HC3 of MacKinnon and White 1985, close to the jackknife).
+  // With m/(m − p) in its place (HC1) the errors of parameters that hang on a few values come out at 0.6 to 0.8 of their scatter.
+  // Why not V alone, which on simulated noise is right for every parameter (0.9 to 1.3 times the scatter): the residuals of a circuit that does not describe the
+  // data are not noise. They are small where the fit is good and of one sign over many points in a row, and V then gives the parameters taken from the
+  // well-fitted part errors far below their distance from the truth (an inductance left out, misfit 3.4 %: 0.08 to 0.22 of those of s2 M, the values 3.3 to 3.7
+  // such errors off; a measured spectrum fitted to 13 %: ±0.26 % for a resistance in place of ±1.8 %). s2 M spreads the misfit over all the values. With the
+  // larger of the two no error is below that of versions before 1.89, and none below what the residuals of the values it hangs on say: on simulated spectra
+  // (19 cases: weights that follow the noise and that do not, measured σ, 8 to 60 points, parameters seen at a few frequencies only, outliers) the true value lies
+  // within ±1.96 SE in 94 to 98 % of the fits, against 82 to 96 % with s2 M alone. The errors that s2 M makes too large (to 7 times) stay.
+  // Assumed is that the errors of the values are independent, and that the circuit describes the data: no covariance holds the error of a wrong circuit.
+  // A value that the fit follows exactly (1 − h_i below LEVERAGE: one value alone gives a parameter) tells nothing about its own noise and takes the mean, s2.
+  var LEVERAGE = 1e-4;
+  function sandwich(J, r, m, cols, M, s2) {
+    var n = cols.length, V = new Float64Array(n * n), g = new Float64Array(n), u = new Float64Array(n), a, c, i, t;
+    for (i = 0; i < m; i++) {
+      var h = 0;
+      for (a = 0; a < n; a++) g[a] = J[cols[a] * m + i];
+      for (a = 0; a < n; a++) { t = 0; for (c = 0; c < n; c++) t += M[a * n + c] * g[c]; u[a] = t; h += t * g[a]; }
+      var left = 1 - h, e2 = left > LEVERAGE ? r[i] * r[i] / (left * left) : s2;
+      for (a = 0; a < n; a++) for (c = 0; c <= a; c++) V[a * n + c] += e2 * u[a] * u[c];
+    }
+    for (a = 0; a < n; a++) for (c = 0; c < a; c++) V[c * n + a] = V[a * n + c];
+    return V;
+  }
+
+  // r: the weighted residuals at x
+  function finalStats(P, x, r, chi2, r2, getJ) {
     var m = 2 * P.n, nf = x.length, q, a, c, i;
     var dof = m - nf, chi2red = dof > 0 ? chi2 / dof : NaN;
     var np = P.p.length, se = new Float64Array(np).fill(NaN), atBound = new Uint8Array(np), idx = [];
@@ -546,14 +580,16 @@ Y.defineCore('fit', function (Y) {
         for (a = 0; a < ni; a++) { if (u[a]) und[idx[a]] = 1; if (!off[a]) keep.push(idx[a]); }
         if (keep.length && keep.length < ni) { cols = keep; inv = cov(keep); }
       }
+      var rob = inv ? sandwich(J, r, m, cols, inv, s2) : null;
       if (inv) for (a = 0; a < cols.length; a++) {
         q = cols[a];
-        var j = P.free[q], vv = s2 * inv[a * cols.length + a];
+        // the larger of the two variances (see sandwich)
+        var j = P.free[q], at = a * cols.length + a, vv = Math.max(rob[at], s2 * inv[at]);
         if (atBound[j] || (und && und[q])) continue;
         if (vv >= 0 && P.p[j] !== 0) se[j] = P.isLog[q] ? 100 * Math.sqrt(vv) : 100 * Math.sqrt(vv) * P.sc[q] / Math.abs(P.p[j]);
       }
-      // for correlated and arcs: the covariance, its scale and the fitted parameters it is of; und: those that the data do not determine
-      if (inv) { out.cov = inv; out.cols = cols; out.s2 = s2; }
+      // for correlated: (JᵀJ)⁻¹; for arcs: both covariances (s2 cov and rob); cols: the fitted parameters they are of; und: those that the data do not determine
+      if (inv) { out.cov = inv; out.rob = rob; out.s2 = s2; out.cols = cols; }
       out.und = und;
     }
     return out;
@@ -563,7 +599,7 @@ Y.defineCore('fit', function (Y) {
   function statsAt(job) {
     var P = new Problem(job, getProg(job.cdc)), x = P.initialX(), m = 2 * P.n, r = new Float64Array(m);
     if (!x.length || m <= x.length) return null;
-    var st = finalStats(P, x, P.resid(x, r), 0, function () { var J = new Float64Array(m * x.length); P.jac(x, r, J, true); P.setX(x); return J; });
+    var st = finalStats(P, x, r, P.resid(x, r), 0, function () { var J = new Float64Array(m * x.length); P.jac(x, r, J, true); P.setX(x); return J; });
     st.P = P;
     return st.cov ? st : null;
   }
@@ -593,15 +629,16 @@ Y.defineCore('fit', function (Y) {
   function arcs(job, errors) {
     var prog = getProg(job.cdc), st = null, out = [];
     function error(at, d) {
-      var P = st.P, v = 0, any = false, g = [];
+      var P = st.P, v = 0, least = 0, any = false, g = [];
       for (var i = 0; i < 3; i++) {
         var q = P.free.indexOf(at[i]);
         if (q < 0) continue;                               // held fixed: known
         if (!(st.se[at[i]] >= 0)) return NaN;
         any = true; g.push([st.cols.indexOf(q), d[i] * (i === 2 ? P.sc[q] : P.isLog[q] ? 1 : P.sc[q] / P.p[at[i]])]);
       }
-      g.forEach(function (a) { g.forEach(function (b) { v += a[1] * b[1] * st.cov[a[0] * st.cols.length + b[0]]; }); });
-      return any && v >= 0 ? 100 * Math.sqrt(st.s2 * v) : NaN;
+      g.forEach(function (a) { g.forEach(function (b) { var at = a[0] * st.cols.length + b[0]; v += a[1] * b[1] * st.rob[at]; least += a[1] * b[1] * st.cov[at]; }); });
+      v = Math.max(v, st.s2 * least);                      // as for the parameters: the larger of the two variances
+      return any && v >= 0 ? 100 * Math.sqrt(v) : NaN;
     }
     if (errors) st = statsAt(job);
     (function walk(node) {
@@ -748,7 +785,7 @@ Y.defineCore('fit', function (Y) {
       function getJ() { if (!J) { J = new Float64Array(m * nf); P.jac(res.x, r, J, true); P.setX(res.x); } return J; }
       if (/^converged/.test(res.msg) && stalled(P, res.x, o.tol, r, chi2, getJ))
         res.msg = STALL_MSG;
-      var st = finalStats(P, res.x, chi2, r2, getJ);
+      var st = finalStats(P, res.x, r, chi2, r2, getJ);
       P.setX(res.x);
       res.msg = noted(res.msg, prog.names, job.fit, st.se, st.atBound);
       if (!isFinite(st.chi2w)) throw new Error('the model or weighted residuals are non-finite; check the parameter values and data');
@@ -898,7 +935,7 @@ Y.defineCore('fit', function (Y) {
     try { return secondTry(job, first); } catch (e) { return first; }      // never lose a result to the attempt to better it
   }
 
-  Y.fit = { run: run, suspect: suspect, correlated: correlated, arcs: arcs, naturalJtJ: naturalJtJ, status: status, noted: noted, parts: parts, r2Of: r2Of, LIMIT_NOTE: LIMIT_NOTE, OPEN_NOTE: OPEN_NOTE, DRAWS: DRAWS, SHORT: SHORT, draws: draws, shortJob: shortJob, groups: groups, arrange: arrange, stalled: stalled, STALL_MSG: STALL_MSG, NO_EFFECT: NO_EFFECT, getProg: getProg, weights: weights, Problem: Problem, normalEq: normalEq,
+  Y.fit = { run: run, suspect: suspect, correlated: correlated, arcs: arcs, naturalJtJ: naturalJtJ, status: status, noted: noted, parts: parts, r2Of: r2Of, LIMIT_NOTE: LIMIT_NOTE, OPEN_NOTE: OPEN_NOTE, DRAWS: DRAWS, SHORT: SHORT, draws: draws, shortJob: shortJob, groups: groups, arrange: arrange, stalled: stalled, STALL_MSG: STALL_MSG, NO_EFFECT: NO_EFFECT, getProg: getProg, weights: weights, Problem: Problem, normalEq: normalEq, LEVERAGE: LEVERAGE,
             methods: { TRDL: 'Trust-region dogleg (bounded)', LMB: 'Levenberg–Marquardt (bounded)',
                        LM: 'Levenberg–Marquardt (unbounded)', NM: 'Nelder–Mead (bounded)' },
             weightModes: { mod: '|Z|  (w = 1/|Z|)', mod2: '|Z|²  (w = 1/|Z|²)', unit: 'equal  (w = 1)' } };
