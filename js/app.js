@@ -66,13 +66,14 @@
     var row = $('#fit-mode-row'), hint = $('#fit-mode-hint');
     if (row) row.hidden = !multi;
     if (hint) hint.hidden = !multi;
-    var g = multi && fitMode() === 'global';
-    document.querySelectorAll('[data-fitmode]').forEach(function (b) { b.setAttribute('aria-pressed', String((b.getAttribute('data-fitmode') === 'global') === g)); });
+    var mode = fitMode(), g = mode === 'global';
+    document.querySelectorAll('[data-fitmode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-fitmode') === mode)); });
     var button = $('#btn-fit');
-    button.dataset.tip = g ? 'Global fit of selected datasets (F9)' : 'Fit selected datasets (F9)';
+    button.dataset.tip = g ? 'Global fit of selected datasets (F9)' : mode === 'series' ? 'Fit selected datasets as a series (F9)' : 'Fit selected datasets (F9)';
     Y.ui.able(button, Y.cmd.why('fit'));
     $('#fit-method-hint').hidden = !g || S.settings.method === 'LM' || S.settings.method === 'LMB';
     if (hint) hint.textContent = g ? 'One fit of all selected datasets. Parameters ticked “shared” in Settings get one value for all, the others one value per dataset.'
+      : mode === 'series' ? 'For spectra that change step by step (temperature, bias, time), in this order in the list. The dataset shown in Parameters is fitted first, with its values. Each of the others starts from the result of its neighbour, up and down the list.'
                                    : 'Each selected dataset is fitted on its own, in parallel.';
   }
   function syncTarget() {
@@ -195,8 +196,14 @@
     var bad = endEdit(), field = bad ? '' : Y.paramsPanel.refusedField();
     if (bad) { Y.ui.toast('The fit was not started: the text typed for ' + bad + ' is not a number. The value before it is in the field again: type another one, or fit again to start from it.', 'warn'); return; }
     if (field) { Y.ui.toast('The fit was not started: the text in the field ' + field + ' cannot be used. Correct it, or press Esc in it for the value in use, then fit again.', 'warn'); return; }
-    if (fitMode() === 'global') Y.cmd.globalFit(); else Y.cmd.fitSelected();
+    if (fitMode() === 'global') Y.cmd.globalFit(); else Y.cmd.fitSelected(fitMode() === 'series');
   }
+  runFit = Y.ui.guard(runFit);
+
+  // Errors that no command caught, in the listener of a button or of the mouse, are told as well (Y.ui.fault). The browser says only "Script error."
+  // for a program opened from disk; its console has the whole text. The ResizeObserver line is a note of the browser, not an error.
+  window.addEventListener('error', function (e) { if (e.message && !/ResizeObserver/.test(e.message)) Y.ui.fault(e.error || e.message); });
+  window.addEventListener('unhandledrejection', function (e) { Y.ui.fault(e.reason); });
 
   function init() {
     var lost = Y.state.restore();
@@ -255,7 +262,7 @@
     $('#btn-stop').addEventListener('click', function () { Y.cmd.stop(); });
     Y.bus.on('busy', function (b) {
       document.body.classList.toggle('busy', !!b);
-      // Stop: fits, and the tasks in slices (Z-HIT, the KK test, the DRT of many datasets); the model search has its own Stop
+      // Stop: fits, the DRT of many datasets, and the tasks in slices (Z-HIT, the KK test); the model search has its own Stop
       var stop = $('#btn-stop'), had = document.activeElement === stop;
       stop.hidden = !b || Y.state.S.busyWhat !== 'fit' && !Y.state.S.busyStop;               // the Fit button follows Y.cmd.why('fit')
       if (had && stop.hidden) $('#btn-fit').focus();
@@ -303,7 +310,8 @@
         if (key === 'y' || e.shiftKey) Y.cmd.redo(); else Y.cmd.undo();
       }
     });
-    window.addEventListener('beforeunload', function (e) { if (S.datasets.length) { e.preventDefault(); e.returnValue = ''; } });
+    // the browser asks before the page is closed, only when something would be lost
+    window.addEventListener('beforeunload', function (e) { if (Y.recovery.unsaved()) { e.preventDefault(); e.returnValue = ''; } });
 
     // dark mode: the switch sets light or dark; the first choice follows the system
     function isDark() { var t = S.settings.theme; return t === 'dark' || (t !== 'light' && !!window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); }
@@ -336,6 +344,7 @@
     if (lost) Y.ui.log(lost, 'warn');
     var w = Y.pool.usingWorkers();
     Y.ui.toast('Ready. ' + (w ? 'Fits run in ' + Y.pool.size() + ' parallel workers.' : 'Web Workers are unavailable, fits run in this window.'), 'info');
+    Y.recovery.init();                                     // last: what the start itself sends is no change; it may tell of a session that was not saved
   }
 
   init();

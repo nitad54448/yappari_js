@@ -1,7 +1,9 @@
 /*  Parameters: the list in the side panel (values of the dataset shown, the first selected one or the one browsed to with ← →; edits apply to all
  *  selected datasets) and the Settings tab (fit, data, plot settings, limits, element defaults).
  *  Mouse wheel over a parameter: x1.02 per step (log parameters) or +-0.005 (linear ones);
- *  Shift = larger steps, Alt or Ctrl = finer steps. Arrow keys do the same in the value field.
+ *  Shift = larger steps, Alt or Ctrl = finer steps. Arrow keys do the same in the value field. One step is a notch of the
+ *  wheel or 100 px on a trackpad. When the list is longer than the panel, the wheel changes a value only over its field and
+ *  scrolls the list elsewhere.
  */
 Y.paramsPanel = (function () {
   'use strict';
@@ -133,14 +135,16 @@ Y.paramsPanel = (function () {
     if (st.ok === false || st.chi2w == null || !isFinite(st.chi2w)) { host.innerHTML = '<p class="hint err">Fit failed: ' + esc(st.msg || '') + '</p>'; return; }
     var msg = st.msg || '', short = /^converged/.test(msg) ? 'converged' : /iteration limit/.test(msg) ? 'iteration limit' : /^stopped/.test(msg) ? 'stalled, not a minimum' : /^zero sensitivity/.test(msg) ? 'no effect on the curve' : msg;
     var wname = { mod: '1/|Z|', mod2: '1/|Z|²', unit: '1', sigma: '1/σ², ' + (st.sigma || 'measured') }[st.weight] || st.weight || '';
-    var poor = Y.state.poorFit(ds), over = Y.state.overOne(ds);
+    var poor = Y.state.poorFit(ds), over = Y.state.overOne(ds), pairs = Y.state.correlatedText(ds, 3);
     host.innerHTML = '<dl><dt>Misfit</dt><dd' + (poor ? ' class="poor"' : '') + ' title="Distance of the curve from the unmasked points: rms of |Z − Z model| / |Z|">' + Y.state.misfitText(ds) + ' of |Z|' + (poor ? ', far from the points' : '') +
       '</dd><dt>χ²<sub>w</sub></dt><dd>' + fmtStat(st.chi2w) + esc(Y.state.chiUnit(ds)) + '</dd><dt>χ²<sub>red</sub></dt><dd>' + fmtStat(st.chi2red) + esc(Y.state.chiUnit(ds)) +
       '</dd><dt>R²</dt><dd>' + (Number.isFinite(st.r2) ? st.r2.toFixed(6) : '—') + '</dd><dt>Weights</dt><dd>' + esc(wname) +
       '</dd><dt>Fit</dt><dd title="' + esc(msg) + '">' + (st.global ? 'global, ' : '') + (st.iter != null ? esc(st.iter) + ' it, ' : '') + esc(short) +
       (short === 'converged' ? ' <span class="why">(' + esc(msg.replace(/^converged: /, '')) + ')</span>' : '') +
       (over.length ? '</dd><dt>Note</dt><dd class="poor" title="A constant phase element with n above 1 has a phase beyond −90° and a negative real part, which no passive element has. Set the upper limit of n to 1 in Settings, or try another circuit.">' +
-        esc(over.join(', ')) + ' above 1, not physical' : '') + '</dd></dl>';
+        esc(over.join(', ')) + ' above 1, not physical' : '') +
+      (pairs ? '</dd><dt>Correlated</dt><dd class="pairs" title="The data hardly tell these parameters apart: a change of one is almost made up for by a change of the other, so their errors are large although the curve may be good. ' +
+        'Hold one of them fixed at a known value, measure a wider frequency range, or use a simpler circuit. r is the correlation coefficient.">' + esc(pairs) : '') + '</dd></dl>';
   }
 
   // ← → next to the dataset name. Several datasets selected: the panel shows the previous or next of them, in a cycle;
@@ -220,8 +224,33 @@ Y.paramsPanel = (function () {
     editing = was;
   }
 
+  // steps of one turn of the wheel: -1, 0 or 1. A notch of a mouse wheel is one event of 100 px or so, of some lines (deltaMode), or on a Mac of a
+  // few pixels, told as a multiple of 120 in wheelDelta. A trackpad sends many events of a few pixels: 100 px of them are one step. The rest is
+  // kept for the next event, unless it comes from another parameter, in the other direction, or after a pause
+  var turn = { n: null, sum: 0, t: 0 };
+  function notch(e, n) {
+    // with Shift, browsers turn the wheel into a horizontal scroll (deltaY 0, deltaX set): take that one then.
+    // Without Shift, a mostly sideways movement is a swipe on a trackpad and changes nothing
+    var lines = e.deltaMode, side = e.shiftKey && !e.deltaY, d = side ? e.deltaX : !e.shiftKey && Math.abs(e.deltaX) > Math.abs(e.deltaY) ? 0 : e.deltaY;
+    if (!d) return 0;
+    var told = side ? e.wheelDeltaX : e.wheelDeltaY, dir = d < 0 ? 1 : -1, now = Date.now();
+    var part = lines || Math.abs(d) >= 60 || (told && told % 120 === 0) ? 1 : Math.abs(d) / 100;
+    if (turn.n !== n || turn.sum * dir < 0 || now - turn.t > 400) turn.sum = 0;
+    turn.n = n; turn.t = now; turn.sum += dir * part;
+    if (Math.abs(turn.sum) < 0.999) return 0;
+    turn.sum = part === 1 ? 0 : turn.sum - dir;
+    return dir;
+  }
+  // whether the wheel can scroll this element or one that holds it (the list, the panel, the page on a narrow window)
+  function scrolls(el) {
+    for (; el && el.nodeType === 1; el = el.parentNode) {
+      if (el.scrollHeight > el.clientHeight + 1 && (el === document.scrollingElement ? getComputedStyle(el).overflowY !== 'hidden' : /auto|scroll/.test(getComputedStyle(el).overflowY))) return true;
+    }
+    return false;
+  }
+
   function bindList() {
-    var host = $('#param-list');
+    var host = $('#param-list'), scrolled = 0;             // scrolled: when the wheel last scrolled the list
     // the ±10 % band of the parameter whose row the mouse is on, else the row with the keyboard focus (Y.plots.ghost)
     function rowName(el) { var r = el && el.closest ? el.closest('.prow') : null; return r ? r.getAttribute('data-name') : null; }
     host.addEventListener('mouseover', function (e) { Y.plots.ghost(rowName(e.target)); });
@@ -240,12 +269,11 @@ Y.paramsPanel = (function () {
     host.addEventListener('wheel', function (e) {
       var row = e.target.closest('.prow');
       if (!row || !Y.state.first()) return;
+      // a list that can scroll: only the wheel over a value changes it, and not a value that comes under the pointer while the list scrolls
+      if ((!e.target.classList.contains('pv') || Date.now() - scrolled < 300) && scrolls(host)) { scrolled = Date.now(); return; }
       e.preventDefault();
-      // with Shift, browsers turn the wheel into a horizontal scroll (deltaY 0, deltaX set): take that one then.
-      // Without Shift, a mostly sideways movement is a swipe on a trackpad and changes nothing
-      var d = e.shiftKey ? e.deltaY || e.deltaX : Math.abs(e.deltaX) > Math.abs(e.deltaY) ? 0 : e.deltaY;
-      if (!d) return;
-      step(row.getAttribute('data-name'), d < 0 ? 1 : -1, e);
+      var n = row.getAttribute('data-name'), dir = notch(e, n);
+      if (dir) step(n, dir, e);
     }, { passive: false });
     host.addEventListener('click', function (e) {
       if (e.target.classList.contains('pf') && Y.ui.isOff(e.target)) { e.preventDefault(); Y.ui.status(e.target.title, 'warn'); return; }     // the tick stays as it is
@@ -286,7 +314,7 @@ Y.paramsPanel = (function () {
         options: [['local', 'Local (as this browser writes numbers)'], ['point', 'Point'], ['comma', 'Comma']],
         hint: 'Parameters, data and DRT files. With the comma separator they are always written with points.' },
       { key: 'useSigma', label: 'Use measured standard deviations as weights, w = 1/σ²', type: 'check',
-        hint: 'When the file has them (columns of standard deviations). Points without one get the median relative error of the others.' }] },
+        hint: 'When a dataset has them: columns of standard deviations in its file, or an average of repeated measurements. Points without one get the median relative error of the others.' }] },
     { legend: 'Analysis', fields: [
       { key: 'analysisMasked', label: 'Analyses leave out masked points', type: 'check',
         hint: 'DRT, Kramers–Kronig test, Z-HIT, spline, smooth and average. Off: masks apply to circuit fits only, and the analyses use every point.' }] },

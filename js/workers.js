@@ -4,8 +4,10 @@
  *
  *  Y.pool.fitMany(jobs, onResult, onProgress) -> { promise, cancel, stopped }     a list of jobs known beforehand
  *  Y.pool.fitQueue(next, onResult, options) -> { promise, cancel, stopped }       jobs made while the fits run
+ *  Y.pool.drtMany(jobs, onResult, onProgress) -> { promise, cancel, stopped }     as fitMany, with jobs of Y.drt.run
  *  Y.pool.globalFit(job) -> { promise, cancel }
  *  Stop (cancel) takes effect at once: the workers still fitting are terminated and replaced by fresh ones.
+ *  An error thrown by onResult, onProgress or next() stops the rest and rejects the promise: the caller never waits for ever.
  *  A worker only stops by itself on an error outside the fit code, in practice when it runs out of memory: it is
  *  replaced, the job it was running is tried once more in a fresh worker (the jobs after it in the same chunk never
  *  started and are tried again without a strike), and a job that stops a worker twice is reported as failed. The main
@@ -59,7 +61,7 @@ Y.pool = (function () {
     self.onmessage = function (e) {
       var m = e.data;
       // one message per fit, so that a Stop loses only the fits still running
-      if (m.type === 'fit') for (var i = 0; i < m.jobs.length; i++) self.postMessage({ k: m.first + i, result: Y.fit.run(m.jobs[i]), last: i === m.jobs.length - 1 });
+      if (m.type === 'fit') for (var i = 0; i < m.jobs.length; i++) self.postMessage({ k: m.first + i, result: Y[m.module].run(m.jobs[i]), last: i === m.jobs.length - 1 });
       else if (m.type === 'global') self.postMessage({ results: [Y.globalFit.run(m.job)] });
     };
     self.postMessage({ ready: true });
@@ -86,7 +88,7 @@ Y.pool = (function () {
     }
   }
 
-  var CRASH_MSG = 'the fit stopped its worker twice (out of memory?), so it was not done';
+  function crashMsg(module) { return 'the ' + (module === 'drt' ? 'DRT' : 'fit') + ' stopped its worker twice (out of memory?), so it was not done'; }
   // a worker whose work is abandoned (Stop) or that stopped by itself: terminated, and a fresh one takes its place
   function restart(wk) {
     try { wk.w.terminate(); } catch (e) { /* */ }
@@ -98,8 +100,9 @@ Y.pool = (function () {
 
   // Fits tasks, objects { job: ... } that next() hands out, until it has no more (see fitQueue). onResult(result, task) is
   // called as each fit ends; onProgress(number of fits done) after it, on the main thread once per time slice.
+  // options.module: the core module whose run(job) does the work, 'fit' (default) or 'drt'
   function runTasks(next, onResult, onProgress, options) {
-    var state = { cancelled: false, done: 0 }, settle = null, fail = null;
+    var state = { cancelled: false, done: 0 }, settle = null, fail = null, module = (options && options.module) || 'fit';
     var inflight = [], retry = [], ended = false, count = 0;           // inflight: the chunks at the workers
     var promise = new Promise(function (resolve, reject) { settle = resolve; fail = reject; });
     function end() { ended = true; settle(); }
@@ -107,11 +110,17 @@ Y.pool = (function () {
     function take() {
       if (retry.length) return [retry.shift()];
       var list = null;
-      try { list = next(); } catch (e) { fail(e); cancel(); return null; }     // the first of the two settles the promise
+      try { list = next(); } catch (e) { broke(e); return null; }
       if (!list || !list.length) return null;
       return list.map(function (task) { return { k: count++, task: task, tries: 0, done: false }; });
     }
-    function put(t, r) { t.done = true; onResult(r, t.task); state.done++; }
+    function broke(e) { fail(e); cancel(); }                 // the first of the two settles the promise
+    function put(t, r) {
+      t.done = true;
+      try { onResult(r, t.task); } catch (e) { broke(e); return; }
+      state.done++;
+    }
+    function tellProgress() { if (!state.cancelled) try { onProgress(state.done); } catch (e) { broke(e); } }
     // on the main thread, in ~25 ms slices
     function mainThread() {
       var list = [];
@@ -121,12 +130,12 @@ Y.pool = (function () {
         while (!state.cancelled && performance.now() - t0 < 25) {
           if (!list.length) list = take() || [];
           if (!list.length) break;
-          var t = list.shift(), r = Y.fit.run(t.task.job);
+          var t = list.shift(), r = Y[module].run(t.task.job);
           if (state.cancelled) break;
           put(t, r); some = true;
         }
         if (state.cancelled) return;
-        if (some) onProgress(state.done);
+        if (some) tellProgress();
         if (list.length || some) setTimeout(slice, 0); else end();
       })();
     }
@@ -147,8 +156,8 @@ Y.pool = (function () {
         var d = e.data;
         if (d.ready || wk.token !== token || ended || state.cancelled) return;
         put(chunk[d.k - chunk[0].k], d.result);
+        tellProgress();
         if (state.cancelled) return;
-        onProgress(state.done);
         if (d.last) { back(); feed(wk); }
         feedIdle();                                        // a result can bring new tasks
       };
@@ -166,7 +175,7 @@ Y.pool = (function () {
           if (running) { retry.push(t); return; }
           running = t;
           if (!healthy || !t.tries++) retry.push(t);
-          else { put(t, { id: t.task.job.id, ok: false, msg: CRASH_MSG }); onProgress(state.done); }
+          else { put(t, { id: t.task.job.id, ok: false, msg: crashMsg(module) }); tellProgress(); }
         });
         if (state.cancelled) return;
         if (!stoppedEarly()) restart(wk);
@@ -178,7 +187,7 @@ Y.pool = (function () {
         broken = true;
         mainThread();
       };
-      wk.w.postMessage({ type: 'fit', first: chunk[0].k, jobs: chunk.map(function (t) { return t.task.job; }) });
+      wk.w.postMessage({ type: 'fit', module: module, first: chunk[0].k, jobs: chunk.map(function (t) { return t.task.job; }) });
     }
     function feedIdle() { workers.slice().forEach(function (w) { if (!w.busy) feed(w); }); }
     // Stop: no new fit starts, the workers still fitting are terminated (and replaced), and the promise resolves at
@@ -210,6 +219,8 @@ Y.pool = (function () {
                        function (done) { onProgress(done, jobs.length); }, options);
     return { promise: run.promise.then(function () { return results; }), cancel: run.cancel, stopped: run.stopped };
   }
+
+  function drtMany(jobs, onResult, onProgress) { return fitMany(jobs, onResult, onProgress, { module: 'drt' }); }
 
   // Fits jobs that are made as the workers need them, so that no worker waits for the others and only the jobs in work
   // are in memory. next() returns the tasks for one worker, a list of objects { job: a job of Y.fit.run, ... } fitted in
@@ -258,5 +269,5 @@ Y.pool = (function () {
     return { promise: promise, cancel: cancel, global: true };
   }
 
-  return { fitMany: fitMany, fitQueue: fitQueue, globalFit: globalFit, size: size, usingWorkers: function () { init(); return !broken && workers.length > 0; } };
+  return { fitMany: fitMany, drtMany: drtMany, fitQueue: fitQueue, globalFit: globalFit, size: size, usingWorkers: function () { init(); return !broken && workers.length > 0; } };
 })();

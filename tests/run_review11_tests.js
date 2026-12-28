@@ -276,6 +276,7 @@ process.exitCode = 1;
   vm.runInContext(fs.readFileSync(path.join(root, 'js/ui/theme.js'), 'utf8'), ctx, { filename: 'js/ui/theme.js' });
   Y.theme.get = () => ({ fontSize: 11, titleSize: 12, ms: 1, ls: 1, font: 'sans-serif', bg: '#fff', ink: '#000', ink2: '#666', grid: '#ddd', series: ['#00f', '#f00'], parts: ['#080'], drt: { misfit: '#00f', cv: '#f00', g: '#000', chosen: '#0a0', peaks: '#080', spectrum: '#00f' } });
   Y.ui = {
+    guard: f => f,
     esc: s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])),
     parseNum: s => { const n = Number(String(s).trim().replace(',', '.')); return isFinite(n) ? n : NaN; },
     sentence: t => t.charAt(0).toUpperCase() + t.slice(1) + '.',
@@ -319,6 +320,7 @@ process.exitCode = 1;
     series: () => []
   };
   Y.app = { tab: () => 'nyq', showTab() {}, fitMode: () => 'single' };
+  Y.recovery = { why: () => '', open() {} };
 
   // Set up two datasets
   const { prog, ds: raw } = mkCircuit(Y, 'R1(C1R2)', [10, 1e-5, 100], 1e4, 1, 10);
@@ -394,8 +396,9 @@ process.exitCode = 1;
   Y.state.selectIds([dsA.id]);
   Y.state.S.model.limits.R1.min = 500; // dsA.p.R1 outside limit -> triggers warnOutside
   dsA.p.R1 = 10;
+  const drtMany = (jobs, onRes) => { jobs.forEach((j, i) => onRes(Y.drt.run(j), i)); return { promise: Promise.resolve([]), cancel() {}, stopped: () => false }; };
   Y.pool = {
-    fitMany: () => ({ promise: Promise.resolve([{ id: dsA.id, ok: false, msg: 'solver boom' }]), cancel() {}, stopped: () => false })
+    drtMany, fitMany: () => ({ promise: Promise.resolve([{ id: dsA.id, ok: false, msg: 'solver boom' }]), cancel() {}, stopped: () => false })
   };
   toasts.length = 0;
   await Y.cmd.fitSelected();
@@ -544,7 +547,7 @@ process.exitCode = 1;
     st.drtAuto = true; downloads.length = 0; toasts.length = 0; await Y.drtTab.saveSelected(); const table = downloads[0].txt.split('\n'), at = table.indexOf('#summary');
     assert(table[1].startsWith('# Tikhonov, λ chosen for each dataset from its data, data Zr and Zi;'), table[1]); assert(/^Dataset\tlambda\tRinf\/Ohm/.test(table[at + 1])); assert.deepStrictEqual(table.slice(at + 2, at + 4).map(l => l.split('\t')[0]).sort(), ['clean', 'noisy']); assert.notStrictEqual(table[at + 2].split('\t')[1], table[at + 3].split('\t')[1]);
     // stopped: no file
-    const slices = Y.ui.slices; Y.ui.slices = (what, list, work, done) => done(null, true); downloads.length = 0; toasts.length = 0; await Y.drtTab.saveSelected(); assert.deepStrictEqual([downloads.length, toasts[0].msg], [0, 'The DRT was stopped. No file was saved.']); Y.ui.slices = slices;
+    Y.pool.drtMany = () => ({ promise: Promise.resolve([]), cancel() {}, stopped: () => true }); clean.drt = null; downloads.length = 0; toasts.length = 0; await Y.drtTab.saveSelected(); assert.deepStrictEqual([downloads.length, toasts[0].msg], [0, 'The DRT was stopped. No file was saved.']); assert.strictEqual(Y.state.S.busy, false); Y.pool.drtMany = drtMany;
     Y.drt.suggest = suggest; Y.state.removeDatasets([clean.id, noisy.id]);
   }
 
@@ -667,7 +670,7 @@ process.exitCode = 1;
         bus: { on: noop, emit: noop },
         plots: { init: noop, redrawAll: noop, show(tab) { shown.push(tab); } }, drtTab: { init: noop, show: noop }, datasetsPanel: { init: noop },
         paramsPanel: { init: noop }, modelEditor: { init: noop }, cmd: { init: noop, syncButtons: noop, why: () => '', readFiles() { readCalls++; } },
-        pool: { usingWorkers: () => false, size: () => 0 }, ui: { toast: noop, able: noop }, version: 'test',
+        pool: { usingWorkers: () => false, size: () => 0 }, ui: { toast: noop, able: noop, guard: f => f, fault: noop }, recovery: { init: noop, unsaved: () => false }, version: 'test',
         history: { init: noop }, theme: { refresh: noop }
       }
     });

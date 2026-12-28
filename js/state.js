@@ -2,7 +2,8 @@
  *  Events: 'datasets' (list changed), 'selection', 'params' (values / fit flags), 'model', 'settings', 'shared' (one shared flag),
  *          'elements' (start values of new elements, by Undo), 'history' (restore points: Undo and Redo),
  *          'data' (points changed: mask, delete, noise ...), 'stats' (fit results), 'busy',
- *          'labels' (frequency labels added or removed), 'fitmode' (Individual or Global chosen), 'theme' (light or dark switched)
+ *          'labels' (frequency labels added or removed), 'fitmode' (Individual, Series or Global chosen), 'limits' (a limit of a parameter),
+ *          'saved' (the project was saved, or opened from its file), 'theme' (light or dark switched)
  *
  *  Dataset: { id, name, f, zr, zi (Float64Array), mask (Uint8Array, 1 = left out of fits only, drawn hollow),
  *             p: {name: value}, fit: {name: bool}, stats: null | {...}, calc/curve: cached model values,
@@ -25,7 +26,7 @@ Y.bus = (function () {
     on: function (ev, fn) { (handlers[ev] = handlers[ev] || []).push(fn); },
     emit: function (ev, data) {
       (handlers[ev] || []).slice().forEach(function (fn) {
-        try { fn(data); } catch (e) { console.error('[' + ev + ']', e); }
+        try { fn(data); } catch (e) { console.error('[' + ev + ']', e); if (Y.ui && Y.ui.fault) Y.ui.fault(e); }      // the other listeners still get it
       });
     }
   };
@@ -52,10 +53,11 @@ Y.state = (function () {
   function store(key, val) { try { localStorage.setItem(LS + key, JSON.stringify(val)); } catch (e) { /* private mode */ } }
   function load(key) { try { var v = localStorage.getItem(LS + key); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
 
-  // The mode of the fit, 'single' (Individual) or 'global': that of this window, which other windows of the program do not change; the browser
+  function knownMode(v) { return v === 'global' || v === 'series' ? v : 'single'; }
+  // The mode of the fit, 'single' (Individual), 'series' or 'global': that of this window, which other windows of the program do not change; the browser
   // remembers the last one chosen for the next start
   function setFitMode(mode) {
-    S.fitMode = mode === 'global' ? 'global' : 'single';
+    S.fitMode = knownMode(mode);
     store('fitmode', S.fitMode); Y.bus.emit('fitmode');
   }
 
@@ -63,7 +65,7 @@ Y.state = (function () {
   function restore() {
     var st = load('settings'), lost = [];
     if (st) S.settings = cleanSettings(st);
-    S.fitMode = load('fitmode') === 'global' ? 'global' : 'single';
+    S.fitMode = knownMode(load('fitmode'));
     S.settings.plotScale = 'data'; // Always frame newly loaded measurements on startup.
     // The start values and limits of new elements and the limits of the circuit are for Z in Ω. Those kept by another version of the program
     // could be for another unit, and are not used
@@ -209,6 +211,7 @@ Y.state = (function () {
     if (!L) return;
     L[which] = val;
     storeModel();
+    Y.bus.emit('limits');
   }
   function setShared(name, val) {
     S.model.shared[name] = !!val;
@@ -381,6 +384,28 @@ Y.state = (function () {
     return (msg && !/^converged/.test(msg) ? [msg] : []).concat(poorFit(ds) ? ['the curve is far from the points'] : [], over.length ? [over.join(', ') + ' above 1, which no passive element has'] : []);
   }
 
+  // The pairs of fitted parameters that the data hardly tell apart (Y.fit.correlated), with the weights of the result, whatever the settings are
+  // now. Kept by result, as the misfit. None for a global fit, whose parameters depend on all its datasets, nor for very long spectra.
+  var pairs = new WeakMap();
+  function correlated(ds) {
+    var st = ds.stats;
+    if (!fitted(ds) || st.global || !S.model.prog || ds.f.length > 20000) return [];
+    if (!pairs.has(st)) {
+      var b = bounds(), u = fitData(ds, st.weight === 'sigma'), se = st.se || {}, out = [];
+      try {
+        out = Y.fit.correlated({ cdc: S.model.cdc, f: u.f, zr: u.zr, zi: u.zi, sr: u.sr, si: u.si, p: vector(ds), lo: b.lo, hi: b.hi, method: st.method,
+          weight: st.weight === 'sigma' ? 'mod2' : st.weight, fit: Uint8Array.from(names(), function (n) { return n in se || st.bound && st.bound[n] ? 1 : 0; }) });
+      } catch (e) { /* a result of a project that does not go with its data: nothing to say */ }
+      pairs.set(st, out);
+    }
+    return pairs.get(st);
+  }
+  // as a text: 'R2 and R3 (r = −0.9998)', the most pairs given, then how many more
+  function correlatedText(ds, most) {
+    var list = correlated(ds);
+    return list.slice(0, most).map(function (c) { return c[0] + ' and ' + c[1] + ' (r = ' + c[2].toFixed(4).replace('-', '−') + ')'; }).join(', ') + (list.length > most ? ' and ' + (list.length - most) + ' more' : '');
+  }
+
   // settings of a job, recorded with its result
   function jobMeta(job) { return { method: job.method, weight: job.weight, maxIter: job.maxIter, tol: job.tol }; }
 
@@ -476,13 +501,13 @@ Y.state = (function () {
     return { sr: sr, si: si, measured: both, n: n };
   }
 
-  // unmasked points for a fit, with measured standard deviations when the setting asks for them
-  function fitData(ds) {
+  // unmasked points for a fit, with measured standard deviations when the setting asks for them (or as sigma says: true or false)
+  function fitData(ds, sigma) {
     var idx = [];
     for (var k = 0; k < ds.f.length; k++) if (!ds.mask[k]) idx.push(k);
     var d = { f: Float64Array.from(idx, function (k) { return ds.f[k]; }), zr: Float64Array.from(idx, function (k) { return ds.zr[k]; }),
               zi: Float64Array.from(idx, function (k) { return ds.zi[k]; }) };
-    if (S.settings.useSigma) {
+    if (sigma == null ? S.settings.useSigma : sigma) {
       var sg = sigmaFor(ds, idx);
       if (sg) { d.sr = sg.sr; d.si = sg.si; d.sigma = sg.measured === sg.n ? 'measured' : 'measured at ' + sg.measured + ' of ' + sg.n + ' points'; }
     }
@@ -649,7 +674,7 @@ Y.state = (function () {
       return isObj(e) && typeof e.msg === 'string' && typeof e.t === 'string' && !isNaN(Date.parse(e.t));
     }).slice(-5000).map(function (e) { return { t: e.t, kind: KINDS.indexOf(e.kind) >= 0 ? e.kind : 'info', msg: e.msg.length > 100000 ? e.msg.slice(0, 100000) + ' …' : e.msg }; });
     return { settings: settings, elements: elements, left: notUsed(doc, settings, elements), tree: tree, limits: limits, shared: shared, raws: raws, globalFits: fits, log: log,
-             selected: selected, shown: shown, fitMode: doc.fitMode === 'global' ? 'global' : 'single',
+             selected: selected, shown: shown, fitMode: knownMode(doc.fitMode),
              simulated: Number.isSafeInteger(doc.simulated) && doc.simulated > 0 ? doc.simulated : 0,
              saved: typeof doc.saved === 'string' ? doc.saved.slice(0, 40) : '', program: typeof doc.program === 'string' ? doc.program.slice(0, 40) : '' };
   }
@@ -849,7 +874,7 @@ Y.state = (function () {
     selectIds: selectIds, toggle: toggle, range: range, selectAll: selectAll, selected: selected, first: first,
     vector: vector, setParam: setParam, setFit: setFit, copyParams: copyParams, applyResult: applyResult,
     invalidate: invalidate, calcFor: calcFor, curveFor: curveFor,
-    bounds: bounds, unmasked: unmasked, fitData: fitData, sigmaFor: sigmaFor, jobFor: jobFor, jobMeta: jobMeta, misfit: misfit, misfitText: misfitText, poorFit: poorFit, fitted: fitted, overOne: overOne, fitRemarks: fitRemarks, fitSummary: fitSummary, loadProject: loadProject, prepareProject: prepareProject, prepareSettings: prepareSettings, commitProject: commitProject, setBusy: setBusy, busyText: busyText, noPoints: noPoints, fromRecord: fromRecord,
+    bounds: bounds, unmasked: unmasked, fitData: fitData, sigmaFor: sigmaFor, jobFor: jobFor, jobMeta: jobMeta, misfit: misfit, misfitText: misfitText, poorFit: poorFit, fitted: fitted, overOne: overOne, correlated: correlated, correlatedText: correlatedText, fitRemarks: fitRemarks, fitSummary: fitSummary, loadProject: loadProject, prepareProject: prepareProject, prepareSettings: prepareSettings, commitProject: commitProject, setBusy: setBusy, busyText: busyText, noPoints: noPoints, fromRecord: fromRecord,
     toOhm: toOhm, geometry: geometry, readAs: readAs, ratio: ratio, correctReadUnit: correctReadUnit, scaleKey: scaleKey, geoText: geoText, unitNote: unitNote, conversions: conversions, chiUnit: chiUnit, baseUnit: baseUnit,
     cleanName: cleanName, cleanStats: cleanStats
   };

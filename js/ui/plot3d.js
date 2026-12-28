@@ -33,6 +33,9 @@ Y.Plot3D = (function () {
   }
   var P = Plot3D.prototype;
 
+  // how far the numbers and the names of the axes are from the box, in half edges of it
+  P.out = [1.12, 1.35];
+
   P.reset = function () { this.az = -0.95; this.el = 0.42; this.zoom = 1; };
 
   P.resize = function () {
@@ -80,7 +83,7 @@ Y.Plot3D = (function () {
 
   P.draw = function () {
     if (!this.W) return;
-    var c = this.ctx, T = Y.theme.get(), self = this;                     // colours, fonts and sizes from style.css
+    var c = this.ctx, T = Y.theme.get(this.theme), self = this;                     // colours, fonts and sizes from style.css
     var bg = T.bg, grid = T.grid, ink = T.ink, ink2 = T.ink2, font = T.font, fs = T.fontSize + 'px ', ts = T.titleSize + 'px ';
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     c.fillStyle = bg; c.fillRect(0, 0, this.W, this.H);
@@ -94,6 +97,7 @@ Y.Plot3D = (function () {
     var plotW = this.W - side - 26;
     this.cx = plotW / 2 + 10; this.cy = this.H / 2 + 10;
     this.scale = Math.min(plotW, this.H) * 0.3 * this.zoom;
+    var near = this.out[0], far = this.out[1];
 
     // box: back faces with grid
     var faces = [
@@ -135,12 +139,12 @@ Y.Plot3D = (function () {
     // tick labels on the front edges
     c.fillStyle = ink2; c.textBaseline = 'middle';
     var frontV = -backV, frontU = -backU;
-    tx.forEach(function (v, i) { var p = self._p(self._n(v, self.rx), frontV * 1.12, floorW); c.textAlign = 'center'; c.fillText(ax.labels[i], p[0], p[1] + 4); });
-    ty.forEach(function (v, i) { var p = self._p(frontU * 1.12, self._n(v, self.ry), floorW); c.textAlign = 'center'; c.fillText(ay.labels[i], p[0], p[1] + 4); });
+    tx.forEach(function (v, i) { var p = self._p(self._n(v, self.rx), frontV * near, floorW); c.textAlign = 'center'; c.fillText(AX.minus(ax.labels[i]), p[0], p[1] + 4); });
+    ty.forEach(function (v, i) { var p = self._p(frontU * near, self._n(v, self.ry), floorW); c.textAlign = 'center'; c.fillText(ay.labels[i], p[0], p[1] + 4); });
     var zEdge = self._p(-backU, backV, 0)[0] < self._p(backU, -backV, 0)[0] ? [-backU, backV] : [backU, -backV];
-    tz.forEach(function (v, i) { var p = self._p(zEdge[0], zEdge[1], self._n(v, self.rz)); c.textAlign = 'right'; c.fillText(az.labels[i], p[0] - 6, p[1]); });
+    tz.forEach(function (v, i) { var p = self._p(zEdge[0], zEdge[1], self._n(v, self.rz)); c.textAlign = 'right'; c.fillText(AX.minus(az.labels[i]), p[0] - 6, p[1]); });
     c.fillStyle = ink; c.font = ts + font; c.textAlign = 'center';
-    var lx = self._p(0, frontV * 1.35, floorW), ly = self._p(frontU * 1.35, 0, floorW), lz = self._p(zEdge[0], zEdge[1], 1.18);
+    var lx = self._p(0, frontV * far, floorW), ly = self._p(frontU * far, 0, floorW), lz = self._p(zEdge[0], zEdge[1], 1.18);
     var title = function (t, exp) { return t + (exp ? '  ×10' + AX.sup(exp) : ''); };
     c.fillText(title(d.labels.x, ax.exp), lx[0], lx[1] + 6); c.fillText(d.labels.y, ly[0], ly[1] + 6); c.fillText(title(d.labels.z, az.exp), lz[0], lz[1] - 6);
 
@@ -149,8 +153,19 @@ Y.Plot3D = (function () {
     for (var j = 0; j < bh; j++) { c.fillStyle = MAP[Math.round((1 - j / bh) * 63)]; c.fillRect(bx, by + j, 14, 1.5); }
     c.strokeStyle = T.axis; c.strokeRect(bx + 0.5, by + 0.5, 14, bh);
     c.fillStyle = ink2; c.font = fs + font; c.textAlign = 'left';
-    [by + 4, by + bh / 2, by + bh - 2].forEach(function (y, i) { c.fillText(bar.text[i], bx + 18, y); });
+    [by + 4, by + bh / 2, by + bh - 2].forEach(function (y, i) { c.fillText(AX.minus(bar.text[i]), bx + 18, y); });
     if (bar.exp) c.fillText('×10' + AX.sup(bar.exp), bx, by - 12);
+  };
+
+  // the canvas of this plot drawn anew, as seen now, with another theme and size: o as for Plot2D.picture
+  P.picture = function (o) {
+    var pl = Object.create(this);
+    pl.canvas = document.createElement('canvas'); pl.ctx = pl.canvas.getContext('2d');
+    pl.out = [1.24, 1.62];                               // a small picture with large text: the names clear of the numbers
+    pl.theme = o.theme; pl.W = o.width; pl.H = o.height; pl.dpr = o.scale; pl.dragging = false;
+    pl.canvas.width = Math.round(o.width * o.scale); pl.canvas.height = Math.round(o.height * o.scale);
+    pl.draw();
+    return pl.canvas;
   };
 
   P._bind = function () {

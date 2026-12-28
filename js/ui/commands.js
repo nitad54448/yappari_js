@@ -264,7 +264,8 @@ Y.cmd = (function () {
     if (files.length) await readFiles(files, kind);
   }
 
-  async function openProject(text) {
+  // copyOf: the time of a recovery copy (Y.recovery), which is still to be saved as a project; none for a project file
+  async function openProject(text, copyOf) {
     if (S.busy) throw new Error('the project was not opened. ' + Y.state.busyText() + ' Then open it again');
     var doc;
     try { doc = JSON.parse(text); }
@@ -283,8 +284,9 @@ Y.cmd = (function () {
     Y.state.commitProject(pj);
     ui.logLoad(pj.log, 'Log saved with the project, ' + plural(pj.log.length, 'line') + ' (newest first):');
     if (pj.left) ui.log('Settings of the project that were not used, as this program does not know them or their values are not valid: ' + pj.left + '.', 'warn');
-    ui.toast('Opened a project with ' + plural(S.datasets.length, 'dataset') + (S.model.cdc ? ', the circuit ' + S.model.cdc : '') + ' and its settings' +
-      (pj.saved ? '. Saved ' + pj.saved + (pj.program ? ' by Yappari JS ' + pj.program.split(',')[0] : '') : '') + '.', 'ok');
+    if (!copyOf) Y.bus.emit('saved');
+    ui.toast((copyOf ? 'Restored the recovery copy of ' + copyOf + ' with ' : 'Opened a project with ') + plural(S.datasets.length, 'dataset') + (S.model.cdc ? ', the circuit ' + S.model.cdc : '') + ' and its settings' +
+      (copyOf ? '. Save the project to keep it' : pj.saved ? '. Saved ' + pj.saved + (pj.program ? ' by Yappari JS ' + pj.program.split(',')[0] : '') : '') + '.', 'ok');
   }
 
   // the units offered for a column of f or Z, by the name written in definitions; any other unit that Y.units reads is kept when a definition has it
@@ -463,7 +465,53 @@ Y.cmd = (function () {
   function offerValues() {
     if (Y.app && Y.app.side && Y.app.side() !== 'params') ui.offer('Show parameters', 'Show parameters and errors of the fit in the side panel', function () { Y.app.showSide('params', true); });
   }
-  async function fitSelected() {
+  // The order and the start values of a series: the dataset shown in Parameters is fitted first, from its own values, then two chains go up and
+  // down the list from there, each dataset starting from the result of its neighbour. Only fitted parameters are handed on; those held fixed keep
+  // the value of each dataset. A result far from the points, or one that did not converge well, is not handed on: the last good one goes further.
+  // A dataset whose own values were nearer to its points than the result, or whose result is not good, is fitted once more from its own
+  // values, and the better result stays: a series never replaces a good fit by a worse one.
+  // jobs: those of the individual fits; take(r, i): keeps a result; done(r, i): the result that stays. Gives next and onResult of Y.pool.fitQueue
+  function seriesOf(jobs, list, start, take, done) {
+    var tasks = [{ i: start }], again = new Map(), good = null, first = null;
+    // from: the result the next one starts from; sure: it is a good one
+    function chain(i, dir, from, sure) {
+      var to = i + dir;
+      if (to < 0 || to >= jobs.length) return;
+      var own = jobs[to];
+      tasks.push({ i: to, dir: dir, from: from, sure: sure, job: Object.assign({}, own, { p: Float64Array.from(own.p, function (v, j) { return own.fit[j] ? from[j] : v; }) }) });
+    }
+    function isGood(r, i) { return r.ok && Y.fit.status(r.msg) === 'ok' && !Y.state.poorFit(list[i]); }
+    function on(t, r) {                                    // the chain goes on from here
+      var well = isGood(r, t.i) && !/^no free/.test(r.msg), from = well ? r.p : !t.from ? r.ok ? r.p : jobs[t.i].p : t.sure || !r.ok ? t.from : r.p, sure = well || !!t.sure;
+      if (t.i === start) { chain(start, -1, from, sure); chain(start, 1, from, sure); } else chain(t.i, t.dir, from, sure);
+    }
+    return {
+      next: function () { var t = tasks.shift(); if (!t) return null; if (!t.job) t.job = jobs[t.i]; return [t]; },
+      onResult: function (r, t) {
+        var was = t.was;
+        if (was) {                                         // the second fit, from the values of the dataset itself
+          again.delete(t.i);
+          var better = r.ok && (!was.ok || r.chi2w < was.chi2w * (1 - 1e-6));
+          if (better) take(r, t.i); else { take(was, t.i); r = was; }
+          done(r, t.i); on(t, r);
+          return;
+        }
+        take(r, t.i);
+        if (t.i !== start) {
+          var own = Y.fit.run(Object.assign({}, jobs[t.i], { fit: new Uint8Array(jobs[t.i].fit.length) }));      // χ² of its own values
+          if (!isGood(r, t.i) || own.ok && own.chi2w < r.chi2w * (1 - 1e-6)) {
+            again.set(t.i, r); tasks.unshift({ i: t.i, dir: t.dir, from: t.from, sure: t.sure, was: r });
+            return;
+          }
+        }
+        done(r, t.i); on(t, r);
+      },
+      end: function () { again.forEach(function (r, i) { done(r, i); }); again.clear(); }      // Stop, before a second fit was done
+    };
+  }
+
+  // series: each dataset starts from the result of its neighbour in the list (seriesOf), instead of all from their own values
+  async function fitSelected(series) {
     if (!idle() || !codeTaken() || !haveModel() || !haveSel()) return;
     var list = sel(), names = Y.state.names();
     if (!list.some(function (ds) { return names.some(function (n) { return ds.fit[n]; }); })) {
@@ -471,33 +519,42 @@ Y.cmd = (function () {
     }
     var b = Y.state.bounds(), cdc = S.model.cdc, jobs = list.map(function (ds) { return Y.state.jobFor(ds, b); });
     var nSig = jobs.filter(function (j) { return j.sr; }).length, sigmaOn = S.settings.useSigma;      // the setting may change while the fit runs
-    warnOutside(list, function (ds, n) { return ds.fit[n]; });
-    var snapId = snapshot('fit of ' + plural(list.length, 'dataset'));
+    var start = list.indexOf(Y.state.first());
+    series = series === true && list.length > 1;
+    warnOutside(series ? [list[start]] : list, function (ds, n) { return ds.fit[n]; });
+    var snapId = snapshot((series ? 'series fit of ' : 'fit of ') + plural(list.length, 'dataset'));
     Y.history.takePending();
     var t0 = performance.now(), last = 0, nOk = 0, nMax = 0, nStall = 0, nOther = 0, nBad = 0, nLim = 0, nNone = 0, results, job = null;
+    // a result goes to its dataset
+    function take(r, ji) {
+      var ds = Y.state.byId(r.id);
+      if (S.model.cdc !== cdc || !ds) return;
+      var meta = Y.state.jobMeta(jobs[ji]);
+      if (jobs[ji].sr) { meta.weight = 'sigma'; meta.sigma = jobs[ji].sigma; }
+      if (r.ok && r.p) Y.state.applyResult(ds, r, meta); else ds.stats = { ok: false, msg: r.msg };
+    }
+    // and is counted for the message
+    function count(r) {
+      if (S.model.cdc !== cdc || !Y.state.byId(r.id)) return;
+      if (!r.ok && list.length > 1) ui.log(Y.state.byId(r.id).name + ': fit failed (' + (r.msg || 'unknown error') + ').', 'err');
+      if (!r.ok) nBad++; else if (/iteration limit/.test(r.msg)) nMax++; else if (/^stopped/.test(r.msg)) nStall++;
+      else if (r.msg.indexOf(Y.fit.LIMIT_NOTE) >= 0) nLim++;
+      else if (/^no free parameters/.test(r.msg)) nNone++;
+      else if (Y.fit.status(r.msg) === 'warn') nOther++; else nOk++;
+      var now = performance.now();
+      if (now - last > 300) { last = now; Y.bus.emit('stats'); }
+    }
     Y.state.setBusy(true);
     ui.progress(0, jobs.length);
     try {
-      running = job = Y.pool.fitMany(jobs, function (r, ji) {
-        if (S.model.cdc !== cdc) return;
-        var ds = Y.state.byId(r.id);
-        if (!ds) return;
-        var meta = Y.state.jobMeta(jobs[ji]);
-        if (jobs[ji].sr) { meta.weight = 'sigma'; meta.sigma = jobs[ji].sigma; }
-        if (r.ok && r.p) Y.state.applyResult(ds, r, meta);
-        else {
-          ds.stats = { ok: false, msg: r.msg };
-          if (list.length > 1) ui.log(ds.name + ': fit failed (' + (r.msg || 'unknown error') + ').', 'err');
-        }
-        if (!r.ok) nBad++; else if (/iteration limit/.test(r.msg)) nMax++; else if (/^stopped/.test(r.msg)) nStall++;
-        else if (r.msg.indexOf(Y.fit.LIMIT_NOTE) >= 0) nLim++;
-        else if (/^no free parameters/.test(r.msg)) nNone++;
-        else if (Y.fit.status(r.msg) === 'warn') nOther++; else nOk++;
-        var now = performance.now();
-        if (now - last > 300) { last = now; Y.bus.emit('stats'); }
-      }, function (done, total) { ui.progress(done, total); });
+      if (series) {
+        var nDone = 0, sr = seriesOf(jobs, list, start, take, function (r, ji) { results[ji] = r; count(r); ui.progress(++nDone, jobs.length); });
+        results = new Array(jobs.length);
+        running = job = Y.pool.fitQueue(sr.next, sr.onResult);
+      } else running = job = Y.pool.fitMany(jobs, function (r, ji) { take(r, ji); count(r); }, function (done, total) { ui.progress(done, total); });
       syncButtons();                                     // Stop can stop it now
-      results = await running.promise;
+      var got = await running.promise;
+      if (series) sr.end(); else results = got;
     } finally {
       running = null;
       Y.state.setBusy(false);
@@ -516,7 +573,7 @@ Y.cmd = (function () {
       }
     } else {
       var farOf = fitNotes(list.filter(function (ds, i) { return results[i]; }));      // not those that Stop left out
-      ui.toast(farOf + (stopped ? 'Stopped. ' : '') + 'Fitted ' + (n - nNone) + ' of ' + plural(list.length, 'dataset') + ' in ' + dt + ' s: ' + nOk + ' converged' +
+      ui.toast(farOf + (stopped ? 'Stopped. ' : '') + 'Fitted ' + (n - nNone) + ' of ' + plural(list.length, 'dataset') + ' in ' + dt + ' s' + (series ? ', from neighbour to neighbour, beginning at "' + list[start].name + '"' : '') + ': ' + nOk + ' converged' +
         (nLim ? ', ' + nLim + ' converged with a parameter at a limit (the minimum lies outside the limits, or the fit went to a wrong one)' : '') +
         (nMax ? ', ' + nMax + ' stopped at the iteration limit' : '') + (nStall ? ', ' + nStall + ' stalled before a minimum' : '') +
         (nOther ? ', ' + nOther + ' ended otherwise (singular system, all fitted parameters at their limits, or parameters without effect on the curve)' : '') +
@@ -919,8 +976,9 @@ Y.cmd = (function () {
       var alike = list.every(function (d) { return JSON.stringify(d.read) === read; });
       var r = Y.dataops.average(list, S.settings.analysisMasked);
       snapshot('average');
-      Y.state.addDatasets([{ name: 'average', f: r.f, zr: r.zr, zi: r.zi, p: Object.assign({}, list[0].p), fit: Object.assign({}, list[0].fit), read: alike ? list[0].read : null }]);
-      ui.toast('Averaged ' + plural(list.length, 'dataset') + ' into "average".', 'ok');
+      Y.state.addDatasets([{ name: 'average', f: r.f, zr: r.zr, zi: r.zi, mask: r.mask, sr: r.sr, si: r.si, p: Object.assign({}, list[0].p), fit: Object.assign({}, list[0].fit), read: alike ? list[0].read : null }]);
+      ui.toast('Averaged ' + plural(list.length, 'dataset') + ' into "average"' + (r.sr ? ', with the standard deviations of the mean, from their scatter (its error bars). ' + (S.settings.useSigma ?
+        'Fits use them as weights (Settings tab).' : 'To weight fits by them, tick "Use measured standard deviations as weights" in the Settings tab.') : '.'), 'ok');
     } catch (e) { ui.toast(ui.sentence(e.message), 'err'); }
   }
 
@@ -981,6 +1039,7 @@ Y.cmd = (function () {
     try { txt = Y.writers.projectJSON(S, { log: lines, fitMode: S.fitMode }); }
     catch (e) { ui.toast('The project was not saved: ' + ui.sentence(e.message), 'err'); return; }
     Y.writers.download('yappari_project_' + Y.writers.fileStamp() + '.json', txt, 'application/json');
+    Y.bus.emit('saved');
     ui.toast('Saved the project (' + (txt.length < 1e6 ? Math.ceil(txt.length / 1024) + ' kB' : (txt.length / 1048576).toFixed(1) + ' MB') + '): circuit, settings, ' + plural(S.datasets.length, 'dataset') + ' and the Log (' + plural(lines.length, 'line') + ').', 'ok');
   }
   function report() { if (haveModel() && haveSel()) Y.report.open(sel()); }
@@ -1194,6 +1253,7 @@ Y.cmd = (function () {
     searchModels: function () { return Y.modelSearch.why(); },
     read: function () { return S.busy ? busyWhy() : ''; },                           // reading files, opening a project, demo
     saveProject: function () { return S.datasets.length || S.model.prog ? '' : 'Nothing to save yet.'; },
+    recovery: function () { return S.busy ? busyWhy() : Y.recovery.why(); },
     withModel: withModel,                                                       // save parameters, report
     selection: noSel,                                                           // save data, DRT view and search, PNG
     edit: idleSel,                                                              // commands that change the selected datasets, labels
@@ -1236,8 +1296,9 @@ Y.cmd = (function () {
     ['negate_zi', 'change the sign of Zi'],
     ['spline>>n', 'new datasets on n log-spaced frequencies (128 when n is left out)'],
     ['smooth>>s&d', 'Savitzky–Golay, s points on each side, degree d (5 and 2 when left out)'],
-    ['average', 'mean of the selected datasets'],
+    ['average', 'mean of the selected datasets, with its standard deviations'],
     ['fit, globalfit', 'fit the selected datasets one by one, or together'],
+    ['seriesfit', 'fit the selected datasets as a series: each one starts from the result of its neighbour in the list, beginning at the dataset shown in Parameters'],
     ['clone_all, clone_active', 'copy the parameters of the dataset shown in Parameters to all, or to the selected datasets'],
     ['mask, unmask', 'mask the points of the selected datasets inside the current plot view, also of datasets hidden in the legend, or show them all again'],
     ['mask>>f1&f2', 'mask the points from frequency f1 to f2 (Hz; 1k, 2.5M, 10m allowed), whatever the plot shows'],
@@ -1310,6 +1371,7 @@ Y.cmd = (function () {
         break;
       case 'average': average(); break;
       case 'fit': fitSelected(); break;
+      case 'seriesfit': fitSelected(true); break;
       case 'globalfit': globalFit(); break;
       case 'clone_all': cloneTo(true); break;
       case 'clone_active': cloneTo(false); break;
@@ -1344,7 +1406,8 @@ Y.cmd = (function () {
              ['Gamry DTA…', function () { read('gamry'); }, 'read'],
              ['VersaStudio .par…', function () { read('versa'); }, 'read'],
              ['Custom format, xml', customDialog, 'read'], null,
-             ['Open project…', function () { read('project'); }, 'read'], ['Save project', saveProject, 'saveProject'], null,
+             ['Open project…', function () { read('project'); }, 'read'], ['Save project', saveProject, 'saveProject'],
+             ['Recovery copies…', function () { Y.recovery.open(); }, 'recovery'], null,
              ['Save data of selected…', saveData, 'selection'], ['Save parameters of selected', saveParams, 'withModel'], null,
              ['Load the demo: 24 SOFC spectra and their circuit', demo, 'read']],
       data: [['Undo the last command', undo, 'undo'], ['Redo', redo, 'redo'], null,
@@ -1372,9 +1435,17 @@ Y.cmd = (function () {
     syncButtons();
   }
 
+  // An error inside the program ends a command with a message, from wherever the command was started (Y.ui.guard)
+  var g = ui.guard;
+  read = g(read); readFiles = g(readFiles); customDialog = g(customDialog); saveProject = g(saveProject); saveData = g(saveData); saveParams = g(saveParams); demo = g(demo);
+  undo = g(undo); redo = g(redo); inView = g(inView); maskRange = g(maskRange); unmask = g(unmask); deleteDatasets = g(deleteDatasets); correctUnit = g(correctUnit);
+  negateZi = g(negateZi); noise = g(noise); applyNoise = g(applyNoise); spline = g(spline); splineN = g(splineN); smooth = g(smooth); smoothN = g(smoothN); average = g(average); simulate = g(simulate);
+  fitSelected = g(fitSelected); globalFit = g(globalFit); stop = g(stop); cloneTo = g(cloneTo); report = g(report); drtSelected = g(drtSelected); drtSave = g(drtSave);
+  zhitSelected = g(zhitSelected); kkSelected = g(kkSelected); labelDialog = g(labelDialog); addLabels = g(addLabels); clearLabels = g(clearLabels); runCommand = g(runCommand);
+
   return { init: init, readFiles: readFiles, fitSelected: fitSelected, globalFit: globalFit, stop: stop, cloneTo: cloneTo, undo: undo, redo: redo,
            labelDialog: labelDialog, clearLabels: clearLabels, addLabels: addLabels, zhitSelected: zhitSelected, kkSelected: kkSelected, drtSelected: drtSelected,
            inView: inView, unmask: unmask, deleteDatasets: deleteDatasets, simulate: simulate, demo: demo,
-           runCommand: runCommand, saveProject: saveProject, saveParams: saveParams, showHelp: showHelp, openHelp: openHelp,
+           runCommand: runCommand, saveProject: saveProject, openProject: openProject, saveParams: saveParams, showHelp: showHelp, openHelp: openHelp,
            why: why, syncButtons: syncButtons, parseFreq: parseFreq };
 })();

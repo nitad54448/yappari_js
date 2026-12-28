@@ -30,10 +30,11 @@ Y.drtTab = (function () {
   // DRT of a dataset, on the points analyses use (without the masked ones when the setting says so). With Auto, the λ of a result that still holds is
   // used again (ds.drt is null once the data have changed): finding it takes longer than the DRT itself
   function calc(ds, o) {
-    var data = Y.state.analysisData(ds), q = o.auto ? Object.assign({}, o, { lambda: matches(ds.drt, o) ? ds.drt.lambda : Y.drt.suggest(data, o) }) : o, r = Y.drt.compute(data, q);
-    r.auto = o.auto; r.skipMasked = !!S.settings.analysisMasked;
-    return r;
+    var data = Y.state.analysisData(ds), q = o.auto ? Object.assign({}, o, { lambda: matches(ds.drt, o) ? ds.drt.lambda : Y.drt.suggest(data, o) }) : o;
+    return mark(Y.drt.compute(data, q), o, S.settings.analysisMasked);
   }
+  // how a result was made, besides what it says itself (see matches)
+  function mark(r, o, skip) { r.auto = o.auto; r.skipMasked = !!skip; return r; }
   // what inductive points mean for the DRT
   function inductiveNote(r) {
     var q = r.inductive;
@@ -295,19 +296,34 @@ Y.drtTab = (function () {
       ', data ' + { both: 'Zr and Zi', im: 'Zi', re: 'Zr' }[o.source];
   }
 
-  // DRT of these datasets with the current settings, in slices with the progress bar and Stop (Y.ui.slices). What to know of each goes to the Log.
-  // Resolves to { items: [{ id, name, r }], bad: how many have none, stopped, error }
-  function computeAll(list) {
-    var o = opts(), items = [], bad = 0;
-    return new Promise(function (resolve) {
-      Y.ui.slices('the DRT', list, function (ds) {
-        try {
-          var r = matches(ds.drt, o) ? ds.drt : ds.drt = calc(ds, o);
-          items.push({ id: ds.id, name: ds.name, r: r });
-          if (cautions(r)) Y.ui.log(ds.name + ' (DRT): ' + cautions(r), 'warn');
-        } catch (e) { ds.drt = null; bad++; Y.ui.log(ds.name + ' (DRT): ' + Y.ui.sentence(e.message), 'warn'); }
-      }, function (error, stopped) { resolve({ items: items, bad: bad, stopped: stopped, error: error }); });
+  // DRT of these datasets with the current settings, in the workers (Y.pool.drtMany), with the progress bar and Stop. What to know of each goes to
+  // the Log. Resolves to { items: [{ id, name, r }], bad: how many have none, stopped, error }
+  async function computeAll(list) {
+    var o = opts(), skip = S.settings.analysisMasked, items = [], bad = 0, error = null, run = null, why = new Map();
+    // got: the results by dataset. Those kept with the datasets can be of other settings by the end, as the page stays live
+    var got = new Map(), todo = list.filter(function (ds) { if (!matches(ds.drt, o)) return true; got.set(ds.id, ds.drt); return false; });
+    var jobs = todo.map(function (ds) {
+      var d = Y.state.analysisData(ds);
+      return { id: ds.id, data: { f: d.f, zr: d.zr, zi: d.zi }, o: o };
     });
+    if (jobs.length) {
+      Y.state.setBusy(true, 'the DRT', function () { if (run) run.cancel(); });
+      Y.ui.progress(0, jobs.length);
+      try {
+        run = Y.pool.drtMany(jobs, function (r, i) {
+          if (r.ok) got.set(todo[i].id, todo[i].drt = mark(r.drt, o, skip)); else { todo[i].drt = null; why.set(todo[i].id, r.msg); }
+        }, Y.ui.progress);
+        await run.promise;
+      } catch (e) { error = e; } finally { Y.state.setBusy(false); Y.ui.progress(0, 0); }
+    }
+    var stopped = !!run && !error && run.stopped();
+    if (!stopped && !error) list.forEach(function (ds) {
+      if (why.has(ds.id)) { bad++; Y.ui.log(ds.name + ' (DRT): ' + Y.ui.sentence(why.get(ds.id)), 'warn'); return; }
+      var r = got.get(ds.id);
+      items.push({ id: ds.id, name: ds.name, r: r });
+      if (cautions(r)) Y.ui.log(ds.name + ' (DRT): ' + cautions(r), 'warn');
+    });
+    return { items: items, bad: bad, stopped: stopped, error: error };
   }
   // DRT of every selected dataset, saved to a text file
   async function saveSelected() {
@@ -393,6 +409,7 @@ Y.drtTab = (function () {
       (o.method === 'gold' ? r.iterations === o.iterations : o.auto || Math.abs(r.lambda - o.lambda) <= 1e-12 * o.lambda);
   }
 
+  saveSelected = Y.ui.guard(saveSelected); searchDialog = Y.ui.guard(searchDialog);
   return { init: init, show: show, plots: function () { return P.res ? [P.res, P.g, P.z] : []; },
            computeAll: computeAll, cautions: cautions, saveSelected: saveSelected, searchDialog: searchDialog };
 })();

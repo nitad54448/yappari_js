@@ -447,7 +447,21 @@ Y.readers = (function () {
         (f ? ' If f is in ' + f.name + ', write one heading for each column and read the file again.' : ''));
     }
     tell(t.doubts, mention(ab.text, t));
+    t.signed = !!n && ((!!h && h.ci === c[2]) || isImag(n[2]));             // a heading says whether the last column is Zi or -Zi
     return t;
+  }
+  // Zi above 0 at most points of a column that no heading names: nearly always −Zi, as many programs write it. named: a heading gives the sign
+  function signDoubt(list, named) {
+    var of = 0, n = 0, up = list.filter(function (d) {
+      var c = 0, k;
+      for (k = 0; k < d.zi.length; k++) if (d.zi[k] > 0) c++;
+      if (d.zi.length < 5 || c <= 0.7 * d.zi.length) return false;
+      of += c; n += d.zi.length;
+      return true;
+    });
+    if (named || !up.length) return [];
+    return ['Zi is above 0 at ' + of + ' of ' + n + ' points' + (list.length > 1 ? ' of ' + listOf(up.slice(0, 3).map(function (d) { return d.name; })) + (up.length > 3 ? ' ...' : '') : '') +
+      ', and no heading says whether the third column holds Zi or −Zi. If it holds −Zi (the spectrum then lies below the axis of the Nyquist plot), change the sign with Data, Negate Zi.'];
   }
 
   // A unit of Z other than Ω, or of f other than Hz, in the text above the columns ("Impedance multiplied by the electrode area, Ohm cm2") while
@@ -522,6 +536,7 @@ Y.readers = (function () {
     if (!f.length) throw new Error(baseName(fileName) + ': no rows with three numbers (separator ' + SEP_LABEL[s] + ')');
     if (sign.doubt) t.doubts.push(sign.doubt);
     var out = [convert(baseName(fileName), f, zr, zi, t)];
+    tell(t.doubts, signDoubt(out, t.signed));
     out.skipped = skipped; out.warnings = t.doubts;
     return out;
   }
@@ -1308,7 +1323,9 @@ Y.readers = (function () {
       tell(doubts, b.t.doubts); out.push(b);
     });
     if (!out.length) throw new Error(base + ': ' + good[0].t.refuse.charAt(0).toLowerCase() + good[0].t.refuse.slice(1));
+    var signed = out.map(function (b) { return b.t.signed; });
     out = out.map(function (b, k) { return convert(out.length > 1 ? base + '_' + k : base, b.f, b.zr, b.zi, b.t); });
+    tell(doubts, signDoubt(out.filter(function (d, k) { return !signed[k]; }), false));
     if (sign.doubt) doubts.push(sign.doubt);
     if (s === 'comma' && !good.some(function (b) { return b.t.refuse || (last && last.heads); })) tell(doubts, twoCommas(L));
     tell(doubts, left);

@@ -1,5 +1,5 @@
 """Panels, menus, dialogs and the model search of a page opened from disk, in headless Chromium. Part of tests/browser_test.py;
-alone: python tests/browser_panels.py [screenshot dir]  (about 30 s)"""
+alone: python tests/browser_panels.py [screenshot dir [features]]  (about 30 s; features: only the last part, about 10 s)"""
 import os, sys
 
 DATA = """(() => { Y.state.clearAll(); Y.state.setModel(Y.circuit.parse('R(RQ)')); const prog = Y.state.S.model.prog, f = Y.dataops.logspace(1e5, 1e-1, 40), raws = [];
@@ -130,6 +130,62 @@ def run(p, root, watch, shot):
     pg.click('#dlg .btns button.primary'); pg.wait_for_function('!Y.state.S.busy'); r.append(status()[:8]); print('model search from disk:', r)
     assert r == ['1,2,3,4,5', True, 'Search complete', True, True, 'Applied '], r
     b.close()
+    features(p, root, watch, shot)
+
+
+def features(p, root, watch, shot):
+    """The wheel, errors inside the program, Series, correlated parameters, Save PNG, closing the page and recovery copies"""
+    from PIL import Image
+    b = p.chromium.launch(); pg = b.new_page(viewport={'width': 1440, 'height': 900}, accept_downloads=True); pg.set_default_timeout(8000); watch(pg)
+    pg.goto('file://' + os.path.join(root, 'index.html')); pg.wait_for_timeout(400)
+    status = lambda: pg.inner_text('#status-msg')
+    idle = lambda: pg.wait_for_function('!Y.state.S.busy', timeout=60000)
+    load = lambda n=2: pg.evaluate(DATA.replace('N;', str(n) + ';'))
+
+    # the wheel over a parameter: a notch is one step, the many small events of a trackpad one step for each 100 px; a list longer than the panel
+    # scrolls, and changes a value only over its field
+    load(); pg.evaluate("Y.app.showSide('params'); Y.state.setParam('R2', 100)"); value = lambda n='R2': pg.evaluate('n => +Y.state.first().p[n].toPrecision(6)', n)
+    turn = lambda dy, times=1, more='{}': pg.evaluate("([dy, n, more]) => { const el = document.querySelector('#param-list [data-name=\"R2\"] .pv'); for (let i = 0; i < n; i++) el.dispatchEvent(new WheelEvent('wheel', Object.assign({ deltaY: dy, bubbles: true, cancelable: true }, more))); }", [dy, times, {'deltaMode': 1} if more == 'lines' else {}])
+    row = lambda n: pg.hover('#param-list [data-name="%s"]' % n, position={'x': 12, 'y': 12}); row('R2'); pg.mouse.wheel(0, -100); pg.wait_for_timeout(100); r = [value()]
+    for dy, times, more in ((-4, 25, ''), (-3, 2, 'lines'), (-120, 1, ''), (-60, 0, '')): pg.evaluate("Y.state.setParam('R2', 100)"); turn(dy, times, more); r.append(value()); pg.wait_for_timeout(420)
+    print('wheel over R2 = 100: a notch, 25 events of 4 px, two in lines, 120 px, none:', r); assert r == [102, 102, 104.04, 102, 100], r
+    pg.evaluate("Y.state.setModel(Y.circuit.parse('R(RQ)(RQ)(RQ)(RQ)(RQ)(RQ)(RQ)(RQ)(RQ)(RQ)'))"); pg.wait_for_timeout(150); same = pg.evaluate('JSON.stringify(Y.state.first().p)'); row('R3'); pg.mouse.wheel(0, 120); pg.wait_for_timeout(450)
+    r = [pg.evaluate("document.getElementById('param-list').scrollTop") > 50, same == pg.evaluate('JSON.stringify(Y.state.first().p)')]; was = value('R6'); pg.hover('#param-list [data-name="R6"] .pv'); pg.mouse.wheel(0, -100); pg.wait_for_timeout(100); r.append(round(value('R6') / was, 4))
+    print('wheel over a long list: scrolled, values kept, over a value:', r); assert r == [True, True, 1.02], r
+
+    # an error inside the program is told, and the fits do not stay busy for ever
+    load(3)
+    pg.evaluate("(async () => { const keep = Y.state.applyResult, say = console.error; console.error = () => {}; Y.state.applyResult = () => { throw new Error('a test'); }; try { await Y.cmd.fitSelected(); } finally { Y.state.applyResult = keep; console.error = say; } })()"); r = [pg.evaluate('Y.state.S.busy'), status()]
+    pg.keyboard.press('F9'); pg.wait_for_timeout(300); idle(); r.append(status().split(' in ')[0]); print('an error inside:', r); assert r[0] is False and r[1].startswith('An error inside the program stopped this action (a test).') and r[2] == 'Fitted 3 of 3 datasets', r
+
+    # Series in Fit options, and F9
+    pg.evaluate("Y.app.showSide('fit')"); pg.click('[data-fitmode="series"]'); r = [pg.eval_on_selector_all('[data-fitmode]', "l => l.map(e => e.getAttribute('aria-pressed'))"), pg.inner_text('#fit-mode-hint')[:26]]; shot(pg, 'p_series'); pg.keyboard.press('F9'); pg.wait_for_timeout(200); idle(); r.append('from neighbour to neighbour, beginning at "p_0"' in status())
+    pg.click('[data-fitmode="single"]'); print('Series:', r); assert r == [['false', 'true', 'false'], 'For spectra that change st', True], r
+
+    # parameters that the data hardly tell apart, under the fit result
+    pg.evaluate("""async () => { Y.state.clearAll(); Y.state.setModel(Y.circuit.parse('R(RQ)(RQ)')); const v = [10, 50, 1e-5, .9, 80, 2e-5, .9], f = Y.dataops.logspace(1e5, .1, 61), z = Y.circuit.impedance(Y.state.S.model.prog, f, Float64Array.from(v));
+      const [d] = Y.state.addDatasets([{ name: 'near', f, zr: z.re.map((x, k) => x * (1 + .002 * Math.sin(k * k * 3.1))), zi: z.im.map((x, k) => x * (1 + .002 * Math.cos(k * k * 1.7))) }]); Y.state.names().forEach((n, j) => { d.p[n] = v[j]; }); Y.app.showSide('params'); await Y.cmd.fitSelected(); }""")
+    pg.wait_for_timeout(100); r = [pg.inner_text('#param-stats .pairs'), 'hardly told apart by the data: R2 and R3' in pg.evaluate('Y.report.build(Y.state.selected())')]; shot(pg, 'p_correlated'); print('correlated:', r); assert r[0].startswith('R2 and R3 (r = −0.99') and r[1], r
+
+    # Save PNG: in light mode drawn for publication, white, 600 dpi, wide; in dark mode as on the screen. The view on the screen stays as it is
+    r = []; load(); pg.evaluate("Y.app.showTab('nyq')"); pg.mouse.move(5, 5)          # not over a parameter, whose band would be on the plot
+    for theme, tab in (('light', 'nyq'), ('light', 'zr'), ('light', 'd3'), ('dark', 'nyq')):
+        pg.evaluate("([t, v]) => { Y.state.setSetting('theme', t); Y.app.showTab(v); }", [theme, tab]); pg.wait_for_timeout(200); before = pg.evaluate("document.querySelector('.pane.on canvas').toDataURL()")
+        with pg.expect_download() as dl: pg.click('#ptools [data-plot-action="png"]')
+        pg.wait_for_function("document.getElementById('status-msg').textContent.startsWith('Saved the plot')"); im = Image.open(dl.value.path()); corner = im.convert('RGB').getpixel((2, 2)); r.append([theme, tab, im.size[0], round((im.info.get('dpi') or [0])[0]), corner == (255, 255, 255), 'for publication: white background' in status(), before == pg.evaluate("document.querySelector('.pane.on canvas').toDataURL()")])
+    pg.evaluate("Y.state.setSetting('theme', 'light')"); print('Save PNG:', r)
+    assert [x[2:] for x in r[:3]] == [[2400, 600, True, True, True]] * 3 and r[3][3:] == [0, False, False, True], r
+
+    # closing the page: it asks only with unsaved changes; the last change is in the recovery copy, which the next start offers, once
+    ctx = b.new_context(viewport={'width': 1440, 'height': 900}, accept_downloads=True); q = ctx.new_page(); q.set_default_timeout(8000); watch(q); asked = []; q.on('dialog', lambda d: (asked.append(d.type), d.accept()))
+    q.goto('file://' + os.path.join(root, 'index.html')); q.wait_for_timeout(400); q.mouse.click(5, 5); say = lambda: q.inner_text('#status-msg'); r = [say()[:6]]
+    q.evaluate(DATA.replace('N;', '2;')); q.evaluate("Y.state.setParam('R1', 123)"); q.reload(); q.wait_for_function("!document.getElementById('status-undo').hidden"); r += [len(asked), say()[:45]]; q.click('#status-undo'); q.wait_for_selector('#dlg[open] table.copies'); shot(q, 'p_recovery')
+    q.click('#dlg .btns button.primary'); q.wait_for_function('Y.state.S.datasets.length === 2'); r += [q.evaluate('Y.state.first().p.R1'), say()[:30]]
+    with q.expect_download(): q.keyboard.press('Control+s')
+    q.evaluate("Y.app.showTab('zr'); Y.state.setSetting('plotAuto', false)"); asked.clear(); q.reload(); q.wait_for_timeout(500); r += [len(asked), say()[:6], q.is_visible('#status-undo')]
+    q.click('[data-menu="file"]'); q.locator('#menu-pop button', has_text='Recovery copies').click(); q.wait_for_selector('#dlg[open] table.copies'); r.append(q.eval_on_selector_all('table.copies tbody tr', "l => l.map(e => e.lastChild.textContent)")); q.keyboard.press('Escape'); ctx.close()
+    print('closing and recovery:', r); assert r == ['Ready.', 1, 'The project of the last session was not saved.'[:45], 123, 'Restored the recovery copy of ', 0, 'Ready.', False, ['was saved', 'not saved']], r
+    b.close()
 
 
 if __name__ == '__main__':
@@ -140,5 +196,5 @@ if __name__ == '__main__':
     def watch(pg):
         pg.on('console', lambda m: errors.append(m.type + ': ' + m.text) if m.type in ('error', 'warning') else None)
         pg.on('pageerror', lambda e: errors.append('PAGEERROR: ' + str(e)))
-    with sync_playwright() as p: run(p, here, watch, lambda pg, name: pg.screenshot(path=os.path.join(out, name + '.png')))
+    with sync_playwright() as p: (features if 'features' in sys.argv[2:] else run)(p, here, watch, lambda pg, name: pg.screenshot(path=os.path.join(out, name + '.png')))
     print('\n'.join(errors) or 'no console errors or warnings'); assert not any(e.startswith(('PAGEERROR:', 'error: [')) for e in errors)

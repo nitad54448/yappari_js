@@ -73,7 +73,7 @@ const job = (cdc, p, ds, more) => { const pr = Y.circuit.compile(Y.circuit.parse
   // ---------------------------------------------------------------- commands and undo, with a page that has only the status bar
   const said = [], lines = [], saved = []; let cut = null;
   globalThis.document = { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] }; globalThis.requestAnimationFrame = () => 0;
-  Y.ui = { esc: String, able() {}, progress() {}, offerUndo() {}, offer() {}, status() {}, log: (t, k) => { lines.push([t, k]); }, logEntries: () => [], logRestore() {}, readText: async f => f.text,
+  Y.ui = { guard: f => f, fault() {}, esc: String, able() {}, progress() {}, offerUndo() {}, offer() {}, status() {}, log: (t, k) => { lines.push([t, k]); }, logEntries: () => [], logRestore() {}, readText: async f => f.text,
            sentence: t => { t = t.charAt(0).toUpperCase() + t.slice(1); return /[.!?…]$/.test(t) ? t : t + '.'; }, parseNum: Number, toast: (t, k) => { said.push([t, k]); lines.push([t, k]); } };
   Y.plots = { fmtF: f => f + ' Hz', refresh() {}, reframe() {} }; Y.app = { fitMode: () => 'single', side: () => 'params', showSide() {} }; Y.modelEditor = { takeTyped: () => true, typed: () => typed };
   Y.pool = { fitMany: (jobs, one) => { const res = jobs.map((j, i) => cut != null && i >= cut ? undefined : Y.fit.run(j)); res.forEach((r, i) => { if (r) { r.id = jobs[i].id; one(r, i); } }); return { promise: Promise.resolve(res), stopped: () => cut != null }; } };

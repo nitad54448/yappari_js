@@ -25,8 +25,9 @@ node tests/run_review11_tests.js
 node tests/run_review12_tests.js
 node tests/run_review13_tests.js
 node tests/run_review14_tests.js
+node tests/run_review15_tests.js
 python tests/browser_test.py          # needs Python Playwright + Chromium (see README §18); runs browser_panels.py too
-python tests/browser_panels.py        # panels, menus, dialogs, model search from disk alone (10 s)
+python tests/browser_panels.py        # panels, menus, dialogs, model search from disk, recovery copies, Save PNG alone (25 s); with `<out_dir> features` only the last two, the wheel, Series and errors (15 s)
 ```
 
 The Node tests run only parts of `js/ui/commands.js`, `js/ui/datasets_panel.js` and `js/app.js`:
@@ -41,9 +42,9 @@ The setup in `tests/run_plot_tests.js` is the model to copy. If a change could n
 - Each file sets one part of the global `Y` (`Y.foo = (function () { 'use strict'; ... })();`). Write `var` and
   `function`; `async`/`await` is fine. Use no `let`/`const`, ES modules, imports, classes or arrow functions in
   `js/` (tests may use them).
-- Core modules (`js/core/*`) are DOM-free. The ones the fit workers need (elements, circuit, linalg, fit,
-  globalfit) register through `Y.defineCore`: their source is rebuilt inside Web Workers, so a factory may use only
-  its `Y` argument and standard JS globals (see `js/core/namespace.js`). The others (units, dataops, drt, kk, modelrank)
+- Core modules (`js/core/*`) are DOM-free. The ones the workers need (elements, circuit, linalg, fit,
+  globalfit, dataops, drt) register through `Y.defineCore`: their source is rebuilt inside Web Workers, so a factory may use only
+  its `Y` argument and standard JS globals (see `js/core/namespace.js`). The others (units, kk, modelrank)
   run on the main thread only and are plain `Y.foo = (function () { ... })();` modules; a module that a worker
   comes to need must move to `Y.defineCore` and follow its rule.
 - **Units.** Z is in memory in Ω, f in Hz, and a parameter in the unit of its element (`Y.state.baseUnit`); no dataset has a unit of its own.

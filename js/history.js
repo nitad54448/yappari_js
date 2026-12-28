@@ -1,7 +1,7 @@
 /*  History of restore points. Before every command or action that changes datasets, the datasets (data, the unit in which they were read,
  *  masks, standard deviations, labels, parameters, fit results), the selection (with the dataset shown in Parameters) and the
  *  circuit (with its limits and shared flags) are kept; before one that replaces the settings or the start values of new
- *  elements, these too, and before a project is opened also the mode (Individual or Global) and the lines of the Log. Restore points are incremental: the data arrays of a dataset (f, Zr, Zi, mask, σ) are copied
+ *  elements, these too, and before a project is opened also the mode (Individual, Series or Global) and the lines of the Log. Restore points are incremental: the data arrays of a dataset (f, Zr, Zi, mask, σ) are copied
  *  only when their content differs from the newest restore point that holds that dataset; otherwise that copy is shared
  *  (counted once). Restore points stay in memory up to 256 MB (at most 200); the oldest are dropped first, and none is
  *  kept when the datasets alone take more: that change cannot be undone, and Undo says so. The Log shows a "Restore before" button on the line of each action whose
@@ -65,7 +65,7 @@ Y.history = (function () {
       'Restore points: ' + points.length + ' kept in memory, ' + (bytes / 1048576).toFixed(1) + ' MB of at most 256 MB and 200 points (data that did not change are ' +
       'kept once for all of them; the oldest are dropped first). ' +
       '“Restore before” brings back the datasets, the selection (with the dataset shown in Parameters) and the circuit (with its limits and shared flags) ' +
-      'as they were just before that action, and the settings, the mode (Individual or Global) and the start values of new elements if it or a later action replaced ' +
+      'as they were just before that action, and the settings, the mode (Individual, Series or Global) and the start values of new elements if it or a later action replaced ' +
       'them (a single setting changed by hand has no restore point); undo goes back one step.' :
       'A restore point is kept before every action that changes datasets; the line of that action then gets a “Restore before” button.';
   }

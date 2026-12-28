@@ -3,9 +3,9 @@
  *  with Settings → Analysis "Analyses leave out masked points" on, the callers (spline and smooth, as the DRT, Z-HIT
  *  and the Kramers–Kronig test) give it the dataset without its masked points (Y.state.analysisData). Only average
  *  gets whole datasets: it leaves out the masked points of each itself, when asked to.
- *  DOM-free (also used by the Node tests).
+ *  DOM-free (also used by the Node tests and, for the DRT, by the workers).
  */
-Y.dataops = (function () {
+Y.defineCore('dataops', function (Y) {
   'use strict';
 
   function logspace(a, b, n) {
@@ -134,9 +134,13 @@ Y.dataops = (function () {
     return descending(ds) ? reverseAll(out) : out;
   }
 
-  // point-by-point mean of every point, masked or not; all datasets must share the same frequencies (any sweep order).
-  // skipMasked: a masked point is left out of the mean of its frequency (a frequency masked in every dataset keeps
-  // the mean of all of them, so the result has every frequency).
+  // Point-by-point mean of every point, masked or not; all datasets must share the same frequencies (any sweep order).
+  // skipMasked: a masked point is left out of the mean of its frequency. A frequency masked in every dataset keeps
+  // the mean of all of them, so the result has every frequency, and it stays masked (mask).
+  // sr, si: the standard deviations of the means of Zr and Zi, from the scatter of the datasets; null when there is no scatter (copies of one
+  // dataset). A deviation from a few values is itself uncertain (that of 3 values by half of it), and as weights 1/σ² such numbers would give a few
+  // points nearly all the weight. So the variance, relative to |Z|², is that of the neighbouring frequencies together, as many as give 10 degrees of
+  // freedom: 5 frequencies for 3 datasets, each frequency alone from 11 datasets on.
   function average(list, skipMasked) {
     if (list.length < 2) throw new Error('select at least two datasets to average');
     var f0 = list[0].f, n = f0.length, ord0 = null;
@@ -164,10 +168,34 @@ Y.dataops = (function () {
         if (!(skipMasked && d.mask && d.mask[j])) { zr[k] += d.zr[j]; zi[k] += d.zi[j]; cnt[k]++; }
       }
     });
-    for (var k = 0; k < n; k++) {
-      if (cnt[k]) { zr[k] /= cnt[k]; zi[k] /= cnt[k]; } else { zr[k] = ar[k] / list.length; zi[k] = ai[k] / list.length; }
+    var k, mask = new Uint8Array(n);
+    for (k = 0; k < n; k++) {
+      if (cnt[k]) { zr[k] /= cnt[k]; zi[k] /= cnt[k]; } else { zr[k] = ar[k] / list.length; zi[k] = ai[k] / list.length; cnt[k] = list.length; }
+      mask[k] = list.every(function (d, idx) { return d.mask && d.mask[perms[idx] ? perms[idx][k] : k]; }) ? 1 : 0;
     }
-    return { f: Float64Array.from(f0), zr: zr, zi: zi };
+    // sums of the squared deviations from the mean, relative to |Z|, at each frequency; at: the points in the order of the frequencies. Those
+    // masked in every dataset are bad points: their scatter says nothing about their neighbours
+    var vr = new Float64Array(n), vi = new Float64Array(n), at = Array.from({ length: n }, function (_, i) { return i; }).sort(function (a, b) { return f0[a] - f0[b]; });
+    list.forEach(function (d, idx) {
+      var p = perms[idx];
+      for (k = 0; k < n; k++) {
+        var j = p ? p[k] : k, m = Math.hypot(zr[k], zi[k]);
+        if (m > 0 && !mask[k] && !(skipMasked && d.mask && d.mask[j])) { vr[k] += Math.pow((d.zr[j] - zr[k]) / m, 2); vi[k] += Math.pow((d.zi[j] - zi[k]) / m, 2); }
+      }
+    });
+    var sr = new Float64Array(n), si = new Float64Array(n), dof = at.map(function (j) { return mask[j] ? 0 : cnt[j] - 1; });
+    for (k = 0; k < n; k++) {                               // k: position in the order of the frequencies
+      var a = k, b = k, free = dof[k], qr = vr[at[k]], qi = vi[at[k]];
+      while (free < 10 && (a > 0 || b < n - 1)) {
+        if (a > 0) { a--; free += dof[a]; qr += vr[at[a]]; qi += vi[at[a]]; }
+        if (b < n - 1) { b++; free += dof[b]; qr += vr[at[b]]; qi += vi[at[b]]; }
+      }
+      var z = Math.hypot(zr[at[k]], zi[at[k]]) / Math.sqrt(Math.max(1, free) * cnt[at[k]]);
+      sr[at[k]] = Math.sqrt(qr) * z; si[at[k]] = Math.sqrt(qi) * z;
+    }
+    function real(s) { return s.every(function (v) { return v > 0 && isFinite(v); }); }
+    var known = real(sr) && real(si);
+    return { f: Float64Array.from(f0), zr: zr, zi: zi, mask: mask, sr: known ? sr : null, si: known ? si : null };
   }
 
   // value of a point in the coordinates of a plot: 'nyq' x=Zr y=-Zi | 'zr' x=f y=Zr | 'zi' x=f y=Zi | 'mod' x=f y=|Z| |
@@ -215,6 +243,6 @@ Y.dataops = (function () {
     return removed;
   }
 
-  return { NEAR: NEAR, logspace: logspace, addNoise: addNoise, negateZi: negateZi, scaleZ: scaleZ, cleanSorted: cleanSorted,
+  Y.dataops = { NEAR: NEAR, logspace: logspace, addNoise: addNoise, negateZi: negateZi, scaleZ: scaleZ, cleanSorted: cleanSorted,
            spline: spline, smooth: smooth, splineY2: splineY2, splineAt: splineAt, average: average, coords: coords, inView: inView, removePoints: removePoints };
-})();
+});

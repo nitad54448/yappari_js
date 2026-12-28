@@ -44,7 +44,7 @@ Y.modelSearch = (function () {
   }
   function why() {
     if (Y.state.S.busy) return Y.state.busyText();
-    if (Y.app.fitMode() !== 'single') return 'Model search fits one dataset: choose Individual in the Fit options panel.';
+    if (Y.app.fitMode() === 'global') return 'Model search fits one dataset: choose Individual in the Fit options panel.';
     if (Y.state.selected().length !== 1) return 'Select exactly one dataset.';
     return '';
   }

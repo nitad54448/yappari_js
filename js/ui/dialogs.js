@@ -1,5 +1,5 @@
 /*  Small UI toolkit: modal dialogs (prompt, confirm), drop-down menus, status messages and log,
- *  file picking, progress bar, long tasks in slices.
+ *  file picking, progress bar, long tasks in slices, errors inside the program (fault, guard).
  */
 Y.ui = (function () {
   'use strict';
@@ -280,6 +280,25 @@ Y.ui = (function () {
     log(msg, kind, snap !== undefined ? snap : (Y.history ? Y.history.takePending() : null), merge);
   }
 
+  // An error inside the program, that no command expected: told in the status bar and the Log, as nobody looks at the console of the browser.
+  // guard(fn): fn with its errors told so, also those of the promise it returns. The browser reports none of a program opened from disk by itself.
+  var telling = false;
+  function fault(e) {
+    console.error(e);
+    if (telling) return;                                 // an error while telling one
+    telling = true;
+    try {
+      toast('An error inside the program stopped this action (' + String((e && e.message) || e || 'unknown') + '). Save the project, then reload the page. If it comes back, report it with the last lines of the Log.', 'err', 'internal error');
+    } catch (_) { /* told in the console */ } finally { telling = false; }
+  }
+  function guard(fn) {
+    return function () {
+      var r;
+      try { r = fn.apply(this, arguments); } catch (e) { fault(e); return; }
+      return r && typeof r.then === 'function' ? r.then(null, fault) : r;
+    };
+  }
+
   // A button next to the status message, for UNDO_MS: Undo, after an action that is undone in one step (deleting datasets,
   // instead of asking first), or the way to a result (Show parameters, after a fit). Undo restores the restore point snap, so it is
   // exact even after later edits that took no restore point. Any newer status message removes the button. It stays while it has the focus.
@@ -331,7 +350,7 @@ Y.ui = (function () {
       if (it.off) { b.setAttribute('aria-disabled', 'true'); b.title = it.off; }
       // the item disappears with the menu: the focus goes back to the menu button first, so that it is not lost
       // (a dialog opened by the command returns it there when it closes)
-      b.addEventListener('click', function () { if (it.off) { toastOnly(it.off); return; } var a = openFor; closeMenu(); if (a) a.focus(); it.act(); });
+      b.addEventListener('click', function () { if (it.off) { toastOnly(it.off); return; } var a = openFor; closeMenu(); if (a) a.focus(); guard(it.act)(); });
       pop.appendChild(b);
     });
     pop.hidden = false;
@@ -454,7 +473,7 @@ Y.ui = (function () {
     return /[.!?…]$/.test(t) ? t : t + '.';
   }
 
-  return { modal: modal, prompt: prompt, confirm: confirm, fieldHTML: fieldHTML, collect: collect, toast: toast, status: status, offerUndo: offerUndo, offer: offer, endOffer: endOffer, log: log, logEntries: logEntries, logLoad: logLoad, logRestore: logRestore,
+  return { fault: fault, guard: guard, modal: modal, prompt: prompt, confirm: confirm, fieldHTML: fieldHTML, collect: collect, toast: toast, status: status, offerUndo: offerUndo, offer: offer, endOffer: endOffer, log: log, logEntries: logEntries, logLoad: logLoad, logRestore: logRestore,
            menu: menu, closeMenu: closeMenu, able: able, isOff: isOff, fieldError: fieldError, pickFiles: pickFiles, readText: readText, progress: progress, slices: slices,
            esc: esc, sup: sup, h: h, parseNum: parseNum, sentence: sentence };
 })();

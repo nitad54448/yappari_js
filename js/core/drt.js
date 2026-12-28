@@ -1,4 +1,4 @@
-/*  Step 2 analyses (DOM-free).
+/*  Step 2 analyses (DOM-free; the DRT of many datasets runs in the workers).
  *
  *  DRT, distribution of relaxation times (series RC behaviour):
  *    Z(w) = Rinf + Rpol * integral g(tau) / (1 + j w tau) dln(tau),   integral g dln(tau) = 1
@@ -33,7 +33,7 @@
  *    caller leaves out masked points when the setting says so); gaps split ranges.
  *    Unchecked ranges are reported explicitly; they are not presented as reconstructed data.
  */
-Y.drt = (function () {
+Y.defineCore('drt', function (Y) {
   'use strict';
   var LA = Y.linalg;
   var GAMMA = [-Math.PI / 6, -Math.pow(Math.PI, 3) / 360, -Math.pow(Math.PI, 5) / 15120, -Math.pow(Math.PI, 7) / 604800];
@@ -104,8 +104,10 @@ Y.drt = (function () {
     return { H: H, c: c };
   }
 
-  // min 1/2 g'Hg - c'g with g >= 0, H symmetric positive definite (active set, Bro & De Jong 1997)
-  function fnnls(H, c, n) {
+  // min 1/2 g'Hg - c'g with g >= 0, H symmetric positive definite (active set, Bro & De Jong 1997). x0: optional start, the solution of a
+  // problem close to this one (another λ): its positive unknowns are taken at once, instead of one after the other. The minimum is the same,
+  // but where it is very flat (λ below 1e-3 on data without noise) other unknowns can be the positive ones
+  function fnnls(H, c, n, x0) {
     var x = new Float64Array(n), P = new Uint8Array(n), w = Float64Array.from(c), tol = 1e-10 * Math.max(maxAbs(c), 1e-300), it = 0, j, q;
     function solveP() {
       var idx = [];
@@ -116,11 +118,8 @@ Y.drt = (function () {
       if (sol) for (a = 0; a < m; a++) s[idx[a]] = sol[a];
       return s;
     }
-    while (it++ < 3 * n + 50) {
-      var jm = -1, wm = tol;
-      for (j = 0; j < n; j++) if (!P[j] && w[j] > wm) { wm = w[j]; jm = j; }
-      if (jm < 0) break;
-      P[jm] = 1;
+    // the solution for the unknowns in P, those that would be negative taken out one after the other
+    function settle() {
       var s = solveP(), inner = 0;
       while (inner++ < n) {
         var alpha = Infinity, neg = false;
@@ -133,6 +132,14 @@ Y.drt = (function () {
       for (j = 0; j < n; j++) x[j] = P[j] ? s[j] : 0;
       for (j = 0; j < n; j++) { var hx = 0; for (q = 0; q < n; q++) hx += H[j * n + q] * x[q]; w[j] = c[j] - hx; }
     }
+    if (x0) { for (j = 0; j < n; j++) if (x0[j] > 0) { P[j] = 1; x[j] = x0[j]; } settle(); }
+    while (it++ < 3 * n + 50) {
+      var jm = -1, wm = tol;
+      for (j = 0; j < n; j++) if (!P[j] && w[j] > wm) { wm = w[j]; jm = j; }
+      if (jm < 0) break;
+      P[jm] = 1;
+      settle();
+    }
     return x;
   }
 
@@ -142,7 +149,7 @@ Y.drt = (function () {
     for (var j = sy.off; j < n; j++) H[j * n + j] += l2;
     return H;
   }
-  function tikhonov(NE, sy, lambda) { return fnnls(regularised(NE, sy, lambda), NE.c, sy.n); }
+  function tikhonov(NE, sy, lambda, x0) { return fnnls(regularised(NE, sy, lambda), NE.c, sy.n, x0); }
 
   // Gold: imaginary rows negated so that the system and the data are non-negative (negative data set to 0).
   // Entries that have decayed below 1e-14 of the maximum are frozen at 0 (checked every 200 iterations),
@@ -304,11 +311,18 @@ Y.drt = (function () {
     for (var m = 0; m < P.n; m++) { var d = Math.hypot(u.zr[m] - P.zr[m], u.zi[m] - P.zi[m]) / Math.hypot(P.zr[m], P.zi[m]); e += d * d; }
     return Math.sqrt(e / P.n);
   }
+  // misfit of the Tikhonov solution for each of these λ (increasing), for the search and for the suggestion. From the largest λ, whose distribution
+  // has the fewest details, down to the smallest, each one starting from the solution before it: 3 times faster than each on its own
+  function misfits(P, K, sy, values) {
+    var NE = normal(sy), err = new Float64Array(values.length), x = null;
+    for (var k = values.length - 1; k >= 0; k--) { x = tikhonov(NE, sy, values[k], x); err[k] = misfit(P, unpack(P, K, sy, x)); }
+    return err;
+  }
   // the λ that the search suggests for a dataset (Tikhonov): its values and its rule, without the cross-validation
   var SCAN = 31;
   function suggest(ds, o) {
-    var P = prepare(ds, o.source || 'both'), K = kernels(P), sy = system(P, K, o.source || 'both'), NE = normal(sy), v = scanValues('tikhonov', SCAN);
-    return v[bestIndex({ err: v.map(function (l) { return misfit(P, unpack(P, K, sy, tikhonov(NE, sy, l))); }) }, 'tikhonov')];
+    var P = prepare(ds, o.source || 'both'), K = kernels(P), v = scanValues('tikhonov', SCAN);
+    return v[bestIndex({ err: misfits(P, K, system(P, K, o.source || 'both'), v) }, 'tikhonov')];
   }
 
   // lambda search, done step by step by the caller: step(k) for value k, in increasing k (for Gold, each step
@@ -316,19 +330,19 @@ Y.drt = (function () {
   function scanner(ds, o, values) {
     var P = prepare(ds, o.source || 'both'), K = kernels(P), n = P.n, sF = system(P, K, o.source || 'both'), sI = system(P, K, 'im');
     var res = { values: values, err: new Float64Array(values.length).fill(NaN), cv: new Float64Array(values.length).fill(NaN) };
-    function score(k, xF, xI) {
+    function score(k, err, xI) {
       var uI = unpack(P, K, sI, xI), cv = 0;
       for (var m = 0; m < n; m++) { var dc = (uI.zr[m] - P.zr[m]) / Math.hypot(P.zr[m], P.zi[m]); cv += dc * dc; }
-      res.err[k] = misfit(P, unpack(P, K, sF, xF)); res.cv[k] = Math.sqrt(cv / n);
+      res.err[k] = err; res.cv[k] = Math.sqrt(cv / n);
     }
     if (o.method === 'gold') {
       var stF = goldStart(sF), stI = goldStart(sI);
       return { total: values.length, result: res, step: function (k) {
-        score(k, goldAdvance(stF, values[k]), goldAdvance(stI, values[k]));
+        score(k, misfit(P, unpack(P, K, sF, goldAdvance(stF, values[k]))), goldAdvance(stI, values[k]));
       } };
     }
-    var NF = normal(sF), NI = normal(sI);
-    return { total: values.length, result: res, step: function (k) { score(k, tikhonov(NF, sF, values[k]), tikhonov(NI, sI, values[k])); } };
+    var NI = normal(sI), err = misfits(P, K, sF, values);
+    return { total: values.length, result: res, step: function (k) { score(k, err[k], tikhonov(NI, sI, values[k])); } };
   }
   // suggested value: the strongest regularisation whose misfit stays within 10 % of the best misfit and at most
   // 0.1 percentage point above it (largest lambda, or fewest Gold iterations): where smoothing starts to cost accuracy
@@ -470,5 +484,14 @@ Y.drt = (function () {
              ranges: segs.length, checked: done, unchecked: n - done, skippedRanges: skippedRanges, shortRanges: shortRanges };
   }
 
-  return { compute: compute, scanValues: scanValues, scanner: scanner, bestIndex: bestIndex, suggest: suggest, SCAN: SCAN, zhit: zhit, unwrap: unwrap, GAMMA: GAMMA, GOLD_ITER: GOLD_ITER };
-})();
+  // One DRT as a job of the workers (Y.pool.drtMany): { id, data: { f, zr, zi }, o: as for compute, with auto true to take the λ of suggest }.
+  // Gives { id, ok: true, drt } or { id, ok: false, msg }
+  function run(job) {
+    try {
+      var o = job.o.auto ? Object.assign({}, job.o, { lambda: suggest(job.data, job.o) }) : job.o;
+      return { id: job.id, ok: true, drt: compute(job.data, o) };
+    } catch (e) { return { id: job.id, ok: false, msg: String((e && e.message) || e) }; }
+  }
+
+  Y.drt = { run: run, compute: compute, scanValues: scanValues, scanner: scanner, bestIndex: bestIndex, suggest: suggest, SCAN: SCAN, zhit: zhit, unwrap: unwrap, GAMMA: GAMMA, GOLD_ITER: GOLD_ITER };
+});

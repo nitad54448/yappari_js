@@ -507,6 +507,7 @@ Y.defineCore('fit', function (Y) {
       var onB = P.bounded && (atBoundLo(x[q], P.lo[q], 1e-9) || atBoundHi(x[q], P.hi[q], 1e-9));
       if (onB) atBound[P.free[q]] = 1; else idx.push(q);
     }
+    var out = { chi2w: chi2, chi2red: chi2red, r2: r2, dof: dof, se: se, atBound: atBound };
     if (idx.length && dof > 0 && chi2 < Infinity) {
       var J = getJ(), s2 = P.sigma ? Math.max(1, chi2red) : chi2red, diag = new Float64Array(nf), maxd = 0;
       P.setX(x);
@@ -548,8 +549,31 @@ Y.defineCore('fit', function (Y) {
         if (atBound[j] || (und && und[q])) continue;
         if (vv >= 0 && P.p[j] !== 0) se[j] = P.isLog[q] ? 100 * Math.sqrt(vv) : 100 * Math.sqrt(vv) * P.sc[q] / Math.abs(P.p[j]);
       }
+      // for correlated: the covariance (without its scale) and the fitted parameters it is of; und: those that the data do not determine
+      if (inv) { out.cov = inv; out.cols = cols; }
+      out.und = und;
     }
-    return { chi2w: chi2, chi2red: chi2red, r2: r2, dof: dof, se: se, atBound: atBound };
+    return out;
+  }
+
+  // Which fitted parameters the data hardly tell apart, for a job whose p are the fitted values: [[name, name, r], ...], the pairs whose
+  // correlation coefficient |r| is at least CORRELATED, the strongest first: the error of each is then at least ten times what it would be if the
+  // other one were known, 1 / √(1 − r²). A change of one is then almost made up for by a change of the other,
+  // so each has a large error although the curve is good. Q and n of one constant phase element are correlated in every fit (r from −0.94 to
+  // −0.994, near −0.97 for a whole arc), so two parameters of one element count from OF_ONE. Parameters without an error (at a limit, or not
+  // determined at all) are in no pair.
+  var CORRELATED = 0.995, OF_ONE = 0.999;
+  function correlated(job) {
+    var P = new Problem(job, getProg(job.cdc)), x = P.initialX(), m = 2 * P.n, r = new Float64Array(m), out = [], a, c;
+    if (!x.length || m <= x.length) return out;
+    var st = finalStats(P, x, P.resid(x, r), 0, function () { var J = new Float64Array(m * x.length); P.jac(x, r, J, true); P.setX(x); return J; });
+    if (!st.cov) return out;
+    var n = st.cols.length, name = function (q) { return P.prog.names[P.free[q]]; }, of = function (q) { return P.prog.params[P.free[q]].elem; }, shown = function (q) { return st.se[P.free[q]] >= 0; };
+    for (a = 0; a < n; a++) for (c = a + 1; c < n; c++) {
+      var v = st.cov[a * n + c] / Math.sqrt(st.cov[a * n + a] * st.cov[c * n + c]);
+      if (Math.abs(v) >= (of(st.cols[a]) === of(st.cols[c]) ? OF_ONE : CORRELATED) && shown(st.cols[a]) && shown(st.cols[c])) out.push([name(st.cols[a]), name(st.cols[c]), Math.max(-1, Math.min(1, v))]);
+    }
+    return out.sort(function (p, q) { return Math.abs(q[2]) - Math.abs(p[2]); });
   }
 
   // ---------------------------------------------------------------- curvature for model comparison
@@ -684,7 +708,7 @@ Y.defineCore('fit', function (Y) {
     }
   }
 
-  Y.fit = { run: run, naturalJtJ: naturalJtJ, status: status, r2Of: r2Of, LIMIT_NOTE: LIMIT_NOTE, stalled: stalled, STALL_MSG: STALL_MSG, NO_EFFECT: NO_EFFECT, getProg: getProg, weights: weights, Problem: Problem, normalEq: normalEq,
+  Y.fit = { run: run, correlated: correlated, naturalJtJ: naturalJtJ, status: status, r2Of: r2Of, LIMIT_NOTE: LIMIT_NOTE, stalled: stalled, STALL_MSG: STALL_MSG, NO_EFFECT: NO_EFFECT, getProg: getProg, weights: weights, Problem: Problem, normalEq: normalEq,
             methods: { TRDL: 'Trust-region dogleg (bounded)', LMB: 'Levenberg–Marquardt (bounded)',
                        LM: 'Levenberg–Marquardt (unbounded)', NM: 'Nelder–Mead (bounded)' },
             weightModes: { mod: '|Z|  (w = 1/|Z|)', mod2: '|Z|²  (w = 1/|Z|²)', unit: 'equal  (w = 1)' } };

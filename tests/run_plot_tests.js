@@ -45,7 +45,7 @@ function choose(value) {
 // the Options menu of the plot toolbar: Y.ui.menu is a stub that keeps the items it was given
 let menuItems = null;
 const said = [];                                           // the messages of the status bar
-Y.ui = { menu: (anchor, items) => { menuItems = items; }, toast: msg => { said.push(msg); }, log() {} };
+Y.ui = { guard: f => f, fault() {}, menu: (anchor, items) => { menuItems = items; }, toast: msg => { said.push(msg); }, log() {} };
 Y.cmd = { why: () => '', labelDialog() {}, clearLabels() {} };
 function openOptions() { menuItems = null; elements.get('#plot-opts').events.click(); return menuItems; }
 function option(label) { return openOptions().find(it => it.label === label); }

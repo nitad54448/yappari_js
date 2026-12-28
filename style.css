@@ -5,7 +5,7 @@
    The page always carries data-theme="light" or "dark" (the script resolves "follow the system"), so the dark theme
    is the single block after this one. Reports always use the light values.
    Selected datasets use a muted blue tint; circuit elements are drawn in ink blue. */
-:root, [data-theme="light"] {
+:root, [data-theme="light"], [data-theme="print"] {
   --paper: #edf1f5;
   --panel: #ffffff;
   --ink: #1f2933;
@@ -51,6 +51,8 @@
   --plot-area-opacity: 0.3;
   --plot-band-opacity: 0.15;   /* the ±10 % band of the parameter under the mouse */
   --plot-errorbar-opacity: 1;   /* error bars in the full series colour: at least 3:1 on the plot background */
+  --plot-tick-size: 0px;      /* tick marks inside the frame, half as long for the minor ones; 0: none, the grid lines show the ticks */
+  --plot-frame-width: 1px;
   /* 3D plot: colour map from the lowest to the highest z, as #rrggbb stops (2 or more, numbered from 1 without
      gaps, interpolated between); every colour on it keeps at least 3:1 on the plot background */
   --map-1: #2b3a9e; --map-2: #1565a8; --map-3: #00796b; --map-4: #4f7a1a;
@@ -71,6 +73,16 @@
   --schematic-wire: 1.6px; --schematic-line: 2.2px; --schematic-box: 2px;
   --schematic-font-size: 12px; --schematic-symbol-size: 11px; --schematic-value-size: 11px;
   color-scheme: light;
+}
+/* Save PNG in light mode: the light theme with what a figure of an article needs, drawn apart from the page. White background, black axes with
+   tick marks, no grid, a font that every reader has. The width is that of the drawing, in which the sizes below count; the image has --print-scale
+   times as many pixels. At one column of a journal (8.5 cm) the text of the ticks is 7 pt high, and at --print-dpi the image is 10 cm wide. */
+[data-theme="print"] {
+  --plot-bg: #ffffff; --plot-grid: transparent; --plot-minor: transparent; --plot-axis: #000000; --ink: #000000; --ink-2: #000000;
+  --font-ui: Arial, Helvetica, "Liberation Sans", sans-serif;
+  --plot-font-size: 14px; --plot-title-size: 16px; --plot-marker-size: 4.4px; --plot-line-width: 1.8px;
+  --plot-tick-size: 6px; --plot-frame-width: 1.2px;
+  --print-width: 480px; --print-min-height: 175px; --print-scale: 5; --print-dpi: 600;
 }
 [data-theme="dark"] {
   --paper: #14181c; --panel: #1b2025; --ink: #e3e7ea; --ink-2: #a7b2bc; --ink-3: #96a5b4;
@@ -288,6 +300,9 @@ table.grid th { text-align: left; font-weight: 600; color: var(--ink-2); padding
 table.grid td { padding: 3px 8px; border-bottom: 1px solid var(--rule-2); vertical-align: middle; }
 table.grid input:not([type=checkbox]) { width: 100%; min-width: 80px; max-width: 150px; text-align: right; }
 table.grid small { color: var(--ink-3); }
+table.copies input[type=radio] { width: auto; min-width: 0; }
+table.copies td { overflow-wrap: anywhere; }
+table.copies label { white-space: nowrap; }
 .buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 .log { list-style: none; margin: 0; padding: 12px 22px 30px; font-size: 12.5px; }
 .log li { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--rule-2); }
@@ -342,6 +357,7 @@ table.grid small { color: var(--ink-3); }
 .param-stats dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .param-stats .why { color: var(--ink-3); }
 .param-stats .poor { color: var(--warn); }
+.param-stats .pairs { white-space: normal; }
 .hint { color: var(--ink-3); font-size: 12px; margin: 6px 0; }
 .hint.err { color: var(--err); }
 .side-data { display: flex; flex-direction: column; flex: 1 1 0; min-height: 120px; }

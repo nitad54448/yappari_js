@@ -6,7 +6,7 @@
  *        step of a zoom or pan (it turns autoscaling off), onInteract() when the user zooms, pans or clicks, except on a
  *        legend entry, onHide(group, off) after a legend click hides or shows a group (group null: all shown again, by
  *        double-click, 0 or Home, just before the autoscale), onRescale() after a resize that autoscales, theme ('light':
- *        the light theme whatever the page shows, for reports). Colours, fonts and sizes come from style.css (Y.theme);
+ *        the light theme whatever the page shows, for reports; 'print': that of images for publication). Colours, fonts and sizes come from style.css (Y.theme);
  *        the size and width of a series are given for 3.2 px markers and 1.5 px lines and scale with --plot-marker-size
  *        and --plot-line-width.
  *  series: { name, group, x, y (arrays, data units), color, mode 'markers'|'lines'|'area'|'band', size, width,
@@ -98,6 +98,7 @@ Y.Plot2D = (function () {
     var d0 = Math.ceil(v0 - 1e-9), d1 = Math.floor(v1 + 1e-9), span = v1 - v0, t = [], labels = [], minor = [], i;
     var stride = Math.max(1, Math.ceil((d1 - d0 + 1) / Math.max(target, 2))), n = tickCount(d0, d1, stride);
     for (i = 0; i < n; i++) { var d = d0 + i * stride; t.push(d); labels.push('10' + sup(d)); }
+    for (i = stride > 1 ? tickCount(d0, d1, 1) - 1 : 0; i > 0; i--) if (i % stride) minor.push(d0 + i);      // the decades without a label
     var m0 = Math.floor(v0), nm = span <= 8 ? tickCount(m0, Math.ceil(v1), 1) : 0;     // decades holding minor ticks
     for (i = 0; i < nm; i++) for (var k = 2; k <= 9; k++) {
       var v = m0 + i + Math.log10(k);
@@ -172,7 +173,7 @@ Y.Plot2D = (function () {
     }
     this.resize();
   }
-  Plot2D.axis = { lin: linTicks, log: logTicks, step: niceStep, exp: linExp, sup: sup };      // the ticks of Plot3D
+  Plot2D.axis = { minus: minus, lin: linTicks, log: logTicks, step: niceStep, exp: linExp, sup: sup };      // the ticks of Plot3D
   Plot2D.watchDpr = watchDpr; Plot2D.unwatchDpr = unwatchDpr;   // Plot3D uses them too
   // Runs fn while these plots are not drawn, then draws each of them once. A view that changes in several steps is not
   // drawn half done, which costs time and would drop the tooltip of a point that is out of place only in between.
@@ -314,6 +315,9 @@ Y.Plot2D = (function () {
   // a series with a parent (the band between the ±10 % curves) is hidden with it
   P.visibleSeries = function () { var h = this.hidden; return this.series.filter(function (s) { return !h.has(s.group) && !(s.parent != null && h.has(s.parent)); }); };
 
+  // a number on an axis is written with a minus sign, not with a hyphen
+  function minus(t) { return t.replace('-', '−'); }
+
   // whether one of these series has a point to draw (a log axis cannot show 0 or less)
   P._drawable = function (list) {
     var self = this;
@@ -445,14 +449,22 @@ Y.Plot2D = (function () {
     // zero line on linear axes
     c.strokeStyle = T.axis;
     if (!this.o.ylog && this.view.y0 < 0 && this.view.y1 > 0) { var zy = Math.round(this.py(0)) + 0.5; c.beginPath(); c.moveTo(b.x0, zy); c.lineTo(b.x1, zy); c.stroke(); }
-    c.strokeRect(b.x0 + 0.5, b.y0 + 0.5, b.x1 - b.x0, b.y1 - b.y0);
+    if (T.tick) {                                          // tick marks, inside the frame
+      var bar = function (x, y, dx, dy) { c.moveTo(x, y); c.lineTo(x + dx, y + dy); };
+      var marks = function (list, len) {
+        list[0].forEach(function (v) { var p = self.px(v); if (p >= b.x0 && p <= b.x1) bar(p + 0.5, b.y1, 0, -len); });
+        list[1].forEach(function (v) { var p = self.py(v); if (p >= b.y0 && p <= b.y1) bar(b.x0, p + 0.5, len, 0); });
+      };
+      c.lineWidth = T.frame; c.beginPath(); marks([xt.ticks, yt.ticks], T.tick); marks([xt.minor, yt.minor], T.tick / 2); c.stroke();
+    }
+    c.lineWidth = T.frame; c.strokeRect(b.x0 + 0.5, b.y0 + 0.5, b.x1 - b.x0, b.y1 - b.y0); c.lineWidth = 1;
     // tick labels
     c.fillStyle = T.ink2; c.textAlign = 'center'; c.textBaseline = 'top';
-    xt.ticks.forEach(function (v, i) { var p = self.px(v); if (p >= b.x0 - 1 && p <= b.x1 + 1) c.fillText(xt.labels[i], p, b.y1 + 5); });
+    xt.ticks.forEach(function (v, i) { var p = self.px(v); if (p >= b.x0 - 1 && p <= b.x1 + 1) c.fillText(minus(xt.labels[i]), p, b.y1 + 5); });
     // a long label (5012.300, after a deep zoom) is drawn narrower rather than over the axis title: the frames of linked plots stay in line
     var yw = Math.max(20, b.x0 - 8 - (this.o.ylabel ? 7 + T.titleSize : 0));
     c.textAlign = 'right'; c.textBaseline = 'middle';
-    yt.ticks.forEach(function (v, i) { var p = self.py(v); if (p >= b.y0 - 1 && p <= b.y1 + 1) c.fillText(yt.labels[i], b.x0 - 6, p, yw); });
+    yt.ticks.forEach(function (v, i) { var p = self.py(v); if (p >= b.y0 - 1 && p <= b.y1 + 1) c.fillText(minus(yt.labels[i]), b.x0 - 6, p, yw); });
     if (xt.exp) {                                          // without an axis title there is no room below the labels: inside the frame
       c.textAlign = 'right';
       if (this.o.xlabel) { c.textBaseline = 'top'; c.fillText('×10' + sup(xt.exp), b.x1, b.y1 + 8 + T.fontSize); }
@@ -1027,6 +1039,21 @@ Y.Plot2D = (function () {
     var pl = new Plot2D(null, Object.assign({ width: w, height: h, scale: 2 }, opts));
     pl.setSeries(series);
     return pl.toDataURL();
+  };
+
+  // The canvas of this plot drawn anew with another theme and size: the series to see, the same view, the labels.
+  // o: { theme, width, height, scale } and other options that differ (xlabel)
+  P.picture = function (o) {
+    var self = this, pl = new Plot2D(null, Object.assign({}, this.o, o));
+    pl.setSeries(this.visibleSeries());
+    pl.notes = (this.notes || []).filter(function (n) { return n.group == null || !self.hidden.has(n.group); });
+    if (this.view) {
+      if (this.view === this._limView) pl._setLimits(Object.assign({}, this._lim));
+      else { pl.view = Object.assign({}, this.view); if (this.o.equal) pl._equalize('center'); }
+      pl.auto = false;
+    }
+    pl.draw();
+    return pl.canvas;
   };
 
   return Plot2D;

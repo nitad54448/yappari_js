@@ -53,7 +53,7 @@ function make(cdc, v, f) { const z = Y.circuit.impedance(Y.circuit.compile(Y.cir
   // ---------------------------------------------------------------- commands and undo, with a page that has only the status bar
   const said = [], saved = [];
   globalThis.document = { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] }; globalThis.requestAnimationFrame = () => 0;
-  Y.ui = { esc: String, sup: String, able() {}, progress() {}, offerUndo() {}, offer() {}, status() {}, log() {}, logEntries: () => [], logRestore() {}, readText: async f => f.text, sentence: t => t, parseNum: Number, toast: (t, k, m, s) => { said.push([t, k, s]); } };
+  Y.ui = { guard: f => f, fault() {}, esc: String, sup: String, able() {}, progress() {}, offerUndo() {}, offer() {}, status() {}, log() {}, logEntries: () => [], logRestore() {}, readText: async f => f.text, sentence: t => t, parseNum: Number, toast: (t, k, m, s) => { said.push([t, k, s]); } };
   Y.plots = { fmtF: f => f + ' Hz', refresh() {}, reframe() {} }; Y.app = { fitMode: () => 'single', side: () => 'params', showSide() {} }; Y.modelEditor = { takeTyped: () => true, typed: () => false };
   Y.pool = { fitMany: (jobs, one) => { const res = jobs.map(j => Y.fit.run(j)); res.forEach((r, i) => { r.id = jobs[i].id; one(r, i); }); return { promise: Promise.resolve(res), stopped: () => false }; } };
   Y.writers.download = (name, text) => saved.push(text);

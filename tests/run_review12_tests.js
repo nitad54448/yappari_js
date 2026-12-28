@@ -187,7 +187,7 @@ test('a name that ends with separators comes back whole, in quotes in the file; 
 const said = [], offers = []; let typedOk = true, applied = 0;
 globalThis.document = { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] };
 globalThis.requestAnimationFrame = () => 0; globalThis.performance = globalThis.performance || { now: () => 0 };
-Y.ui = { esc: String, able() {}, progress() {}, offerUndo() {}, offer: (label, name) => { offers.push([label, name]); }, status() {}, log() {},
+Y.ui = { guard: f => f, fault() {}, esc: String, able() {}, progress() {}, offerUndo() {}, offer: (label, name) => { offers.push([label, name]); }, status() {}, log() {},
          sentence: t => { t = t.charAt(0).toUpperCase() + t.slice(1); return /[.!?…]$/.test(t) ? t : t + '.'; }, parseNum: Number,
          toast: (text, kind) => { said.push([text, kind]); } };
 Y.plots = { fmtF: f => f + ' Hz', refresh() {}, nearestPoint: (ds, f) => arr(ds.f).reduce((b, v, k) => ds.mask[k] || (b >= 0 && Math.abs(Math.log(v / f)) >= Math.abs(Math.log(ds.f[b] / f))) ? b : k, -1) };

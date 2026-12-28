@@ -156,7 +156,7 @@ Y.writers = (function () {
 
   // The project: everything needed to go on in another browser. units names, also for other programs that read the file, those of f and Z (Hz and
   // Ohm, always) and of each parameter; read of a dataset tells how the values of its file became Ohm. more.log: the lines of the Log kept for the project ({ t, kind, msg }, Y.ui.logEntries), without
-  // Restore buttons; more.fitMode: 'single' or 'global'
+  // Restore buttons; more.fitMode: 'single', 'series' or 'global'
   function projectJSON(state, more) {
     more = more || {};
     var m = state.model;
@@ -196,7 +196,7 @@ Y.writers = (function () {
       settings: state.settings,
       elements: Y.elementOverrides || {},
       model: { cdc: m.prog ? m.prog.cdc : '', limits: m.limits, shared: m.shared },
-      fitMode: more.fitMode === 'global' ? 'global' : 'single',
+      fitMode: more.fitMode === 'global' || more.fitMode === 'series' ? more.fitMode : 'single',
       datasets: state.datasets.map(function (ds) {
         // values of parameters that left the circuit: those of the circuit are in p
         var mem = {};
@@ -286,6 +286,19 @@ Y.writers = (function () {
     setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
   }
 
-  return { dataText: dataText, paramsText: paramsText, projectJSON: projectJSON, settingsJSON: settingsJSON, definitionXML: definitionXML, drtText: drtText, download: download,
+  // The bytes of a PNG image with its resolution in dots per inch, so that programs give it the right size: the chunk pHYs (pixels per metre)
+  // after the first one, IHDR, which always takes 25 bytes
+  function pngDensity(png, dpi) {
+    var chunk = new Uint8Array(21), v = new DataView(chunk.buffer), n = Math.round(dpi / 0.0254), crc = -1, k, j, out;
+    v.setUint32(0, 9); [112, 72, 89, 115].forEach(function (c, i) { chunk[4 + i] = c; });      // 'pHYs'
+    v.setUint32(8, n); v.setUint32(12, n); chunk[16] = 1;
+    for (k = 4; k < 17; k++) { crc ^= chunk[k]; for (j = 0; j < 8; j++) crc = crc & 1 ? crc >>> 1 ^ 0xEDB88320 : crc >>> 1; }
+    v.setUint32(17, ~crc >>> 0);
+    out = new Uint8Array(png.length + 21);
+    out.set(png.subarray(0, 33)); out.set(chunk, 33); out.set(png.subarray(33), 54);
+    return out;
+  }
+
+  return { dataText: dataText, paramsText: paramsText, projectJSON: projectJSON, settingsJSON: settingsJSON, definitionXML: definitionXML, drtText: drtText, download: download, pngDensity: pngDensity,
            stamp: stamp, fileStamp: fileStamp, decimalMark: decimalMark };
 })();

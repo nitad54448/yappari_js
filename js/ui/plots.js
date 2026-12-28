@@ -345,7 +345,7 @@ Y.plots = (function () {
       b.addEventListener('click', function () {
         var a = b.getAttribute('data-plot-action');
         if (a === 'auto') autoscale(current);
-        if (a === 'png') exportPNG(current);
+        if (a === 'png') Y.ui.guard(exportPNG)(current);
       });
     });
   }
@@ -570,21 +570,37 @@ Y.plots = (function () {
     return { kind: k === 'ph' ? 'phase' : resid && drawnUnit[k] === 'rel' ? tab + 'Rel' : k, v: v, resid: resid, hidden: P[k].hidden };
   }
 
-  function exportPNG(tab) {
+  // Save PNG. In light mode the plots are drawn anew for publication (theme 'print' of style.css: white background, black axes, large text, many
+  // pixels), with the series to see and the view of the screen; in dark mode the image is what the screen shows. Two plots of a view are put one
+  // above the other; one without anything to show (the residuals without a circuit) is left out.
+  async function exportPNG(tab) {
     var parts = tab === 'd3' ? [P.d3] : plotsOf(tab);
     if (tab === 'drt') {                          // only the plot open in the accordion, or all rendered plots when the peak table is open
       var open = parts.filter(function (p) { return p.canvas.offsetParent !== null && p.W > 0; });
       parts = open.length ? open : parts.filter(function (p) { return p.W > 0; });
     } else parts = parts.filter(function (p) { return p.W > 0; });
-    if (!parts.length) { if (Y.ui && Y.ui.toast) Y.ui.toast('Open a plot view first to save it as PNG.', 'warn'); return; }
-    var cvs = parts.map(function (p) { return p.canvas; }), w = Math.max.apply(null, cvs.map(function (c) { return c.width; }));
+    if (!parts.length) { Y.ui.toast('Open a plot view first to save it as PNG.', 'warn'); return; }
+    var print = document.documentElement.getAttribute('data-theme') !== 'dark' ? Y.theme.get('print').print : null;
+    var full = parts.filter(function (p) { return tab === 'd3' || p.visibleSeries().length; });
+    if (full.length) parts = full;
+    var cvs = parts.map(function (p, i) {
+      if (!print) return p.canvas;
+      // the shape of the plot on the screen, but high enough for the text, for the names of a legend, and for the box of the 3D view
+      var least = print.minHeight * (tab === 'd3' ? 2.4 : p.o.legend ? 1.5 : 1), high = Math.round(Math.max(least, Math.min(1.5 * print.width, print.width * p.H / p.W))), o = { theme: 'print', width: print.width, height: high, scale: print.scale };
+      if (i === parts.length - 1 && p.o && !p.o.xlabel && p.o.xname) o.xlabel = p.o.xname;      // the lowest plot names the x axis
+      return p.picture(o);
+    }), w = Math.max.apply(null, cvs.map(function (c) { return c.width; }));
     var h = cvs.reduce(function (a, c) { return a + c.height; }, 0), out = document.createElement('canvas');
     out.width = w; out.height = h;
     var ctx = out.getContext('2d'), y = 0;
+    ctx.fillStyle = Y.theme.get(print ? 'print' : undefined).bg; ctx.fillRect(0, 0, w, h);
     cvs.forEach(function (c) { ctx.drawImage(c, 0, y); y += c.height; });
-    var a = document.createElement('a');
-    a.href = out.toDataURL('image/png'); a.download = 'yappari_' + tab + '_' + Y.writers.fileStamp() + '.png';
-    document.body.appendChild(a); a.click(); a.remove();
+    var blob = await new Promise(function (resolve) { out.toBlob(resolve, 'image/png'); }), name = 'yappari_' + tab + '_' + Y.writers.fileStamp() + '.png', size = w + ' × ' + h + ' pixels';
+    if (!blob) { Y.ui.toast('The image was not saved: the browser could not make a picture of ' + size + '.', 'err'); return; }
+    if (print) blob = Y.writers.pngDensity(new Uint8Array(await blob.arrayBuffer()), print.dpi);
+    Y.writers.download(name, blob, 'image/png');
+    Y.ui.toast(print ? 'Saved the plot for publication: white background, ' + size + ', ' + (w / print.dpi * 2.54).toFixed(0) + ' cm wide at ' + print.dpi + ' dpi.' :
+      'Saved the plot as it is on the screen, ' + size + '. For publication (white background, large text, more pixels), switch to light mode and save it again.', 'ok');
   }
 
   // static images of one dataset for the report, always in the light theme of style.css; without contributions,

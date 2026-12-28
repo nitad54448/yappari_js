@@ -1088,6 +1088,13 @@ test('Save data that a spreadsheet has saved again', () => {
 test('masks of a spreadsheet in another language', () => {
   for (const v of ['TRUE', 'VRAI', 'WAHR', 'VERO', 'VERDADERO', '"true"', '1']) assert.deepEqual(all(R.autoRead('freq/Hz;Zr/Ohm;Zi/Ohm;left_out\n1000;1;-1;FALSE\n100;2;-2;' + v + '\n10;3;-3;FAUX\n', 'x.csv', [])[0].mask || []), [0, 1, 0], v);
 });
+test('three columns that no heading names: −Zi is told, not guessed', () => {
+  const t = s => [1e5, 1e4, 1e3, 100, 10].map((f, k) => f + ' ' + (10 + k) + ' ' + s * (1 + k)).join('\n') + '\n', W1 = /^Zi is above 0 at 5 of 5 points, and no heading says whether the third column holds Zi or −Zi\./;
+  [R.auto, R.autoRead].forEach(read => {
+    const d = read(t(1), 'x.txt', []); assert.equal(d[0].zi[0], 1); assert.equal(d.warnings.filter(w => W1.test(w)).length, 1, d.warnings.join());
+    assert(!read(t(-1), 'x.txt', []).warnings.some(w => /above 0/.test(w)));
+  });
+});
 test('a definition whose unit of the phase does not fit', () => {
   const def = unit => Object.assign({}, R.modernDefaults, { representation: 'polar', phase_unit: unit, separator: 'comma', mode: 'single' }), W1 = /^The phase was read in degrees, as the definition says, but never exceeds 1\.20, so it may be in radians\./, W2 = /^The phase was read in radians, as the definition says, but reaches 80\.0, so it may be in degrees\./;
   const read = (unit, a, b) => R.custom('1000,10,' + a + '\n100,20,' + b + '\n10,30,' + a + '\n', 'x.csv', R.normalizeModern(def(unit))).warnings.join();
@@ -1179,7 +1186,7 @@ globalThis.requestAnimationFrame = () => 0;
 const store8 = new Map(); globalThis.localStorage = { getItem: k => store8.get(k) || null, setItem: (k, v) => store8.set(k, v) };
 let items = [];
 Y.ui = {
-  esc: String, parseNum: Number, able() {}, progress() {}, offerUndo() {}, confirm: async () => true, readText: async f => { if (f.error) throw Error(f.error); return f.text; },
+  guard: f => f, fault() {}, esc: String, parseNum: Number, able() {}, progress() {}, offerUndo() {}, confirm: async () => true, readText: async f => { if (f.error) throw Error(f.error); return f.text; },
   sentence: t => { t = t.charAt(0).toUpperCase() + t.slice(1); return /[.!?…]$/.test(t) ? t : t + '.'; },
   status: text => { shown = text; }, log: (text, kind) => { told8.add(text); lines.push({ text, kind }); },
   toast: (text, kind, merge, snap) => { shown = text; told8.add(text); lines.push({ text, kind, snap: snap !== undefined ? snap : Y.history.takePending() }); },
@@ -1192,7 +1199,7 @@ Y.ui = {
   logEntries: () => kept.map(e => ({ ...e })), logLoad: list => { kept = list.map(e => ({ ...e })); }, logRestore: list => { kept = list.map(e => ({ ...e })); }
 };
 Y.plots = { reframe() { framed++; }, fmtF: f => f + ' Hz', viewFor: () => null, plotted: () => S.selected(), nearestPoint: (ds, f) => all(ds.f).indexOf(f), refresh() {} };
-Y.app = { fitMode: () => mode, tab: () => 'nyq', showTab() {} }; Y.modelSearch = { why: () => '' };
+Y.app = { fitMode: () => mode, tab: () => 'nyq', showTab() {} }; Y.modelSearch = { why: () => '' }; Y.recovery = { why: () => '' };
 W.download = (name, text) => { saved8 = { name, text }; };
 ['history', 'ui/commands'].forEach(load); Y.cmd.init();
 const C = Y.cmd, file = (name, text) => ({ name, text }), begin = () => { lines.length = asks.length = 0; shown = ''; saved8 = null; framed = 0; };

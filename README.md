@@ -5,7 +5,7 @@
 One equivalent circuit is fitted to one or to thousands of impedance spectra ([how many](#sizes-and-limits)); the distribution of relaxation
 times (DRT), the Z-HIT check and a Kramers–Kronig test (Lin-KK) complete the analysis.
 
-Open the [program](https://nitad54448.github.io/yappari_js/index.html) in Chrome, Edge or Firefox;  no installation, and nothing is uploaded, all computations run in your browser. Settings, the last circuit with its limits, the element start values and the layout (tabs, side panel width) are remembered by the browser (localStorage).
+Open the [program](https://nitad54448.github.io/yappari_js/index.html) in Chrome, Edge or Firefox;  no installation, and nothing is uploaded, all computations run in your browser. Settings, the last circuit with its limits, the element start values and the layout (tabs, side panel width) are remembered by the browser (localStorage), and it keeps a [recovery copy](#recovery-copies) of unsaved work on your computer.
 
 **Contents**
 
@@ -49,12 +49,13 @@ Open the [program](https://nitad54448.github.io/yappari_js/index.html) in Chrome
 2. **Build the circuit** in the **Model** tab: click elements of the palette, pick a template, or type a circuit
    code such as `R(RQ)(RQ)` and press *Apply*.
 3. **Select a dataset** in the side panel (**Datasets** tab).
-4. **Set start values** in the **Parameters** tab: type a value or turn the mouse wheel over it. Tick the
+4. **Set start values** in the **Parameters** tab: type a value or turn the mouse wheel over its field. Tick the
    parameters to fit.
 5. **Fit**: *Fit* in the top bar (or F9 from anywhere).
 6. **Many spectra**: once one dataset fits well, *Parameters → Copy these values to: All datasets*, select all
    datasets (Ctrl+A in the list) and press *Fit*: they are fitted in parallel, each from its own start
-   values. Switch the mode to **Global** to fit them together with shared parameters.
+   values. For spectra that change from one to the next (temperature, time, bias), the mode **Series** starts each fit from the
+   result of its neighbour. Switch the mode to **Global** to fit them together with shared parameters.
 7. **Save**: *Save project* (Ctrl+S), *Save data of selected…*, *Save parameters of selected* (File menu), or *Report of selected datasets* (Analysis menu).
 
 ---
@@ -98,7 +99,7 @@ the plots must be plain values (#hex, rgb(), rgba()).
 
 | Menu | Items |
 |---|---|
-| **File** | Read: Auto (detect the format). 3 columns · Table with column headers · ZView. BioLogic MPT · Gamry DTA · VersaStudio .par · Custom format, xml. Open project · Save project. Save data of selected · Save parameters of selected. Load the demo (24 SOFC spectra and their circuit). |
+| **File** | Read: Auto (detect the format). 3 columns · Table with column headers · ZView. BioLogic MPT · Gamry DTA · VersaStudio .par · Custom format, xml. Open project · Save project · Recovery copies. Save data of selected · Save parameters of selected. Load the demo (24 SOFC spectra and their circuit). |
 | **Data** | Undo the last command · Redo. Mask points in the current view · Unmask selected datasets · Delete points in the current view · Delete selected datasets. Correct unit of Z · Negate Zi. Add random noise · Spline to a log frequency grid · Smooth (Savitzky–Golay) · Average selected datasets. Simulate spectrum. |
 | **Analysis** | Report of selected datasets. Show / Save the DRT of selected datasets · DRT λ search. Z-HIT of selected datasets · Kramers–Kronig test of selected datasets. Label a frequency on the Nyquist plot · Clear Nyquist labels. Search models. |
 
@@ -112,8 +113,8 @@ same rules. The command line and the keyboard shortcuts still run the commands, 
 | Tab | Content |
 |---|---|
 | **Datasets** | All datasets, newest on top. Colour square = plot colour; after the name ×k for a correction factor (point at the name to see how its values became Ω); mark on the right = fit status (green circle converged; amber triangle: a result not to be used as it is, with a misfit above 5 %, a parameter at a limit, or an end at the iteration limit, stalled, without effect on the curve or with a singular system; red square failed). Selected datasets are tinted blue. With two datasets or more, ← → above the list show one after the other. |
-| **Parameters** | Values of the dataset shown (the first selected one, or the one browsed to with ← →): name, value, unit, standard error (%), fit tick box (a dash when the selected datasets disagree; the tooltip gives the count, a click fits the parameter in all; in Global mode a padlock before it shows shared or local). Below: misfit, χ²w, χ²red, R², weights, the end of the fit, and a note when n of a CPE is above 1. At the bottom, with two datasets or more: *Copy these values to All datasets / Selected datasets*. The arrows ← → right of the dataset name (cut with … when it is long; the whole name shows on hover) show the previous or next dataset: with several datasets selected they cycle through those, and the selection is kept; with one selected they select the previous or next dataset of the list. |
-| **Fit options** | What will be fitted (number of selected datasets, circuit), mode **Individual** or **Global**, method, weights, max iterations and min χ² step (relative tolerance). In Global mode a line says which method is used, when it is not the one chosen. The **Fit** button is in the top bar, immediately left of Settings. All four fit settings have the same names in Settings and stay synchronized with them. *Stop* is in the status bar, beside the progress, while a fit runs. |
+| **Parameters** | Values of the dataset shown (the first selected one, or the one browsed to with ← →): name, value, unit, standard error (%), fit tick box (a dash when the selected datasets disagree; the tooltip gives the count, a click fits the parameter in all; in Global mode a padlock before it shows shared or local). Below: misfit, χ²w, χ²red, R², weights, the end of the fit, a note when n of a CPE is above 1, and the parameters that are strongly correlated. At the bottom, with two datasets or more: *Copy these values to All datasets / Selected datasets*. The arrows ← → right of the dataset name (cut with … when it is long; the whole name shows on hover) show the previous or next dataset: with several datasets selected they cycle through those, and the selection is kept; with one selected they select the previous or next dataset of the list. |
+| **Fit options** | What will be fitted (number of selected datasets, circuit), mode **Individual**, **Series** or **Global**, method, weights, max iterations and min χ² step (relative tolerance). In Global mode a line says which method is used, when it is not the one chosen. The **Fit** button is in the top bar, immediately left of Settings. All four fit settings have the same names in Settings and stay synchronized with them. *Stop* is in the status bar, beside the progress, while a fit runs. |
 
 Drag the **left edge of the side panel** to resize it (arrow keys when it has the focus; double-click resets).
 The **?** at the bottom left lists the commands of the command line. The progress bar appears in the status bar
@@ -160,7 +161,8 @@ spaces separate the columns and the commas are decimal commas.
 
 * **3 columns**: f, Zr, Zi, taken by their position, one dataset per file. The separator is detected or set in *Settings → Data files*. From the
   headings above the numbers come only the units (Hz and Ω when they or a line of units give none), and the sign when the third one is −Zi (`-Zi`,
-  `-Z''`, `-Im(Z)`). A message quotes headings that name something else than f, Zr and Zi. Files of *Save data*, *Save DRT*, ZView and LabOne say
+  `-Z''`, `-Im(Z)`). When no heading names the third column and most of its values are above 0, a message says that it probably holds −Zi
+  (then use *Data → Negate Zi*). A message quotes headings that name something else than f, Zr and Zi. Files of *Save data*, *Save DRT*, ZView and LabOne say
   themselves what their columns hold: they are read as *Auto* reads them, with all their datasets.
 * **Table with column headers**: any text table whose header names a frequency, a real and an imaginary column
   (`frequency, realz, imagz`, `freq/Hz, Re(Z)/Ohm, -Im(Z)/Ohm`, `Freq, Zreal, Zimag`, `Z' (kOhm cm2)`, `-Z''` …): EC-Lab,
@@ -531,6 +533,15 @@ and error bars are drawn on the plots, except |Z|, θ.
   with the scatter of repeated fits. Large errors (tens of %) or strongly correlated parameters usually mean the
   data do not determine that parameter: fix it or simplify the circuit.
 
+* Correlation of two parameters, from the same matrix:
+
+  $$r_{ij} = \frac{C_{ij}}{\sqrt{C_{ii}\,C_{jj}}}, \qquad C = (J^\mathsf{T}J)^{-1}$$
+
+  The Parameters panel (*Correlated*) and the report name the pairs with |r| above 0.995, or above 0.999 for two parameters of the same
+  element (Q and n of a CPE always go together). A change of one is then almost made up for by a change of the other: the curve can be
+  good while both values are uncertain. Hold one of them fixed at a known value, take a simpler circuit, or measure a wider range of
+  frequencies. The pairs are given for individual and series fits, up to 20 000 points in a dataset.
+
 ### Methods
 
 | Method | Description |
@@ -552,6 +563,12 @@ them is brought back to the nearest limit. The limits are common to all datasets
   Workers (the status bar shows how many). *Stop*, in the status bar beside the progress, ends a running batch at once: the datasets already fitted keep
   their results, the fits still running are abandoned (their workers are replaced) and those datasets keep their
   values. A running global fit is stopped at once and its result discarded (parameters unchanged).
+* **Series** mode (or `seriesfit`): for spectra that change little from one to the next. The dataset shown in Parameters is fitted first, from its own
+  start values; the fits then go up and down the list from it, each one starting from the result of its neighbour. So good start values are
+  needed for one dataset only, and the order of the list is the order of the series (drag the datasets, or Alt+↑/↓, to change it). When a fit does not come to a good
+  end, or ends worse than the values the dataset had, it is done again from those values and the better result is kept; a bad result is not handed on. Parameters that are
+  not ticked keep their value in each dataset. With the 24 demo spectra and one common set of start values, individual fits ended in a wrong minimum for 3 to 14
+  of them, the series for none. *Stop* keeps the datasets already fitted.
 * A worker that stops by itself (in practice out of memory) is replaced by a fresh one, and the fit it was running
   is tried once more there; a fit that stops a worker twice is reported as failed. Fits run in this window only
   when the browser cannot start workers at all, or when they stop before they have started.
@@ -560,7 +577,8 @@ them is brought back to the nearest limit. The limits are common to all datasets
 * Fit flags (the tick boxes) are per dataset and are copied with the values by *Copy these values to …*.
   See [Parameters panel with several datasets](#parameters-panel-with-several-datasets).
 * Start values: type them, or turn the mouse wheel over a value (Shift: larger steps, Alt: smaller), or use the
-  arrow keys. The model curve follows immediately.
+  arrow keys. The model curve follows immediately. One notch of the wheel is one step; on a trackpad a step takes the travel of a notch. When the
+  list of parameters is longer than the panel, the wheel changes a value only over its field, and scrolls the list elsewhere.
 * *Simulate spectrum* (Data menu) creates a dataset from the circuit and the values of the dataset shown, over the
   frequency range set in *Settings → Simulation*.
 
@@ -769,8 +787,14 @@ without removing them; adding a label turns it on again.
 Drag to zoom on a rectangle (a thin box zooms one axis only; on the Nyquist plot with *Same scale on both Nyquist
 axes* on, both axes by the same factor), Shift-drag or right-drag to pan, wheel to zoom, double-click to autoscale and
 show all hidden entries. A legend click hides or shows a series; on the Zr, Zi and |Z|, θ views it does so on
-both plots of the view. Hovering a point shows its frequency, values and the model values. *Save PNG* exports the current
-plot (with its residual plot).
+both plots of the view. Hovering a point shows its frequency, values and the model values.
+
+### Save PNG
+
+*Save PNG* saves the current plot, with its residual plot, also in the 3D view and the DRT tab. In **light mode** the picture is made for a publication: white background,
+black axes with tick marks, Arial, no grid, 2400 pixels wide, marked as 600 dpi (10 cm wide in a document). It has the axis limits, the series and the legend of the plot on screen,
+and about its proportions; a mouse over the plot leaves nothing in it. In **dark mode** the picture has the colours of the screen, for slides with a dark background. The button
+next to Settings switches between light and dark.
 
 ### Masked points
 
@@ -789,7 +813,7 @@ all its datasets; the message says for how many. *Add random noise* and *Negate 
 
 Masks apply to fits only: a masked point is left out of every fit, and everything else uses it. *Settings → Analysis →
 Analyses leave out masked points* changes that for the DRT, the Kramers–Kronig test, Z-HIT, spline, smooth and average
-(a masked outlier then no longer enters them; in an average, a point masked in every dataset keeps the mean of all).
+(a masked outlier then no longer enters them; in an average, a point masked in every dataset keeps the mean of all, and stays masked).
 
 * **Plots**: masked points stay on the plots, hollow. They do not count for autoscale, and the 3D view
   does not draw them (both are display only).
@@ -892,7 +916,7 @@ some, usually with 2 to 3 % of $R_\text{pol}$ each and rarely above 5 %. A small
 
 ### Save DRT
 
-Computes every selected dataset with the current settings and saves a text file (*Stop* in the status bar ends a long run; no file is written then): a summary line per dataset
+Computes every selected dataset with the current settings, in parallel Web Workers, and saves a text file (*Stop* in the status bar ends a long run; no file is written then): a summary line per dataset
 (name, λ or iterations, $R_\infty$, $R_\text{pol}$, misfit, and f, R, C of each peak), then each distribution, rebuilt spectrum
 and peak list, with the units in the headings.
 `g(tau)` has no unit: its area over ln τ is 1, and $R_\text{pol}$ is its scale. Read with *Auto*, the file gives the measured spectra it
@@ -1047,7 +1071,7 @@ All act on the selected datasets (Data menu, or the command line).
 | **Add random noise** | Uniform noise in ±x % of \|Z\| added to Zr and Zi, Zr only or Zi only; or ±x % of each frequency added to f (tests; x below 100 %, so that the frequencies stay positive). |
 | **Spline to a log frequency grid** | New datasets (a selected dataset with fewer than 3 frequencies is left out, and named): natural cubic spline of Zr and Zi versus log f, on n log-spaced frequencies. Masked points are used. Points closer than 2 % of the median log-frequency spacing are averaged first. |
 | **Smooth (Savitzky–Golay)** | New datasets (a selected dataset with fewer than 3 points is left out, and named): least-squares polynomial of degree d on 2s + 1 neighbours (frequencies taken as log-spaced); windows are shifted at the ends instead of shrunk. Masked points are used. |
-| **Average selected datasets** | New dataset: point-by-point mean, masked points included; all datasets must have the same frequencies. |
+| **Average selected datasets** | New dataset: point-by-point mean, masked points included; all datasets must have the same frequencies. A point masked in every dataset is masked in the average. With at least two values at a point, the average also has the standard deviations of the mean, s/√n of Zr and of Zi, from the scatter of the datasets: they are its error bars, are saved with the data, and serve as weights with *Settings → Use measured standard deviations as weights*. From two or three datasets they are rough estimates. |
 | **Simulate spectrum** | New dataset from the circuit and the values of the dataset shown, which it keeps as its own parameters; frequencies from *Settings → Simulation* (the start and end must differ). |
 | **Mask / Unmask / Delete points** | See [Masked points](#masked-points). |
 | **Delete selected datasets** | At once, without a question: *Undo* appears next to the status message for 10 s (later: Data → Undo, or *Restore before* in the Log). Only when no restore point can be kept (datasets of more than 256 MB) does the program ask first. |
@@ -1094,7 +1118,7 @@ What changes with Z:
 | **Save data of selected…** | Measured and/or model Zr, Zi (and σ when present), one block per dataset, chosen separator, the unit in every heading ([layout](#layout-of-the-save-data-file)); masked points included, marked in a `masked` column. **Contributions** (off by default) adds `partK_Zr/Ohm`, `partK_Zi/Ohm` (at the row's frequency) for each part in series of the circuit (named on a `#contributions` line); values below 10⁻⁹ of the part's largest \|Z\| are written as 0. These columns are ignored when reading. Read back with *Auto*, the `Yappari_JS.xml` preset or *Table with column headers*, with names, units, σ, the correction factor and masks; a file with the model values only reads back as data. |
 | **Report of selected datasets** | HTML: misfit and statistics, with a note when the curve is far from the points, the fit did not converge or an n is above 1; how the values of the file became Ω, the formulas to convert the data, the parameters and the errors to Ω·cm² or Ω·cm, parameters with their units, and six plots per dataset (Nyquist, Zr, Zi with residuals, \|Z\|, phase). Up to 30 datasets it opens in a new tab; otherwise it is downloaded (about 1000 datasets in one file at most). |
 | **Save project** (Ctrl+S) | One JSON file with everything needed to go on, see [What a project holds](#what-a-project-holds). |
-| **Save PNG** | The current plot. |
+| **Save PNG** | The current plot; in light mode as a picture for a publication, white and 600 dpi: see [Save PNG](#save-png). |
 | **Save DRT** | *Save DRT* in the DRT tab, or *Analysis → Save the DRT of selected datasets…*: see [Save DRT](#save-drt). |
 | **Settings file** | *Settings → Save settings… / Load settings… / Reset settings*: the fit, data and plot settings, and the start values and limits of new elements. Its `units` name the unit of f (Hz) and of each start value and limit. A setting that the program does not know, or whose value is not valid, is not used, and a message names it. A file saved by version 1.84 or earlier is refused: enter its values in Settings and save them again. *Reset settings* keeps the light or dark colours, and the start values and limits of new elements (these have a button of their own). |
 
@@ -1125,7 +1149,7 @@ One `.json` file with the numbers themselves, not links to the data files:
   values with their fit ticks (also those of elements removed from the circuit) and the fit statistics; colour and marker;
 * **the circuit**, with the limits and the shared flags;
 * **the settings** (also *Show contributions*, *Show values*, *Plot labels*, *Frequency labels* and the DRT choices), the start values and
-  limits of new elements, and the mode (Individual or Global);
+  limits of new elements, and the mode (Individual, Series or Global);
 * **the selection**, the dataset shown in Parameters, and the newest 5000 lines of the Log (without the *Restore before* buttons).
 
 Not in the project: zooms, DRT results (computed again) and restore points. The file names its units:
@@ -1191,7 +1215,16 @@ Measured in Chromium on a desktop computer (Intel Core i7-12700, 12 workers).
 | Report | up to 30 datasets in a new tab, more in a file; about 1000 in one file, and a message says when it would be larger than 512 MB |
 | Fit iterations | 65 535 |
 
-Closing the page with datasets loaded asks for confirmation; data are not kept between sessions unless saved.
+### Recovery copies
+
+Save the project to keep your work. For a browser or a computer that stops before that, the program keeps a copy of the project in the storage of the browser, on your computer: a few
+seconds after a change, and when the page is hidden or closed. After a session that ended with unsaved changes the next start says so, and *File → Recovery copies…* lists the copies,
+with their time, circuit and number of datasets. *Restore* opens one like a project (Undo brings back what was there); save it then, to keep it. The copies of the last 5 sessions are
+kept, for 30 days at most. *Delete all copies…* removes them, and without the tick at *Keep recovery copies in this browser* none are made: choose this on a computer that others
+use too. There is no copy of a project with more than 400 000 points, nor in a private window once it is closed; the copies do not replace a saved project, since deleting the data of the
+browser deletes them too.
+
+Closing the page asks for confirmation only when datasets, results or the circuit changed since the project was last saved or opened.
 
 ---
 
@@ -1208,7 +1241,7 @@ apart) share one restore point and one line of the Log.
 
 An action that replaces the settings or the start values of new elements (opening a project, loading or resetting
 settings, changing or resetting start values) has a restore point too: undoing it, or *Restore before* on its line or
-an earlier one, also brings back the settings or start values it replaced. For a project, the mode (Individual or Global) and the Log that
+an earlier one, also brings back the settings or start values it replaced. For a project, the mode (Individual, Series or Global) and the Log that
 is saved with the next project come back as well. A single setting changed by hand has none.
 
 Restore points are incremental: the data of a dataset (f, Zr, Zi, masks, σ) are copied only when they differ from
@@ -1229,7 +1262,7 @@ more, and Undo then says that the last change cannot be undone), and are lost wh
 | | Min χ² step | 10⁻¹² | The fit stops when χ² changes by less than this fraction from one iteration to the next (also in the Fit options tab). |
 | Data files | Column separator | Detect automatically | 3-column files and saved data. |
 | | Decimal mark of saved text files | Local | Local, point or comma; parameters, data and DRT files. |
-| | Use measured standard deviations as weights | off | w = 1/σ² when the file has σ. |
+| | Use measured standard deviations as weights | off | w = 1/σ² when the dataset has σ: from its file, or an average of repeated measurements. |
 | Analysis | Analyses leave out masked points | off | DRT, Kramers–Kronig test, Z-HIT, spline, smooth and average ignore masked points; off: masks apply to circuit fits only. |
 | Simulation | Start, end frequency, points | 10⁻³ Hz, 10⁶ Hz, 128 | Log-spaced grid for *Simulate spectrum*; positive frequencies, 2 to 100 000 points. |
 | Plots | Datasets drawn at most | 60 | Larger selections are thinned out for drawing. |
@@ -1265,8 +1298,9 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 | `negate_zi` | Change the sign of Zi |
 | `spline>>n` | New datasets on n log-spaced frequencies (128 when n is left out) |
 | `smooth>>s&d` | Savitzky–Golay, s points on each side, degree d (5 and 2 when left out) |
-| `average` | Mean of the selected datasets |
+| `average` | Mean of the selected datasets, with its standard deviations |
 | `fit`, `globalfit` | Fit the selected datasets one by one, or together |
+| `seriesfit` | Fit the selected datasets as a series: each one starts from the result of its neighbour in the list, beginning at the dataset shown in Parameters |
 | `clone_all`, `clone_active` | Copy the parameters of the dataset shown in the Parameters panel to all, or to the selected datasets |
 | `mask`, `unmask` | Mask the points of the selected datasets inside the current plot view, also of datasets hidden in the legend, or show them all again |
 | `mask>>f1&f2` | Mask the points from frequency f1 to f2 (Hz; 1k, 2.5M, 10m allowed), whatever the plot shows |
@@ -1287,11 +1321,11 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 
 | Where | Action |
 |---|---|
-| Anywhere | F9 fit selected (Individual or Global, as set in the Fit options tab); Ctrl+S save project; both first take the value that is still being typed in a field, and F9 the circuit code typed; F9 does not fit when a number typed was refused; Ctrl+Z undo, Ctrl+Y or Ctrl+Shift+Z redo (in a text being typed, Ctrl+Z takes back the typing, and once a value is entered it undoes the change); a key held down acts once, except Undo and Redo; drop files to read them |
+| Anywhere | F9 fit selected (Individual, Series or Global, as set in the Fit options tab); Ctrl+S save project; both first take the value that is still being typed in a field, and F9 the circuit code typed; F9 does not fit when a number typed was refused; Ctrl+Z undo, Ctrl+Y or Ctrl+Shift+Z redo (in a text being typed, Ctrl+Z takes back the typing, and once a value is entered it undoes the change); a key held down acts once, except Undo and Redo; drop files to read them |
 | Plots | Drag to zoom (a thin box: one axis only, or both by the same factor on an equal-scale Nyquist plot), Shift-drag or right-drag to pan, wheel to zoom, double-click to autoscale and show hidden series; click a legend entry to hide or show it, on both plots of the Zr, Zi and \|Z\|, θ views (or use Options ▸ Show or hide series…, or L with the plot focused, also on the DRT plots). 3D: drag to rotate, wheel to zoom, double-click to reset |
 | Plots, touch screen | Drag with one finger to pan, two fingers to zoom and pan (side by side: the x axis only; one above the other: the y axis only; on an equal-scale Nyquist plot always both), tap a point for its values, tap a legend entry to hide or show it, double tap to autoscale. On a page that scrolls (phones), one finger scrolls it while the plot is autoscaled: zoom first, then pan. 3D: one finger rotates, two zoom, double tap resets |
 | Plot with the focus (Tab) | Arrows pan (Shift: small steps); + and − zoom; x and y zoom in on one axis, X and Y zoom out (both axes on the Nyquist plot while “Same scale on both Nyquist axes” is on); 0 or Home autoscale and show hidden series; L lists the series to show or hide; . and , step through the points and show their values; Enter labels the point (Nyquist, with “Click labels a point”) or chooses it (DRT λ search); Esc leaves the points. 3D: arrows rotate (Shift: small steps), + and − zoom, 0 or Home reset |
-| Parameter value | Mouse wheel or ↑/↓ change the value; Shift for larger steps, Alt or Ctrl for smaller ones; Enter applies a typed value (on an unchanged value, it gives the value shown to the other selected datasets), Esc puts back the value shown before, the wheel and ↑/↓ go on from a value typed but not entered; with the mouse on the row or the focus in it, the plot shows the model at 0.9 and 1.1 times the parameter, with the band between them |
+| Parameter value | Mouse wheel or ↑/↓ change the value (the wheel over the row; in a list that scrolls, over the field of the value); Shift for larger steps, Alt or Ctrl for smaller ones; Enter applies a typed value (on an unchanged value, it gives the value shown to the other selected datasets), Esc puts back the value shown before, the wheel and ↑/↓ go on from a value typed but not entered; with the mouse on the row or the focus in it, the plot shows the model at 0.9 and 1.1 times the parameter, with the band between them |
 | Parameters tab | ← → right of the dataset name: cycle through the selected datasets (selection kept), or select the previous/next dataset when one is selected |
 | Datasets tab | ← → above the list: the previous or next dataset alone (from several selected, → goes to the first of them and ← to the last) |
 | Dataset list | ↑/↓ select, Home/End the first or last, Ctrl+A all, Shift+click or Shift+↑/↓ (Shift+Home/End) range, Ctrl+click one more (keys: Ctrl+↑/↓ or Ctrl+Home/End move the cursor, Space or Ctrl+Space adds or removes its row), Delete, F2 or double-click to rename (Enter keeps the name, Esc cancels), drag or Alt+↑/↓ to reorder |
@@ -1315,10 +1349,10 @@ js/core/units.js      every spelling of a unit, the unit in a heading, and the f
 js/core/elements.js   element library: parameters, start values, limits, Z(ω)
 js/core/circuit.js    circuit code parser and printer, tree editing, compiler, vectorised evaluator
 js/core/linalg.js     Cholesky solve and inverse
-js/core/fit.js        weights, residuals, TRDL, LM (bounded / unbounded), Nelder–Mead, statistics
+js/core/fit.js        weights, residuals, TRDL, LM (bounded / unbounded), Nelder–Mead, statistics, correlated parameters
 js/core/globalfit.js  global fit with shared and local parameters (block Levenberg–Marquardt)
-js/core/dataops.js    noise, Zi sign, correction factor, log spline, Savitzky–Golay, average, view selection
-js/core/drt.js        DRT (Tikhonov NNLS, Gold, λ search, peaks) and Z-HIT
+js/core/dataops.js    noise, Zi sign, correction factor, log spline, Savitzky–Golay, average with its standard deviations, view selection
+js/core/drt.js        DRT (Tikhonov NNLS, Gold, λ search, peaks), in the workers for many datasets, and Z-HIT
 js/core/kk.js         Kramers–Kronig test (Lin-KK): linear least squares on a chain of RC elements
 js/core/modelrank.js  Bayesian ranking (Laplace evidence, priors.txt parser, equivalent-circuit classes)
 js/io/readers.js      3 columns, tables with headers, MFLI, ZView, VersaStudio, Gamry DTA, BioLogic MPT, Save data, XML definitions, format detection; units through Y.units
@@ -1327,6 +1361,7 @@ js/state.js           datasets, the conversion of Z to Ω, selection, circuit, p
 js/history.js         restore points, undo, redo
 js/workers.js         Web Worker pool built from a Blob (works from file://), main-thread fallback
 js/ui/*.js            theme (reads style.css), plots (canvas 2D and 3D), schematic, Model tab, DRT tab, panels, dialogs, menus, report, model search
+js/ui/recovery.js     unsaved changes, and the recovery copies in the storage of the browser (IndexedDB)
 js/app.js             start-up, tabs, side panel, fit bar
 catalog/              topology catalogues (models_1..7_elements.txt), literature priors (priors.txt) and the papers behind them (prior_sources.tsv);
                       bundle.js, a copy of the priors and of the circuits up to 5 elements for a page opened from disk;
@@ -1345,8 +1380,8 @@ tests/                node tests/run_core_tests.js runs core, IO, DRT, Z-HIT and
                       run_xml_tests.js, run_plot_tests.js, run_modelrank_tests.js, run_priors_tests.js, run_model_search_tests.js,
                       run_worker_search_tests.js cover XML presets, plot limits and masking, and model search;
                       run_review9_tests.js, run_review10_tests.js, run_review11_tests.js, run_review12_tests.js,
-                      run_review13_tests.js, run_review14_tests.js hold the tests of faults found in reviews;
-                      pool_rounds.js, xml_shim.js, browser_fixtures.py and browser_panels.py (panels, menus, the search from disk; also runs alone) are
+                      run_review13_tests.js, run_review14_tests.js, run_review15_tests.js hold the tests of faults found in reviews;
+                      pool_rounds.js, xml_shim.js, browser_fixtures.py and browser_panels.py (panels, menus, the search from disk, recovery copies, Save PNG; also runs alone) are
                       parts used by these tests;
                       python tests/browser_test.py [out_dir] drives index.html in headless Chromium (Playwright; the
                       model search from a web server of its own) and saves screenshots
@@ -1369,6 +1404,7 @@ node tests/run_review11_tests.js
 node tests/run_review12_tests.js
 node tests/run_review13_tests.js
 node tests/run_review14_tests.js
+node tests/run_review15_tests.js
 ```
 
 For browser tests, install Python Playwright, Pillow and Chromium once, then run:
@@ -1391,7 +1427,7 @@ No library and no build step: plain JavaScript, canvas plots, one page.
 ## 19. Differences from Yappari 5.1 (LabVIEW)
 
 * Circuits of any depth instead of ten slots; readable parameter names instead of 4ZARR, 2MR1D …
-* Standard errors for all methods; global fit with shared and local parameters; parallel batch fits.
+* Standard errors for all methods, and the strongly correlated parameters; global fit with shared and local parameters; parallel batch fits, and fits in series.
 * DRT with two methods (Tikhonov and Gold) and a λ search; Z-HIT; Kramers–Kronig test (Lin-KK); contributions of the parts in series; measured-error weights.
 * JSON project files. Custom formats use a native XML schema with detection rules; Yappari 5.1 definitions are not read.
 * Restore points for every change of the data, the circuit or the parameters; no dependence on the Windows decimal separator; runs in any recent browser.
@@ -1414,7 +1450,7 @@ Documentation and the LabVIEW version: https://nitad54448.github.io/yappari-5-1/
 
 ## 21. Catalogue model search
 
-In Individual mode, select exactly one dataset and open **Analysis → Search models**. Choose a maximum of 1–7 elements (default **5**) and allowed types (R, C, L, Q and W are checked). Put `models_1_elements.txt` through `models_7_elements.txt` in `catalog/` next to `index.html`; extensionless names also work. Files up to the chosen maximum load automatically. Each nonempty line is a Boukamp circuit; lines beginning with `#` are ignored. The file number must match the circuit's element count. A page opened from disk (`file://`) may not read these files. It uses `catalog/bundle.js` instead, a copy of `priors.txt` and of the circuits with up to 5 elements, so the setup offers at most 5 elements and says why; for 6 and 7, serve the application over HTTP/HTTPS. After changing `priors.txt` or one of the files of up to 5 elements, run `node script/build_bundle.js` to bring the copy up to date.
+In Individual or Series mode, select exactly one dataset and open **Analysis → Search models**. Choose a maximum of 1–7 elements (default **5**) and allowed types (R, C, L, Q and W are checked). Put `models_1_elements.txt` through `models_7_elements.txt` in `catalog/` next to `index.html`; extensionless names also work. Files up to the chosen maximum load automatically. Each nonempty line is a Boukamp circuit; lines beginning with `#` are ignored. The file number must match the circuit's element count. A page opened from disk (`file://`) may not read these files. It uses `catalog/bundle.js` instead, a copy of `priors.txt` and of the circuits with up to 5 elements, so the setup offers at most 5 elements and says why; for 6 and 7, serve the application over HTTP/HTTPS. After changing `priors.txt` or one of the files of up to 5 elements, run `node script/build_bundle.js` to bring the copy up to date.
 
 The search also fits, before the catalogue and in both ranking modes, the circuits listed in `catalog/priors.txt` that the catalogue files do not contain, as long as all their elements are ticked. The shipped catalogue has only R, C, L, Q and W, so circuits with Wo, Ws, G or HN come only from this list. Listed circuits with more elements than the chosen maximum are fitted when **Also fit the circuits listed in catalog/priors.txt that have more elements than the maximum** is ticked (off by default). The counts under *How the ranking works* tell how many circuits were added.
 
