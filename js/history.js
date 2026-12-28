@@ -146,9 +146,10 @@ Y.history = (function () {
     var pt = points.filter(function (p) { return p.id === id; })[0];
     if (!pt) { Y.ui.toast('That restore point is no longer kept in memory.', 'warn'); return; }
     if (S.busy) { Y.ui.toast(Y.state.busyText(), 'warn'); return; }
-    var st = thoseOf(pt, 'settings'), el = thoseOf(pt, 'elements'), mode = thoseOf(pt, 'mode');
+    // all of them before take(), which can drop the oldest restore points: also pt itself, and then thoseOf(pt) finds nothing
+    var st = thoseOf(pt, 'settings'), el = thoseOf(pt, 'elements'), mode = thoseOf(pt, 'mode'), log = thoseOf(pt, 'log');
     take('restoring the state before ' + pt.label, { settings: !!st, elements: !!el, project: !!mode });
-    apply(Object.assign({}, pt, { settings: st, elements: el, mode: mode, log: thoseOf(pt, 'log') }));
+    apply(Object.assign({}, pt, { settings: st, elements: el, mode: mode, log: log }));
     if (points.indexOf(pt) >= 0) pt.recs.forEach(function (r) { latest.set(r.id, r); });   // the datasets are now those of pt
     Y.ui.toast('Restored the state before ' + pt.label + ', as it was at ' + when(pt) + '.', 'ok');
   }

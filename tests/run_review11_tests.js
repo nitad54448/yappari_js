@@ -423,9 +423,13 @@ process.exitCode = 1;
     return m ? rowsById.get(+m[1]) || null : null;
   };
   dsListEl.querySelectorAll = sel => sel === '.ds' ? [...rowsById.values()] : [];
-  dsA.stats = { ok: true, chi2w: 1, chi2red: 0.1, r2: 0.999, msg: 'converged' };
+  dsA.stats = { ok: true, chi2w: 1e-3, n: 10, weight: 'mod2', chi2red: 1e-4, r2: 0.999, msg: 'converged' };
   Y.bus.emit('stats');
   assert.strictEqual(rowsById.get(dsA.id).querySelector('.st').className, 'st ok');
+  // converged, but the curve is 10 % of |Z| from the points: not a good fit
+  dsA.stats = { ok: true, chi2w: 0.1, n: 10, weight: 'mod2', chi2red: 1e-2, r2: 0.999, msg: 'converged' };
+  Y.bus.emit('stats');
+  assert.strictEqual(rowsById.get(dsA.id).querySelector('.st').className, 'st warn'); assert(/^misfit 10 % of \|Z\|, the curve is far from the points/.test(rowsById.get(dsA.id).querySelector('.st').title), rowsById.get(dsA.id).querySelector('.st').title);
   dsA.stats = null;
   Y.bus.emit('model');
   assert.strictEqual(rowsById.get(dsA.id).querySelector('.st').className, 'st');
@@ -508,8 +512,8 @@ process.exitCode = 1;
       method('tikhonov'); Y.bus.emit('theme'); assert.strictEqual(last(), GOLD, 'the method changed');
       assert.strictEqual(await line([dsA, dsB]), both); method('gold'); Y.state.selectIds([]); Y.bus.emit('theme'); assert.strictEqual(last(), both, 'the method and the selection changed'); method('tikhonov');
       const titles = () => Y.drtTab.plots().map(q => q.o.xlabel + ' ' + q.o.ylabel).concat(Y.drtTab.plots().map(q => q.series.length)).join();
-      await line([dsB]); assert(titles().startsWith('f /Hz Z − Z drt /Ω,f /Hz g, area 1,f /Hz Zr, −Zi /Ω,'), titles());
-      Y.state.S.settings.drtX = 'tau'; const empty = 'τ /s Z − Z drt /Ω,τ /s g, area 1,τ /s Zr, −Zi /Ω,0,0,0', shown = Y.state.selectIds;
+      await line([dsB]); assert(titles().startsWith('f /Hz Z − Z drt /%|Z|,f /Hz g, area 1,f /Hz Zr, −Zi /Ω,'), titles());
+      Y.state.S.settings.drtX = 'tau'; const empty = 'τ /s Z − Z drt /%|Z|,τ /s g, area 1,τ /s Zr, −Zi /Ω,0,0,0', shown = Y.state.selectIds;
       await line([a]); assert.strictEqual(titles(), empty, 'no DRT');
       shown([]); Y.drtTab.show(); await new Promise(r => setTimeout(r, 40)); assert.strictEqual(titles(), empty, 'nothing selected');
     } finally { Y.drt.compute = compute; Y.plots.plotted = plotted; Y.state.S.settings.drtX = 'f'; Y.state.S.settings.drtMethod = 'tikhonov'; }

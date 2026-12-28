@@ -17,7 +17,33 @@ Y.cmd = (function () {
   // keepDrt: the points themselves did not change (mask, unmask; the DRT uses masked points too). Otherwise the DRT kept
   // with the dataset is dropped, so Save data cannot write a distribution computed from the earlier values.
   // With "analyses leave out masked points" the DRT depends on the masks as well.
-  function changed(list, keepDrt) { list.forEach(function (ds) { ds.stats = null; if (!keepDrt || S.settings.analysisMasked) ds.drt = null; Y.state.invalidate(ds); }); Y.bus.emit('data'); }
+  // The datasets lose their fit results, and so do all the others in memory, selected or not, with results of a global fit that one of them
+  // took part in: its standard errors and χ²red come from the points of all its datasets. Returns what the message adds about the others.
+  function changed(list, keepDrt) {
+    var ids = new Set(list.map(function (ds) { return ds.id; })), others = S.datasets.filter(function (ds) {
+      return !ids.has(ds.id) && ds.stats && ds.stats.globalIds && ds.stats.globalIds.some(function (id) { return ids.has(id); });
+    });
+    others.forEach(function (ds) { ds.stats = null; });
+    list.forEach(function (ds) { ds.stats = null; if (!keepDrt || S.settings.analysisMasked) ds.drt = null; Y.state.invalidate(ds); });
+    Y.bus.emit('data');
+    return others.length ? ' The global fit results of ' + plural(others.length, 'other dataset') + ' were cleared, too.' : '';
+  }
+  // what the message of a fit adds: curves far from the points, exponents of a CPE above 1. list: the datasets fitted
+  function fitNotes(list) { return poorNote(list) + overNote(list); }
+  function overNote(list) {
+    var names = [], n = 0;
+    list.forEach(function (ds) { var o = Y.state.overOne(ds); if (o.length) n++; o.forEach(function (x) { if (names.indexOf(x) < 0) names.push(x); }); });
+    return !n ? '' : ' ' + names.join(', ') + (names.length > 1 ? ' are' : ' is') + ' above 1' + (list.length > 1 ? ' in ' + plural(n, 'dataset') : '') +
+      ', which no passive element can have: set the upper limit to 1 in Settings, or try another circuit.';
+  }
+  // when curves are far from the points although the fit converged
+  function poorNote(list) {
+    var bad = list.filter(function (ds) { return ds.stats && Y.state.poorFit(ds); });
+    if (!bad.length) return '';
+    return (list.length === 1 ? ' The curve is far from the points (' + Y.state.misfitText(bad[0]) + ' of |Z|)' :
+      ' ' + plural(bad.length, 'curve') + (bad.length === 1 ? ' is' : ' are') + ' far from the points, by more than 5 % of |Z| (' + bad.slice(0, 3).map(function (ds) { return ds.name; }).join(', ') + (bad.length > 3 ? ' …' : '') + ')') +
+      ': look at the residuals, then try other start values or another circuit.';
+  }
   // Fitted parameters whose value lies outside its limits: a bounded fit starts them from the limit. isFit(ds, name).
   // '' when there are none, otherwise their names with the number of datasets.
   function outsideLimits(list, isFit) {
@@ -270,7 +296,7 @@ Y.cmd = (function () {
     { key: 'group_label', label: 'Name datasets by column', type: 'text', hint: 'Optional column heading. Its value in the first row of each dataset is added to the file name, e.g. bias_v. When empty, the group value is used.' },
     { key: 'group_suffix', label: 'Name suffix', type: 'text', hint: 'Optional text after that value, e.g. V gives file_0V, file_1.5V.' },
     { key: 'description', label: 'Description', type: 'text' },
-    { key: 'detect_file_names', label: 'Detect: file names', type: 'text', hint: 'File, Auto. Optional globs separated by spaces, e.g. *.txt *.dat; one must match.' },
+    { key: 'detect_file_names', label: 'Detect: file names', type: 'textarea', hint: 'File, Auto. Optional: one pattern per line, with * for any text and ? for one character, e.g. *.txt or run 1 *.dat. One must match.' },
     { key: 'detect_contains', label: 'Detect: text contains', type: 'textarea', hint: 'One literal per line; all must occur in the first 64 kB. Spaces are significant.' },
     { key: 'detect_matches', label: 'Detect: patterns', type: 'textarea', hint: 'One regular expression per line (multiline; prefix (?i) to ignore case); all must match.' },
     { key: 'detect_excludes', label: 'Detect: text excludes', type: 'textarea', hint: 'One literal per line; none may occur.' },
@@ -301,13 +327,13 @@ Y.cmd = (function () {
 
   // Detection rules <-> flat dialog fields
   function detectFields(d) {
-    var t = d.detect || {}, j = function (a, sep) { return (a || []).join(sep); };
-    return { detect_file_names: j(t.file_names, ' '), detect_contains: j(t.contains, '\n'), detect_matches: j(t.matches, '\n'),
-             detect_excludes: j(t.excludes, '\n'), detect_priority: t.priority || 0 };
+    var t = d.detect || {}, j = function (a) { return (a || []).join('\n'); };
+    return { detect_file_names: j(t.file_names), detect_contains: j(t.contains), detect_matches: j(t.matches),
+             detect_excludes: j(t.excludes), detect_priority: t.priority || 0 };
   }
   function detectFromFields(v) {
     var lines = function (s) { return String(s || '').split(/\r?\n/).filter(function (x) { return x !== ''; }); };
-    v.detect = { priority: v.detect_priority, file_names: String(v.detect_file_names || '').split(/\s+/).filter(Boolean),
+    v.detect = { priority: v.detect_priority, file_names: lines(v.detect_file_names).map(function (x) { return x.trim(); }).filter(Boolean),
                  contains: lines(v.detect_contains), matches: lines(v.detect_matches), excludes: lines(v.detect_excludes) };
     Object.keys(v).forEach(function (k) { if (k.indexOf('detect_') === 0) delete v[k]; });
     return v;
@@ -427,8 +453,14 @@ Y.cmd = (function () {
   }
 
   // ---------------------------------------------------------------- fitting
+  // a fit starts from the circuit typed in the Model tab, also when it was not applied yet (Y.modelEditor)
+  function codeTaken() { return !Y.modelEditor || Y.modelEditor.takeTyped(); }
+  // after a fit, the way to its values when the side panel shows something else
+  function offerValues() {
+    if (Y.app && Y.app.side && Y.app.side() !== 'params') ui.offer('Show parameters', 'Show parameters and errors of the fit in the side panel', function () { Y.app.showSide('params', true); });
+  }
   async function fitSelected() {
-    if (!idle() || !haveModel() || !haveSel()) return;
+    if (!idle() || !codeTaken() || !haveModel() || !haveSel()) return;
     var list = sel(), names = Y.state.names();
     if (!list.some(function (ds) { return names.some(function (n) { return ds.fit[n]; }); })) {
       ui.toast('Tick "fit" next to at least one parameter.', 'warn'); return;
@@ -471,20 +503,23 @@ Y.cmd = (function () {
     if (list.length === 1 && results[0]) {
       var r = results[0];
       if (r.ok) {
-        ui.toast('Fit of ' + list[0].name + ': χ²red ' + fmt(r.chi2red) + Y.state.chiUnit(list[0]) + ', R² ' + (Number.isFinite(r.r2) ? r.r2.toFixed(6) : '—') + ', ' +
-          plural(r.iter, 'iteration') + ', ' + r.msg + (nSig ? ', weights 1/σ² (' + jobs[0].sigma + ')' : '') + '.', Y.fit.status(r.msg), false, snapId);
+        var far = fitNotes(list);
+        ui.toast('Fit of ' + list[0].name + ': misfit ' + Y.state.misfitText(list[0]) + ' of |Z|, χ²red ' + fmt(r.chi2red) + Y.state.chiUnit(list[0]) + ', R² ' + (Number.isFinite(r.r2) ? r.r2.toFixed(6) : '—') + ', ' +
+          plural(r.iter, 'iteration') + ', ' + r.msg + (nSig ? ', weights 1/σ² (' + jobs[0].sigma + ')' : '') + '.' + far, far ? 'warn' : Y.fit.status(r.msg), false, snapId);
       } else {
         ui.toast('Fit of ' + list[0].name + ' failed: ' + (r.msg || 'unknown error') + '.', 'err', false, snapId);
       }
     } else {
+      var farOf = fitNotes(list);
       ui.toast((stopped ? 'Stopped. ' : '') + 'Fitted ' + n + ' of ' + plural(list.length, 'dataset') + ' in ' + dt + ' s: ' + nOk + ' converged' +
         (nLim ? ', ' + nLim + ' converged with a parameter at a limit (the minimum lies outside the limits, or the fit went to a wrong one)' : '') +
         (nMax ? ', ' + nMax + ' stopped at the iteration limit' : '') + (nStall ? ', ' + nStall + ' stalled before a minimum' : '') +
         (nOther ? ', ' + nOther + ' ended otherwise (singular system, or all fitted parameters at their limits)' : '') +
         (nBad ? ', ' + nBad + ' failed' : '') +
         (S.settings.useSigma ? '; measured σ used for ' + nSig + ' of them' : '') + '.' +
-        (stopped && n < list.length ? ' The ' + (list.length - n) + ' not fitted keep their values.' : ''), stopped || nBad || nMax || nStall || nOther || nLim ? 'warn' : 'ok', false, snapId);
+        (stopped && n < list.length ? ' The ' + (list.length - n) + ' not fitted keep their values.' : '') + farOf, farOf || stopped || nBad || nMax || nStall || nOther || nLim ? 'warn' : 'ok', false, snapId);
     }
+    if (n > nBad) offerValues();
   }
 
   function stop() {
@@ -495,7 +530,7 @@ Y.cmd = (function () {
   }
 
   async function globalFit() {
-    if (!idle() || !haveModel() || !haveSel(2)) return;
+    if (!idle() || !codeTaken() || !haveModel() || !haveSel(2)) return;
     // the dataset shown in the Parameters panel gives the fit ticks and the start values of the shared parameters
     var first = Y.state.first(), list = [first].concat(sel().filter(function (ds) { return ds !== first; })), names = Y.state.names(), b = Y.state.bounds();
     var fit = Uint8Array.from(names, function (n) { return first.fit[n] ? 1 : 0; });
@@ -524,7 +559,7 @@ Y.cmd = (function () {
     warnOutside(list, function (ds, n) { return first.fit[n]; });                    // those of the dataset shown, for all
     Y.state.setBusy(true);
     ui.progress(0, -1);
-    ui.toast('Global fit of ' + plural(list.length, 'dataset') + (S.settings.method !== job.method ? ' (with ' + job.method + ')' : '') + ' running…', 'info');
+    ui.toast('Global fit of ' + plural(list.length, 'dataset') + (S.settings.method !== job.method ? ' by ' + Y.fit.methods[job.method] : '') + ' running…', 'info');
     var res;
     try {
       running = Y.pool.globalFit(job);
@@ -554,8 +589,9 @@ Y.cmd = (function () {
     Y.bus.emit('stats'); Y.bus.emit('params', {});
     ui.toast('Global fit of ' + plural(list.length, 'dataset') + ': ' + res.nShared + ' shared and ' + res.nLocal + ' local parameters, χ²red ' +
       fmt(res.chi2red) + Y.state.chiUnit(first) + ', ' + plural(res.iter, 'iteration') + ', ' + res.msg + (atLimit.length ? Y.fit.LIMIT_NOTE + atLimit.join(', ') : '') + '. Fit flags of ' + first.name + ' used for all.' +
-      (mixedSigma ? ' Measured σ were not used: only ' + nSig + ' of the ' + sets.length + ' datasets have them, so the weight of Settings applied to all.' : ''),
-      mixedSigma || atLimit.length ? 'warn' : Y.fit.status(res.msg));
+      (mixedSigma ? ' Measured σ were not used: only ' + nSig + ' of the ' + sets.length + ' datasets have them, so the weight of Settings applied to all.' : '') + fitNotes(list),
+      mixedSigma || atLimit.length || fitNotes(list) ? 'warn' : Y.fit.status(res.msg));
+    offerValues();
   }
 
   function cloneTo(all) {
@@ -572,19 +608,6 @@ Y.cmd = (function () {
   function flagsInView(ds, vf, withMasked) { return Y.dataops.inView(ds, vf.kind, vf.v, withMasked, vf.resid ? Y.state.calcFor(ds) : null); }
   // the datasets of a scan that have points in it: only these change
   function touched(sc) { return sc.list.filter(function (ds, i) { return sc.flags[i].count > 0; }); }
-  // After points of these selected datasets were masked, unmasked or deleted: they lose their fit results, and so do the
-  // other selected datasets with results of a global fit that one of them took part in, whose standard errors come from
-  // the points of all its datasets. The rest of the selection keeps its results. Returns what the message adds about the
-  // others.
-  function pointsChanged(list, keepDrt) {
-    var ids = new Set(list.map(function (ds) { return ds.id; })), others = sel().filter(function (ds) {
-      return !ids.has(ds.id) && ds.stats && ds.stats.globalIds && ds.stats.globalIds.some(function (id) { return ids.has(id); });
-    });
-    others.forEach(function (ds) { ds.stats = null; });
-    changed(list, keepDrt);
-    return others.length ? ' The global fit results of ' + plural(others.length, 'other dataset') + ' were cleared, too.' : '';
-  }
-
   // Mask or delete the points in the view of the plot on screen. The rule: every selected dataset counts, also one the
   // plot does not draw (hidden in the legend, or left out by "Datasets drawn at most"); the questions and the message
   // say so when such a dataset has points in the view.
@@ -635,7 +658,7 @@ Y.cmd = (function () {
       snapshot('delete points');
       sc.list.forEach(function (ds, i) { Y.dataops.removePoints(ds, sc.flags[i]); });
     } else { snapshot('mask'); sc.list.forEach(function (ds, i) { for (var k = 0; k < ds.mask.length; k++) if (sc.flags[i][k]) ds.mask[k] = 1; }); }
-    var also = pointsChanged(touched(sc), !remove);
+    var also = changed(touched(sc), !remove);
     ui.toast((remove ? 'Deleted ' : 'Masked ') + plural(sc.total, 'point') + ' in ' + plural(touched(sc).length, 'dataset') + '.' + sc.rule + also, 'ok');
   }
 
@@ -674,7 +697,7 @@ Y.cmd = (function () {
     }
     snapshot('mask');
     sc.list.forEach(function (ds, i) { for (var k = 0; k < ds.mask.length; k++) if (sc.flags[i][k]) ds.mask[k] = 1; });
-    var also = pointsChanged(touched(sc), true);
+    var also = changed(touched(sc), true);
     ui.toast('Masked ' + plural(sc.total, 'point') + ' from ' + range + ' in ' + plural(touched(sc).length, 'dataset') + '.' + also, 'ok');
   }
 
@@ -685,7 +708,7 @@ Y.cmd = (function () {
     if (!list.length) { ui.toast('No masked points in the selected datasets, so nothing was unmasked.', 'info'); return; }
     snapshot('unmask');
     list.forEach(function (ds) { for (var k = 0; k < ds.mask.length; k++) { n += ds.mask[k]; ds.mask[k] = 0; } });
-    var also = pointsChanged(list, true);
+    var also = changed(list, true);
     ui.toast('Unmasked ' + plural(n, 'point') + ' in ' + plural(list.length, 'dataset') + '.' + also, 'info');
   }
 
@@ -811,9 +834,9 @@ Y.cmd = (function () {
     var list = sel();
     snapshot('noise');
     list.forEach(function (ds) { Y.dataops.addNoise(ds, pct, target); });
-    changed(list);
+    var also = changed(list);
     ui.toast('Added noise up to ±' + Math.abs(pct) + (target === 'f' ? ' % of each frequency' : ' % of |Z| to ' + { z: 'Zr and Zi', zr: 'Zr', zi: 'Zi' }[target]) +
-      ' of ' + plural(list.length, 'dataset') + '.', 'ok');
+      ' of ' + plural(list.length, 'dataset') + '.' + also, 'ok');
   }
   async function noise() {
     if (!haveSel()) return;
@@ -828,21 +851,22 @@ Y.cmd = (function () {
     var list = sel();
     snapshot('negate Zi');
     list.forEach(Y.dataops.negateZi);
-    changed(list);
-    ui.toast('Changed the sign of Zi in ' + plural(list.length, 'dataset') + '.', 'ok');
+    var also = changed(list);
+    ui.toast('Changed the sign of Zi in ' + plural(list.length, 'dataset') + '.' + also, 'ok');
   }
   function derive(prefix, fn, label) {
     if (!idle() || !haveSel()) return;
-    var out = [];
-    try {
-      sel().forEach(function (ds) {
-        var r = fn(Y.state.analysisData(ds));
-        out.push({ name: prefix + ds.name, f: r.f, zr: r.zr, zi: r.zi, p: Object.assign({}, ds.p), fit: Object.assign({}, ds.fit), read: ds.read });
-      });
-    } catch (e) { ui.toast(ui.sentence(e.message), 'err'); return; }
+    var out = [], left = [], why = '';                       // left: datasets for which it cannot be done; the others are made
+    sel().forEach(function (ds) {
+      var r;
+      try { r = fn(Y.state.analysisData(ds)); } catch (e) { left.push(ds); why = why || e.message; return; }
+      out.push({ name: prefix + ds.name, f: r.f, zr: r.zr, zi: r.zi, p: Object.assign({}, ds.p), fit: Object.assign({}, ds.fit), read: ds.read });
+    });
+    var no = left.length ? 'Not made for ' + listNames(left) + (left.length > 3 ? ' (' + plural(left.length, 'dataset') + ')' : '') + ': ' + ui.sentence(why).replace(/^S/, 's') : '';
+    if (!out.length) { ui.toast(label + '. ' + no, 'err'); return; }
     snapshot(label);
     Y.state.addDatasets(out, { selectAll: true });
-    ui.toast(label + ': ' + plural(out.length, 'new dataset') + ' named ' + prefix + '…', 'ok');
+    ui.toast(label + ': ' + plural(out.length, 'new dataset') + ' named ' + prefix + '….' + (no ? ' ' + no : ''), no ? 'warn' : 'ok');
   }
   // a spline gets 3 to LIMITS.points frequencies; smoothing 1 to 1000 points on each side and a degree from 0 to 10
   // (larger values only cost time: a window wider than the data is narrowed to it)
@@ -915,7 +939,7 @@ Y.cmd = (function () {
     if (v.drt && S.busy) { ui.toast(Y.state.busyText().replace(/ Wait for .*$/, '') + ' The data are saved without the DRT; save again once it has finished to include it.', 'warn'); v.drt = false; }
     var drtCount = 0, drtBad = 0;
     if (v.drt) list.forEach(function (d) {
-      try { if (Y.drtTab && Y.drtTab.ensure) Y.drtTab.ensure(d); if (d.drt) drtCount++; }
+      try { if (Y.drtTab && Y.drtTab.ensure) Y.drtTab.ensure(d); if (d.drt) { drtCount++; if (Y.drtTab.cautions(d.drt)) ui.log(d.name + ' (DRT): ' + Y.drtTab.cautions(d.drt), 'warn'); } }
       catch (e) { d.drt = null; drtBad++; ui.log(d.name + ' (DRT): ' + e.message, 'warn'); }
     });
     var dec = Y.writers.decimalMark(v.decimal, v.sep);
@@ -997,15 +1021,18 @@ Y.cmd = (function () {
   function addLabels(fv) {
     if (!idle() || !haveSel()) return;
     if (!(fv > 0)) { ui.toast('Not a frequency. Examples: 1000, 1k, 2.5M, 10m.', 'warn'); return; }
-    snapshot('labels');
-    var n = 0;
+    var add = [], had = 0, n;                                // [dataset, frequency]; had: datasets whose nearest point has its label already
     sel().forEach(function (ds) {
       var k = Y.plots.nearestPoint(ds, fv);
       if (k < 0) return;
-      ds.notes = ds.notes || [];
-      if (!ds.notes.some(function (v) { return Math.abs(v / ds.f[k] - 1) < 1e-9; })) { ds.notes.push(ds.f[k]); n++; }
+      if ((ds.notes || []).some(function (v) { return Math.abs(v / ds.f[k] - 1) < 1e-9; })) had++; else add.push([ds, ds.f[k]]);
     });
-    if (n && !S.settings.showLabels) Y.state.setSetting('showLabels', true);   // new labels are meant to be seen
+    n = add.length;
+    if (!n && !had) { ui.toast('The selected datasets have no point to label.', 'warn'); return; }
+    if ((n || had) && !S.settings.showLabels) Y.state.setSetting('showLabels', true);   // the labels are meant to be seen
+    if (!n) { ui.toast('The point nearest to ' + Y.plots.fmtF(fv, 4) + ' already has its label' + (had > 1 ? ' in the ' + had + ' selected datasets.' : '.'), 'info'); return; }
+    snapshot('labels');
+    add.forEach(function (a) { a[0].notes = (a[0].notes || []).concat([a[1]]); });
     Y.plots.refresh(false);
     Y.bus.emit('labels');
     ui.toast('Labelled the point nearest to ' + Y.plots.fmtF(fv, 4) + ' in ' + plural(n, 'dataset') + '.', 'ok');

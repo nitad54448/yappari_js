@@ -20,6 +20,28 @@ Y.modelSearch = (function () {
   'use strict';
   var kinds = ['R', 'C', 'L', 'Q', 'W', 'Wo', 'Ws', 'G', 'HN'];
   var START_CHOICES = [8, 16, 32, 64], DEFAULT_STARTS = 32, DRAWS = 16, SHORT = 30, FINISH = 6, CHUNK = 16, CHUNK_FULL = 3, GROUP = 1e-3, SAME_MIN = 1e-6, N_MIN = 0.4;
+  // A page opened from disk may not read the files of catalog/ (browsers refuse fetch on file://), but it may load a script:
+  // catalog/bundle.js, a copy of the prior file and of the circuits with up to DISK_MAX elements (script/build_bundle.js).
+  // The first search loads it.
+  var DISK_MAX = 5, bundle = null;
+  function fromDisk() { return typeof location !== 'undefined' && location.protocol === 'file:'; }
+  function loadBundle() {
+    if (!bundle) bundle = new Promise(function (done, fail) {
+      var s = document.createElement('script');
+      s.src = 'catalog/bundle.js'; s.onload = done;
+      s.onerror = function () { bundle = null; s.remove(); fail(new Error('the file catalog/bundle.js is missing. Copy the whole folder of Yappari JS, or open the program from a web server (Help, Running it)')); };
+      document.head.appendChild(s);
+    });
+    return bundle;
+  }
+  // the text of a file of catalog/, null when there is no such file
+  async function catalogText(name, signal) {
+    if (fromDisk()) { await loadBundle(); return Object.prototype.hasOwnProperty.call(Y.catalogue, name) ? Y.catalogue[name] : null; }
+    var response = await fetch('catalog/' + name, { signal: signal });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error('Cannot read catalog/' + name + ' (' + response.status + ')');
+    return response.text();
+  }
   function why() {
     if (Y.state.S.busy) return Y.state.busyText();
     if (Y.app.fitMode() !== 'single') return 'Model search fits one dataset: choose Individual in the Fit options panel.';
@@ -318,8 +340,8 @@ Y.modelSearch = (function () {
   // catalog/priors.txt (editable literature prior); the built-in parameter priors and a uniform circuit prior without it
   async function loadPriors(signal) {
     try {
-      var response = await fetch('catalog/priors.txt', { signal: signal });
-      if (response.ok) return Y.modelRank.parsePriors(await response.text());
+      var text = await catalogText('priors.txt', signal);
+      if (text !== null) { var read = Y.modelRank.parsePriors(text); if (fromDisk()) read.source = 'catalog/bundle.js'; return read; }
     } catch (e) { if (e && e.name === 'AbortError') throw e; }
     var pr = Y.modelRank.builtin(); pr.warnings.push('catalog/priors.txt not found: uniform circuit prior'); return pr;
   }
@@ -327,8 +349,9 @@ Y.modelSearch = (function () {
     var reason = why(); if (reason) { Y.ui.toast(reason, 'warn'); return; }
     var ds = Y.state.selected()[0], setup = document.createElement('div'), seed0 = Math.floor(Math.random() * 1e9);
     var DEFAULT_KINDS = { R: 1, C: 1, L: 1, Q: 1, W: 1 };
-    setup.innerHTML = '<label>Maximum elements <select class="search-max">' + Array.from({ length: 7 }, function (_, i) {
-      return '<option' + (i === 4 ? ' selected' : '') + '>' + (i + 1) + '</option>'; }).join('') + '</select></label><p>Allowed circuit elements</p><div class="search-kinds">' + kinds.map(function (k) {
+    setup.innerHTML = '<label>Maximum elements <select class="search-max">' + Array.from({ length: fromDisk() ? DISK_MAX : 7 }, function (_, i) {
+      return '<option' + (i === 4 ? ' selected' : '') + '>' + (i + 1) + '</option>'; }).join('') + '</select></label>' +
+      (fromDisk() ? '<p class="hint">Circuits of up to ' + DISK_MAX + ' elements, as this page was opened from disk. For 6 and 7 elements, open the program from a web server (Help, Running it).</p>' : '') + '<p>Allowed circuit elements</p><div class="search-kinds">' + kinds.map(function (k) {
       return '<label><input type="checkbox" value="' + k + '"' + (DEFAULT_KINDS[k] ? ' checked' : '') + '> ' + k + '</label>'; }).join(' ') + '</div>' +
       '<p class="hint">The shipped circuit catalogue covers combinations of R, C, L, Q and W. Circuits with Wo, Ws, G or HN are fitted only if they are listed in catalog/priors.txt.</p>' +
       '<p><label><input type="checkbox" class="search-large"> Also fit the circuits listed in catalog/priors.txt that have more elements than the maximum</label></p>' +
@@ -547,7 +570,12 @@ Y.modelSearch = (function () {
     }
     function note(msg) { body.querySelector('.search-note').textContent = msg; }
     Y.state.setBusy(true, 'the model search');
-    var dialog = Y.ui.modal({ title: 'Model search results', size: 'xl', body: body, buttons: [
+    // asked before the dialog closes without a circuit: the results take long to compute and are not kept anywhere else
+    function leave() {
+      return !rows.length ? null : { text: 'Close without applying a circuit? The ' + (rows.length === 1 ? 'circuit' : rows.length + ' circuits') + ' found ' + (rows.length === 1 ? 'is' : 'are') + ' not kept: to see ' +
+        (rows.length === 1 ? 'it' : 'them') + ' again, the search must run again.', yes: 'Discard the results', no: 'Back to the results' };
+    }
+    var dialog = Y.ui.modal({ title: 'Model search results', size: 'xl', body: body, leave: leave, buttons: [
       { label: 'Stop', close: false, onClick: stop }, { label: 'Cancel', value: null },
       { label: 'Apply circuit', primary: true, value: 'apply', onClick: function () {
         if (rows.indexOf(selected) < 0) { note(rows.length ? 'Choose a circuit in the list first.' : stopped ? 'No circuit to apply: this search kept none.' : 'No circuit to apply yet. Wait for the first results.'); return false; }
@@ -570,10 +598,10 @@ Y.modelSearch = (function () {
         // Count and filter before fitting so the progress denominator stays exact.
         for (var n = 1; n <= max && !stopped; n++) {
           var name = 'models_' + n + '_elements';
-          var response = await fetch('catalog/' + name + '.txt', { signal: controller.signal });
-          if (response.status === 404) response = await fetch('catalog/' + name, { signal: controller.signal });
-          if (!response.ok) throw new Error('Cannot read catalog/' + name + '.txt (' + response.status + ')');
-          var lines = (await response.text()).split(/\r?\n/);
+          var text = await catalogText(name + '.txt', controller.signal);
+          if (text === null && !fromDisk()) text = await catalogText(name, controller.signal);          // the name without its extension
+          if (text === null) throw new Error('the file catalog/' + name + '.txt is missing');
+          var lines = text.split(/\r?\n/);
           for (var i = 0; i < lines.length && !stopped; i++) {
             var cdc = lines[i].trim(); if (!cdc || cdc[0] === '#') continue;
             scanned++;
@@ -644,10 +672,7 @@ Y.modelSearch = (function () {
       } catch (e) {
         if (!stopped) {
           stopped = true; dirty = true;
-          // a page opened from disk cannot read catalog/ (browsers block fetch on file:// URLs)
-          label = typeof location !== 'undefined' && location.protocol === 'file:' && e instanceof TypeError ?
-            'Search stopped: the circuit catalogue (catalog/) cannot be read from a page opened as a file. Serve the folder over HTTP (Help, Running it) and search again' :
-            'Search stopped: ' + String(e.message).replace(/\.$/, '');
+          label = 'Search stopped: ' + String(e.message).replace(/\.$/, '');
           render();
         }
       }

@@ -1,26 +1,20 @@
 /*  Plot3D - orthographic 3D scatter on a canvas, points coloured by their z value (colour map --map-k of style.css,
  *  through Y.theme.ramp).
- *  setData({ x, y, z: arrays, labels: {x, y, z}, xlog })   y is usually the dataset index.
+ *  setData({ x, y, z: arrays, labels: {x, y, z}, xlog })   y is usually the number of the dataset, a whole number.
+ *  The axes have the ticks of Plot2D: labels with the decimals of their step, a power of ten shared by an axis and
+ *  written after its name, whole decades on a log axis. The y axis has whole numbers only.
  *  Drag = rotate, wheel = zoom, double-click = reset view.
  *  Keys, when the plot has the focus (Tab): arrows = rotate (Shift: small steps), + and - = zoom, 0 or Home = reset view.
  */
 Y.Plot3D = (function () {
   'use strict';
 
-
-  // counted first and built from their index, so a range below the resolution of its values cannot loop forever
-  function ticks(a, b, n) {
-    var span = b - a || 1, raw = span / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), r = raw / mag;
-    var st = (r < 1.5 ? 1 : r < 3 ? 2 : r < 7 ? 5 : 10) * mag, out = [], s = Math.ceil(a / st) * st;
-    var cnt = Math.floor((b - s) / st + 1e-9) + 1;
-    if (!(cnt > 0) || !isFinite(cnt) || s + st === s) cnt = 0;
-    for (var i = 0; i < Math.min(cnt, 100); i++) { var v = s + i * st; out.push(Math.abs(v) < st * 1e-9 ? 0 : v); }
-    return out;
-  }
-  function fmt(v) {
-    var a = Math.abs(v);
-    if (a !== 0 && (a >= 1e4 || a < 1e-2)) return v.toExponential(1).replace('e+', 'e');
-    return String(+v.toPrecision(3));
+  var AX = Y.Plot2D.axis;
+  // three values of the colour bar, top to bottom, with a shared power of ten and three digits of their span
+  function barLabels(r) {
+    var exp = AX.exp(r.lo, r.hi), sc = Math.pow(10, exp);
+    var dec = Math.max(0, Math.min(8, 2 - Math.floor(Math.log10((r.hi - r.lo) / sc) + 1e-9)));
+    return { exp: exp, text: [r.hi, (r.hi + r.lo) / 2, r.lo].map(function (v) { var t = (v / sc).toFixed(dec); return +t === 0 ? t.replace('-', '') : t; }) };
   }
 
   function Plot3D(host) {
@@ -96,7 +90,8 @@ Y.Plot3D = (function () {
       empty + ' ') + 'Keys: arrows rotate, plus and minus zoom, 0 resets the view.';
     if (label !== this._label) { this._label = label; this.canvas.setAttribute('aria-label', label); }
     if (!has) { c.fillStyle = ink2; Y.Plot2D.message(c, empty, this.W, this.W / 2, this.H / 2, T.fontSize); return; }
-    var plotW = this.W - 90;
+    var bar = barLabels(this.rz), side = Math.max(64, 26 + Math.max.apply(null, bar.text.map(function (t) { return c.measureText(t).width; })));
+    var plotW = this.W - side - 26;
     this.cx = plotW / 2 + 10; this.cy = this.H / 2 + 10;
     this.scale = Math.min(plotW, this.H) * 0.3 * this.zoom;
 
@@ -106,7 +101,9 @@ Y.Plot3D = (function () {
     ].map(function (f) { var p = f.axis === 0 ? self._p(f.val, 0, 0) : self._p(0, f.val, 0); f.depth = p[2]; return f; });
     var backU = faces[0].depth > faces[1].depth ? -1 : 1, backV = faces[2].depth > faces[3].depth ? -1 : 1;
     var floorW = Math.sin(this.el) >= 0 ? -1 : 1;
-    var tx = ticks(this.rx.lo, this.rx.hi, 5), ty = ticks(this.ry.lo, this.ry.hi, 5), tz = ticks(this.rz.lo, this.rz.hi, 5);
+    var ax = this.data.xlog ? AX.log(this.rx.lo, this.rx.hi, 5) : AX.lin(this.rx.lo, this.rx.hi, 5);
+    var ay = AX.lin(this.ry.lo, this.ry.hi, 5, Math.max(1, AX.step(this.ry.hi - this.ry.lo, 5)), 0), az = AX.lin(this.rz.lo, this.rz.hi, 5);
+    var tx = ax.ticks, ty = ay.ticks, tz = az.ticks;
     var line = function (a, b) { c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); };
     c.strokeStyle = grid; c.lineWidth = 1; c.beginPath();
     tx.forEach(function (v) { var u = self._n(v, self.rx); line(self._p(u, -1, floorW), self._p(u, 1, floorW)); line(self._p(u, backV, -1), self._p(u, backV, 1)); });
@@ -138,20 +135,22 @@ Y.Plot3D = (function () {
     // tick labels on the front edges
     c.fillStyle = ink2; c.textBaseline = 'middle';
     var frontV = -backV, frontU = -backU;
-    tx.forEach(function (v) { var p = self._p(self._n(v, self.rx), frontV * 1.12, floorW); c.textAlign = 'center'; c.fillText(fmt(d.xlog ? Math.pow(10, v) : v), p[0], p[1] + 4); });
-    ty.forEach(function (v) { var p = self._p(frontU * 1.12, self._n(v, self.ry), floorW); c.textAlign = 'center'; c.fillText(fmt(v), p[0], p[1] + 4); });
+    tx.forEach(function (v, i) { var p = self._p(self._n(v, self.rx), frontV * 1.12, floorW); c.textAlign = 'center'; c.fillText(ax.labels[i], p[0], p[1] + 4); });
+    ty.forEach(function (v, i) { var p = self._p(frontU * 1.12, self._n(v, self.ry), floorW); c.textAlign = 'center'; c.fillText(ay.labels[i], p[0], p[1] + 4); });
     var zEdge = self._p(-backU, backV, 0)[0] < self._p(backU, -backV, 0)[0] ? [-backU, backV] : [backU, -backV];
-    tz.forEach(function (v) { var p = self._p(zEdge[0], zEdge[1], self._n(v, self.rz)); c.textAlign = 'right'; c.fillText(fmt(v), p[0] - 6, p[1]); });
+    tz.forEach(function (v, i) { var p = self._p(zEdge[0], zEdge[1], self._n(v, self.rz)); c.textAlign = 'right'; c.fillText(az.labels[i], p[0] - 6, p[1]); });
     c.fillStyle = ink; c.font = ts + font; c.textAlign = 'center';
     var lx = self._p(0, frontV * 1.35, floorW), ly = self._p(frontU * 1.35, 0, floorW), lz = self._p(zEdge[0], zEdge[1], 1.18);
-    c.fillText(d.labels.x, lx[0], lx[1] + 6); c.fillText(d.labels.y, ly[0], ly[1] + 6); c.fillText(d.labels.z, lz[0], lz[1] - 6);
+    var title = function (t, exp) { return t + (exp ? '  ×10' + AX.sup(exp) : ''); };
+    c.fillText(title(d.labels.x, ax.exp), lx[0], lx[1] + 6); c.fillText(d.labels.y, ly[0], ly[1] + 6); c.fillText(title(d.labels.z, az.exp), lz[0], lz[1] - 6);
 
     // colour bar
-    var bx = this.W - 64, by = 30, bh = this.H - 70;
+    var bx = this.W - side, by = 30, bh = this.H - 70;
     for (var j = 0; j < bh; j++) { c.fillStyle = MAP[Math.round((1 - j / bh) * 63)]; c.fillRect(bx, by + j, 14, 1.5); }
     c.strokeStyle = T.axis; c.strokeRect(bx + 0.5, by + 0.5, 14, bh);
     c.fillStyle = ink2; c.font = fs + font; c.textAlign = 'left';
-    c.fillText(fmt(this.rz.hi), bx + 18, by + 4); c.fillText(fmt((this.rz.hi + this.rz.lo) / 2), bx + 18, by + bh / 2); c.fillText(fmt(this.rz.lo), bx + 18, by + bh - 2);
+    [by + 4, by + bh / 2, by + bh - 2].forEach(function (y, i) { c.fillText(bar.text[i], bx + 18, y); });
+    if (bar.exp) c.fillText('×10' + AX.sup(bar.exp), bx, by - 12);
   };
 
   P._bind = function () {

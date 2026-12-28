@@ -37,7 +37,7 @@ Y.state = (function () {
   function defaults() {
     return { sep: 'auto', decimal: 'local', method: 'TRDL', weight: 'mod2', maxIter: 2500, tol: 1e-12,
              simStart: 1e-3, simEnd: 1e6, simPoints: 128, maxPlots: 60, legendMax: 24,
-             nyqEqual: true, nyqSquare: false, plotScale: 'data', plotAuto: true, resid: 'abs', phase: 'deg', view3d: 'nyq', useSigma: false, analysisMasked: false, theme: 'system', contrib: false, contribStacked: false, nyqLegend: true, showLabels: true, schematicValues: true,
+             nyqEqual: true, nyqSquare: false, plotScale: 'data', plotAuto: true, resid: 'rel', phase: 'deg', view3d: 'nyq', useSigma: false, analysisMasked: false, theme: 'system', contrib: false, contribStacked: false, nyqLegend: true, showLabels: true, schematicValues: true,
              drtMethod: 'tikhonov', drtSource: 'both', drtLambda: -3, drtIter: Math.log10(5e4), drtX: 'f' };   // Gold: 50 000 iterations
   }
 
@@ -163,15 +163,16 @@ Y.state = (function () {
   function defaultsFor(pp) { return Y.paramDefault(pp.kind, pp.pi); }
 
   function remap(ds) {
-    var np = {}, nf = {}, prog = S.model.prog;
+    var np = {}, nf = {}, prog = S.model.prog, starts = null;
     ds.mem = ds.mem || {};                      // values of parameters that left the circuit
     Object.keys(ds.p).forEach(function (n) { ds.mem[n] = [ds.p[n], ds.fit[n]]; });
-    if (prog) prog.params.forEach(function (pp) {
+    if (prog) prog.params.forEach(function (pp, j) {
       if (pp.name in ds.p) { np[pp.name] = ds.p[pp.name]; nf[pp.name] = ds.fit[pp.name]; }
       else if (ds.mem[pp.name]) { np[pp.name] = ds.mem[pp.name][0]; nf[pp.name] = ds.mem[pp.name][1]; }
-      else {                                   // a new element: C, Q and L start from the data of this dataset (Y.dataStart)
-        var d = defaultsFor(pp), v0 = Y.dataStart(pp.kind, pp.pi, ds.f, ds.zr, ds.zi);
-        np[pp.name] = v0 != null ? v0 : d.def; nf[pp.name] = d.fit;
+      else {                                   // a new element starts from the data of this dataset (Y.dataStarts)
+        var d = defaultsFor(pp);
+        starts = starts || Y.dataStarts(prog, ds.f, ds.zr, ds.zi, ds.mask);
+        np[pp.name] = starts[j] != null ? starts[j] : d.def; nf[pp.name] = d.fit;
       }
     });
     ds.p = np; ds.fit = nf;
@@ -336,6 +337,40 @@ Y.state = (function () {
     invalidate(ds);
   }
 
+  // How far the fitted curve is from the unmasked points: rms of |Z − Z model| / |Z|, as the misfit of the DRT; null without a fit
+  // result. Kept by result (stats), not in it: it is not part of a project.
+  var misfits = new WeakMap(), POOR = 0.05;
+  function misfit(ds) {
+    var st = ds.stats, s = 0, n = 0;
+    if (!st || st.ok === false || !isFinite(st.chi2w) || st.chi2w == null || !S.model.prog) return null;
+    if (st.weight === 'mod2' && st.n > 0) return Math.sqrt(st.chi2w / st.n);
+    if (!misfits.has(st)) {
+      var z = Y.circuit.impedance(S.model.prog, ds.f, vector(ds));
+      for (var k = 0; k < ds.f.length; k++) {
+        var m = Math.hypot(ds.zr[k], ds.zi[k]);
+        if (ds.mask[k] || !(m > 0)) continue;
+        s += Math.pow(Math.hypot(z.re[k] - ds.zr[k], z.im[k] - ds.zi[k]) / m, 2); n++;
+      }
+      misfits.set(st, n ? Math.sqrt(s / n) : null);
+    }
+    return misfits.get(st);
+  }
+  // a fit result that holds for the parameters of now (a changed parameter clears it)
+  function fitted(ds) { var st = ds.stats; return !!st && st.ok !== false && st.chi2w != null && isFinite(st.chi2w); }
+  // is the curve far from the points, whatever the message of the fit says? With measured σ, only when they do not explain it
+  function poorFit(ds) { return misfit(ds) > POOR && !(ds.stats.weight === 'sigma' && ds.stats.chi2red < 4); }
+  function misfitText(ds) { var m = misfit(ds); return m == null ? '—' : +(100 * m).toPrecision(3) + ' %'; }
+
+  // the exponents n of a CPE that a fit put above 1 by more than twice their standard error (its limit is 1.2): the phase would go
+  // beyond −90° and the real part below 0, which no passive element does
+  function overOne(ds) {
+    if (!S.model.prog || !fitted(ds)) return [];
+    return S.model.prog.params.filter(function (pp) {
+      var v = ds.p[pp.name], se = ds.stats.se && ds.stats.se[pp.name];
+      return pp.kind === 'Q' && pp.pi === 1 && ds.fit[pp.name] && v * (1 - (se > 0 ? 2 * se / 100 : 0)) > 1;
+    }).map(function (pp) { return pp.name; });
+  }
+
   // settings of a job, recorded with its result
   function jobMeta(job) { return { method: job.method, weight: job.weight, maxIter: job.maxIter, tol: job.tol }; }
 
@@ -343,15 +378,15 @@ Y.state = (function () {
   // { method, weight, iter: text, mixed: bool, fitted: count }; texts say 'mixed' when they differ
   var WEIGHT_TEXT = { mod: '|Z|  (w = 1/|Z|)', mod2: '|Z|²  (w = 1/|Z|²)', unit: 'equal  (w = 1)', sigma: '1/σ² (measured)' };
   function fitSummary(list) {
-    var fitted = list.filter(function (d) { return d.stats && d.stats.ok !== false && d.stats.chi2w != null && isFinite(d.stats.chi2w); });
+    var done = list.filter(fitted);
     function one(fn) {
-      var v = fitted.map(fn).filter(function (x, i, a) { return a.indexOf(x) === i; });
-      return !fitted.length ? 'not fitted' : v.length === 1 ? v[0] : 'mixed (' + v.join('; ') + ')';
+      var v = done.map(fn).filter(function (x, i, a) { return a.indexOf(x) === i; });
+      return !done.length ? 'not fitted' : v.length === 1 ? v[0] : 'mixed (' + v.join('; ') + ')';
     }
     var method = one(function (d) { return (Y.fit.methods[d.stats.method] || d.stats.method || '?') + (d.stats.global ? ', global fit' : ''); });
     var weight = one(function (d) { return d.stats.weight === 'sigma' ? '1/σ² (' + (d.stats.sigma || 'measured') + ')' : (WEIGHT_TEXT[d.stats.weight] || d.stats.weight || '?'); });
     var iter = one(function (d) { return (d.stats.maxIter != null ? d.stats.maxIter : '?') + ', ' + (d.stats.tol != null ? d.stats.tol : '?'); });
-    return { method: method, weight: weight, iter: iter, fitted: fitted.length };
+    return { method: method, weight: weight, iter: iter, fitted: done.length };
   }
 
   // ---------------------------------------------------------------- model values (cached)
@@ -781,7 +816,7 @@ Y.state = (function () {
     selectIds: selectIds, toggle: toggle, range: range, selectAll: selectAll, selected: selected, first: first,
     vector: vector, setParam: setParam, setFit: setFit, copyParams: copyParams, applyResult: applyResult,
     invalidate: invalidate, invalidateAll: invalidateAll, calcFor: calcFor, curveFor: curveFor,
-    bounds: bounds, unmasked: unmasked, fitData: fitData, sigmaFor: sigmaFor, jobFor: jobFor, jobMeta: jobMeta, fitSummary: fitSummary, loadProject: loadProject, prepareProject: prepareProject, prepareSettings: prepareSettings, commitProject: commitProject, setBusy: setBusy, busyText: busyText, noPoints: noPoints, fromRecord: fromRecord,
+    bounds: bounds, unmasked: unmasked, fitData: fitData, sigmaFor: sigmaFor, jobFor: jobFor, jobMeta: jobMeta, misfit: misfit, misfitText: misfitText, poorFit: poorFit, fitted: fitted, overOne: overOne, fitSummary: fitSummary, loadProject: loadProject, prepareProject: prepareProject, prepareSettings: prepareSettings, commitProject: commitProject, setBusy: setBusy, busyText: busyText, noPoints: noPoints, fromRecord: fromRecord,
     toOhm: toOhm, geometry: geometry, readAs: readAs, ratio: ratio, correctReadUnit: correctReadUnit, scaleKey: scaleKey, geoText: geoText, unitNote: unitNote, chiUnit: chiUnit, baseUnit: baseUnit,
     cleanName: cleanName, cleanStats: cleanStats
   };

@@ -39,13 +39,16 @@ Y.writers = (function () {
     var tiny = function (v) { return Math.abs(v) <= 1e-9 * m ? 0 : v; };
     return { label: p.label, re: Array.from(p.re, tiny), im: Array.from(p.im, tiny) };
   }
+  // A line that ends with a name. A spreadsheet that saves the file as CSV adds empty fields behind such a line, which the reader takes off
+  // (plain in readers.js); a name that itself ends with two or more separators goes in quotes, as a spreadsheet writes it, and stays whole.
+  function nameLine(t) { return /(\t{2,}|,{2,}|;{2,})$/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }
   function dataText(list, opts, calcFor, partsFor) {
     var s = SEP[opts.sep] || '\t', out = [], exp = opts.exp !== false, num = numberText(opts.dec);
     var anySig = exp && list.some(function (d) { return d.sr && d.si; });
     var anyMask = list.some(function (d) { return d.mask && d.mask.some(function (m) { return m; }); });
     list.forEach(function (ds) {
       var calc = opts.calc ? calcFor(ds) : null, sig = anySig && ds.sr && ds.si;
-      out.push('#dataset ' + ds.name);
+      out.push(nameLine('#dataset ' + ds.name));
       if (ds.read && ds.read.factor) out.push('#normalization factor k=' + e(ds.read.factor));
       var head = ['freq/Hz'];
       if (exp) head.push('Zr/Ohm', 'Zi/Ohm');
@@ -206,11 +209,11 @@ Y.writers = (function () {
     });
     items.forEach(function (it) {
       var r = it.r, j;
-      out.push('', '#drt ' + it.name, ['tau/s', 'f_tau/Hz', 'g(tau)'].join(s));
+      out.push('', nameLine('#drt ' + it.name), ['tau/s', 'f_tau/Hz', 'g(tau)'].join(s));
       for (j = 0; j < r.tau.length; j++) out.push([num(r.tau[j]), num(1 / (2 * Math.PI * r.tau[j])), num(r.g[j])].join(s));
-      out.push('', '#drt spectrum ' + it.name, ['freq/Hz', 'Zr/Ohm', 'Zi/Ohm', 'drt_Zr/Ohm', 'drt_Zi/Ohm'].join(s));
+      out.push('', nameLine('#drt spectrum ' + it.name), ['freq/Hz', 'Zr/Ohm', 'Zi/Ohm', 'drt_Zr/Ohm', 'drt_Zi/Ohm'].join(s));
       for (j = 0; j < r.f.length; j++) out.push([num(r.f[j]), num(r.zrExp[j]), num(r.ziExp[j]), num(r.zr[j]), num(r.zi[j])].join(s));
-      out.push('', '#drt peaks ' + it.name, ['f/Hz', 'tau/s', 'R/Ohm', 'C/F', 'share_of_Rpol'].join(s));
+      out.push('', nameLine('#drt peaks ' + it.name), ['f/Hz', 'tau/s', 'R/Ohm', 'C/F', 'share_of_Rpol'].join(s));
       r.peaks.forEach(function (p) { out.push([num(p.f), num(p.tau), num(p.R), num(p.C), num(p.share)].join(s)); });
     });
     return out.join('\n') + '\n';

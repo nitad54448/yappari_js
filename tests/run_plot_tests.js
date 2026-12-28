@@ -69,6 +69,7 @@ let checks = 0;
 function test(name, fn) { fn(); checks++; console.log('PASS ' + name); }
 
 Y.plots.init();
+Y.state.setSetting('resid', 'abs');                       // the tests below start from residuals in Ω
 Y.state.setModel(Y.circuit.parse('C(RQ)'));
 const ds = Y.state.addDatasets([{ name: 'measured', f: [1, 10, 1000], zr: [10, 20, 30], zi: [-1, -2, -3], p: { C1: 1e-14 } }])[0];
 flush();
@@ -504,6 +505,18 @@ test('Restore before also brings back the settings and the start values that lat
   assert.deepStrictEqual(units, ['deg 2', 'rad 1', 'deg 2', 'rad 2', 'rad 1'], 'reset, Restore before the noise, and three times Undo');
   Y.elementOverrides = own.elements; Y.state.replaceSettings(JSON.parse(own.settings)); flush();
 });
+test('Restore before works on the oldest restore point kept, which the point of that restore pushes out', () => {
+  circuit('R(RC)'); const d = add('old'), own = Y.ui.logEntries, back = Y.ui.logRestore; let lines = 'now', put = null;
+  Y.ui.logEntries = () => [lines]; Y.ui.logRestore = l => { put = l; };
+  try {
+    const ids = []; for (let k = 0; k < 230; k++) { ids.push(Y.history.take('step ' + k, k === 100 ? { project: true, settings: true } : {})); Y.state.setParam('R1', 1 + k, [d]); }
+    const n = Y.history.count(), oldest = ids[230 - n]; assert(n < 230);
+    lines = 'later'; Y.history.restore(oldest); assert.equal(Y.state.byId(d.id).p.R1, 230 - n); assert.deepEqual(put, ['now'], 'with the lines of the Log that a later project replaced');
+    assert.equal(Y.history.count(), n); Y.history.undo(); assert.equal(Y.state.byId(d.id).p.R1, 230); assert.deepEqual(put, ['later']);
+    while (Y.history.count()) Y.history.undo();           // room for the restore points that later tests count
+  } finally { Y.ui.logEntries = own; Y.ui.logRestore = back; }
+  flush();
+});
 test('with Autoscale off, another unit converts the limits of θ and fits those of the residuals again', () => {
   circuit('R(RC)'); const d = add('units'); Y.state.selectIds([d.id]); flush();
   show('bode'); automatic(true); press(P.ph, 'y'); press(P.ph, 'ArrowUp'); flush();
@@ -816,6 +829,64 @@ test('every plot names both axes for screen readers, and a double-click gives th
 // Masking and deleting with the real commands (js/ui/commands.js). A command that never ends would end this file without
 // an error, so the exit code says that something failed until the last check has passed
 process.exitCode = 1;
+// the texts written on a plot, with their places
+function texts(draw) { const out = [], was = ctx.fillText; ctx.fillText = (t, x, y) => { out.push([String(t), x, y]); }; try { draw(); } finally { ctx.fillText = was; } return out; }
+test('the curves are called Fit only when each of them comes from a fit, else Model', () => {
+  Y.state.setModel(Y.circuit.parse('R(RC)')); show('nyq');
+  const [a, b] = Y.state.addDatasets(['a', 'b'].map(name => ({ name, f: [1, 10, 100], zr: [3, 2, 1], zi: [-1, -1.5, -1] })));
+  const name = () => { flush(); return P.nyq.series.filter(s => s.group === 'fit').map(s => s.name); };
+  Y.state.selectIds([a.id, b.id]); assert.deepStrictEqual([...name()], ['Model', 'Model']);
+  a.stats = { ok: true, chi2w: 1 }; Y.bus.emit('stats'); assert.deepStrictEqual([...name()], ['Model', 'Model'], 'one of the two is not fitted');
+  b.stats = { ok: true, chi2w: 1 }; Y.bus.emit('stats'); assert.deepStrictEqual([...name()], ['Fit', 'Fit']);
+  Y.state.selectIds([a.id]); Y.state.setParam('C1', 1e-3); assert.deepStrictEqual([...name()], ['Model'], 'a value changed since the fit');
+  a.stats = { ok: false, msg: 'no' }; Y.bus.emit('stats'); assert.deepStrictEqual([...name()], ['Model'], 'a fit that failed');
+  Y.state.removeDatasets([a.id, b.id]); Y.state.selectIds([ds.id]); flush();
+});
+test('contributions and the ±10 % band are those of the dataset shown in Parameters, the first drawn when it is not drawn', () => {
+  Y.state.setSetting('contrib', true);
+  const [a, b, c] = Y.state.addDatasets([1, 2, 3].map(k => ({ name: 'd' + k, f: [1, 10, 100], zr: [3, 2, 1], zi: [-1, -1.5, -1], p: { R1: k } })));
+  Y.state.selectIds([a.id, b.id, c.id]); Y.plots.ghost('R1');
+  const r1 = () => { flush(); return P.nyq.series.find(s => /^part/.test(s.group)).x[1]; };
+  const band = () => P.nyq.series.filter(s => s.group === 'ghost0.9').map(s => s.color);
+  assert.equal(r1(), 1); Y.state.setFocus(b.id); assert.equal(r1(), 2); assert.equal(band().length, 1);
+  Y.state.setSetting('maxPlots', 2); assert.equal(r1(), 1, 'the second is not drawn: the first one drawn');       // the first and the last are drawn
+  Y.state.setSetting('maxPlots', 60); Y.plots.ghost(null); Y.state.setSetting('contrib', false);
+  Y.state.removeDatasets([a.id, b.id, c.id]); Y.state.selectIds([ds.id]); flush();
+});
+test('the legend names as many series as fit and counts the others', () => {
+  const p = new Y.Plot2D(null, { width: 400, height: 300, legendMax: 24 });
+  const set = n => p.setSeries(Array.from({ length: n }, (_, i) => ({ name: 's' + i, group: i, legend: true, x: [1, 2], y: [1, 2] })));
+  const more = () => texts(() => p.draw()).map(t => t[0]).filter(t => /more/.test(t));
+  const low = new Y.Plot2D(null, { width: 400, height: 110 });
+  set(3); assert.equal(more().length, 0); assert.equal(p.legendHits.length, 3);
+  set(60); const n = p.legendHits.length; assert(n > 5 && n < 24, n + ' names'); assert.deepStrictEqual([...more()], ['+' + (60 - n) + ' more']);
+  assert(p.legendHits[n - 1].y1 <= p.box.y1 - 10, 'inside the frame');
+  p.o.height = 900; p.resize(); set(60); assert.equal(p.legendHits.length, 24); assert.deepStrictEqual([...more()], ['+36 more']);
+  p.o.legendMax = 0; set(60); assert.equal(p.legendHits.length, 0); assert.equal(more().length, 0);
+  low.setSeries(p.series); assert(low.legendHits.length >= 1, 'a low plot has a legend too');
+});
+test('the power of ten of a frequency axis without a title is inside the plot', () => {
+  for (const [xlabel, inside] of [['f /Hz', false], ['', true]]) {
+    const p = new Y.Plot2D(null, { width: 400, height: 300, xlog: true, xlabel });
+    p.setSeries([{ name: 's', group: 1, x: [21000, 48000], y: [1, 2] }]);
+    const t = texts(() => p.draw()).find(t => /^×10/.test(t[0]));
+    assert(t, 'a power of ten'); assert.equal(t[2] < p.box.y1, inside); assert(t[2] <= p.H, 'on the canvas');
+  }
+});
+test('the 3D view: whole dataset numbers from 1, decimals by the step, one power of ten for an axis, decades of frequency', () => {
+  const p = new Y.Plot3D(element()), one = (d) => texts(() => p.setData(d)).map(t => t[0]);
+  const f = [1e-2, 1, 1e2, 1e4, 1e6], lab = { x: 'f /Hz', y: 'dataset', z: 'Zr /Ω' };
+  let t = one({ x: f, y: [1, 1, 2, 2, 3], z: [10000.1, 10000.4, 10000.7, 10001, 10001.2], xlog: true, labels: lab });
+  ['1', '2', '3', '10⁰', '10⁶'].forEach(v => assert(t.includes(v), v + ' in ' + t)); assert(!t.includes('1.5') && !t.includes('0'));
+  assert(t.includes('Zr /Ω  ×10⁴')); assert(t.includes('×10⁴'), 'the colour bar has it too');
+  const z = t.filter(v => /^1\.0/.test(v)); assert(z.length >= 5 && new Set(z).size >= 5, 'labels that differ: ' + z);
+  t = one({ x: [0, 100, 200], y: [1, 1, 1], z: [-20, 0, 20.4], labels: lab });
+  assert(t.includes('100') && t.includes('−Zi') === false && t.includes('20.4') && t.includes('0.2'), String(t)); assert(!t.some(v => /^-0(\.0+)?$/.test(v)), String(t));
+  const [a, b] = Y.state.addDatasets(['a', 'b'].map(name => ({ name, f: [1, 10], zr: [2, 1], zi: [-1, -1] }))); Y.state.selectIds([a.id, b.id]);
+  Y.state.setSetting('view3d', 'zr'); show('d3'); assert.deepStrictEqual([...P.d3.data.y], [1, 1, 2, 2]);
+  Y.state.setSetting('view3d', 'nyq'); Y.state.removeDatasets([a.id, b.id]); Y.state.selectIds([ds.id]); show('nyq');
+  p.destroy();
+});
 (async () => {
   const asked = []; let answer = true;
   Y.ui.confirm = async (text, ok, danger, title) => { asked.push(text); assert.equal(title, /delet/i.test(text) ? 'Delete points' : 'Mask points', text); return answer; };
@@ -851,7 +922,7 @@ process.exitCode = 1;
   await Y.cmd.inView(false); assert.equal(last(), 'Masked 1 point in 1 dataset.'); assert(o.mask[7] === 1 && masked(o) === 1);
   checks++; console.log('PASS mask and delete take the plot used last and every selected dataset, and say so for one that is not drawn');
 
-  // ---- the fit results that go. A, B and C were fitted together, C is not selected; D in another global fit, E alone. Only A has a point in the view
+  // ---- the fit results that go. A, B and C were fitted together, C is not selected and loses its result as well; D in another global fit, E alone. Only A has a point in the view
   const run = async line => { Y.cmd.runCommand(line); await new Promise(done => setImmediate(done)); };
   Y.ui.parseNum = parseFloat; asked.length = 0;
   const five = ['A', 'B', 'C', 'D', 'E'].map(name => add(name, name === 'A' || name === 'C' ? 1 : 1e5)), [A, B, C, D, E] = five;
@@ -864,13 +935,15 @@ process.exitCode = 1;
   Y.state.selectIds([A.id, B.id, D.id, E.id]); flush(); box();
   const others = [B, D, E], mask = () => run('mask'), cleared = n => ' in 1 dataset.' + (n ? ' The global fit results of ' + n + ' other dataset' + (n > 1 ? 's' : '') + ' were cleared, too.' : '');
   for (const [what, numbers, want, before, act] of [
-    ['mask', [1, 1, 1, 2, 0], 'CDE', () => {}, mask],
+    ['mask', [1, 1, 1, 2, 0], 'DE', () => {}, mask],
     ['mask, A fitted alone', [0, 1, 1, 2, 0], 'BCDE', () => {}, mask],
-    ['mask>>f1&f2', [1, 1, 1, 2, 0], 'CDE', () => others.forEach(d => d.mask.fill(1)), () => run('mask>>10&100')],
-    ['unmask', [1, 1, 1, 2, 0], 'CDE', () => { A.mask[3] = 1; }, () => run('unmask')],
-    ['delete', [1, 1, 1, 2, 0], 'CDE', () => {}, () => Y.cmd.inView(true)]]) {
+    ['mask>>f1&f2', [1, 1, 1, 2, 0], 'DE', () => others.forEach(d => d.mask.fill(1)), () => run('mask>>10&100')],
+    ['unmask', [1, 1, 1, 2, 0], 'DE', () => { A.mask[3] = 1; }, () => run('unmask')],
+    ['delete', [1, 1, 1, 2, 0], 'DE', () => {}, () => Y.cmd.inView(true)],
+    ['noise', [1, 1, 1, 2, 0], 'DE', () => Y.state.selectIds([A.id]), () => run('rndz>>1')],
+    ['negate', [1, 1, 1, 2, 0], 'DE', () => Y.state.selectIds([A.id]), () => run('negate_zi')]]) {
     fits(numbers); before(); A.drt = { r: 1 }; Y.bus.emit('data'); flush(); assert.equal(results(), 'ABCDE'); const steps = Y.history.count();
-    await act(); flush(); assert.equal(results(), want, what); assert.equal(!!A.drt, what !== 'delete', what + ': the DRT uses masked points too'); assert.equal(Y.history.count(), steps + 1, what + ': one restore point'); assert(last().endsWith(cleared(want === 'CDE' ? 1 : 0)), what + ': ' + last());
+    await act(); flush(); assert.equal(results(), want, what); assert.equal(!!A.drt, !/delete|noise|negate/.test(what), what + ': the DRT uses masked points too'); assert.equal(Y.history.count(), steps + 1, what + ': one restore point'); assert(last().endsWith(cleared(want === 'DE' ? 2 : 0).replace(' in 1 dataset.', /noise|negate/.test(what) ? '.' : ' in 1 dataset.')), what + ': ' + last());
   }
   assert.equal(asked.length, 1, 'only delete asks'); asked.length = 0;
   fits([1, 1, 1, 2, 0]); Y.bus.emit('data'); const kept = Y.history.count(); await run('unmask'); assert.equal(results(), 'ABCDE'); assert.equal(Y.history.count(), kept);
@@ -888,7 +961,7 @@ process.exitCode = 1;
   await together(g); g1.stats = { ok: true, chi2w: 1 }; assert.equal(await only1('unmask'), '000', 'fitted alone since');
   await together(g); await together([g1, g2]); assert.equal(await only1('mask>>10&12'), '000', 'fitted with another selection since');
   await together([g1, g2]); g3.stats = { ok: true, chi2w: 1 }; assert.equal(await only1('mask>>1u&2u'), '110', 'a dataset that was not in the fit');
-  await together([g1, g2]); Y.state.selectIds([g1.id]); await run('unmask'); assert.equal(has(), '010', 'the other dataset is not selected'); assert(last().endsWith(cleared(0)), last());
+  await together([g1, g2]); Y.state.selectIds([g1.id]); await run('unmask'); assert.equal(has(), '000', 'the other dataset is not selected'); assert(last().endsWith(cleared(1)), last());
   const pool = Y.pool; Y.pool = { globalFit: job => { Y.state.selectIds([g3.id]); return pool.globalFit(job); } }; await together([g1, g2]); Y.pool = pool;
   assert.deepStrictEqual([...g1.stats.globalIds].sort(), [g1.id, g2.id].sort(), 'another selection made while the fit runs');
   await together(g); assert.equal(await only1('mask>>10&12'), '000'); Y.history.undo(); assert.equal(has(), '111', 'undone'); assert.equal(await only1('mask>>10&12'), '000', 'undone, then masked again');

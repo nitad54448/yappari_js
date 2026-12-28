@@ -165,10 +165,13 @@ Y.readers = (function () {
     var v = splitter(sep)(line);
     return DIGIT.test(line.trim()) && v.length >= 3 && !v.every(function (x) { return !x.trim() || (/[a-z]/i.test(x) && !isFinite(num(x, sep !== 'comma', '')) && !startsWithNumber(x)); });
   }
+  var DECIMAL_COMMA = /^[-+\u2212\u2013]?\d*,\d+(?:e[-+]?\d+)?$/i;
   var DIGIT = /^"?[-+.\u2212\u2013]?\d/;                       // the start of a row of numbers, which may stand in quotes
   function goodRow(v) { return v.length >= 3 && v[0] > 0 && isFinite(v[0]) && isFinite(v[1]) && isFinite(v[2]); }
 
-  // the separator that gives >= 3 numeric fields on most data-like lines
+  // the separator that gives >= 3 numeric fields on most data-like lines. In columns between spaces with decimal commas, the commas can
+  // give three fields as well (1000,5 283,8 449,8: 1000, 5283, 8449,8), the space taken for a separator of thousands. So when both fit
+  // the same number of lines, a comma between two digits in every column that has one is the decimal mark.
   function detectSeparator(L) {
     var cands = ['tab', 'semicolon', 'comma', 'space'], score = [0, 0, 0, 0], seen = 0, start = L.slice(0, 400);
     var dec = cands.map(function (c) { return decimalSign(start, c).dec; });
@@ -184,6 +187,9 @@ Y.readers = (function () {
     }
     var best = 0;
     for (var j = 1; j < 4; j++) if (score[j] > score[best]) best = j;
+    if (best === 2 && score[3] === score[2] && L.filter(function (l) { return DIGIT.test(l.trim()); }).slice(0, 40).every(function (l) {
+      return l.trim().split(/\s+/).every(function (x) { return x.indexOf(',') < 0 || DECIMAL_COMMA.test(x); });
+    })) best = 3;
     return cands[best];
   }
 
@@ -874,6 +880,7 @@ Y.readers = (function () {
     if (c.some(function (y) { return /\s\d/.test(y); }) || rows.some(function (r) { return r[0] === x; })) return null;
     return !n && m > 1 && next.length === numericFields(L[rows.at], sep, dec).length && goesOn(rows[m - 2][0], rows[m - 1][0], x) ? null : c;
   }
+  var SAVED_LINE = /^[ \t]*"?#dataset\s[^\r\n]*[\r\n]+(?:"?#[^\r\n]*[\r\n]+)*"?freq\/Hz"?[\s,;]/m;      // a dataset of Save data, from its name to its headings
   var SAVED_HEAD = /^"?freq\/Hz"?[\s,;]/;                   // the line of headings of Save data
   function emptyNote(names) {
     return 'Left out ' + names.length + ' dataset' + (names.length === 1 ? '' : 's') + ' saved with no points (' + names.slice(0, 5).join(', ') + (names.length > 5 ? ', …' : '') + ').';
@@ -889,10 +896,11 @@ Y.readers = (function () {
   // groupHeading: rows with the same value in that column form one dataset (an empty value is a value too).
   // opts (definitions with <groupBy>): label, the heading whose value (first row of a dataset) names it
   // base_<value><suffix>, or base_<number> when that value is empty; strict, a missing group or label column is an
-  // error instead of one dataset per table, and a single unlabelled dataset is named base.
+  // error instead of one dataset per table, and a single unlabelled dataset is named base; plain, the lines went through plain already
+  // (a second time would take the end off a name such as a,,).
   function tableRows(text, fileName, groupHeading, opts) {
     opts = opts || {};
-    var L = lines(text).map(plain), out = [], base = baseName(fileName), i = 0, pendingName = null, pendingSaved = false, pendingNorm = null, count = 0, skipped = 0, used = Object.create(null),
+    var L = opts.plain ? lines(text) : lines(text).map(plain), out = [], base = baseName(fileName), i = 0, pendingName = null, pendingSaved = false, pendingNorm = null, count = 0, skipped = 0, used = Object.create(null),
       doubts = [], empty = [], signs = {}, sign, split, dc,  // signs: the decimal sign for each separator; sign, split, dc: those of the table being read
       loose = [], first = null;                              // loose: the lines of text since the last dataset; first: headings without numbers
     function value(v, k) { return num(v[k], dc, sign.dec); }
@@ -937,7 +945,7 @@ Y.readers = (function () {
       // on the next row) starts another sweep: several sweeps written one after the other under one header. Not in a
       // block of Save data ("#dataset name" above a "freq/Hz" heading): that block is one dataset, which may repeat a
       // frequency (up and down). A similar line in another file ("# Dataset: sample A") only names the sweeps.
-      var saved = pendingSaved && SAVED_HEAD.test(L[i]), rows = [], bad = 0, sweep = 0, seenF = Object.create(null), prevF = NaN, most = 0, ratios = [], other = null, kz = h.uz ? h.uz.k : h.t.ka;
+      var saved = pendingSaved && SAVED_HEAD.test(L[i]), rows = [], bad = 0, sweep = 0, from = 0, seenF = Object.create(null), prevF = NaN, most = 0, ratios = [], other = null, kz = h.uz ? h.uz.k : h.t.ka;
       split = splitter(sep); dc = sep !== 'comma'; sign = signs[sep] = signs[sep] || decimalSign(L, sep);
       for (j = i + 1; j < L.length; j++) {
         var t = L[j].trim();
@@ -954,7 +962,11 @@ Y.readers = (function () {
         if (!ok && incomplete(L[j], sep)) bad++;
         if (ok) {
           if (h.cc < 0 && !saved) {
-            if (seenF[fv] && fv !== prevF) { sweep++; seenF = Object.create(null); }
+            if (seenF[fv] && fv !== prevF) {                 // from: the first row of the sweep that ends here
+              var early = begun(rows.slice(from).map(function (r) { return r[0]; }), fv);
+              sweep++; seenF = Object.create(null); from = rows.length - early;
+              rows.slice(from).forEach(function (r) { r[3] = '\u0001' + sweep; seenF[r[0]] = true; });
+            }
             seenF[fv] = true; prevF = fv;
           }
           rows.at = j;                                       // the line of the last row
@@ -1094,7 +1106,8 @@ Y.readers = (function () {
   // ---------------------------------------------------------------- Zurich Instruments MFLI / MFIA csv (LabOne)
   // Sweeper export with one line per field and sweep:  chunk;timestamp;size;fieldname;v1;v2;...  (';' or ',')
   // Each chunk is a dataset (name_0, name_1 ...); f from "frequency" (or "grid"), Z from "realz" and "imagz"
-  // (or "absz" and "phasez", the phase in radians). Points still nan (sweep not finished) are skipped. A layout with one column
+  // (or "absz" and "phasez", the phase in radians). In files joined into one, a chunk number can come again: the second line of a field in
+  // a chunk belongs to a second sweep, a dataset of its own (name_0_2). Points still nan (sweep not finished) are skipped. A layout with one column
   // per field is read by the table reader instead. Only the "chunk" line itself decides: a "fieldname" written
   // anywhere else (a comment) does not make a one-column-per-field table an MFLI sweeper export.
   function isMfliCsv(text) {
@@ -1111,15 +1124,19 @@ Y.readers = (function () {
     var head = L[h].split(sep).map(function (s) { return s.trim().replace(/^"|"$/g, '').toLowerCase(); });
     var iC = head.indexOf('chunk'), iS = head.indexOf('size'), iF = head.indexOf('fieldname');
     if (iF < 0) return tableRows(text, fileName);              // one column per field: an ordinary table
-    var chunks = Object.create(null), order = [], units = Object.create(null);      // units: that of the phase of a chunk, when it names one
+    // chunks: the fields of each sweep, by its key; times: how often a field came in a chunk; units: that of the phase of a sweep, when it names one
+    var chunks = Object.create(null), order = [], units = Object.create(null), times = Object.create(null), again = [];
     for (var j = h + 1; j < L.length; j++) {
       var p = L[j].split(sep);
       if (p.length <= iF + 1) continue;
-      var ch = p[iC].trim(), field = p[iF].trim().replace(/^"|"$/g, '').toLowerCase();
-      if (!(ch in chunks)) { chunks[ch] = Object.create(null); order.push(ch); }
+      var ch = p[iC].trim().replace(/^"|"$/g, ''), field = p[iF].trim().replace(/^"|"$/g, '').toLowerCase(), chunk = ch;
       // LabOne names no unit, but somebody may have written it: phasez (deg)
       var x = /^phasez./.test(field) ? U.split(field) : null;
-      if (x && x.unit && x.unit.q === 'phase') { field = 'phasez'; units[ch] = x.unit; }
+      if (x && x.unit && x.unit.q === 'phase') field = 'phasez'; else x = null;
+      var nth = times[ch + '\n' + field] = (times[ch + '\n' + field] || 0) + 1;
+      if (nth > 1) ch += '_' + nth;
+      if (!(ch in chunks)) { chunks[ch] = Object.create(null); order.push(ch); if (nth > 1) again.push([ch, chunk]); }
+      if (x) units[ch] = x.unit;
       var vals = p.slice(iF + 1), size = iS >= 0 ? parseInt(p[iS], 10) : NaN;
       if (size > 0) vals = vals.slice(0, size);
       chunks[ch][field] = vals.map(function (x) { return num(x, dc); });
@@ -1128,10 +1145,9 @@ Y.readers = (function () {
     var out = [], doubts = [], most = 0, skipped = 0;
     order.forEach(function (ch) {
       var c = chunks[ch], f = c.frequency || c.grid, zr = c.realz, zi = c.imagz, polar = false;
-      if (!f) return;
+      if (!f || ((!zr || !zi) && (!c.absz || !c.phasez))) return;
       if (!c.frequency) tell(doubts, 'The file has no line "frequency", so its line "grid" was read as the frequency in Hz.');
       if (!zr || !zi) {
-        if (!c.absz || !c.phasez) return;
         var u = units[ch], ph = u ? c.phasez.map(function (v) { return v * u.k; }) : c.phasez;
         polar = true;
         if (!u) ph.forEach(function (v) { if (Math.abs(v) > most) most = Math.abs(v); });
@@ -1149,6 +1165,9 @@ Y.readers = (function () {
       throw new Error(base + ': no sweep with a frequency line and realz, imagz (or absz, phasez) lines. Lines found: ' + fields + '.');
     }
     phaseDoubt(most, { kb: 1, phase: 'rad', doubts: doubts });
+    var twice = again.filter(function (a) { return out.some(function (d) { return d.name === base + '_' + a[0]; }); });
+    if (twice.length) tell(doubts, 'The file holds more than one sweep with the same chunk number (' + listOf(twice.slice(0, 3).map(function (a) { return a[1]; }).filter(function (c, k, all) { return all.indexOf(c) === k; })) +
+      (twice.length > 3 ? ' ...' : '') + '), as files joined into one do. Each sweep is a dataset of its own: ' + listOf(twice.slice(0, 3).map(function (a) { return base + '_' + a[0]; })) + (twice.length > 3 ? ' ...' : '') + '.');
     out.skipped = skipped; out.warnings = doubts;
     return out;
   }
@@ -1158,6 +1177,15 @@ Y.readers = (function () {
   // without letters that are not numbers ("...", "-----") do not end a run, nor does a remark when f goes on behind it in the same steps; a
   // frequency already met in the run (not just repeated on the next row) starts another one, as in tableRows. A run of a single row is left out,
   // and told. A run without headings of its own has the units of the headings before it. Runs under headings of other quantities are left out.
+  // A sweep ends where a frequency comes back (x). When the next sweep starts at a higher frequency than the one before (or a lower one, going
+  // up), its first points stand before that: how many of the last frequencies f are behind a jump against the direction that both sweeps have.
+  // 0 when there is no such jump, as in one sweep up and down.
+  function begun(f, x) {
+    var n = f.length, dir = Math.sign(x - f[n - 1]), k = n - 1;
+    while (k > 0 && Math.sign(f[k] - f[k - 1]) === dir) k--;
+    return dir && k > 1 && Math.sign(f[k - 1] - f[k - 2]) === dir ? n - k : 0;
+  }
+
   function numericBlocks(text, fileName, sep) {
     var L = lines(text), s = (!sep || sep === 'auto') ? detectSeparator(L) : sep, blocks = [], cur = null, before = null, base = baseName(fileName), sign = decimalSign(L, s);
     // whether the run before the text above line i goes on there with the values v
@@ -1171,8 +1199,15 @@ Y.readers = (function () {
       if (!t) return;
       var v = numericFields(line, s, sign.dec);
       if (goodRow(v)) {
-        if (cur && cur.seen[v[0]] && v[0] !== cur.f[cur.f.length - 1]) cur = null;
-        else if (!cur && goesOnAt(i, v)) cur = before;
+        if (cur && cur.seen[v[0]] && v[0] !== cur.f[cur.f.length - 1]) {
+          var early = begun(cur.f, v[0]), old = cur;
+          cur = null;
+          if (early) {                                       // the first points of the new sweep, still in the run before
+            cur = { f: [], zr: [], zi: [], skipped: 0, seen: Object.create(null), at: i, n: v.length, numbers: '' }; blocks.push(cur);
+            ['f', 'zr', 'zi'].forEach(function (key) { cur[key] = old[key].splice(old[key].length - early); });
+            cur.f.forEach(function (x) { cur.seen[x] = true; });
+          }
+        } else if (!cur && goesOnAt(i, v)) cur = before;
         if (!cur) {
           cur = { f: [], zr: [], zi: [], skipped: 0, seen: Object.create(null), at: i, n: v.length, numbers: '' }; blocks.push(cur);
           if (numbering(L, i, splitter(s)) && above(L, i, v.length, s, sign.dec).heads) { cur.numbers = line; return; }
@@ -1265,7 +1300,8 @@ Y.readers = (function () {
 
   // ---------------------------------------------------------------- VersaStudio .par
   function versa(text, fileName) {
-    var re = /<Segment(\d*)>([\s\S]*?)<\/Segment\1>/gi, m, out = [], base = baseName(fileName), skipped = 0, doubts = [];
+    // a segment without its end (a file that was cut off) goes to the next segment or to the end of the file
+    var re = /<Segment(\d*)>([\s\S]*?)(<\/Segment\1>|(?=<Segment\d*>)|$)/gi, m, out = [], base = baseName(fileName), skipped = 0, doubts = [];
     while ((m = re.exec(text))) {
       var def = null, raw = null, rows = [];
       lines(m[2]).forEach(function (line) {
@@ -1275,6 +1311,8 @@ Y.readers = (function () {
           def = raw.map(function (s) { return s.trim().toLowerCase().replace(/\s+/g, ''); });
         } else if (def && /^[-+.\d]/.test(t)) rows.push(t.split(',').map(function (x) { return num(x, false); }));
       });
+      // the last row of a file that was cut off can stop inside a number
+      if (!m[3] && re.lastIndex === text.length && rows.length > 1 && (!/[\r\n]\s*$/.test(m[2]) || rows[rows.length - 1].length < rows[rows.length - 2].length)) { rows.pop(); skipped++; }
       if (!def || !rows.length) continue;
       var find = function (rx) { for (var k = 0; k < def.length; k++) if (rx.test(def[k])) return k; return -1; };
       var cf = find(/freq/), cr = find(/^zreal|^z'$|^zre/), ci = find(/^zimag|^z''$|^zim/);
@@ -1300,6 +1338,7 @@ Y.readers = (function () {
       });
       if (!f.length) continue;
       out.push(fixed(convert(base + '_' + out.length, f, zr, zi, tb))); tell(doubts, tb.doubts);
+      if (!m[3]) tell(doubts, 'The segment ' + (m[1] || '1') + ' has no end in the file, as if the file was cut off. Points of it may be missing: compare it with the original file.');
     }
     if (!out.length) throw new Error(base + ': no <Segment> with frequency and impedance columns found');
     if (out.length === 1) out[0].name = base;
@@ -1539,7 +1578,7 @@ Y.readers = (function () {
     if (!blocks.length) throw new Error(base + ': not a Save data file of Yappari JS, the #dataset lines are missing.');
     if (first.some(function (l) { return SAVED_HEAD.test(l); })) blocks.unshift(['#dataset ' + base + '_0'].concat(first));
     else if (first.filter(function (l) { return DIGIT.test(l.trim()) && numericFields(l, detectSeparator([l])).filter(isFinite).length > 2; }).length > 1) {
-      try { add(tableRows(first.join('\n'), fileName)); }
+      try { add(tableRows(first.join('\n'), fileName, null, { plain: true })); }
       catch (e) { doubts.push('The numbers above the first line "#dataset" were left out: no headings above them name f, Zr and Zi.'); }
     }
     blocks.forEach(function (block) {
@@ -1562,7 +1601,7 @@ Y.readers = (function () {
       }).join({ tab: '\t', comma: ',', semicolon: ';', space: ' ' }[sep]);
       // a dataset saved with no points (Delete points can empty one): a header without rows, left out with a note
       if (!block.slice(h + 1).some(function (l) { return DIGIT.test(l.trim()); })) { empty.push(name); return; }
-      add(tableRows(block.join('\n'), fileName));
+      add(tableRows(block.join('\n'), fileName, null, { plain: true }));
     });
     if (!out.length) throw new Error(base + ': every dataset in the file is empty (no points).');
     if (empty.length) doubts.push(emptyNote(empty));
@@ -1695,9 +1734,25 @@ Y.readers = (function () {
   }
 
   // What the values themselves put in doubt, told after any reader: Zi that is 0 in every row is not the imaginary part of an impedance, and f that
-  // is the same in every row is not the frequency of a spectrum.
+  // is the same in every row is not the frequency of a spectrum. Several sweeps read as one dataset (one group of rows in the file, or a reader
+  // that makes one dataset per file) are told as well, but not for a file of Save data, whose datasets are as they were in the program.
+  function severalSweeps(f) {
+    var n = f.length, seen = Object.create(null), distinct = 0, lo = Infinity, hi = 0, up = 0, k, s;
+    for (k = 0; k < n; k++) {
+      if (!seen[f[k]]) { seen[f[k]] = true; distinct++; }
+      lo = Math.min(lo, f[k]); hi = Math.max(hi, f[k]);
+      if (k) up += Math.sign(f[k] - f[k - 1]);
+    }
+    if (n < 5 || !(hi > lo)) return false;
+    if (distinct <= 0.6 * n) return true;                    // most frequencies are there twice or more
+    for (k = 2; k < n - 1; k++) {                            // f jumps back over half of its range and goes on in the same direction
+      s = Math.log(f[k] / f[k - 1]);
+      if (s * up < 0 && Math.abs(s) > 0.5 * Math.log(hi / lo) && (f[k - 1] - f[k - 2]) * up > 0 && (f[k + 1] - f[k]) * up > 0) return true;
+    }
+    return false;
+  }
   function checked(read) {
-    return function () {
+    return function (text) {
       var out = read.apply(null, arguments);
       function doubt(what, test, then) {
         var flat = out.filter(function (d) { return d.f.length > 2 && test(d); });
@@ -1705,6 +1760,9 @@ Y.readers = (function () {
       }
       doubt('Zi is 0', function (d) { return d.zi.every(function (v) { return v === 0; }); }, 'the columns may not hold an impedance. Check them in the file.');
       doubt('The frequency is the same', function (d) { return d.f.every(function (v) { return v === d.f[0]; }); }, 'the column may not hold the frequency of each point. Check it in the file.');
+      var many = out.filter(function (d) { return severalSweeps(d.f); });
+      if (many.length && !SAVED_LINE.test(text)) tell(out.warnings, (many.length === 1 ? 'The dataset ' : 'The datasets ') + listOf(many.slice(0, 3).map(function (d) { return d.name; })) + (many.length > 3 ? ' ...' : '') +
+        (many.length === 1 ? ' seems' : ' seem') + ' to hold several sweeps: the frequencies start again or come back. They were read as one dataset. If they are separate measurements, put each sweep in a file of its own and read those.');
       return out;
     };
   }

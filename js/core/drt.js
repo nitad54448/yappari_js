@@ -42,6 +42,9 @@ Y.drt = (function () {
   function median(a) { var s = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
 
   var TAU_PER_DECADE = 20;
+  var EDGE = 0.1;           // part of Rpol in the outer half decade of τ above which an arc is taken to go on outside the window
+  var POOR = 0.05;          // misfit (rms, relative to |Z|) above which the distribution does not describe the data
+  var SMALL = 0.05;         // part of Rpol below which a peak can as well be false: noise, and the arc of a Q, made such peaks at the suggested λ
   function prepare(ds, source) {
     var c = Y.dataops.cleanSorted(ds), n = c.f.length;
     if (n < 6) throw new Error('the DRT needs at least 6 distinct frequencies (unmasked ones when analyses leave out masked points)');
@@ -219,7 +222,7 @@ Y.drt = (function () {
     }
     return out.map(function (p) {
       var tau = Math.exp(p.m / p.a), R = rpol * p.a;
-      return { tau: tau, f: 1 / (2 * Math.PI * tau), R: R, C: tau / R, share: p.a };
+      return { tau: tau, f: 1 / (2 * Math.PI * tau), R: R, C: tau / R, share: p.a, small: p.a < SMALL };
     }).filter(function (p) { return p.share > 0.002; }).sort(function (a, b) { return b.f - a.f; });
   }
   // [start, end) of the parts of the stretch g[a..b): local maxima, merged while the dip between two neighbours is
@@ -259,8 +262,12 @@ Y.drt = (function () {
       err += de * de;
       if (P.zi[m] > 0.02 * mod) { ind++; if (m < n / 4) low = true; if (m >= 3 * n / 4) high = true; }
     }
-    return { inductive: ind >= 2 ? { n: ind, low: low, high: high } : null, f: P.f, tau: P.tau, g: u.g, zr: u.zr, zi: u.zi, zrExp: P.zr, ziExp: P.zi, rinf: u.rinf, rpol: u.rpol, peaks: peaks(P, u.g, u.rpol),
-             err: Math.sqrt(err / n), area: u.area, method: o.method, source: o.source || 'both', lambda: o.lambda, iterations: o.iterations };
+    // An arc that goes on outside the measured window piles up at the edge of the τ grid. Of 400 simulated spectra, Rpol was wrong by 3 %
+    // (median) with more than 10 % of the area in the outer half decade of τ, by 27 % with more than 20 %, and by less than 1 % below 6 %
+    function edge(at) { var s = 0; for (var j = 0; j < P.nt; j++) if (Math.abs(P.lt[j] - at) <= Math.LN10 / 2) s += u.g[j] * P.dl[j]; return s > EDGE; }
+    err = Math.sqrt(err / n);
+    return { open: { low: edge(P.lt[P.nt - 1]), high: edge(P.lt[0]) }, poor: err > POOR, inductive: ind >= 2 ? { n: ind, low: low, high: high } : null, f: P.f, tau: P.tau, g: u.g, zr: u.zr, zi: u.zi, zrExp: P.zr, ziExp: P.zi, rinf: u.rinf, rpol: u.rpol, peaks: peaks(P, u.g, u.rpol),
+             err: err, area: u.area, method: o.method, source: o.source || 'both', lambda: o.lambda, iterations: o.iterations };
   }
 
   // values to scan: lambda from 1e-6 to 1, or Gold iterations from 100 to GOLD_ITER (50 000)

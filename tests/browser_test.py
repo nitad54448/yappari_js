@@ -5,8 +5,10 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
+import browser_panels
 from browser_fixtures import write_fixtures
 from playwright.sync_api import sync_playwright
+sys.stdout.reconfigure(encoding='utf-8')   # the texts of the program hold Ω, χ², −: the code page of a Windows console cannot print them
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(ROOT, 'test-output', 'browser')
 os.makedirs(OUT, exist_ok=True)
@@ -331,7 +333,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     print('  ratios after/before (Zr, R2, Q1, n, chi2red):', ratios)
     assert shown == ['', 'A,L', '', 'A'] and ratios == [6, 6, 0.166667, 1, 1], (shown, ratios)
     units = pg.evaluate("[Y.plots._plots.nyq.o.xlabel || Y.plots._plots.nyq.o.xname, ...['R2', 'Q1'].map(n => document.querySelector('#param-list .prow[data-name=\"' + n + '\"] .pu').textContent), document.querySelector('.ds.on .du').textContent, Y.state.first().stats ? 'stats kept' : 'stats lost']")
-    print('  units:', units); assert 'Ω' in units[0] and units[1:] == ['Ω', 'F·s^(n−1)', '×3', 'stats kept'], units
+    print('  units:', units); assert 'Ω' in units[0] and units[1:] == ['Ω', 'F·sn−1', '×3', 'stats kept'], units
     rt = pg.evaluate("(() => { const t = Y.writers.dataText([Y.state.first()], { sep: 'tab' }, () => null); const r = Y.readers.headerTable(t, 'x.txt')[0]; return [t.split('\\n')[1], r.unit, r.factor]; })()")
     print('  saved and read back:', rt); assert rt == ['#normalization factor k=3.00000000E+0', 'Ω', 3], rt
     shot(pg, 'e_unit')
@@ -763,8 +765,8 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     ids = pg.evaluate("Y.state.S.datasets.map(d => d.id)"); assert len(ids) == 2, ids; pick = lambda i: pg.evaluate("id => Y.state.selectIds([id])", ids[i])
     pg.click('[data-tab="params"]'); pick(1); pg.fill('#lim_R1_max', '50'); pg.press('#lim_R1_max', 'Enter'); r = [status(pg)]; shot(pg, 'units_limits')
     pg.evaluate("Y.state.selectAll(); Y.app.showTab('nyq'); Y.app.showSide('params'); Y.state.setParam('R1', 12, [Y.state.first()])"); field = '#param-list [data-name="R1"] .pv'
-    pg.focus(field); pg.press(field, 'Enter'); r += [status(pg), pg.evaluate("Y.state.S.datasets.map(d => d.p.R1)")]; pg.fill(field, '80'); pg.press(field, 'Enter'); r += [x[6:] for x in said(2)]; print('a limit and values with two datasets selected:', r)
-    assert r == ['Limits of R1: 1.0000E-7 to 50 Ω.', 'R1 set to 12 Ω.', [12, 12], 'R1 kept within its limits, 1.0000E-7 to 50 Ω (see Settings).', 'R1 set to 50 Ω.'] and pg.evaluate("Y.state.S.datasets.map(d => d.p.R1)") == [50, 50], r
+    pg.focus(field); pg.press(field, 'Enter'); r += [status(pg), pg.evaluate("Y.state.S.datasets.map(d => d.p.R1)")]; pg.fill(field, '80'); pg.press(field, 'Enter'); r.append(status(pg)); print('a limit and values with two datasets selected:', r)
+    assert r == ['Limits of R1: 1.0000E-7 to 50 Ω.', 'R1 set to 12 Ω.', [12, 12], 'R1 set to 50 Ω: 80 is outside its limits, 1.0000E-7 to 50 Ω (see Settings).'] and pg.evaluate("Y.state.S.datasets.map(d => d.p.R1)") == [50, 50], r
     assert pg.evaluate("Y.plots._plots.nyq.o.xlabel || Y.plots._plots.nyq.o.xname") == 'Zr /Ω', pg.evaluate("Y.plots._plots.nyq.o.xlabel || Y.plots._plots.nyq.o.xname")
     # Enter on a value that was not edited changes nothing, also when a corrected unit took it outside its limits
     pick(1); unit_dialog('kΩ'); outside = lambda: pg.evaluate("[Y.state.first().p.R1, Y.history.count()]"); was = outside(); pg.focus(field); pg.press(field, 'Enter'); assert was[0] == 50000 and outside() == was, (was, outside())
@@ -802,7 +804,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
         pg.evaluate('m => Y.state.setFitMode(m)', mode); pg.wait_for_timeout(50)
         seen[mode] = pg.eval_on_selector_all('#param-list .prow', "l => l.map(e => { const u = e.querySelector('.pu'), v = e.querySelector('.pv'); return [u.textContent, u.scrollWidth <= u.clientWidth && u.getBoundingClientRect().height <= e.getBoundingClientRect().height, v.scrollWidth <= v.clientWidth, Math.round(e.getBoundingClientRect().height)]; })")
     print('units in the panel:', seen); shot(pg, 'units_panel')
-    assert all(x[1] and x[2] for l in seen.values() for x in l) and [x[0] for x in seen['single']] == ['Ω', 'Ω', 'F·s^(n−1)', ''] and [len(set(x[3] for l in seen.values() for x in l)), seen['single'][0][3] > 20] == [1, True], seen
+    assert all(x[1] and x[2] for l in seen.values() for x in l) and [x[0] for x in seen['single']] == ['Ω', 'Ω', 'F·sn−1', ''] and [len(set(x[3] for l in seen.values() for x in l)), seen['single'][0][3] > 20] == [1, True], seen
     pg.evaluate("Y.state.setFitMode('single'); Y.state.clearAll(); Y.state.setModel(null); Y.app.showTab('params'); Y.app.showSide('datasets')"); assert pg.inner_text('#limits') == 'No circuit yet.', pg.inner_text('#limits')
     # the manual opens at its section on units
     pg.goto('file://' + os.path.join(ROOT, 'help.html') + '#units'); pg.wait_for_timeout(200); shot(pg, 'units_help')
@@ -813,7 +815,8 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     # ---- model search with the catalogue, which needs a web server: MeOH has an inductive loop that R(RQ), the most popular circuit, misses
     class Files(SimpleHTTPRequestHandler):
         def log_message(self, *a): pass
-    server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Files, directory=ROOT)); Thread(target=server.serve_forever, daemon=True).start()
+    class Server(ThreadingHTTPServer): request_queue_size = 64       # with the usual 5, Windows refuses some of the scripts of the page
+    server = Server(('127.0.0.1', 0), partial(Files, directory=ROOT)); Thread(target=server.serve_forever, daemon=True).start()
     b = p.chromium.launch(); pg = b.new_page(viewport={'width': 1440, 'height': 900}); watch(pg)
     pg.goto('http://127.0.0.1:%d/index.html' % server.server_port); pg.wait_for_timeout(300)
     pg.evaluate("t => { Y.state.addDatasets(Y.readers.autoRead(t, 'MeOH.txt', [])); Y.state.selectIds([Y.state.S.datasets[0].id]); Y.modelSearch.open(); }", open(os.path.join(ROOT, 'files', 'MeOH.txt'), encoding='utf-8', errors='replace').read())
@@ -826,8 +829,21 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
         assert found.setdefault(strength, rows) == rows, 'the same strength gives the same table'
         assert (strength == 'none') == all(r[1] == r[2] for r in rows), 'without a prior ln P is ln Z, with one it is not'
     shot(pg, 'g_search'); print('model search of MeOH, first circuit:', {k: v[0][0] for k, v in found.items()})
+    # Escape and Close ask before the results are lost; Escape again, also pressed at once, and Back to the results go back to them
+    here = "[!!document.querySelector('dialog[open] .search-results'), (document.querySelector('#dlg-ask') || {}).textContent || '', document.activeElement.textContent, Y.state.S.busy]"
+    pg.keyboard.press('Escape'); asked = pg.evaluate(here); assert asked[0] and 'Close without applying a circuit?' in asked[1] and asked[2:] == ['Back to the results', True], asked
+    shot(pg, 'g_search_ask'); pg.keyboard.press('Escape'); asked = pg.evaluate(here); assert asked[0] and asked[1] == '' and asked[3] and pg.evaluate("document.querySelector('#dlg').contains(document.activeElement)"), asked
+    for k in range(5): pg.keyboard.press('Escape')
+    asked = pg.evaluate(here); assert asked[0] and asked[1], asked; pg.click('#dlg button:has-text("Back to the results")')
+    pg.click('#dlg button:has-text("Close")'); assert pg.evaluate(here)[1]; pg.click('#dlg button:has-text("Back to the results")')
     pg.click('dialog[open] button:has-text("Apply circuit")'); pg.wait_for_function('!Y.state.S.busy'); assert pg.evaluate('Y.state.S.model.cdc') == found['full'][0][0]
+    # discarded: the circuit stays
+    pg.evaluate('void Y.modelSearch.open()'); pg.select_option('.search-max', '2'); pg.select_option('.search-starts', '8'); pg.locator('dialog[open] .btns button').nth(1).click()
+    pg.wait_for_function("/^Search (complete|stopped)/.test((document.querySelector('.search-status') || {}).textContent) && document.querySelector('.search-results tbody tr')", timeout=60000)
+    pg.keyboard.press('Escape'); pg.click('#dlg button:has-text("Discard the results")'); pg.wait_for_function('!Y.state.S.busy')
+    assert not pg.evaluate("document.querySelector('dialog').open") and pg.evaluate('Y.state.S.model.cdc') == found['full'][0][0]
     b.close(); server.shutdown()
+    browser_panels.run(p, ROOT, watch, shot)
     # worker failures, simulated: an error event on the worker that received the last job (a wrapper records it)
     b = p.chromium.launch(); pg = b.new_page(); watch(pg)
     pg.add_init_script("""(() => { const W = window.Worker; window.__lastWorker = null;

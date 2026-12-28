@@ -18,9 +18,7 @@ Y.modelEditor = (function () {
   ];
   function $(s) { return document.querySelector(s); }
   function esc(s) { return Y.ui.esc(s); }
-  // powers are written with a caret in the element table (and so in saved files): on screen they are superscripts,
-  // (jω)^n, F·s^(n−1), Ω·s^−½
-  function sup(t) { return esc(t).replace(/\^\(([^)]*)\)/g, '<sup>$1</sup>').replace(/\^([^\s·,/()^]+)/g, '<sup>$1</sup>'); }
+  function sup(t) { return Y.ui.sup(t); }
   function keyToPath(k) { return k === '' ? [] : k.split('.').map(Number); }
   function nodeFromKey(k) {
     if (k == null || !S.model.tree) return null;
@@ -161,7 +159,7 @@ Y.modelEditor = (function () {
   }
   function applyCode() {
     if (!guard()) return;
-    var inp = $('#cdc'), src = inp.value.trim();
+    var inp = $('#cdc'), src = inp.value.trim(), lead = inp.value.length - inp.value.trimStart().length;     // positions are those in src
     if (!src) { if (S.model.tree) commit(null, null); msg('', ''); return; }
     try {
       var tree = Y.circuit.parse(src);
@@ -171,8 +169,19 @@ Y.modelEditor = (function () {
       msg('Circuit set.', 'ok');
     } catch (e) {
       checkTyped(); msg(sentence(e.message), 'err');
-      if (e.pos >= 0) { inp.focus(); inp.setSelectionRange(e.pos, Math.min(src.length, e.pos + 1)); }
+      if (e.pos >= 0) { inp.focus(); inp.setSelectionRange(lead + e.pos, lead + Math.min(src.length, e.pos + 1)); }
     }
+  }
+  // Before a fit: a code typed and not applied yet is applied, so that the fit is not one of the earlier circuit. false when it
+  // cannot be used, with the reason in the status bar; the fit then waits.
+  function takeTyped() {
+    var inp = $('#cdc'), src = inp.value.trim();
+    if (S.busy || src === S.model.cdc) return true;
+    var bad = src ? '' : 'The circuit code is empty.';
+    if (src) try { if (Y.circuit.toCDC(Y.circuit.parse(src)) === S.model.cdc) return true; } catch (e) { bad = 'The circuit code “' + src + '” cannot be used: ' + sentence(e.message); }
+    if (!bad) { applyCode(); return true; }
+    Y.ui.toast(bad + ' Correct it in the Model tab' + (S.model.cdc ? ', or type ' + S.model.cdc + ', the circuit in use,' : '') + ' and fit again.', 'warn');
+    return false;
   }
   function insert(sub) {
     if (!guard()) return;
@@ -298,5 +307,5 @@ Y.modelEditor = (function () {
     sync();
   }
 
-  return { init: init, applyCode: applyCode };
+  return { init: init, applyCode: applyCode, takeTyped: takeTyped };
 })();

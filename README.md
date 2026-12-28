@@ -114,7 +114,7 @@ same rules. The command line and the keyboard shortcuts still run the commands, 
 |---|---|
 | **Datasets** | All datasets, newest on top. Colour square = plot colour; after the name ×k for a correction factor (point at the name to see how its values became Ω); mark on the right = fit status (green circle converged; amber triangle iteration limit, stalled, singular system or all fitted parameters at their limits; red square failed). Selected datasets are tinted blue. |
 | **Parameters** | Values of the dataset shown (the first selected one, or the one browsed to with ← →): name, value, unit, standard error (%), fit tick box (a dash when the selected datasets disagree; the tooltip gives the count, a click fits the parameter in all; in Global mode a padlock before it shows shared or local). Below: χ²w, χ²red, R², weights, fit status. At the bottom, with two datasets or more: *Copy these values to All datasets / Selected datasets*. The arrows ← → right of the dataset name (cut with … when it is long; the whole name shows on hover) show the previous or next dataset: with several datasets selected they cycle through those, and the selection is kept; with one selected they select the previous or next dataset of the list. |
-| **Fit options** | What will be fitted (number of selected datasets, circuit), mode **Individual** or **Global**, method, weights, max iterations, min χ² step (relative tolerance) and *Stop*. The **Fit** button is in the top bar, immediately left of Settings. All four fit settings stay synchronized with Settings. |
+| **Fit options** | What will be fitted (number of selected datasets, circuit), mode **Individual** or **Global**, method, weights, max iterations and min χ² step (relative tolerance). In Global mode a line says which method is used, when it is not the one chosen. The **Fit** button is in the top bar, immediately left of Settings. All four fit settings have the same names in Settings and stay synchronized with them. *Stop* is in the status bar, beside the progress, while a fit runs. |
 
 Drag the **left edge of the side panel** to resize it (arrow keys when it has the focus; double-click resets).
 The **?** at the bottom left lists the commands of the command line. The progress bar appears in the status bar
@@ -150,7 +150,8 @@ columns by their position, and a message says so.
 
 **Decimal point or comma.** The sign that a table uses is found from all its numbers: `1,5` means 1.5 where the comma is the decimal sign, and
 `1,234.5` means 1234.5 where it groups the thousands. When no number tells which of the two it is (`1,000`), the comma counts as a decimal
-comma, or as a sign for thousands where commas also separate the columns, and a message says so.
+comma, or as a sign for thousands where commas also separate the columns, and a message says so. In a line such as `1000,5 283,8 449,8` the
+spaces separate the columns and the commas are decimal commas.
 
 * **3 columns**: f, Zr, Zi, taken by their position, one dataset per file. The separator is detected or set in *Settings → Data files*. From the
   headings above the numbers come only the units (Hz and Ω when they or a line of units give none), and the sign when the third one is −Zi (`-Zi`,
@@ -173,14 +174,17 @@ comma, or as a sign for thousands where commas also separate the columns, and a 
     message says so.
   * **Masked points**: a `masked` column (1 = masked) or a `left_out` column (true = masked).
   * **Several sweeps** under one header become one dataset each. A `chunk` column (Zurich Instruments LabOne) separates them by its value; without
-    one, a frequency that comes back (one already met in the current sweep, not just repeated on the next row) starts another dataset. Blocks
+    one, a frequency that comes back (one already met in the current sweep, not just repeated on the next row) starts another dataset, together
+    with the points just before it when the new sweep begins at a higher frequency than the last one (lower, for sweeps going up). When the
+    frequencies start again or come back inside one dataset (a `chunk` or cycle number that does not change, *3 columns*), a message says so. Blocks
     written by *Save data* are never split; they are read back with names, units, σ, the correction factor and masked points.
   * **Columns without a heading**, such as the row numbers that pandas and R write in front, are not read and do no harm.
 
   With spaces between the columns, a unit in brackets stays with its heading (`Freq (kHz) Z' (kOhm) Z'' (kOhm)`). Fields in double quotes may hold
   the separator (`"1,000.5"`).
 * **MFLI CSV preset** (`MFLI_csv.xml`, through Custom format, xml) (Zurich Instruments LabOne sweeper export, `;` or `,`): one line per field and sweep,
-  `chunk;timestamp;size;fieldname;values…`. Each chunk is a dataset (`name_0`, `name_1` …); f comes from the
+  `chunk;timestamp;size;fieldname;values…`. Each chunk is a dataset (`name_0`, `name_1` …), and a chunk number
+  that comes again, as in files joined into one, gives another one (`name_0_2`), with a message; f comes from the
   `frequency` line (or `grid`), Z from `realz` and `imagz` (or `absz` and `phasez`, the phase in radians); points
   still `nan` are skipped and reported. The format fixes the units: Hz, Ω and radians (a unit behind the name of the phase counts before: `phasez (deg)`). Standard deviations (`realzstddev`, `imagzstddev`, `abszstddev`) are kept for weighting.
 * **ZView .z / .txt** (also available as the `MFLI_ZView.xml` custom preset): f, Z′ and Z″ from columns 1, 5 and 6; each block of numbers is a dataset.
@@ -196,7 +200,7 @@ comma, or as a sign for thousands where commas also separate the columns, and a 
   Resolves frequency, real and imaginary impedance by their column headings, their units from the units row (`Hz`, `ohm`), and imports
   multiple impedance sections as separate datasets. Non-impedance tables are ignored. Files without an impedance
   section are rejected; numerical data is not guessed by column position.
-* **VersaStudio .par**: each `<Segment>` with frequency and impedance (or E and I) columns. Hz and Ω are fixed by the format; Z = E/I from V and A,
+* **VersaStudio .par**: each `<Segment>` with frequency and impedance (or E and I) columns; one without its end (a file that was cut off) is read as far as it goes, and a message says so. Hz and Ω are fixed by the format; Z = E/I from V and A,
   unless the headings say mV or mA.
 * **SP2M formats**: the CSV files of two impedance setups of the SP2M laboratory, read by *Auto* (or *Custom format,
   xml* with their preset). Frequency, Zr and Zi are taken by column heading, with the unit in it (`z_re_ohm`), and σ from `sd_re_ohm`, `sd_im_ohm` or
@@ -428,7 +432,7 @@ with ω = 2πf and j² = −1. Zr = Re Z, Zi = Im Z.
 | R | Resistor | $Z = R$ | `R1` (Ω) | 100; 10⁻⁷ – 10¹⁰ |
 | C | Capacitor | $Z = \dfrac{1}{j\omega C}$ | `C1` (F) | from the data (10⁻⁹ without data); 10⁻¹⁴ – 10⁵ |
 | L | Inductor | $Z = j\omega L$ | `L1` (H) | from the data (10⁻⁶ without data); 10⁻¹⁰ – 10⁸ |
-| Q | Constant phase element | $Z = \dfrac{1}{Q\,(j\omega)^{n}}$ | `Q1` (F·sⁿ⁻¹), `Q1_n` | Q from the data (10⁻⁹ without data), 10⁻¹⁴ – 10⁵; n = 1 (fitted by default), 0 – 1.2 |
+| Q | Constant phase element | $Z = \dfrac{1}{Q\,(j\omega)^{n}}$ | `Q1` (F·sⁿ⁻¹), `Q1_n` | Q from the data (10⁻⁹ without data), 10⁻¹⁴ – 10⁵; n = 1 (fitted by default), 0 – 1.2 (above 1 the fit [says so](#end-of-a-fit)) |
 | W | Warburg, semi-infinite | $Z = \dfrac{A_w}{\sqrt{\omega}}\,(1 - j)$ | `W1` = A_w (Ω·s^−½) | 100; 10⁻⁶ – 10¹⁰ |
 | Wo | Warburg open (finite length, reflective) | $Z = \dfrac{A_w}{\sqrt{j\omega}}\,\coth\!\left(B\sqrt{j\omega}\right)$ | `Wo1_A`, `Wo1_B` (s^½) | A 100, 10⁻⁶ – 10¹⁰; B 1, 10⁻⁴ – 10³ |
 | Ws | Warburg short (finite length, transmissive) | $Z = \dfrac{A_w}{\sqrt{j\omega}}\,\tanh\!\left(B\sqrt{j\omega}\right)$ | `Ws1_A`, `Ws1_B` (s^½) | A 100, 10⁻⁶ – 10¹⁰; B 1, 10⁻⁴ – 10³ |
@@ -445,12 +449,23 @@ Remarks:
 * **HN** includes Cole–Cole (β = 1) and Cole–Davidson (α = 1); α = β = 1 is a Debye (R‖C) relaxation with τ = RC.
 * The composite elements of the LabVIEW version (Randles variants, M00x) are templates.
 * Default values and limits of new elements can be changed in *Settings → Start values for new elements*.
-* **C, Q and L start from the data.** These three span more than fifteen decades between systems (10⁻¹² F of a ceramic,
-  10⁻⁵ F of a double layer; 10⁻⁶ H of leads, 10³ H and more of a low-frequency inductive loop, where L ≈ R·τ), and a
-  start value that leaves the element invisible in the measured window sends the fit to a wrong minimum. A new C, Q or
-  L of a dataset with data therefore starts at the value whose impedance equals the typical |Z| at the middle of the
-  frequency range (geometric means): L = |Z|/ω, C = Q = 1/(ω|Z|). A start value typed in *Settings* for that
-  element is used instead.
+* **New elements start from the data.** The parameters span many decades between systems (10⁻¹² F of a ceramic, 10⁻⁵ F of a
+  double layer; mΩ of a battery, GΩ of a coating; 10⁻⁶ H of leads, 10³ H of a low-frequency inductive loop, where L ≈ R·τ),
+  and a start value that leaves the element invisible in the measured window, or two arcs that start as twins, send the
+  fit to a wrong minimum. In a dataset with data, a new element therefore starts from its unmasked points:
+  * an R in series with all the rest at the smallest Z′; the other R, and the R of G and HN, at equal parts of the rise of Z′;
+  * Q, C, L, G, HN, Wo and Ws inside the circuit each at an ω of its own, from high to low in the order of the circuit, with the value at
+    which the impedance of the element is its part of the rise of Z′ (n = 0.9; τ = 1/ω; B = 1/√ω). In a circuit that lets a
+    direct current through, element i of N gets the ω at which Z′ has done (i − ½)/N of its rise; in one that blocks it (W, Wo,
+    a C or Q in series), or with an inductive loop, the ω are evenly spaced on the logarithmic frequency axis. When −Z″ still grows
+    at the lowest frequency, the last arc is taken to close outside the window;
+  * a C, Q or W in series with all the rest from Z″ at the lowest frequency, an L from Z″ at the highest;
+  * α and β of HN at 1.
+
+  A start value typed in *Settings* for a parameter is used instead. So the order of the arcs in the circuit matters: write
+  the fastest first. On 3400 simulated spectra of 17 circuits (0.5 % noise, sizes and time constants at random) 1.4 % of the
+  fits from these values missed the best minimum, almost all of them with three arcs close to each other. A fit can still end
+  in a wrong minimum: look at the misfit and the residuals.
 
 The table *Element equations and parameter names* at the bottom of the Model tab repeats these equations.
 
@@ -499,8 +514,7 @@ and error bars are drawn on the plots, except |Z|, θ.
 
   with J the Jacobian of the weighted residuals at the solution (central differences, one-sided next to a limit).
   Given for every method; a parameter that ends on a limit gets none, but it stays in $J^\mathsf{T}J$ when the data
-  determine it, so the errors of the others include what is not known about it (single fits; a global fit holds it
-  fixed). With measured σ as weights the factor is $\max(1, \chi^2_\text{red})$: the σ give the scale, and a fit
+  determine it, so the errors of the others include what is not known about it. With measured σ as weights the factor is $\max(1, \chi^2_\text{red})$: the σ give the scale, and a fit
   worse than they allow widens the errors, never narrows them. A parameter the data do not determine (it has no
   effect, or cannot be told apart from another one, as R1 and R2 in series) gets none, and the errors of the others
   are given with it left out. A fit needs more values (2N) than fitted parameters;
@@ -526,7 +540,7 @@ them is brought back to the nearest limit. The limits are common to all datasets
 ### Running fits
 
 * **Individual** mode: each selected dataset is fitted on its own, from its own start values, in parallel Web
-  Workers (the status bar shows how many). *Stop* ends a running batch at once: the datasets already fitted keep
+  Workers (the status bar shows how many). *Stop*, in the status bar beside the progress, ends a running batch at once: the datasets already fitted keep
   their results, the fits still running are abandoned (their workers are replaced) and those datasets keep their
   values. A running global fit is stopped at once and its result discarded (parameters unchanged).
 * A worker that stops by itself (in practice out of memory) is replaced by a fresh one, and the fit it was running
@@ -557,7 +571,7 @@ Changing a fit tick clears the previous fit statistics and standard errors; refi
 | ▬ amber dash in the tick box | *Mixed*: fitted in some selected datasets only (the tooltip gives the count, e.g. 2 of 5) | Fits it in all |
 | 🔒 grey closed padlock (Global mode only) | Shared: one value for all datasets in the global fit | Makes it local |
 | 🔓 amber open padlock (Global mode only) | Local: one value per dataset in the global fit | Makes it shared |
-| ±x % next to the value | Standard error of the last fit; amber *limit* when the parameter ended on a limit | — |
+| ±x % next to the value | Standard error of the last fit; amber *>100%* when the error is larger than the value (the data do not determine the parameter: fix it, or use a simpler circuit), amber *limit* when the parameter ended on a limit | — |
 
 The padlocks appear only when the Fit options tab is set to **Global**, and are dimmed for parameters held fixed. Shared or
 local is a property of the circuit's parameter (the same as the *shared* column of *Settings → Parameter limits*),
@@ -574,16 +588,30 @@ Every normal end is reported as `converged`, followed by the rule that stopped i
   computer, the usual end with the very small default tolerance (10⁻¹²);
 * `zero gradient`, `simplex collapsed` (Nelder–Mead): the same, seen by other tests.
 
-All are equally good minima. The other ends have an amber dot in the list:
+All are equally good minima. The other ends have an amber triangle in the list:
 
 * `converged: …; at a limit: R1`: the fit converged with that parameter on a limit, shown as a warning: the minimum
   lies outside the limits (widen them in *Settings*), or the fit went to a wrong minimum (other start values);
-* `iteration limit reached`: the fit did not finish; raise *Maximum iterations* or improve the start values;
+* `iteration limit reached`: the fit did not finish; raise *Max iterations* or improve the start values;
 * `stopped: … not a minimum` (stalled): see *Running fits*;
 * `singular system`: the parameters ticked cannot all be determined by the data; fix one or simplify the circuit;
 * `all fitted parameters are at their limits`: check the limits in Settings.
 
-A converged fit can still be a local minimum: compare χ²red after starting from different values.
+A converged fit can still be a local minimum. The **misfit**, the rms of |Z − Zcalc|/|Z| over the unmasked points, says how far the
+curve is from the points whatever the weights (with 1/|Z|² it is √(χ²w/N)); a good fit has about the noise of the data. It is in the message of the
+fit and in the Parameters panel. Above 5 % the mark of the dataset is a triangle and the message says so, also when the
+fit converged (with measured σ, only when χ²red is above 4 as well): look at the residuals, and try other start values or
+another circuit.
+
+The exponent n of a CPE can be fitted up to 1.2, but a passive element cannot have n above 1: its phase would go beyond −90° and its
+real part below 0. When a fit ends with n above 1 by more than twice its standard error, the message of the fit and a
+*Note* in the Parameters panel say so: set the upper limit of n to 1 in Settings, or try another circuit (an inductance left out, for
+example).
+
+After a fit, *Show parameters* in the status bar opens the Parameters panel when the side panel shows something else.
+
+A fit starts from the circuit typed in the Model tab, also when it was not applied yet; a code that cannot be used stops the
+fit with a message.
 
 ---
 
@@ -613,7 +641,7 @@ with a common geometric capacitance, or spectra where a shared n of a CPE is wan
 Standard errors come from the covariance of all the parameters together, scaled by the pooled χ²red of all
 datasets (with measured σ, by max(1, χ²red)). A global fit in which every parameter is local therefore gives the
 same values as single fits, but slightly different standard errors: each single fit uses its own χ²red. A parameter
-that ends on a limit gets none and is held fixed for the others (a single fit keeps it in JᵀJ, see above). A local parameter that the data of its dataset cannot
+that ends on a limit gets none, but stays in JᵀJ for the others when the data determine it, as in a single fit (see above). A local parameter that the data of its dataset cannot
 determine (it has no effect, or cannot be told apart from another one) gets none either; the other standard errors
 are not affected.
 
@@ -629,7 +657,7 @@ are not affected.
 | **Zr** | f (log) | Zr | Residuals of Zr |
 | **Zi** | f (log) | Zi | Residuals of Zi |
 | **\|Z\|, θ** | f (log) | \|Z\| (log) | Phase θ = atan2(Zi, Zr), degrees or radians |
-| **3D** | Zr or f | dataset index | −Zi, Zr, Zi, model or differences (View selector) |
+| **3D** | Zr or f | the datasets drawn, numbered from 1 in the order of the list | −Zi, Zr, Zi, model or differences (View selector) |
 
 Residuals are $Z - Z^\text{calc}$, absolute (Ω) or relative (% of |Z|), set in Settings. The Nyquist plot
 uses the same scale on both axes unless unticked in Settings; both axes then also share their grid step and power of ten,
@@ -684,17 +712,19 @@ resets to **Scale to data**; Autoscale keeps its saved setting. The 3D view has 
 
 ### What is drawn
 
-Click a legend entry to hide or show it; double-click the plot to show everything again. This changes only the
+The legend holds at most 24 names, and no more than fit in the plot; its last line counts the others (“+36 more”), which *Show or
+hide series…* lists too. Click a legend entry to hide or show it; double-click the plot to show everything again. This changes only the
 drawing: a hidden dataset stays selected, and fits and commands still act on it. To
 see the points under the legend of the Nyquist plot, turn off *Plot labels* (plot *Options* menu, on by default, saved
 with the settings): the legend goes, the curves stay, and *Show or hide series…* still hides and shows them. The entries
 are:
 
 * **Data**: the measured points of each dataset (its legend entry hides only these points).
-* **Fit**: the model curves with the current parameters, one legend entry *Fit* for all datasets.
+* **Fit** or **Model**: the model curves with the current parameters, one legend entry for all datasets. It is *Fit* when every
+  dataset drawn has been fitted and no value was changed since, else *Model*.
 * **Contributions** (Nyquist, Zr, Zi, |Z|; switched on with *Show contributions* in the Model tab, *Contributions* in the
   plot *Options* menu, or `contrib`): the parts of the top-level series chain, dashed, each in its colour, for the
-  first plotted dataset. They add up exactly: $Z = \sum_\text{parts} Z_\text{part}$. On the Zr and Zi plots each part
+  dataset shown in Parameters (the first one drawn when that one is not drawn). They add up exactly: $Z = \sum_\text{parts} Z_\text{part}$. On the Zr and Zi plots each part
   is drawn as is. On the |Z| plot each part is drawn as its own |Z_k|: these do not add up to |Z| (the parts add as
   complex numbers), but show which part dominates at each frequency; they never set the axis limits. The phase plot has
   none, since the phase of one part alone says nothing about the phase of the whole. On the Nyquist plot the model curve takes, at each frequency, the colour of the part with the
@@ -707,7 +737,7 @@ are:
   from the legend also takes its colour off the Nyquist model curve; hiding the dataset hides only its points.
 
 * **±10 % band**: while the mouse is on a row of the Parameters tab, or the row has the keyboard focus, the plot
-  shown (any 2D plot of the Spectra tab) adds the model curve of the first plotted dataset with that parameter at 0.9
+  shown (any 2D plot of the Spectra tab) adds the model curve of the dataset shown in Parameters with that parameter at 0.9
   (dotted) and 1.1 (dashed) times its value, with the region between them faintly filled. They show where, and in
   which direction, the parameter moves the curve, for any circuit, and do not change the axis limits.
 
@@ -741,8 +771,8 @@ not draw because it is hidden in the legend or left out by *Datasets drawn at mo
 points of such datasets were in the view. To spare a dataset, take it out of the selection.
 
 Masking, unmasking and deleting points clear the fit results of the datasets whose points change. After a global fit
-they also clear those of the other selected datasets of that fit, because its standard errors come from the points of
-all its datasets; the message says for how many.
+they also clear those of the other datasets of that fit, selected or not, because its standard errors and χ²red come from the points of
+all its datasets; the message says for how many. *Add random noise* and *Negate Zi* do the same.
 
 Masks apply to fits only: a masked point is left out of every fit, and everything else uses it. *Settings → Analysis →
 Analyses leave out masked points* changes that for the DRT, the Kramers–Kronig test, Z-HIT, spline, smooth and average
@@ -800,7 +830,16 @@ $$Z(\omega) = R_\infty + R_\text{pol}\int_{-\infty}^{\infty} \frac{g(\tau)}{1 + 
 Under the toolbar, in every view, a line gives the misfit, $R_\infty$, $R_\text{pol}$ and the number of peaks of the
 dataset shown in Parameters. When g shows several distributions, it says that the spectrum, residuals and peaks are
 those of that one. It also says when selected datasets are left out because only so many are drawn at once, and names
-those of the datasets computed whose DRT is not possible, with the reason; inductive points are reported there too.
+those of the datasets computed whose DRT is not possible, with the reason.
+
+A warning under that line, also written to the Log by *Save DRT* and by *Save data* with the DRT, says when the numbers must not be trusted:
+
+* **a misfit above 5 %**: the distribution does not describe the data. A blocking electrode (−Zi that goes on growing at low frequency)
+  cannot be described by RC elements at all: its R∞, Rpol and peaks are meaningless;
+* **more than 10 % of Rpol in the last half decade of τ**: an arc or a diffusion goes on below the lowest frequency. In 400
+  simulated spectra Rpol was then wrong by 3 % (median), and by 27 % when that part was above 20 %; below 6 % the
+  median error was under 1 %. The same in the **first** half decade: an arc goes on above the highest frequency, and R∞ and Rpol share it wrongly;
+* **inductive points** (see [Inductive data and DRT](#inductive-data-and-drt)).
 
 ### Choosing λ: Search λ
 
@@ -823,7 +862,9 @@ line down to the axis, and the number of the peak in the table with its frequenc
 A peak is a stretch of g above 0.1 % of its maximum, split at the low points between its humps: two neighbouring
 maxima are separate peaks when g between them falls below 75 % of the lower one, so overlapping arcs (two R‖C three
 times apart in τ, for example) give one peak each, while a shallower dip is taken as a wiggle of one peak. Peaks with
-less than 0.2 % of $R_\text{pol}$ are left out.
+less than 0.2 % of $R_\text{pol}$ are left out. A **?** marks a peak with less than 5 % of $R_\text{pol}$, in the table and on the plot: such a peak can be
+false. Simulated spectra of one or two arcs (0.2 to 1 % noise, the suggested λ) gave up to 9 peaks: noise and the wide arc of a Q add
+some, usually with 2 to 3 % of $R_\text{pol}$ each and rarely above 5 %. A smaller λ gives more of them.
 
 ### Save DRT
 
@@ -979,8 +1020,8 @@ All act on the selected datasets (Data menu, or the command line).
 | **Correct unit of Z** | See [below](#correct-the-unit-of-z). |
 | **Negate Zi** | $Z_i \to -Z_i$ (files written with the opposite sign convention). |
 | **Add random noise** | Uniform noise in ±x % of \|Z\| added to Zr and Zi, Zr only or Zi only; or ±x % of each frequency added to f (tests; x below 100 %, so that the frequencies stay positive). |
-| **Spline to a log frequency grid** | New datasets: natural cubic spline of Zr and Zi versus log f, on n log-spaced frequencies. Masked points are used. Points closer than 2 % of the median log-frequency spacing are averaged first. |
-| **Smooth (Savitzky–Golay)** | New datasets: least-squares polynomial of degree d on 2s + 1 neighbours (frequencies taken as log-spaced); windows are shifted at the ends instead of shrunk. Masked points are used. |
+| **Spline to a log frequency grid** | New datasets (a selected dataset with fewer than 3 frequencies is left out, and named): natural cubic spline of Zr and Zi versus log f, on n log-spaced frequencies. Masked points are used. Points closer than 2 % of the median log-frequency spacing are averaged first. |
+| **Smooth (Savitzky–Golay)** | New datasets (a selected dataset with fewer than 3 points is left out, and named): least-squares polynomial of degree d on 2s + 1 neighbours (frequencies taken as log-spaced); windows are shifted at the ends instead of shrunk. Masked points are used. |
 | **Average selected datasets** | New dataset: point-by-point mean, masked points included; all datasets must have the same frequencies. |
 | **Simulate spectrum** | New dataset from the circuit and the values of the dataset shown; frequencies from *Settings → Simulation*. |
 | **Mask / Unmask / Delete points** | See [Masked points](#masked-points). |
@@ -1045,7 +1086,8 @@ freq/Hz  Zr/Ohm  Zi/Ohm  sigma_Zr/Ohm  sigma_Zi/Ohm  Zr_calc/Ohm  Zi_calc/Ohm  m
 One such block per dataset, always in Ω. The `#normalization` line is there only for a dataset with a correction factor: its values are already
 multiplied by it, and the factor can still be changed after reading (*Correct unit of Z*). The `_calc` columns are there with *Model Zr, Zi*, the σ columns when a dataset has σ (NaN where a point has none), and `masked` when a point is
 masked; σ and `masked` stand in all blocks as soon as one of the saved datasets has them. *Contributions* adds a line `#contributions` with the name of each part and its columns; *DRT* adds a table
-`#drt` after the block of each dataset. Both are left out when the file is read.
+`#drt` after the block of each dataset. Both are left out when the file is read. A spreadsheet that saves the file as CSV adds empty
+fields behind the line of the name, which are taken off again; so a name that itself ends with two or more separators (`a,,`) is written with its line in quotes.
 
 ### What a project holds
 
@@ -1115,7 +1157,7 @@ Measured in Chromium on a desktop computer (Intel Core i7-12700, 12 workers).
 | One file of *Save data* or *Save DRT* | 512 MB in Chrome and Edge as well; a message says when it would be larger: save fewer datasets or columns at a time |
 | Undo | 200 restore points and 256 MB for all of them, the oldest go first. With 1000 spectra of 200 points these are about 40 steps that change all the data, or 200 that change parameters; with 5000 spectra, 8 or 40. None when the datasets alone take more (about 43 000 spectra of 200 points, or 28 000 with σ): the Log says so, and Undo does nothing |
 | Log | the newest 500 lines are shown, the newest 5000 kept for the project |
-| Datasets drawn together | 60 (*Datasets drawn at most*, in Settings), with 24 names in a legend; up to 12 distributions in the DRT tab. Commands and fits act on the whole selection. |
+| Datasets drawn together | 60 (*Datasets drawn at most*, in Settings), with at most 24 names in a legend; up to 12 distributions in the DRT tab. Commands and fits act on the whole selection. |
 | Points per spectrum | no limit for data that are read; *Simulate* and *Spline* make at most 100 000 |
 | Smoothing | 1000 points on each side, degree 10 |
 | Report | up to 30 datasets in a new tab, more in a file; about 1000 in one file, and a message says when it would be larger than 512 MB |
@@ -1151,10 +1193,10 @@ more, and Undo then says that the last change cannot be undone), and are lost wh
 
 | Group | Setting | Default | Meaning |
 |---|---|---|---|
-| Fit | Method | TRDL | See [Methods](#methods) (also in the Fit options tab). |
-| | Weight of each point | 1/\|Z\|² | See [Quantity minimised](#quantity-minimised) (also in the Fit options tab). |
-| | Maximum iterations | 2500 | Integer from 1 to 65535 (u16 > 0), synchronized with the Fit options tab. For Nelder–Mead one iteration is n simplex steps. |
-| | Stop when χ² changes less than | 10⁻¹² | Relative change between two iterations. |
+| Fit | Method | TRDL | For individual fits, see [Methods](#methods) (also in the Fit options tab). A global fit uses Levenberg–Marquardt, bounded, or without bounds when that is chosen here. |
+| | Weights | 1/\|Z\|² | See [Quantity minimised](#quantity-minimised) (also in the Fit options tab). |
+| | Max iterations | 2500 | Integer from 1 to 65535 (u16 > 0), synchronized with the Fit options tab. For Nelder–Mead one iteration is n simplex steps. |
+| | Min χ² step | 10⁻¹² | The fit stops when χ² changes by less than this fraction from one iteration to the next (also in the Fit options tab). |
 | Data files | Column separator | Detect automatically | 3-column files and saved data. |
 | | Decimal mark of saved text files | Local | Local, point or comma; parameters, data and DRT files. |
 | | Use measured standard deviations as weights | off | w = 1/σ² when the file has σ. |
@@ -1165,7 +1207,7 @@ more, and Undo then says that the last change cannot be undone), and are lost wh
 | | Autoscale | on | Update limits automatically; zoom or pan turns it off, double-click turns it on. |
 | | Same scale on both Nyquist axes | on | |
 | | Square Nyquist plot | off | Square frame and saved image, also in the plot Options menu. |
-| | Residuals | Absolute | Or relative, % of \|Z\|. |
+| | Residuals | Relative, % of \|Z\| | Or absolute, in Ω. Relative residuals show what a fit with the default weight 1/\|Z\|² minimises. |
 | | Phase unit | Degrees | Or radians. |
 | Limits | Min, max, shared | per element | For the current circuit; *shared* is used by the global fit. |
 | Start values | Value, min, max, fitted | per element | Used when an element is added; min below max, the value between them; stored in the browser; *Reset element values*. |
@@ -1215,7 +1257,7 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 
 | Where | Action |
 |---|---|
-| Anywhere | F9 fit selected (Individual or Global, as set in the Fit options tab); Ctrl+S save project; both first take the value that is still being typed in a field; drop files to read them |
+| Anywhere | F9 fit selected (Individual or Global, as set in the Fit options tab); Ctrl+S save project; both first take the value that is still being typed in a field, and F9 the circuit code typed; drop files to read them |
 | Plots | Drag to zoom (a thin box: one axis only, or both by the same factor on an equal-scale Nyquist plot), Shift-drag or right-drag to pan, wheel to zoom, double-click to autoscale and show hidden series; click a legend entry to hide or show it, on both plots of the Zr, Zi and \|Z\|, θ views (or use Options ▸ Show or hide series…, or L with the plot focused, also on the DRT plots). 3D: drag to rotate, wheel to zoom, double-click to reset |
 | Plot with the focus (Tab) | Arrows pan (Shift: small steps); + and − zoom; x and y zoom in on one axis, X and Y zoom out (both axes on the Nyquist plot while “Same scale on both Nyquist axes” is on); 0 or Home autoscale and show hidden series; L lists the series to show or hide; . and , step through the points and show their values; Enter labels the point (Nyquist, with “Click labels a point”) or chooses it (DRT λ search); Esc leaves the points. 3D: arrows rotate (Shift: small steps), + and − zoom, 0 or Home reset |
 | Parameter value | Mouse wheel or ↑/↓ change the value; Shift for larger steps, Alt or Ctrl for smaller ones; Enter applies a typed value (on an unchanged value, it gives the value shown to the other selected datasets), Esc puts back the value shown before; with the mouse on the row or the focus in it, the plot shows the model at 0.9 and 1.1 times the parameter, with the band between them |
@@ -1223,7 +1265,7 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 | Dataset list | ↑/↓ select, Home/End the first or last, Ctrl+A all, Shift+click or Shift+↑/↓ (Shift+Home/End) range, Ctrl+click one more (keys: Ctrl+↑/↓ or Ctrl+Home/End move the cursor, Space or Ctrl+Space adds or removes its row), Delete, F2 or double-click to rename (Enter keeps the name, Esc cancels), drag or Alt+↑/↓ to reorder |
 | Circuit drawing | Click to select, or ←/→ next and previous element or group, ↑ the group around it, ↓ its first part; Delete or Backspace to remove, Ctrl+Z to undo, Esc to deselect |
 | Templates list | ↑/↓ choose a template, Enter inserts it (a mouse pick inserts at once) |
-| Tabs, plot views | ←/→ move between tabs, or between Nyquist, Zr, Zi, \|Z\|, θ and 3D, when one has the focus; Help, among the tabs, is a link: reach it with Tab, Enter opens the manual |
+| Tabs, plot views | ←/→ move between tabs (also those of the side panel), or between Nyquist, Zr, Zi, \|Z\|, θ and 3D, when one has the focus, Home/End to the first or last; Help, among the tabs, is a link: reach it with Tab, Enter opens the manual |
 | Menus | ↑/↓ move, ←/→ open the next menu, Home/End, Esc closes |
 | Side panel edge | Drag to resize, ←/→ when focused, double-click to reset |
 | Command line | Enter to run, ↑/↓ history |
@@ -1254,20 +1296,23 @@ js/history.js         restore points, undo
 js/workers.js         Web Worker pool built from a Blob (works from file://), main-thread fallback
 js/ui/*.js            theme (reads style.css), plots (canvas 2D and 3D), schematic, Model tab, DRT tab, panels, dialogs, menus, report, model search
 js/app.js             start-up, tabs, side panel, fit bar
-catalog/              topology catalogues (models_1..7_elements.txt), literature priors (priors.txt) and the papers behind them (prior_sources.tsv)
+catalog/              topology catalogues (models_1..7_elements.txt), literature priors (priors.txt) and the papers behind them (prior_sources.tsv);
+                      bundle.js, a copy of the priors and of the circuits up to 5 elements for a page opened from disk
 files/                example data files
 config/definitions/   XML presets, index.json and schema documentation
 script/               generate_models.py (series/parallel topology catalogue generator), mine_circuits.py (counts the circuits written
                       in open-access papers), build_priors.js (writes catalog/priors.txt from prior_sources.tsv; its first lines
-                      come from priors_header.txt)
+                      come from priors_header.txt, and it writes bundle.js as well), build_bundle.js (writes catalog/bundle.js; run it after
+                      changing priors.txt or a file of up to 5 elements by hand)
 tests/                node tests/run_core_tests.js runs core, IO, DRT, Z-HIT and review-fix tests (also run_fix_tests.js and
                       run_io_tests.js);
                       run_units_tests.js covers units: spellings, tables, written files, projects, the commands and messages on units, and that
                       help.html says what the program does;
                       run_xml_tests.js, run_plot_tests.js, run_modelrank_tests.js, run_priors_tests.js, run_model_search_tests.js,
                       run_worker_search_tests.js cover XML presets, plot limits and masking, and model search;
-                      run_review9_tests.js, run_review10_tests.js, run_review11_tests.js hold the tests of faults found in reviews;
-                      pool_rounds.js, xml_shim.js and browser_fixtures.py are parts used by these tests;
+                      run_review9_tests.js, run_review10_tests.js, run_review11_tests.js, run_review12_tests.js hold the tests of faults found in reviews;
+                      pool_rounds.js, xml_shim.js, browser_fixtures.py and browser_panels.py (panels, menus, the search from disk; also runs alone) are
+                      parts used by these tests;
                       python tests/browser_test.py [out_dir] drives index.html in headless Chromium (Playwright; the
                       model search from a web server of its own) and saves screenshots
 ```
@@ -1286,6 +1331,7 @@ node tests/run_worker_search_tests.js
 node tests/run_review9_tests.js
 node tests/run_review10_tests.js
 node tests/run_review11_tests.js
+node tests/run_review12_tests.js
 ```
 
 For browser tests, install Python Playwright, Pillow and Chromium once, then run:
@@ -1331,7 +1377,7 @@ Documentation and the LabVIEW version: https://nitad54448.github.io/yappari-5-1/
 
 ## 21. Catalogue model search
 
-In Individual mode, select exactly one dataset and open **Analysis → Search models**. Choose a maximum of 1–7 elements (default **5**) and allowed types (R, C, L, Q and W are checked). Put `models_1_elements.txt` through `models_7_elements.txt` in `catalog/` next to `index.html`; extensionless names also work. Files up to the chosen maximum load automatically. Each nonempty line is a Boukamp circuit; lines beginning with `#` are ignored. The file number must match the circuit's element count. Serve the application over HTTP/HTTPS so its catalogue can be fetched.
+In Individual mode, select exactly one dataset and open **Analysis → Search models**. Choose a maximum of 1–7 elements (default **5**) and allowed types (R, C, L, Q and W are checked). Put `models_1_elements.txt` through `models_7_elements.txt` in `catalog/` next to `index.html`; extensionless names also work. Files up to the chosen maximum load automatically. Each nonempty line is a Boukamp circuit; lines beginning with `#` are ignored. The file number must match the circuit's element count. A page opened from disk (`file://`) may not read these files. It uses `catalog/bundle.js` instead, a copy of `priors.txt` and of the circuits with up to 5 elements, so the setup offers at most 5 elements and says why; for 6 and 7, serve the application over HTTP/HTTPS. After changing `priors.txt` or one of the files of up to 5 elements, run `node script/build_bundle.js` to bring the copy up to date.
 
 The search also fits, before the catalogue and in both ranking modes, the circuits listed in `catalog/priors.txt` that the catalogue files do not contain, as long as all their elements are ticked. The shipped catalogue has only R, C, L, Q and W, so circuits with Wo, Ws, G or HN come only from this list. Listed circuits with more elements than the chosen maximum are fitted when **Also fit the circuits listed in catalog/priors.txt that have more elements than the maximum** is ticked (off by default). The counts under *How the ranking works* tell how many circuits were added.
 
@@ -1348,4 +1394,4 @@ By default, converged fits are kept and parameters at a limit, without a standar
 
 Click any column title to sort ascending/descending. Sorting only changes display order; retention always uses the ranking score (`ln P` or `FOM`). Residual mini-plots show Zr as a solid and Zi as a dashed line, with labeled percentage ticks, a zero line and logarithmic frequency ticks in Hz (written with SI prefixes: 100, 1.2k); each plot scales to its own residual range. The Residuals column sorts by RMS.
 
-**Stop** retains completed full fits, including those of partially finished circuits; circuits that only had short fits are not listed. When the search ends or is stopped, the top-ranked row is selected and gets the focus, *Stop* goes away and *Cancel* becomes *Close*. The explanation of the ranking and the counts of the search are under *How the ranking works* above the table. From `file://` the search stops at once with a message saying that the catalogue needs a web server. Click a row (optionally choosing an equivalent form from its dropdown) and **Apply circuit** to stop and install its circuit, best fitted values, parameter limits from the search, all fit flags and statistics. The clicked circuit stays chosen when the table is ranked again, even if an equivalent form then comes first in its row; the dropdown shows the one that will be applied. Applying is undoable. **Cancel** (**Close** once the search has ended) or Escape stops the search and leaves the current model and parameters unchanged. The selected dataset stays protected while the results dialog is open. Worker circuit caches are bounded.
+**Stop** retains completed full fits, including those of partially finished circuits; circuits that only had short fits are not listed. When the search ends or is stopped, the top-ranked row is selected and gets the focus, *Stop* goes away and *Cancel* becomes *Close*. The explanation of the ranking and the counts of the search are under *How the ranking works* above the table. Click a row (optionally choosing an equivalent form from its dropdown) and **Apply circuit** to stop and install its circuit, best fitted values, parameter limits from the search, all fit flags and statistics. The clicked circuit stays chosen when the table is ranked again, even if an equivalent form then comes first in its row; the dropdown shows the one that will be applied. Applying is undoable. **Cancel** (**Close** once the search has ended) or Escape leaves the current model and parameters unchanged. The results are not kept, so once circuits are listed the dialog asks first: *Discard the results* stops the search and closes it; *Back to the results*, or Escape again, goes on. The selected dataset stays protected while the results dialog is open. Worker circuit caches are bounded.

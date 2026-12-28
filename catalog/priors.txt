@@ -2,6 +2,7 @@
 # Edit freely: one entry per line, fields separated by a TAB (or two or more spaces); lines starting with # are comments.
 # The file is read when a search starts. It is written by script/build_priors.js from catalog/prior_sources.tsv, which
 # lists every paper behind a weight; running the script again overwrites changes made here.
+# A page opened from disk reads the copy in catalog/bundle.js: after a change here, run node script/build_bundle.js.
 #
 #   circuit  <code>  <weight>  [comment]
 #       weight of a circuit: about the number of papers found that use it (see Sources). Any Boukamp code: element numbers, order,

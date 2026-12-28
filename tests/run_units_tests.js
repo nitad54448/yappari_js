@@ -987,6 +987,14 @@ test('a line of units between spaces: K is kelvin beside Hz, and the sign of a c
   is(read('RH freq Zr Zi', '% kHz Ohm cm2 Ohm cm2', [50]), 1e8, 1, A, '% kHz, cm2');
 });
 
+test('messages about sweeps: several in one dataset, a chunk number twice, a segment without its end', () => {
+  const rows = [1000, 100, 10, 1000, 100, 10].map((f, k) => f + '\t' + (k + 1) + '\t-1').join('\n');
+  assert(R.threeColumns(rows, 'x.txt').warnings.some(w => /^The dataset x seems to hold several sweeps/.test(w)));
+  const lab = k => ['frequency;100;10', 'realz;1;2', 'imagz;-1;-2'].map(l => '0;' + k + ';2;' + l).join('\n');
+  assert(R.mfliCsv('chunk;timestamp;size;fieldname\n' + lab(1) + '\n' + lab(2), 'x.csv').warnings.some(w => /same chunk number \(0\)/.test(w)));
+  assert(R.versa('<Segment1>\nDefinition=Frequency (Hz), Zreal, Zimag\n100,1,-1\n10,2,-2\n', 'x.par').warnings.some(w => /^The segment 1 has no end/.test(w)));
+});
+
 // ---------------------------------------------------------------- 7. the manual (help.html, "Units") says what the program does
 const manual = fs.readFileSync(path.join(__dirname, '..', 'help.html'), 'utf8').replace(/\r/g, '');
 const plainText = h => h.replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
@@ -1189,7 +1197,7 @@ await atest('a dialog about the selected datasets acts on those it was opened fo
   }
 });
 await atest('Correct unit of Z refuses numbers that are not positive or far beyond any real one, before anything changes', async () => {
-  const [a] = reset([src()]); S.selectIds([a.id]); const n = Y.history.count(), same = what => assert.deepEqual([all(a.zr), a.read, a.p.R1, Y.history.count()], [[10, 20, 30], null, 100, n], what);
+  const [a] = reset([src()]); S.selectIds([a.id]); const n = Y.history.count(), same = what => assert.deepEqual([all(a.zr), a.read, a.p.R1, Y.history.count()], [[10, 20, 30], null, 10, n], what);
   for (const [answer, by, key] of [[{ unit: 'Ohm.cm', A: 1e-190, L: 1e200, k: 1 }, 'Infinity', 'L'], [{ unit: 'Ohm.cm', A: 1e200, L: 1e-190, k: 1 }, '0.0e+0', 'A'], [{ unit: 'keep', k: 1e308 }, '1.0e+308', 'k'], [{ unit: 'Ohm.cm2', A: 1e70, k: 1 }, '1.0e-70', 'A']]) {
     assert.equal(await set(answer), ''); assert.deepEqual(asked.wrong, { key, text: 'Z would be multiplied by ' + by + '. Check the exponents of the numbers.' }); same(by);
   }
@@ -1266,11 +1274,11 @@ await atest('Correct unit of Z: the units offered, and what it says', async () =
   // the area and the thickness are asked for with the units that need them
   units.forEach(([name]) => { const u = U.parse(name), needs = k => field(k).when.split(':')[1].split(',').includes(name); assert(u && u.q === 'z', name); assert.deepEqual([needs('A'), needs('L')], [u.unit !== O, u.unit === L], name); }); assert(!/keep/.test(field('A').when));
   // a headerless file in kΩ; again the same; and a second time in another unit, which starts from the numbers of the file
-  assert.equal(await set({ unit: 'kOhm', k: 1 }), 'Corrected the unit of 1 dataset. Z in Ω; unit set by hand, the values read are in kΩ. The parameters were converted as well.'); assert.deepEqual([all(a.zr), a.p.R1, framed, b.zr[0]], [[1e4, 2e4, 3e4], 1e5, 1, 10]);
+  assert.equal(await set({ unit: 'kOhm', k: 1 }), 'Corrected the unit of 1 dataset. Z in Ω; unit set by hand, the values read are in kΩ. The parameters were converted as well.'); assert.deepEqual([all(a.zr), a.p.R1, framed, b.zr[0]], [[1e4, 2e4, 3e4], 1e4, 1, 10]);
   assert.equal(await set({ unit: 'kOhm', k: 1 }), 'The selected datasets are already read this way, so nothing changed.'); assert.equal(await set({ unit: 'keep', k: 1 }), shown); assert.deepEqual([a.zr[0], framed], [1e4, 0]); assert.deepEqual(field('unit').options[0], ['keep', 'kΩ (no change)']);
   await set({ unit: 'mOhm', k: 1 }); close(a.zr[0], 0.01, 'mΩ'); assert.match(shown, /the values read are in mΩ\. The parameters were converted as well\.$/);
   // a headerless file in Ω·cm² or Ω·cm: with A, and L
-  assert.equal(await set({ unit: 'Ohm.cm2', A: 0.5, k: 1 }), 'Corrected the unit of 1 dataset. Z in Ω; unit set by hand, the values read are in Ω·cm², converted with A = 0.5 cm². The parameters were converted as well.'); close(a.zr[0], 20, 'Ω·cm²'); close(a.p.R1, 200, 'R1');
+  assert.equal(await set({ unit: 'Ohm.cm2', A: 0.5, k: 1 }), 'Corrected the unit of 1 dataset. Z in Ω; unit set by hand, the values read are in Ω·cm², converted with A = 0.5 cm². The parameters were converted as well.'); close(a.zr[0], 20, 'Ω·cm²'); close(a.p.R1, 20, 'R1');
   await set({ unit: 'keep', A: 2, k: 1 }); close(a.zr[0], 5, 'another area'); assert.equal(field('A').value, 0.5, 'the area it had'); assert.match(field('A').when, /,keep$/);
   assert.equal(await set({ unit: 'Ohm.cm', A: 2, L: 0.1, k: 3 }), 'Corrected the unit of 1 dataset. Z in Ω; unit set by hand, the values read are in Ω·cm, converted with A = 2 cm² and L = 0.1 cm; multiplied by the correction factor 3. The parameters were converted as well.'); close(a.zr[0], 1.5, 'Ω·cm × 3');
   await set({ unit: 'Ohm', k: 1 }); a.zr.forEach((v, i) => close(v, [10, 20, 30][i], 'Ω')); assert.deepEqual(a.read, { unit: O, k: [1, 1], hand: true }); assert.deepEqual([field('A').value, field('L').value, field('k').value], [2, 0.1, 3]);
@@ -1305,7 +1313,7 @@ await atest('Correct unit of Z: the results of a global fit stay only when all i
   const make = () => { const l = reset(['a', 'b', 'c', 'd', 'e', 'f'].map(name => src({ name }))); fit(l.slice(0, 3), true); fit(l.slice(3, 5), true); fit(l.slice(5)); return l; };
   const with8 = async (names, answer, before) => { const l = make(); if (before) before(l); S.selectIds(l.filter(d => names.includes(d.name)).map(d => d.id)); await set(answer); return S.S.datasets.filter(d => d.stats).map(d => d.name).sort().join(''); };
   const said8 = n => ' The global fit results of ' + n + ' dataset' + (n > 1 ? 's' : '') + ' were cleared, as not all datasets of the fit were corrected by the same factor.';
-  assert.equal(await with8('a', { unit: 'kOhm', k: 1 }), 'def', 'those of b and c go, too, which were not selected'); assert(shown.includes(said8(3)), shown); assert(S.S.datasets.every(d => d.p.R1 === (d.name === 'a' ? 1e5 : 100)), 'the parameters stay');
+  assert.equal(await with8('a', { unit: 'kOhm', k: 1 }), 'def', 'those of b and c go, too, which were not selected'); assert(shown.includes(said8(3)), shown); assert(S.S.datasets.every(d => d.p.R1 === (d.name === 'a' ? 1e4 : 10)), 'the parameters stay');
   C.undo(); assert(S.S.datasets.every(d => d.stats), 'Undo brings the results back');
   assert.equal(await with8('abc', { unit: 'kOhm', k: 1 }), 'abcdef'); assert(!shown.includes('cleared'), shown); assert.equal(await with8('abcd', { unit: 'keep', k: 3 }), 'abcf'); assert(shown.includes(said8(2)), shown);
   assert.equal(await with8('f', { unit: 'kOhm', k: 1 }), 'abcdef', 'a fit of one dataset follows'); assert.equal(await with8('a', { unit: 'Ohm', k: 1 }), 'abcdef', 'the values stay the same');
@@ -1325,11 +1333,11 @@ await atest('average: what its values are said to be', async () => {
   l = reset([from('Ω·cm²', 1, { A: 2 }), src(kOhm)]); S.selectIds(l.map(d => d.id)); await run('data', 'Average'); const m = S.S.datasets[0]; close(m.zr[0], (5 + 10) / 2, 'mean'); assert.equal(S.unitNote(m), 'Z in Ω');
 });
 await atest('fits: datasets that were read in different units go together', async () => {
-  const done = { ok: true, chi2red: 1, chi2w: 1, r2: 1, iter: 3, msg: 'converged' };
+  const done = { ok: true, chi2red: 1, chi2w: 1e-4, n: 3, r2: 1, iter: 3, msg: 'converged' }, weight = S.S.settings.weight; S.S.settings.weight = 'mod2';
   Y.pool = { fitMany: list => ({ promise: Promise.resolve(list.map(() => done)), stopped: () => false, cancel() {} }),
-             globalFit: job => ({ global: true, promise: Promise.resolve({ ...done, nShared: 0, nLocal: 6, sets: job.sets.map(s => ({ id: s.id, p: s.p, chi2w: 1, chi2red: 1, r2: 1, se: [], atBound: [] })) }) }) };
+             globalFit: job => ({ global: true, promise: Promise.resolve({ ...done, nShared: 0, nLocal: 6, sets: job.sets.map(s => ({ id: s.id, p: s.p, chi2w: 1e-4, n: 3, chi2red: 1, r2: 1, se: [], atBound: [] })) }) }) };
   const l = reset([src(), from('Ω·cm²', 1, { A: 2 })]); S.selectIds(l.map(d => d.id)); S.setLimit('R1', 'max', 500); begin(); await C.fitSelected(); assert.equal(lines.length, 1, JSON.stringify(lines)); assert(shown.startsWith('Fitted '), shown);
-  mode = 'global'; assert.equal(C.why('fit'), ''); begin(); await C.globalFit(); assert(!lines.some(l => l.kind === 'warn' || l.kind === 'err'), JSON.stringify(lines)); assert(shown.startsWith('Global fit of 2 datasets'), shown); mode = 'single';
+  mode = 'global'; assert.equal(C.why('fit'), ''); begin(); await C.globalFit(); assert(!lines.some(l => l.kind === 'warn' || l.kind === 'err'), JSON.stringify(lines)); assert(shown.startsWith('Global fit of 2 datasets'), shown); mode = 'single'; S.S.settings.weight = weight;
 });
 await atest('Save data: a text too long for the browser is told', async () => {
   const l = reset([src()]), text = W.dataText; S.selectIds([l[0].id]); ask = { exp: true, calc: false, contrib: false, drt: false, sep: 'tab', decimal: 'point' };

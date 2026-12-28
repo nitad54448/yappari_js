@@ -4,10 +4,10 @@
  *  computes every selected dataset and writes them to a text file.
  *  A summary line under the toolbar, in every view, gives the misfit, R∞, Rpol and number of peaks of that dataset,
  *  says which views show it alone, and names those of the datasets computed whose DRT is not possible, with the reason;
- *  a warning under it (role alert) is rewritten only when its text changes, so it is not read out again at every redraw.
+ *  a warning under it (role alert: a large misfit, an arc that goes on outside the measured window, inductive points) is rewritten only when its text changes, so it is not read out again at every redraw.
  *  Residuals are signed, Z − Z drt, absolute or relative to |Z| as the Residuals setting says, on a linear axis.
  *  The peaks of the table are marked on the g plot of that dataset: a dot on g at the τ of the peak,
- *  a dashed line down to the axis, and the number of the peak in the table with its frequency or τ.
+ *  a dashed line down to the axis, and the number of the peak in the table with its frequency or τ; a ? marks those below 5 % of Rpol.
  */
 Y.drtTab = (function () {
   'use strict';
@@ -26,15 +26,25 @@ Y.drtTab = (function () {
   }
   // DRT of a dataset, on the points analyses use (without the masked ones when the setting says so)
   function calc(ds, o) { var r = Y.drt.compute(Y.state.analysisData(ds), o); r.skipMasked = !!S.settings.analysisMasked; return r; }
-  // what inductive points mean for the DRT ('' when there are none)
+  // what inductive points mean for the DRT
   function inductiveNote(r) {
     var q = r.inductive;
-    if (!q) return '';
     var leave = 'delete those points, or turn on “Analyses leave out masked points” (Settings tab, Analysis) and mask them.';
     return q.n + ' points are inductive (Zi > 0' + (q.low ? ', at the low-frequency end: an inductive loop' : '') + (q.high ? (q.low ? ' and' : ',') + ' at the high-frequency end: lead inductance' : '') +
       '). The DRT has no inductive term, so it cannot describe them and they distort g and R∞: ' +
       (q.low ? 'do not read the distribution in that range' + (q.high ? ', and ' + leave : '.') : q.high ? leave :
        'do not read the distribution at their frequencies, or ' + leave);
+  }
+  // what to know before the numbers of a DRT are used, in full sentences; '' when nothing is wrong. Without values that change with every
+  // step of λ, so that the alert is not read out again at each of them
+  function cautions(r) {
+    var out = [];
+    if (r.poor) out.push('The misfit is above 5 %: this distribution does not describe the data, so do not use R∞, Rpol and the peaks. Reasons can be a blocking electrode, inductive points, ' +
+      (r.method === 'gold' ? 'too few iterations (Search iterations…)' : 'too large a λ (Search λ…)') + ', noise, or data that drifted (Kramers–Kronig test).');
+    if (r.open.low) out.push('More than 10 % of Rpol lies in the last half decade of τ: an arc, a diffusion or a blocking electrode goes on below the lowest frequency, so Rpol and the peaks there are not reliable.');
+    if (r.open.high) out.push('More than 10 % of Rpol lies in the first half decade of τ: an arc goes on above the highest frequency, so R∞, Rpol and the peaks there are not reliable.');
+    if (r.inductive) out.push(inductiveNote(r));
+    return out.join(' ');
   }
   function parText() { return gold() ? String(Math.round(Math.pow(10, S.settings.drtIter))) : fmt(Math.pow(10, S.settings.drtLambda)); }
 
@@ -222,19 +232,20 @@ Y.drtTab = (function () {
       { name: 'Zr − Zr drt', group: 'r', x: xs, fq: r.f, y: residual(r.zrExp, r.zr, r.zrExp, r.ziExp), color: C.zr, mode: 'markers', hover: true, legend: true, size: 3, unit: ru },
       { name: 'Zi − Zi drt', group: 'i', x: xs, fq: r.f, y: residual(r.ziExp, r.zi, r.zrExp, r.ziExp), color: C.zi, mode: 'markers', hover: true, legend: true, size: 3, unit: ru }], !auto);
     var rows = r.peaks.map(function (p, k) {
-      return '<tr><td>' + (k + 1) + '</td><td>' + fmt(p.f) + '</td><td>' + fmt(p.tau) + '</td><td>' + fmt(p.R) + '</td><td>' + fmt(p.C) + '</td><td>' + (100 * p.share).toFixed(1) + ' %</td></tr>';
+      return '<tr><td>' + (k + 1) + (p.small ? ' ?' : '') + '</td><td>' + fmt(p.f) + '</td><td>' + fmt(p.tau) + '</td><td>' + fmt(p.R) + '</td><td>' + fmt(p.C) + '</td><td>' + (100 * p.share).toFixed(1) + ' %</td></tr>';
     }).join('');
-    var n = current.n, np = r.peaks.length, none = current.none;
+    var n = current.n, np = r.peaks.length, none = current.none, ns = r.peaks.filter(function (p) { return p.small; }).length;
     var others = multi ? ' The spectrum, residuals and peaks are those of ' + name + ' (shown in Parameters), one of ' + n + ' selected datasets; g shows ' +
       (current.most || none.length ? current.all.length + ' of them' : 'all ' + current.all.length) + (current.most ? ' (at most ' + current.most + ' are drawn at once).' : '.') :
       current.gold ? (n > 1 ? ' Gold is slow: only ' + name + ', the dataset shown in Parameters, is computed.' : '') :
       current.most ? ' g shows only ' + name + ', one of ' + n + ' selected datasets (at most ' + current.most + (current.most === 1 ? ' is' : ' are') + ' drawn at once).' : '';
     summary(name + ': misfit ' + (100 * r.err).toFixed(2) + ' % rms, R∞ = ' + fmt(r.rinf) + ' Ω, Rpol = ' + fmt(r.rpol) + ' Ω, ' +
-      (np ? np + (np === 1 ? ' peak.' : ' peaks.') : 'no peak.') + others + without(none), r.inductive ? name + ': ' + inductiveNote(r) : '');
+      (np ? np + (np === 1 ? ' peak' : ' peaks') + (ns ? ', ' + ns + ' of them below 5 % of Rpol.' : '.') : 'no peak.') + others + without(none), cautions(r) && name + ': ' + cautions(r));
     $('#drt-peaks').innerHTML = '<table class="grid compact"><thead><tr><th>Peaks of ' + esc(name) + '</th><th>1/(2πτ) /Hz</th><th>τ /s</th><th>R /Ω</th><th>C = τ/R /F</th><th>of Rpol</th></tr></thead><tbody>' +
       (rows || '<tr><td colspan="6">No peak</td></tr>') + '</tbody></table><p class="hint">R∞ ' +
       (r.source === 'im' ? 'is the mean of what remains of Zr' : 'is fitted with g') + ', Rpol is the area of the distribution before it is normalised to 1. ' + r.f.length + ' points, ' + r.tau.length + ' τ values, ' +
-      Math.round(current.ms) + ' ms. R and C of each peak are estimates, useful as start values.</p>';
+      Math.round(current.ms) + ' ms. R and C of each peak are estimates, useful as start values.' +
+      (ns ? ' A peak marked ? has less than 5 % of Rpol: noise and the wide arc of a Q make such peaks, too.' : '') + '</p>';
   }
 
   // g at time constant tau, interpolated in ln τ (the τ grid is in either order)
@@ -250,7 +261,7 @@ Y.drtTab = (function () {
   function peakNotes(r, xf, color, group) {
     return r.peaks.map(function (p, k) {
       return { x: xf ? p.f : p.tau, y: gAt(r, p.tau), color: color, ink: Y.theme.get().ink, group: group, drop: true,
-               text: (k + 1) + ': ' + (xf ? Y.plots.fmtF(p.f, 3) : fmt(p.tau) + ' s') };
+               text: (k + 1) + (p.small ? '?' : '') + ': ' + (xf ? Y.plots.fmtF(p.f, 3) : fmt(p.tau) + ' s') };
     }).filter(function (nt) { return isFinite(nt.y); });
   }
 
@@ -286,7 +297,7 @@ Y.drtTab = (function () {
         while (i < list.length && performance.now() - t < 40) {
           try {
             list[i].drt = calc(list[i], o); items.push({ name: list[i].name, r: list[i].drt });
-            if (list[i].drt.inductive) Y.ui.log(list[i].name + ' (DRT): ' + inductiveNote(list[i].drt), 'warn');
+            if (cautions(list[i].drt)) Y.ui.log(list[i].name + ' (DRT): ' + cautions(list[i].drt), 'warn');
           }
           catch (e) { bad++; Y.ui.log(list[i].name + ': ' + e.message, 'warn'); }
           i++;
@@ -308,7 +319,7 @@ Y.drtTab = (function () {
     if (!ds) { Y.ui.toast('Select a dataset first.', 'warn'); return; }
     var o = opts(), isGold = gold(), values = Y.drt.scanValues(o.method, isGold ? 25 : 31), sc;
     try { sc = Y.drt.scanner(Y.state.analysisData(ds), o, values); } catch (e) { Y.ui.toast(ds.name + ': ' + Y.ui.sentence(e.message), 'err'); return; }
-    var body = document.createElement('div'), closed = false, chosen = -1, plot = null, what = isGold ? 'number of iterations' : 'λ';
+    var body = document.createElement('div'), closed = false, chosen = -1, plot = null, use = null, what = isGold ? 'number of iterations' : 'λ';
     body.innerHTML = '<p class="intro">' + esc(ds.name) + ': misfit of the DRT and re–im cross-validation (Zr predicted by a DRT of Zi alone), both rms and relative to |Z|, for each ' +
       what + '. The suggestion is the strongest regularisation whose misfit stays within 10 % of the best one and at most 0.1 percentage point above it. Click the plot to choose another value.</p>' +
       '<div class="dlg-plot" id="scan-plot"></div><p class="scan-msg" id="scan-msg">Computing…</p>';
@@ -328,6 +339,8 @@ Y.drtTab = (function () {
       title: isGold ? 'Search the number of Gold iterations' : 'Search the regularisation parameter λ', size: 'xl', body: body,
       buttons: [{ label: 'Cancel', value: null }, { label: 'Use this value', primary: true, value: function () { return chosen >= 0 ? values[chosen] : null; } }],
       onOpen: function () {
+        use = $('#dlg .btns button.primary');
+        Y.ui.able(use, 'The search is still running. Wait for it to finish.');
         plot = new Y.Plot2D($('#scan-plot'), { xlog: true, ylog: true, xlabel: isGold ? 'iterations' : 'λ', ylabel: 'rms /%', legendMax: 4,
           tooltip: function (s, i) { return esc(s.name) + ': ' + fmt(s.y[i]) + ' % at ' + fmt(s.x[i]); },
           onClick: function (x) { if (x > 0 && sc.result.err.every(function (v) { return v === v; })) { chosen = nearestIndex(values, x); draw(); } } });
@@ -339,6 +352,7 @@ Y.drtTab = (function () {
           $('#scan-msg').textContent = 'Computing… ' + Math.round(100 * k / sc.total) + ' %';
           if (k < sc.total) { setTimeout(step, 0); return; }
           chosen = Y.drt.bestIndex(sc.result, o.method);
+          Y.ui.able(use, '');
           draw();
         })();
       }
@@ -363,5 +377,5 @@ Y.drtTab = (function () {
   }
 
   return { init: init, show: show, plots: function () { return P.res ? [P.res, P.g, P.z] : []; },
-           ensure: ensure, saveSelected: saveSelected, searchDialog: searchDialog };
+           ensure: ensure, cautions: cautions, saveSelected: saveSelected, searchDialog: searchDialog };
 })();

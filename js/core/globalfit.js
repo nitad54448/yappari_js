@@ -230,8 +230,11 @@ Y.defineCore('globalfit', function (Y) {
         f = total(X, R);
       }
 
-      // statistics. As for a single fit, a parameter that ends on a limit is left out of the covariance (held fixed)
-      // and gets no SE. In a local block, columns that depend on the ones before them (parameters of one dataset that
+      // statistics. As for a single fit (Y.fit), a parameter that ends on a limit gets no SE, but it stays in the
+      // covariance when the data determine it, so the SE of the others include what is not known about it. It is left out
+      // (held fixed) when it has no effect, or when the matrix cannot be inverted with it: for the local parameters of
+      // one dataset when they depend on each other, for all parameters when the shared block is singular.
+      // In a local block, columns that depend on the ones before them (parameters of one dataset that
       // the data cannot tell apart, or that have no effect) are left out as well: the column space is the same, so
       // the covariance of everything the data determine is unchanged, and only the parameters of that dependency get
       // no SE. A singular shared block leaves every SE undetermined.
@@ -241,51 +244,57 @@ Y.defineCore('globalfit', function (Y) {
       // scale of the covariance: reduced chi2, or with measured standard deviations max(1, reduced chi2) (see Y.fit)
       var s2 = probs.every(function (P) { return P.sigma; }) ? Math.max(1, chi2red) : chi2red;
       var seS = new Float64Array(nS).fill(NaN), seL = probs.map(function () { return new Float64Array(nL).fill(NaN); });
-      if (dof > 0) {
-        if (!centralReady) blocks(true);
-        var offS = new Uint8Array(nS), offL = [], undL = [];
-        for (a = 0; a < nS; a++) if (onBound(a)) {             // shared parameter on a limit: row and column removed
+      // wide: with the parameters on a limit that the data determine. False when a matrix cannot be inverted
+      function errors(wide) {
+        var A2 = Float64Array.from(A), B2 = B.map(function (v) { return Float64Array.from(v); }), D2 = D.map(function (v) { return Float64Array.from(v); });
+        var offS = new Uint8Array(nS), offL = [], undL = [], top = 0;
+        for (a = 0; a < nX; a++) top = Math.max(top, diagOf(a));
+        function drop(k) { return onBound(k) && !(wide && diagOf(k) > 1e-10 * top); }
+        for (a = 0; a < nS; a++) if (drop(a)) {                // shared parameter held: row and column removed
           offS[a] = 1;
-          for (c = 0; c < nS; c++) { A[a * nS + c] = 0; A[c * nS + a] = 0; }
-          A[a * nS + a] = 1;
-          for (i = 0; i < nd && nL; i++) for (b = 0; b < nL; b++) B[i][a * nL + b] = 0;
+          for (c = 0; c < nS; c++) { A2[a * nS + c] = 0; A2[c * nS + a] = 0; }
+          A2[a * nS + a] = 1;
+          for (i = 0; i < nd && nL; i++) for (b = 0; b < nL; b++) B2[i][a * nL + b] = 0;
         }
         for (i = 0; i < nd && nL; i++) {
-          var offI = new Uint8Array(nL);                           // local parameters of dataset i left out
-          for (b = 0; b < nL; b++) if (onBound(nS + i * nL + b)) offI[b] = 1;
-          var dMax = 0, mi = 2 * probs[i].n;
-          for (a = 0; a < nS; a++) if (!offS[a]) dMax = Math.max(dMax, dotCols(Js[i], mi, a, a));
-          for (b = 0; b < nL; b++) if (!offI[b]) dMax = Math.max(dMax, D[i][b * nL + b]);
-          undL.push(LA.dependent(D[i], nL, offI, dMax));              // marks dependent columns in offI as well
-          offL.push(offI);
+          var mi = 2 * probs[i].n, first = nS + i * nL, offI, und, dMax, none = function (v) { return !v; };
+          for (var pass = wide ? 0 : 1; pass < 2; pass++) {
+            offI = new Uint8Array(nL); dMax = 0;                   // local parameters of dataset i left out
+            for (b = 0; b < nL; b++) if (pass ? onBound(first + b) : drop(first + b)) offI[b] = 1;
+            for (a = 0; a < nS; a++) if (!offS[a]) dMax = Math.max(dMax, dotCols(Js[i], mi, a, a));
+            for (b = 0; b < nL; b++) if (!offI[b]) dMax = Math.max(dMax, D[i][b * nL + b]);
+            und = LA.dependent(D[i], nL, offI, dMax);                  // marks dependent columns in offI as well
+            if (und.every(none)) break;
+          }
+          undL.push(und); offL.push(offI);
           for (b = 0; b < nL; b++) if (offI[b]) {
-            for (c = 0; c < nL; c++) { D[i][b * nL + c] = 0; D[i][c * nL + b] = 0; }
-            D[i][b * nL + b] = 1;
-            for (a = 0; a < nS; a++) B[i][a * nL + b] = 0;
+            for (c = 0; c < nL; c++) { D2[i][b * nL + c] = 0; D2[i][c * nL + b] = 0; }
+            D2[i][b * nL + b] = 1;
+            for (a = 0; a < nS; a++) B2[i][a * nL + b] = 0;
           }
         }
-        var Ssch = Float64Array.from(A), Z = [], Dinv = [], sharedOK = true;
+        var Ssch = A2, Z = [], Dinv = [], sharedOK = true;
         for (i = 0; i < nd && nL; i++) {
-          var Di = LA.invSPD(D[i], nL);
+          var Di = LA.invSPD(D2[i], nL);
           Dinv.push(Di);
           if (!Di) { Z.push(null); sharedOK = false; continue; }   // cannot happen once dependent columns are out
           var Zi = new Float64Array(nL * nS);                   // D^-1 B^T
           for (b = 0; b < nL; b++) for (a = 0; a < nS; a++) {
             var t5 = 0;
-            for (c = 0; c < nL; c++) t5 += Di[b * nL + c] * B[i][a * nL + c];
+            for (c = 0; c < nL; c++) t5 += Di[b * nL + c] * B2[i][a * nL + c];
             Zi[b * nS + a] = t5;
           }
           Z.push(Zi);
           for (a = 0; a < nS; a++) for (c = 0; c < nS; c++) {
             var t6 = 0;
-            for (b = 0; b < nL; b++) t6 += B[i][a * nL + b] * Zi[b * nS + c];
+            for (b = 0; b < nL; b++) t6 += B2[i][a * nL + b] * Zi[b * nS + c];
             Ssch[a * nS + c] -= t6;
           }
         }
         var Sinv = !sharedOK ? null : nS ? LA.invSPD(Ssch, nS) : new Float64Array(0);
-        if (Sinv) for (a = 0; a < nS; a++) if (!offS[a]) seS[a] = Math.sqrt(Math.max(0, s2 * Sinv[a * nS + a]));
+        if (!Sinv) return false;
+        for (a = 0; a < nS; a++) if (!offS[a]) seS[a] = Math.sqrt(Math.max(0, s2 * Sinv[a * nS + a]));
         for (i = 0; i < nd && nL; i++) {
-          if (!Dinv[i] || !Sinv) continue;
           for (b = 0; b < nL; b++) {
             if (offL[i][b] || undL[i][b]) continue;
             var vv = Dinv[i][b * nL + b];
@@ -293,6 +302,11 @@ Y.defineCore('globalfit', function (Y) {
             seL[i][b] = Math.sqrt(Math.max(0, s2 * vv));
           }
         }
+        return true;
+      }
+      if (dof > 0) {
+        if (!centralReady) blocks(true);
+        if (!errors(true)) errors(false);
       }
 
       var sets = probs.map(function (P, ii) {

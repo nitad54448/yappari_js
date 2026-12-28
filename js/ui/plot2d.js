@@ -169,6 +169,7 @@ Y.Plot2D = (function () {
     }
     this.resize();
   }
+  Plot2D.axis = { lin: linTicks, log: logTicks, step: niceStep, exp: linExp, sup: sup };      // the ticks of Plot3D
   Plot2D.watchDpr = watchDpr; Plot2D.unwatchDpr = unwatchDpr;   // Plot3D uses them too
   // Runs fn while these plots are not drawn, then draws each of them once. A view that changes in several steps is not
   // drawn half done, which costs time and would drop the tooltip of a point that is out of place only in between.
@@ -445,7 +446,11 @@ Y.Plot2D = (function () {
     xt.ticks.forEach(function (v, i) { var p = self.px(v); if (p >= b.x0 - 1 && p <= b.x1 + 1) c.fillText(xt.labels[i], p, b.y1 + 5); });
     c.textAlign = 'right'; c.textBaseline = 'middle';
     yt.ticks.forEach(function (v, i) { var p = self.py(v); if (p >= b.y0 - 1 && p <= b.y1 + 1) c.fillText(yt.labels[i], b.x0 - 6, p); });
-    if (xt.exp) { c.textAlign = 'right'; c.textBaseline = 'top'; c.fillText('×10' + sup(xt.exp), b.x1, b.y1 + 8 + T.fontSize); }
+    if (xt.exp) {                                          // without an axis title there is no room below the labels: inside the frame
+      c.textAlign = 'right';
+      if (this.o.xlabel) { c.textBaseline = 'top'; c.fillText('×10' + sup(xt.exp), b.x1, b.y1 + 8 + T.fontSize); }
+      else { c.textBaseline = 'bottom'; c.fillText('×10' + sup(xt.exp), b.x1 - 4, b.y1 - 3); }
+    }
     if (yt.exp) { c.textAlign = 'left'; c.textBaseline = 'bottom'; c.fillText('×10' + sup(yt.exp), b.x0 + 2, b.y0 - 1 > T.fontSize - 1 ? b.y0 - 1 : b.y0 + T.fontSize + 1); }
     // axis titles
     c.fillStyle = T.ink; c.font = T.titleSize + 'px ' + T.font;
@@ -495,14 +500,17 @@ Y.Plot2D = (function () {
       groups.push({ group: s.group, parent: s.parent, name: s.name, color: s.color, dash: s.dash, marker: s.mode !== 'lines' && s.mode !== 'area' && s.mode !== 'band', shape: s.shape || 0 });
     });
     if (!groups.length) return;
-    var max = this.o.legendMax, more = groups.length - max;
+    // at most legendMax names (0: no legend), and no more than fit in the plot; the last line then counts the others
+    var lh = T.fontSize + 4, room = Math.floor((this.box.y1 - this.box.y0 - 20) / lh), max = Math.min(this.o.legendMax, room);
+    if (groups.length > max) max = Math.min(this.o.legendMax, room - 1);
+    if (max < 1) return;
+    var more = groups.length - max;
     if (more > 0) groups = groups.slice(0, max);
     c.font = T.fontSize + 'px ' + T.font;
     var wMax = 0;
     groups.forEach(function (g) { wMax = Math.max(wMax, c.measureText(g.name).width); });
-    var lh = T.fontSize + 4, w = Math.min(wMax + 30, 220), h = groups.length * lh + 8 + (more > 0 ? lh : 0);
+    var w = Math.min(wMax + 30, 220), h = groups.length * lh + 8 + (more > 0 ? lh : 0);
     var x = this.box.x1 - w - 6, y = this.box.y0 + 6;
-    if (h > this.box.y1 - this.box.y0 - 12) return;          // no room
     c.globalAlpha = 0.9; c.fillStyle = T.bg; c.fillRect(x, y, w, h); c.globalAlpha = 1;
     c.strokeStyle = T.grid; c.strokeRect(x + 0.5, y + 0.5, w, h);
     c.textAlign = 'left'; c.textBaseline = 'middle';

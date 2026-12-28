@@ -5,6 +5,8 @@
  *   node script/build_priors.js --check    also tests the rules on circuits left out of their fit (5 parts)
  *   --sources <file>, --out <file>         other files than these two
  *
+ * It then writes catalog/bundle.js, the copy for a page opened from disk (script/build_bundle.js), unless --out names another file.
+ *
  * catalog/prior_sources.tsv: circuit <TAB> number of papers <TAB> kind (text, list, review, drawing, library) <TAB> DOI, PMC id or other source <TAB> note.
  * For the kind drawing the number is that of circuits a program recognised in figures, not of papers.
  *
@@ -126,4 +128,5 @@ for (const c of list) {
   out.push(['circuit', c.code, c.weight, [n.join(', ') || 'library: ' + c.library, [...doi, ...pmc].join(' ')].filter(Boolean).join('; ')].join('\t'));
 }
 fs.writeFileSync(option('--out', path.join(root, 'catalog/priors.txt')), out.join('\n') + '\n');
+if (process.argv.indexOf('--out') < 0) require('./build_bundle.js');
 console.log(list.length + ' circuits, ' + papers.size + ' papers; factors ' + RULES.map((r, i) => r + ' ' + factor[i]).join(', ') + '; base ' + JSON.stringify(base));

@@ -171,26 +171,86 @@ Y.defineCore('elements', function (Y) {
     };
   };
 
-  // Start value of a new C, Q or L taken from the data of a dataset, so that the element is visible in the measured
-  // window whatever the system (1e-12 F of a ceramic, 1e-5 F of a double layer; 1e-6 H of leads, 1e3 H of an
-  // inductive loop): its impedance equals the typical |Z| at the middle of the frequency range (geometric means).
-  //   L = |Z| / ω     C, Q = 1 / (ω |Z|)   (Q with its start exponent)
-  // null for the other parameters, without usable points, or when the user gave a start value for that element
-  // (Settings, element defaults): then the fixed start value applies. The value is kept inside the default limits.
-  Y.dataStart = function (kind, index, f, zr, zi) {
-    if (index !== 0 || (kind !== 'L' && kind !== 'C' && kind !== 'Q') || !f) return null;
-    if (((Y.elementOverrides[kind] || [])[0] || {}).def != null) return null;
-    var lw = 0, lz = 0, n = 0;
-    for (var k = 0; k < f.length; k++) {
-      var w = 2 * Math.PI * f[k], m = Math.hypot(zr[k], zi[k]);
-      if (w > 0 && w < Infinity && m > 0 && m < Infinity) { lw += Math.log(w); lz += Math.log(m); n++; }
+  // Start values of the parameters of a circuit (prog: Y.circuit.compile) taken from the data of a dataset, so that every element is
+  // visible in the measured window whatever the system (1e-12 F of a ceramic, 1e-5 F of a double layer; mΩ of a battery, GΩ of a
+  // coating) and equal arcs do not start as twins. An array like prog.params, with null where the fixed start value applies: without
+  // usable points, for α and β, and for a parameter whose start value the user set (Settings, start values for new elements).
+  // The values are kept inside the default limits. Points left out of the fits (mask) are not used.
+  //   R in series with all the rest: the smallest Zr. Other R, and those of G and HN: equal parts of the rise of Zr.
+  //   Q, C, L, G, HN, Wo and Ws that make an arc or a step: each has its own ω, from high to low in the order of the circuit, and
+  //     the value at which its impedance is its part of the rise there (n = 0.9; τ = 1/ω; B = 1/√ω). In a circuit that lets a direct
+  //     current through, element i of N gets the ω where Zr has done (i - ½)/N of its rise. In one that blocks (W, Wo, a C or Q in
+  //     series) Zr goes on rising and does not show the arcs: the ω are then evenly spaced in log over the measured window.
+  //   C, Q and W in series with all the rest: from Zi at the lowest frequency. L in series: from Zi at the highest one.
+  Y.dataStarts = function (prog, f, zr, zi, mask) {
+    var ps = prog.params, out = ps.map(function () { return null; }), pts = [], j, k;
+    for (k = 0; f && k < f.length; k++) {
+      var m = Math.hypot(zr[k], zi[k]);
+      if (f[k] > 0 && f[k] < Infinity && m > 0 && m < Infinity && !(mask && mask[k])) pts.push({ w: 2 * Math.PI * f[k], re: zr[k], im: zi[k], m: m });
     }
-    if (n < 2) return null;
-    var wm = Math.exp(lw / n), zm = Math.exp(lz / n), d = Y.paramDefault(kind, 0), v;
-    if (kind === 'L') v = zm / wm;
-    else if (kind === 'C') v = 1 / (wm * zm);
-    else v = 1 / (zm * Math.pow(wm, Y.paramDefault('Q', 1).def));
-    if (!(v > 0) || !isFinite(v)) return null;
-    return Math.min(d.max, Math.max(d.min, v));
+    if (pts.length < 2) return out;
+    pts.sort(function (a, b) { return a.w - b.w; });
+    var lo = pts[0], hi = pts[pts.length - 1], top = 0, rmin = Infinity, rmax = -Infinity;
+    pts.forEach(function (q) { top = Math.max(top, q.m); rmin = Math.min(rmin, q.re); rmax = Math.max(rmax, q.re); });
+    rmin = Math.max(rmin, 1e-3 * top);
+
+    // dc: does this part of the circuit let a direct current through? main: the elements in series with all the rest
+    var dc = {}, main = {}, root = null;
+    prog.ops.forEach(function (op) {
+      var on = (op.ins || []).map(function (i) { return dc[i]; });
+      dc[op.out] = op.t === 0 ? ['C', 'Q', 'W', 'Wo'].indexOf(op.kind) < 0 : op.t === 1 ? on.every(Boolean) : on.some(Boolean);
+      if (op.out === prog.root) root = op;
+    });
+    var chain = root.t === 1 ? root.ins : [root.out];
+    prog.ops.forEach(function (op) { if (op.t === 0 && chain.indexOf(op.out) >= 0) main[ps[op.o].elem] = true; });
+    var els = [], seen = {};
+    for (j = 0; j < ps.length; j++) if (!seen[ps[j].elem]) { seen[ps[j].elem] = true; els.push({ k: ps[j].kind, o: j, main: !!main[ps[j].elem] }); }
+    function count(test) { return els.filter(test).length; }
+    function relaxes(e) { return e.k === 'G' || e.k === 'HN'; }
+    function placed(e) { return e.k !== 'R' && e.k !== 'W' && (!e.main || relaxes(e) || e.k === 'Wo' || e.k === 'Ws'); }
+
+    var nMain = count(function (e) { return e.k === 'R' && e.main; }), base = nMain ? rmin : 0;
+    var parts = count(function (e) { return relaxes(e) || (e.k === 'R' && !e.main); });
+    var follow = dc[prog.root] && !count(function (e) { return e.k === 'L' && !e.main; });     // an inductive loop makes Zr fall again
+    var n = count(placed), i = 0, r = 0, last = Math.max(Math.abs(lo.im), 1e-3 * lo.m), v0 = 0;
+    // An arc that is cut off: -Zi still grows at the lowest frequencies, by more than its noise. The last arc then closes outside the
+    // window, and the others end at the valley before it, the point v0 where -Zi (mean of three points) is smallest
+    var im = !follow || lo.im >= 0 || !n || !parts ? [0] : pts.map(function (q, h) { var x = pts.slice(Math.max(0, h - 1), h + 2); return x.reduce(function (t, y) { return t + y.im; }, 0) / x.length; });
+    var bend = im.length < 3 ? [] : pts.slice(2).map(function (q, h) { return Math.abs(q.im - 2 * pts[h + 1].im + pts[h].im) / pts[h + 1].m; }).sort(function (a, b) { return a - b; });
+    var noise = bend.length ? bend[bend.length >> 1] / 1.65 : 0;         // of one point, relative to |Z|: from the median of the second differences
+    if (im[0] < 0) for (k = 1; k < im.length && im[k] > 1.15 * im[v0] - 2 * noise * pts[k].m; k++) if (im[k] > im[v0]) v0 = k;
+    var cut = v0 > 0 && im[v0] > 0.75 * im[0] && im[v0] - im[0] > Math.max(4 * noise, 2e-3) * lo.m;
+    if (cut) { rmax = pts[v0].re; n--; parts--; }
+    var rise = Math.max(rmax - base, 1e-3 * top), part = rise / Math.max(1, parts);
+    function omega() {
+      i++;
+      if (cut && i > n) return lo.w;
+      if (!follow) return Math.exp(Math.log(hi.w) + (Math.log(lo.w) - Math.log(hi.w)) * i / (n + 1));
+      var goal = base + rise * (i - 0.5) / n, q = pts.length - 1;
+      while (q > 0 && pts[q].re < goal) q--;
+      return pts[q].w;
+    }
+    var own = function (kind, q) { return ((Y.elementOverrides[kind] || [])[q] || {}).def != null; };
+    els.forEach(function (e) {
+      var w = placed(e) ? omega() : lo.w, v = [], dn, z = cut && w === lo.w ? last : part;     // z: |Z| of the element at its ω
+      if (e.k === 'R' && !e.main || relaxes(e)) r++;
+      var R = cut && r > parts ? 5 * last : part;
+      if (e.k === 'R') v = [e.main ? rmin / nMain : R];
+      else if (e.k === 'L') v = [e.main ? (hi.im > 0 ? hi.im : 0.1 * hi.m) / hi.w : z / w];
+      else if (e.k === 'C') v = [1 / (w * (e.main ? last : z))];
+      else if (e.k === 'Q') {
+        dn = Y.paramDefault('Q', 1);
+        dn = dn.fit && !own('Q', 1) ? Math.min(dn.max, Math.max(dn.min, 0.9)) : dn.def;       // an n that is not fitted keeps its value
+        v = [1 / (Math.pow(w, dn) * (e.main ? last : z)), dn];
+      }
+      else if (e.k === 'W') v = [e.main ? last * Math.sqrt(w) : part * Math.sqrt(w / 2)];
+      else if (e.k === 'Wo' || e.k === 'Ws') v = [part * Math.sqrt(w), 1 / Math.sqrt(w)];
+      else if (relaxes(e)) v = [R, R / (z * w)];
+      v.forEach(function (x, q) {
+        var d = Y.paramDefault(e.k, q);
+        if (!own(e.k, q) && x > 0 && x < Infinity) out[e.o + q] = Math.min(d.max, Math.max(d.min, x));
+      });
+    });
+    return out;
   };
 });

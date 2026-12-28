@@ -49,7 +49,7 @@ Y.paramsPanel = (function () {
       var E = Y.elements[pp.kind], dis = ds && !S.busy ? '' : ' disabled';
       return '<div class="prow" data-name="' + pp.name + '"><span class="pn" title="' + esc(E.title + ', ' + pp.label) + '">' + pp.name + '</span>' +
         '<input class="pv" aria-label="' + pp.name + '" spellcheck="false" autocomplete="off"' + dis + '>' +
-        '<span class="pu" title="' + esc(pp.unit) + '">' + esc(pp.unit) + '</span><span class="ps"></span>' +
+        '<span class="pu" title="' + esc(pp.unit) + '">' + Y.ui.sup(pp.unit) + '</span><span class="ps"></span>' +
         '<button type="button" class="pl" aria-label="' + pp.name + ' shared in the global fit" aria-pressed="false"></button>' +
         '<input class="pf" type="checkbox" title="Fit ' + pp.name + '" aria-label="Fit ' + pp.name + '"' + dis + '></div>';
     }).join('') + (ds ? '' : '<p class="hint">Start values for new datasets. Select a dataset to edit its values.</p>');
@@ -94,8 +94,8 @@ Y.paramsPanel = (function () {
       if (st && st.bound && st.bound[n]) { se.textContent = 'limit'; se.title = 'At its limit, no standard error'; se.className = 'ps lim'; }
       else if (st && st.se && Number.isFinite(st.se[n])) {
         se.textContent = st.se[n] >= 100 ? '>100%' : '±' + fmtPct(st.se[n]);
-        se.title = 'Standard error, % of the value' + (st.se[n] > 30 ? '. Above about 30 % the parameter is poorly determined by the data and ± is only indicative' : '');
-        se.className = 'ps';
+        se.title = 'Standard error, % of the value' + (st.se[n] >= 100 ? '. The data do not determine this parameter: the error is larger than the value. Fix it, or use a simpler circuit' : st.se[n] > 30 ? '. Above about 30 % the parameter is poorly determined by the data and ± is only indicative' : '');
+        se.className = st.se[n] >= 100 ? 'ps lim' : 'ps';
       }
       else { se.textContent = ''; se.title = ''; se.className = 'ps'; }
     });
@@ -109,10 +109,14 @@ Y.paramsPanel = (function () {
     if (st.ok === false || st.chi2w == null || !isFinite(st.chi2w)) { host.innerHTML = '<p class="hint err">Fit failed: ' + esc(st.msg || '') + '</p>'; return; }
     var msg = st.msg || '', short = /^converged/.test(msg) ? 'converged' : /iteration limit/.test(msg) ? 'iteration limit' : /^stopped/.test(msg) ? 'stalled, not a minimum' : msg;
     var wname = { mod: '1/|Z|', mod2: '1/|Z|²', unit: '1', sigma: '1/σ², ' + (st.sigma || 'measured') }[st.weight] || st.weight || '';
-    host.innerHTML = '<dl><dt>χ²<sub>w</sub></dt><dd>' + fmtStat(st.chi2w) + esc(Y.state.chiUnit(ds)) + '</dd><dt>χ²<sub>red</sub></dt><dd>' + fmtStat(st.chi2red) + esc(Y.state.chiUnit(ds)) +
+    var poor = Y.state.poorFit(ds), over = Y.state.overOne(ds);
+    host.innerHTML = '<dl><dt>Misfit</dt><dd' + (poor ? ' class="poor"' : '') + ' title="Distance of the curve from the unmasked points: rms of |Z − Z model| / |Z|">' + Y.state.misfitText(ds) + ' of |Z|' + (poor ? ', far from the points' : '') +
+      '</dd><dt>χ²<sub>w</sub></dt><dd>' + fmtStat(st.chi2w) + esc(Y.state.chiUnit(ds)) + '</dd><dt>χ²<sub>red</sub></dt><dd>' + fmtStat(st.chi2red) + esc(Y.state.chiUnit(ds)) +
       '</dd><dt>R²</dt><dd>' + (Number.isFinite(st.r2) ? st.r2.toFixed(6) : '—') + '</dd><dt>Weights</dt><dd>' + esc(wname) +
       '</dd><dt>Fit</dt><dd title="' + esc(msg) + '">' + (st.global ? 'global, ' : '') + (st.iter != null ? esc(st.iter) + ' it, ' : '') + esc(short) +
-      (short === 'converged' ? ' <span class="why">(' + esc(msg.replace(/^converged: /, '')) + ')</span>' : '') + '</dd></dl>';
+      (short === 'converged' ? ' <span class="why">(' + esc(msg.replace(/^converged: /, '')) + ')</span>' : '') +
+      (over.length ? '</dd><dt>Note</dt><dd class="poor" title="A constant phase element with n above 1 has a phase beyond −90° and a negative real part, which no passive element has. Set the upper limit of n to 1 in Settings, or try another circuit.">' +
+        esc(over.join(', ')) + ' above 1, not physical' : '') + '</dd></dl>';
   }
 
   // ← → next to the dataset name. Several datasets selected: the panel shows the previous or next of them, in a cycle;
@@ -144,13 +148,17 @@ Y.paramsPanel = (function () {
   // of the mouse wheel or of an arrow key; the steps that follow each other on one parameter (and the same selection)
   // share one restore point and one line of the Log, so undo goes back to before them.
   function withUnit(n, text) { var u = Y.state.baseUnit(n); return text + (u ? ' ' + u : ''); }
-  function changeValue(n, v, burst) {
+  // note: what else the message says, a warning (a value outside the limits)
+  function changeValue(n, v, burst, note) {
     var list = Y.state.selected();
-    if (!list.some(function (ds) { return ds.p[n] !== v; })) return;
+    if (!list.some(function (ds) { return ds.p[n] !== v; })) {
+      if (note) Y.ui.toast(n + ' stays at ' + withUnit(n, fmtVal(v)) + note + '.', 'warn');
+      return;
+    }
     var merge = burst ? 'step ' + n + ' ' + list.map(function (ds) { return ds.id; }).join(',') : null;
     Y.history.take('parameter ' + n, { merge: merge });
     Y.state.setParam(n, v, list);
-    Y.ui.toast(n + ' set to ' + withUnit(n, fmtVal(v)) + '.', 'info', merge);
+    Y.ui.toast(n + ' set to ' + withUnit(n, fmtVal(v)) + (note || '') + '.', note ? 'warn' : 'info', merge);
   }
 
   // enter: the Enter key, the only way an unchanged text acts (see below); leaving the field, Esc and F9 do not copy it
@@ -164,10 +172,8 @@ Y.paramsPanel = (function () {
     if (shown && (!enter || Y.state.selected().every(function (d) { return d.p[n] === ds.p[n]; }))) return;
     var v = shown ? ds.p[n] : Y.ui.parseNum(inp.value);
     if (!isFinite(v)) { inp.value = fmtVal(ds.p[n]); Y.ui.toast('Not a number: ' + n + ' unchanged.', 'warn'); return; }
-    var c = clampVal(n, v);
-    var L = S.model.limits[n];
-    if (c !== v) Y.ui.toast(n + ' kept within its limits, ' + fmtVal(L.min) + ' to ' + withUnit(n, fmtVal(L.max)) + ' (see Settings).', 'warn');
-    changeValue(n, c);
+    var c = clampVal(n, v), L = S.model.limits[n];
+    changeValue(n, c, false, c === v ? '' : ': ' + fmtVal(v) + ' is outside its limits, ' + fmtVal(L.min) + ' to ' + withUnit(n, fmtVal(L.max)) + ' (see Settings)');
     inp.value = fmtVal(ds.p[n]);                          // the value set, so that leaving the field does not warn again
   }
 
@@ -235,11 +241,12 @@ Y.paramsPanel = (function () {
   // ---------------------------------------------------------------- Parameters tab
   var GROUPS = [
     { legend: 'Fit', fields: [
-      { key: 'method', label: 'Method', type: 'select', options: [['TRDL', 'Trust-region dogleg, bounded'], ['LMB', 'Levenberg–Marquardt, bounded'], ['LM', 'Levenberg–Marquardt, no bounds'], ['NM', 'Nelder–Mead, bounded']] },
-      { key: 'weight', label: 'Weight of each point', type: 'select', options: [['mod', '1/|Z|'], ['mod2', '1/|Z|²'], ['unit', '1 (no weighting)']],
+      { key: 'method', label: 'Method', type: 'select', options: [['TRDL', 'Trust-region dogleg, bounded'], ['LMB', 'Levenberg–Marquardt, bounded'], ['LM', 'Levenberg–Marquardt, no bounds'], ['NM', 'Nelder–Mead, bounded']],
+        hint: 'For individual fits. A global fit uses Levenberg–Marquardt, bounded, or without bounds when that is chosen here.' },
+      { key: 'weight', label: 'Weights', type: 'select', options: [['mod', '1/|Z|'], ['mod2', '1/|Z|²'], ['unit', '1 (no weighting)']],
         hint: 'χ²w = Σ w·[(Zr − Zr calc)² + (Zi − Zi calc)²]. With the weight 1/|Z| it is in Ω, with 1 in Ω²; otherwise it has no unit.' },
-      { key: 'maxIter', label: 'Maximum iterations', type: 'int', min: 1, max: 65535, strict: true, hint: 'Whole number from 1 to 65535 (unsigned 16-bit).' },
-      { key: 'tol', label: 'Stop when χ² changes less than', type: 'num', positive: true, hint: 'Relative change between two iterations.' }] },
+      { key: 'maxIter', label: 'Max iterations', type: 'int', min: 1, max: 65535, strict: true, hint: 'Whole number from 1 to 65535 (unsigned 16-bit).' },
+      { key: 'tol', label: 'Min χ² step', type: 'num', positive: true, hint: 'The fit stops when χ² changes by less than this fraction from one iteration to the next.' }] },
     { legend: 'Data files', fields: [
       { key: 'sep', label: 'Column separator, 3-column files and saved data', type: 'select',
         options: [['auto', 'Detect automatically'], ['tab', 'TAB'], ['space', 'Space'], ['comma', 'Comma'], ['semicolon', 'Semicolon']],
@@ -262,7 +269,7 @@ Y.paramsPanel = (function () {
       { key: 'maxPlots', label: 'Datasets drawn at most', type: 'int', min: 1, hint: 'Larger selections are thinned out evenly for drawing; fits use all of them.' },
       { key: 'nyqEqual', label: 'Same scale on both Nyquist axes', type: 'check' },
       { key: 'nyqSquare', label: 'Square Nyquist plot', type: 'check', hint: 'Square frame and saved image, also in the plot Options menu. With the same scale on both axes, both axes span the same range.' },
-      { key: 'resid', label: 'Residuals', type: 'select', options: [['abs', 'Absolute, in Ω'], ['rel', 'Relative, % of |Z|']] },
+      { key: 'resid', label: 'Residuals', type: 'select', options: [['rel', 'Relative, % of |Z|'], ['abs', 'Absolute, in Ω']] },
       { key: 'phase', label: 'Phase unit', type: 'select', options: [['deg', 'Degrees'], ['rad', 'Radians']] }] }
   ];
   // what a numeric field accepts, for the message shown when a value is refused

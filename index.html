@@ -122,7 +122,7 @@
       </section>
       <section class="block">
         <h2>Start values for new elements</h2>
-        <p class="hint">Used when an element is added to the circuit. Stored in this browser. C, Q and L of a dataset with data start from its data instead (the value whose impedance equals the typical |Z| at the middle of the frequency range), unless you change their start value here.</p>
+        <p class="hint">Used when an element is added to the circuit. Stored in this browser. In a dataset with data, new elements start from the data instead (R from the rise of Z′, each arc at a frequency of its own, the first of the circuit at the highest one), except where you change the start value here.</p>
         <div id="elem-defaults"></div>
         <p><button type="button" id="elem-reset">Reset element values</button></p>
       </section>
@@ -160,7 +160,7 @@
           <tr><td>Dataset list</td><td><kbd>↑</kbd> <kbd>↓</kbd> select, <kbd>Home</kbd> <kbd>End</kbd> the first or last, <kbd>Ctrl</kbd>+<kbd>A</kbd> all, <kbd>Shift</kbd>+click or <kbd>Shift</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> (<kbd>Home</kbd> <kbd>End</kbd>) range, <kbd>Ctrl</kbd>+click one more (keys: <kbd>Ctrl</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> (<kbd>Home</kbd> <kbd>End</kbd>) move the cursor, <kbd>Space</kbd> or <kbd>Ctrl</kbd>+<kbd>Space</kbd> adds or removes its row), <kbd>Delete</kbd>, <kbd>F2</kbd> or double-click to rename (<kbd>Enter</kbd> keeps the name, <kbd>Esc</kbd> cancels), drag or <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> to reorder</td></tr>
           <tr><td>Drawing</td><td>click to select, or <kbd>←</kbd> <kbd>→</kbd> next and previous element or group, <kbd>↑</kbd> the group around it, <kbd>↓</kbd> its first part; <kbd>Delete</kbd> or <kbd>Backspace</kbd> to remove, <kbd>Ctrl</kbd>+<kbd>Z</kbd> to undo, <kbd>Esc</kbd> to deselect</td></tr>
           <tr><td>Templates</td><td><kbd>↑</kbd> <kbd>↓</kbd> choose a template, <kbd>Enter</kbd> inserts it (a mouse pick inserts at once)</td></tr>
-          <tr><td>Anywhere</td><td><kbd>F9</kbd> fit selected, <kbd>Ctrl</kbd>+<kbd>S</kbd> save project (both first take the value still being typed in a field); command line at the bottom (<kbd>?</kbd> or <code>help</code> lists commands, <kbd>↑</kbd> <kbd>↓</kbd> history); drag the left edge of the side panel to resize (<kbd>←</kbd> <kbd>→</kbd> when focused, double-click to reset)</td></tr>
+          <tr><td>Anywhere</td><td><kbd>F9</kbd> fit selected, <kbd>Ctrl</kbd>+<kbd>S</kbd> save project (both first take the value still being typed in a field, and <kbd>F9</kbd> the circuit code typed); command line at the bottom (<kbd>?</kbd> or <code>help</code> lists commands, <kbd>↑</kbd> <kbd>↓</kbd> history); drag the left edge of the side panel to resize (<kbd>←</kbd> <kbd>→</kbd> when focused, double-click to reset)</td></tr>
           <tr><td>Menus, tabs</td><td><kbd>↑</kbd> <kbd>↓</kbd> in a menu, <kbd>←</kbd> <kbd>→</kbd> the next menu or tab (also the plot views), <kbd>Home</kbd> <kbd>End</kbd>, <kbd>Esc</kbd> closes a menu; Help, among the tabs, is a link: reach it with <kbd>Tab</kbd>, <kbd>Enter</kbd> opens the manual; a greyed button or menu entry says why it cannot run when it is activated</td></tr>
         </table>
         <h2>Citing and manual</h2>
@@ -196,15 +196,13 @@
         </div>
       </div>
       <p class="hint fit-mode-hint" id="fit-mode-hint"></p>
-      <label class="fit-row"><span class="fit-lbl">Method</span><select id="fit-method" data-set="method"><option value="TRDL">Trust-region dogleg, bounded</option><option value="LMB">Levenberg–Marquardt, bounded</option><option value="LM">Levenberg–Marquardt, no bounds</option><option value="NM">Nelder–Mead, bounded</option></select></label>
+      <label class="fit-row"><span class="fit-lbl">Method</span><select id="fit-method" data-set="method" aria-describedby="fit-method-hint"><option value="TRDL">Trust-region dogleg, bounded</option><option value="LMB">Levenberg–Marquardt, bounded</option><option value="LM">Levenberg–Marquardt, no bounds</option><option value="NM">Nelder–Mead, bounded</option></select></label>
+      <p class="hint" id="fit-method-hint" hidden>This method is for individual fits. A global fit uses Levenberg–Marquardt, bounded.</p>
       <label class="fit-row"><span class="fit-lbl">Weights</span><select id="fit-weight" data-set="weight"><option value="mod">1/|Z|</option><option value="mod2">1/|Z|²</option><option value="unit">1 (no weighting)</option></select></label>
       <label class="fit-row fit-number"><span class="fit-lbl">Max iterations</span><input id="fit-max-iter" data-set="maxIter" inputmode="numeric" spellcheck="false" autocomplete="off"></label>
       <label class="fit-row fit-number"><span class="fit-lbl">Min χ² step</span><input id="fit-tol" data-set="tol" inputmode="decimal" spellcheck="false" autocomplete="off" aria-describedby="fit-tol-hint"></label>
-      <p class="hint" id="fit-tol-hint">Min χ² step is the relative χ² change tolerance. These controls share their values with Settings.</p>
+      <p class="hint" id="fit-tol-hint">The fit stops when χ² changes by less than the min χ² step, a fraction, from one iteration to the next. The same values are in Settings.</p>
       <p class="hint">Click Fit in the top bar or press F9 to fit the selected datasets. Parameter limits are in Settings.</p>
-      <div class="fit-go">
-        <button type="button" id="btn-stop" hidden>Stop</button>
-      </div>
     </section>
   </aside>
 </main>
@@ -215,6 +213,7 @@
   <div id="status-msg" class="msg" role="status" aria-live="polite"></div>
   <button type="button" id="status-undo" class="status-undo" hidden>Undo</button>
   <div class="progress" id="fit-progress" role="progressbar" aria-label="Progress of the calculation" aria-valuemin="0" hidden><div class="track"><i></i></div><span></span></div>
+  <button type="button" id="btn-stop" class="stop" title="Stop the fit" hidden>Stop</button>
 </footer>
 
 <dialog id="dlg"></dialog>

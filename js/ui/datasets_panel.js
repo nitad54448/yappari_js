@@ -18,10 +18,10 @@ Y.datasetsPanel = (function () {
   }
 
   function statusInfo(d) {
-    var st = d.stats, ok = st && st.ok !== false && st.chi2w != null && isFinite(st.chi2w);
+    var st = d.stats, ok = Y.state.fitted(d), poor = ok && Y.state.poorFit(d);
     return {
-      cls: st ? (ok ? Y.fit.status(st.msg) : 'bad') : '',
-      tip: st ? (!ok ? 'fit failed: ' + (st.msg || '') : 'χ²red ' + fmt(st.chi2red) + Y.state.chiUnit(d) + ', R² ' + (Number.isFinite(st.r2) ? st.r2.toFixed(5) : '—')) : 'not fitted'
+      cls: st ? (ok ? (poor ? 'warn' : Y.fit.status(st.msg)) : 'bad') : '',
+      tip: st ? (!ok ? 'fit failed: ' + (st.msg || '') : 'misfit ' + Y.state.misfitText(d) + (poor ? ' of |Z|, the curve is far from the points' : ' of |Z|') + ', χ²red ' + fmt(st.chi2red) + Y.state.chiUnit(d) + ', R² ' + (Number.isFinite(st.r2) ? st.r2.toFixed(5) : '—')) : 'not fitted'
     };
   }
   function rowHTML(d) {
@@ -71,6 +71,7 @@ Y.datasetsPanel = (function () {
     var nm = row.querySelector('.nm'), inp = document.createElement('input'), done = false;
     inp.className = 'rename'; inp.value = d.name; inp.setAttribute('aria-label', 'New name');
     nm.replaceWith(inp); inp.focus(); inp.select();
+    row.draggable = false;                                 // the mouse selects text in the field; the row is drawn again at the end
     // refocus: the list gets the focus back (Enter, Escape, or a blur that leaves the focus nowhere). A click on
     // another control (command line, a parameter) keeps the focus there: keys typed next must not reach the list,
     // where Space, the arrows and Delete act on the datasets.
@@ -161,8 +162,8 @@ Y.datasetsPanel = (function () {
       }
     });
     list.addEventListener('dragstart', function (e) {
-      var row = e.target.closest('.ds');
-      if (!row) return;
+      var row = e.target.closest && e.target.closest('.ds');
+      if (!row || row.querySelector('.rename')) return;                     // text dragged in the name field moves no dataset
       if (S.busy) { e.preventDefault(); return; }
       dragId = +row.getAttribute('data-id');
       e.dataTransfer.effectAllowed = 'move';

@@ -9,6 +9,9 @@ Y.ui = (function () {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  // powers are written with a caret in the element table (and so in saved files): on screen they are superscripts,
+  // (jω)^n, F·s^(n−1), Ω·s^−½
+  function sup(t) { return esc(t).replace(/\^\(([^)]*)\)/g, '<sup>$1</sup>').replace(/\^([^\s·,/()^]+)/g, '<sup>$1</sup>'); }
   function h(tag, attrs, html) {
     var e = document.createElement(tag);
     Object.keys(attrs || {}).forEach(function (k) {
@@ -38,7 +41,7 @@ Y.ui = (function () {
   function show(o, resolve) {
     var dlg = $('#dlg'), done = false;
     isOpen = true;
-    function finish(v) { if (done) return; done = true; isOpen = false; dlg.close(); resolve(v); setTimeout(nextDialog, 0); }
+    function finish(v) { if (done) return; done = true; isOpen = false; document.removeEventListener('keydown', escape, true); dlg.close(); resolve(v); setTimeout(nextDialog, 0); }
     dlg.innerHTML = '';
     dlg.className = o.size === 'xl' ? 'xl' : (o.wide ? 'wide' : '');
     var box = h('div', { class: 'dlg' });
@@ -55,12 +58,38 @@ Y.ui = (function () {
       bt.addEventListener('click', function () {
         if (b.onClick && b.onClick(body) === false) return;
         if (b.close === false) return;
-        finish(typeof b.value === 'function' ? b.value(body) : (b.value === undefined ? null : b.value));
+        var v = typeof b.value === 'function' ? b.value(body) : (b.value === undefined ? null : b.value);
+        if (v === null) leave(); else finish(v);
       });
       row.appendChild(bt);
     });
-    dlg.oncancel = function (e) { e.preventDefault(); finish(null); };
-    dlg.onclose = function () { if (!dlg.open) finish(null); };      // closed by the browser itself, which may do so without a cancel event
+    // Closing without a value (Escape, Cancel). o.leave gives the question to ask first, { text, yes, no }, or null for none. It stands in
+    // this dialog, in place of its buttons, as another dialog would wait until this one is closed. Escape there is the answer no.
+    var ask = null, askedFrom = null;
+    function back() {
+      ask.remove(); ask = null; body.inert = false; row.hidden = false;
+      (askedFrom && dlg.contains(askedFrom) ? askedFrom : row.querySelector('button:not([hidden])')).focus();
+    }
+    function leave() {
+      if (ask) { back(); return; }
+      var q = o.leave ? o.leave() : null;
+      if (!q) { finish(null); return; }
+      askedFrom = document.activeElement;
+      ask = h('div', { class: 'btns ask', role: 'alertdialog', 'aria-labelledby': 'dlg-ask' });
+      ask.appendChild(h('p', { id: 'dlg-ask', text: q.text }));
+      var no = h('button', { type: 'button', class: 'primary', text: q.no }), yes = h('button', { type: 'button', class: 'danger', text: q.yes });
+      no.addEventListener('click', back); yes.addEventListener('click', function () { finish(null); });
+      ask.appendChild(yes); ask.appendChild(no);
+      body.inert = true; row.hidden = true; box.appendChild(ask); no.focus();
+    }
+    // the key itself, wherever the focus is, as browsers close a dialog at a second Escape whatever the cancel event says
+    function escape(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) leave(); } }
+    if (o.leave) document.addEventListener('keydown', escape, true);
+    dlg.oncancel = function (e) { e.preventDefault(); leave(); };
+    dlg.onclose = function () {                                      // closed by the browser itself, which may do so without a cancel event
+      if (dlg.open || done) return;
+      if (!ask && o.leave && o.leave()) { dlg.showModal(); leave(); } else if (ask) dlg.showModal(); else finish(null);
+    };
     body.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') {
         var prim = row.querySelector('.primary');
@@ -245,9 +274,9 @@ Y.ui = (function () {
     log(msg, kind, snap !== undefined ? snap : (Y.history ? Y.history.takePending() : null), merge);
   }
 
-  // An Undo button next to the status message, for UNDO_MS after an action that is undone in one step (deleting
-  // datasets, instead of asking first). It restores the restore point snap, so it is exact even after later edits that
-  // took no restore point; any newer status message removes it. It stays while it has the focus.
+  // A button next to the status message, for UNDO_MS: Undo, after an action that is undone in one step (deleting datasets,
+  // instead of asking first), or the way to a result (Show parameters, after a fit). Undo restores the restore point snap, so it is
+  // exact even after later edits that took no restore point. Any newer status message removes the button. It stays while it has the focus.
   var UNDO_MS = 10000, undoTimer = null;
   function hideUndo() {
     var b = $('#status-undo');
@@ -257,14 +286,16 @@ Y.ui = (function () {
     b.hidden = true; b.onclick = null;
     if (had) { var c = $('#cmdline'); if (c) c.focus(); }
   }
-  function offerUndo(snap, what) {
+  // name: the accessible name, which starts with the label
+  function offer(label, name, act) {
     var b = $('#status-undo');
-    if (!b || snap == null) return;
-    b.hidden = false; b.setAttribute('aria-label', 'Undo ' + what);
-    b.onclick = function () { hideUndo(); Y.history.restore(snap); };
+    if (!b) return;
+    b.hidden = false; b.textContent = label; b.setAttribute('aria-label', name);
+    b.onclick = function () { hideUndo(); act(); };
     clearTimeout(undoTimer);
     (function arm() { undoTimer = setTimeout(function () { if (document.activeElement === b) arm(); else hideUndo(); }, UNDO_MS); })();
   }
+  function offerUndo(snap, what) { if (snap != null) offer('Undo', 'Undo ' + what, function () { Y.history.restore(snap); }); }
 
   // ---------------------------------------------------------------- drop-down menus
   var openFor = null;
@@ -296,6 +327,7 @@ Y.ui = (function () {
     pop.hidden = false;
     var r = anchor.getBoundingClientRect(), pw = pop.offsetWidth;
     pop.style.top = Math.round(r.bottom + 4) + 'px';
+    pop.style.maxHeight = Math.max(120, Math.round(window.innerHeight - r.bottom - 12)) + 'px';      // a low window: the menu scrolls (style.css)
     pop.style.left = Math.round(Math.max(8, Math.min(window.innerWidth - pw - 8, r.left))) + 'px';
     openFor = anchor;
     anchor.setAttribute('aria-expanded', 'true');
@@ -393,7 +425,7 @@ Y.ui = (function () {
     return /[.!?…]$/.test(t) ? t : t + '.';
   }
 
-  return { modal: modal, prompt: prompt, confirm: confirm, fieldHTML: fieldHTML, collect: collect, toast: toast, status: status, offerUndo: offerUndo, log: log, logEntries: logEntries, logLoad: logLoad, logRestore: logRestore,
+  return { modal: modal, prompt: prompt, confirm: confirm, fieldHTML: fieldHTML, collect: collect, toast: toast, status: status, offerUndo: offerUndo, offer: offer, log: log, logEntries: logEntries, logLoad: logLoad, logRestore: logRestore,
            menu: menu, closeMenu: closeMenu, able: able, isOff: isOff, fieldError: fieldError, pickFiles: pickFiles, readText: readText, progress: progress,
-           esc: esc, h: h, parseNum: parseNum, sentence: sentence };
+           esc: esc, sup: sup, h: h, parseNum: parseNum, sentence: sentence };
 })();

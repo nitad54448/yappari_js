@@ -342,6 +342,7 @@ table.grid small { color: var(--ink-3); }
 .param-stats dt { color: var(--ink-2); }
 .param-stats dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .param-stats .why { color: var(--ink-3); }
+.param-stats .poor { color: var(--warn); }
 .hint { color: var(--ink-3); font-size: 12px; margin: 6px 0; }
 .hint.err { color: var(--err); }
 .side-data { display: flex; flex-direction: column; flex: 1 1 0; min-height: 120px; }
@@ -400,8 +401,10 @@ dialog::backdrop { background: rgba(20, 26, 32, 0.38); }
 .dlg .intro { color: var(--ink-2); }
 .dlg .btns { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--rule-2); }
 .dlg .btns .left + :not(.left) { margin-left: auto; }
+.dlg .btns.ask { align-items: center; flex-wrap: wrap; }
+.dlg .btns.ask p { flex: 1 1 260px; margin: 0; color: var(--ink); }
 .menu-pop {
-  position: fixed; z-index: 60; min-width: 250px; max-width: 440px; padding: 4px 0;
+  position: fixed; z-index: 60; min-width: 250px; max-width: 440px; padding: 4px 0; overflow-y: auto;
   background: var(--panel); border: 1px solid var(--rule); box-shadow: 0 6px 18px rgba(20, 26, 32, 0.14);
 }
 .menu-pop button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: none; padding: 6px 14px; }
@@ -573,7 +576,6 @@ body.resizing .plot-canvas { pointer-events: none; }
 .fit-row .seg { justify-self: start; }
 .fit-row .seg button { padding: 5px 14px; }
 .fit-mode-hint { margin: -4px 0 0 112px; }
-.fit-go { display: flex; gap: 8px; margin-top: 4px; }
 
 .drt-pane .drt-view .drt-peaks { max-height: none; min-height: 0; flex: 1 1 auto; overflow: auto; padding: 0 4px; }
 /* DRT summary under the toolbar: misfit, R∞, Rpol, peaks of the first selected dataset, and the inductive warning */
@@ -610,14 +612,15 @@ body.resizing .plot-canvas { pointer-events: none; }
 @media (max-width: 920px) { .top .menus { margin-left: 0; } }
 
 /* fit progress lives in the status bar, only while a job runs */
-.status { grid-template-columns: auto minmax(220px, 30%) minmax(0, max-content) auto minmax(0, 1fr) auto; }
+.status { grid-template-columns: auto minmax(220px, 30%) minmax(0, max-content) auto minmax(0, 1fr) auto auto; }
 .status .msg { grid-column: 3; }
-/* Undo offered for a few seconds after deleting datasets (Y.ui.offerUndo), right after the message it belongs to */
+/* Undo after deleting datasets, Show parameters after a fit (Y.ui.offer): for a few seconds, right after the message it belongs to */
 .status-undo { grid-column: 4; padding: 2px 12px; font-weight: 600; }
 .status .progress { grid-column: 6; width: 220px; }
+.status .stop { grid-column: 7; padding: 2px 12px; font-weight: 600; }
 @media (max-width: 920px) {
   .status { grid-template-columns: auto minmax(0, 1fr); }
-  .status .msg, .status .progress { grid-column: 1 / -1; } .status .progress { width: auto; } .status-undo { grid-column: auto; }
+  .status .msg, .status .progress { grid-column: 1 / -1; } .status .progress { width: auto; } .status-undo, .status .stop { grid-column: auto; }
 }
 
 /* commands that cannot run now: greyed menu items (still reachable with the arrow keys), reason in the tooltip */

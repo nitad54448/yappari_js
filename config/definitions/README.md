@@ -216,7 +216,7 @@ fetching requires HTTP(S). See the main README section on local versus server us
 | Element | Meaning |
 |---|---|
 | `priority` | Integer, default 0. Matching definitions are tried from the highest priority; ties go to the one with more rules |
-| `<fileName>` | Glob on the file name (`*`, `?`, case-insensitive). If any are given, one must match |
+| `<fileName>` | Glob on the file name (`*`, `?`, case-insensitive). If any are given, one must match. In the dialog *Custom format, xml*, one pattern per line; a space is part of the pattern |
 | `<contains>` | Literal text (spaces significant); every one must occur |
 | `<matches>` | JavaScript regular expression, multiline (`^`/`$` per line); every one must match. Prefix `(?i)` to ignore case. Escape `<` as `&lt;` |
 | `<excludes>` | Literal text that must not occur |

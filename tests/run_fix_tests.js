@@ -244,7 +244,17 @@ module.exports = function (Y, ok, close) {
     const job = fit => Object.assign({ cdc: pr.cdc, sets, fit: Uint8Array.from(fit), shared: Uint8Array.from([0, 0, 1, 1]), weight: 'mod', method: 'LMB', maxIter: 2000, tol: 1e-12 }, L);
     const g1 = Y.globalFit.run(job([1, 1, 1, 1])), g2 = Y.globalFit.run(job([1, 1, 1, 0]));
     const rq = (g1.sets[1].se[2] / Math.sqrt(g1.chi2red)) / (g2.sets[1].se[2] / Math.sqrt(g2.chi2red));
-    ok(g1.sets[0].atBound[3] === 1 && Math.abs(rq - 1) < 0.01, 'shared parameter on its limit is left out of the covariance, like a fixed one (Q1 SE ratio ' + rq.toFixed(4) + ')');
+    // the whole JᵀJ (R1 and R2 of each dataset, then Q1 and n1) from numerical derivatives of the weighted residuals, and its inverse
+    const P0 = g1.sets.flatMap(s => [s.p[0], s.p[1]]).concat(g1.sets[0].p[2], g1.sets[0].p[3]), W = sets.flatMap(s => [...s.zr].map((v, k) => 1 / Math.sqrt(Math.hypot(v, s.zi[k]))));
+    const model = v => sets.flatMap((s, i) => { const z = Y.circuit.impedance(pr, f, Float64Array.from([v[2 * i], v[2 * i + 1], v[8], v[9]])); return [[...z.re], [...z.im]]; });
+    const flat = v => { const z = model(v), out = []; for (let i = 0; i < 4; i++) for (const part of [z[2 * i], z[2 * i + 1]]) part.forEach((q, k) => out.push(q * W[i * f.length + k])); return out; };
+    const J = P0.map((v, j) => { const h = 1e-5, up = P0.slice(), dn = P0.slice(); up[j] = v * (1 + h); dn[j] = v * (1 - h); const a = flat(up), b = flat(dn); return a.map((q, k) => (q - b[k]) / (2 * h)); });   // per relative change
+    const dot = (a, b) => J[a].reduce((s, q, k) => s + q * J[b][k], 0), most = Math.max(...J.map((c, j) => dot(j, j)));
+    const use = J.map((c, j) => j).filter(j => dot(j, j) > 1e-10 * most), M = use.length;                          // a resistance that ended at 0, its limit, has no effect
+    const G = new Float64Array(M * M); use.forEach((a, i) => use.forEach((b, k) => { G[i * M + k] = dot(a, b); }));
+    const inv = Y.linalg.invSPD(G, M), want = j => { const i = use.indexOf(j); return i < 0 ? NaN : 100 * Math.sqrt(g1.chi2red * inv[i * M + i]); };
+    ok(g1.sets[0].atBound[3] === 1 && isNaN(g1.sets[0].se[3]) && rq > 2 && Math.abs(g1.sets[1].se[2] / want(8) - 1) < 1e-3 && M >= 9 && [0, 1, 2, 3].every(i => [0, 1].every(j => isNaN(want(2 * i + j)) ? isNaN(g1.sets[i].se[j]) : Math.abs(g1.sets[i].se[j] / want(2 * i + j) - 1) < 1e-3)),
+      'shared parameter on its limit: no SE, but the others include what is not known about it (Q1 SE ' + rq.toFixed(2) + ' times that with n1 fixed; full matrix ' + (g1.sets[1].se[2] / want(8)).toFixed(4) + ')');
   }
 
   // ---------- 6. only convergence is green

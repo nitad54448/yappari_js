@@ -16,13 +16,15 @@ node tests/run_units_tests.js         # units of files and projects, the command
 node tests/run_xml_tests.js
 node tests/run_plot_tests.js
 node tests/run_modelrank_tests.js
-node tests/run_priors_tests.js        # catalog/priors.txt against its sources (after a change of either: node script/build_priors.js)
+node tests/run_priors_tests.js        # catalog/priors.txt against its sources (after a change of either: node script/build_priors.js), and catalog/bundle.js (after a hand edit: node script/build_bundle.js)
 node tests/run_model_search_tests.js
 node tests/run_worker_search_tests.js
 node tests/run_review9_tests.js
 node tests/run_review10_tests.js
 node tests/run_review11_tests.js
-python tests/browser_test.py          # needs Python Playwright + Chromium (see README §18)
+node tests/run_review12_tests.js
+python tests/browser_test.py          # needs Python Playwright + Chromium (see README §18); runs browser_panels.py too
+python tests/browser_panels.py        # panels, menus, dialogs, model search from disk alone (10 s)
 ```
 
 The Node tests run only parts of `js/ui/commands.js`, `js/ui/datasets_panel.js` and `js/app.js`:

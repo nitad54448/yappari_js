@@ -71,6 +71,7 @@
     var button = $('#btn-fit');
     button.dataset.tip = g ? 'Global fit of selected datasets (F9)' : 'Fit selected datasets (F9)';
     Y.ui.able(button, Y.cmd.why('fit'));
+    $('#fit-method-hint').hidden = !g || S.settings.method === 'LM' || S.settings.method === 'LMB';
     if (hint) hint.textContent = g ? 'One fit of all selected datasets. Parameters ticked “shared” in Settings get one value for all, the others one value per dataset.'
                                    : 'Each selected dataset is fitted on its own, in parallel.';
   }
@@ -84,16 +85,19 @@
   function esc(t) { return String(t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
   // side panel tabs: Datasets, Parameters, Fit options
-  function showSide(name) {
+  // focus: also move the keyboard focus to its tab
+  function showSide(name, focus) {
     if (!document.getElementById('sp-' + name)) name = 'datasets';
     document.querySelectorAll('[data-side]').forEach(function (b) {
       var on = b.getAttribute('data-side') === name;
       b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1;
+      if (on && focus) toTab(b);
     });
     document.querySelectorAll('.side-panel').forEach(function (p) { p.classList.toggle('on', p.id === 'sp-' + name); });
     Y.state.store('side', name);
   }
   Y.app.showSide = showSide;
+  Y.app.side = function () { var p = $('.side-panel.on'); return p ? p.id.slice(3) : ''; };
   // side panel width: drag the left edge, arrow keys when focused, double-click to reset; remembered
   // widths from style.css: --side-w (default), --side-min, --side-max (share of the window), read before a stored width applies
   var SIDE_MIN = 0, SIDE_DEF = 0, SIDE_MAX = 1;
@@ -166,7 +170,16 @@
     open(Y.state.load('drtsec') || 'g');
   }
 
-  // F9 and Ctrl+S take what is still being typed in a field (a value, a limit, a fit option), as leaving the field does
+  // Focus to a tab, all of it in view: in a row that scrolls (narrow windows), the focus alone leaves a tab cut off that is partly visible
+  function toTab(b) { b.focus(); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+  // the tab that a key moves to in a row of tabs: ← → the next one, Home and End the first and the last; -1: not such a key
+  function tabKey(e, list) {
+    var i = list.indexOf(document.activeElement), n = list.length, k = e.key;
+    if (i < 0) return -1;
+    return k === 'ArrowRight' ? (i + 1) % n : k === 'ArrowLeft' ? (i + n - 1) % n : k === 'Home' ? 0 : k === 'End' ? n - 1 : -1;
+  }
+  // F9 and Ctrl+S take what is still being typed in a field (a value, a limit, a fit option), as leaving the field does; a circuit
+  // code typed is applied by the fit itself (Y.cmd.fitSelected)
   function endEdit() {
     var a = document.activeElement;
     Y.paramsPanel.commitEditing();                       // the value of a parameter
@@ -191,11 +204,10 @@
     var tabs = Array.prototype.slice.call(document.querySelectorAll('[data-tab]'));
     tabs.forEach(function (b) { b.addEventListener('click', function () { showTab(b.getAttribute('data-tab')); }); });
     $('.top').addEventListener('keydown', function (e) {
-      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-      var i = tabs.indexOf(document.activeElement);
-      if (i < 0) return;
-      var j = (i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
-      tabs[j].focus(); showTab(tabs[j].getAttribute('data-tab'));
+      var j = tabKey(e, tabs);
+      if (j < 0) return;
+      e.preventDefault();
+      showTab(tabs[j].getAttribute('data-tab')); toTab(tabs[j]);
     });
 
     $('#btn-fit').addEventListener('click', runFit);
@@ -204,25 +216,24 @@
     });
     Y.bus.on('fitmode', function () { syncFitbar(); syncTarget(); Y.cmd.syncButtons(); });      // also after a project was opened
     Y.bus.on('selection', syncTarget); Y.bus.on('datasets', syncTarget); Y.bus.on('datasets', syncFitbar); Y.bus.on('model', syncTarget);
-    Y.bus.on('params', syncTarget); Y.bus.on('busy', syncTarget); Y.bus.on('shared', syncTarget); Y.bus.on('settings', syncTarget);
+    Y.bus.on('params', syncTarget); Y.bus.on('busy', syncTarget); Y.bus.on('shared', syncTarget); Y.bus.on('settings', syncTarget); Y.bus.on('settings', syncFitbar);
     var sideTabs = Array.prototype.slice.call(document.querySelectorAll('[data-side]'));
     sideTabs.forEach(function (b) { b.addEventListener('click', function () { showSide(b.getAttribute('data-side')); }); });
     $('.side-tabs').addEventListener('keydown', function (e) {
-      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-      var i = sideTabs.indexOf(document.activeElement); if (i < 0) return;
-      var j = (i + (e.key === 'ArrowRight' ? 1 : -1) + sideTabs.length) % sideTabs.length;
-      sideTabs[j].focus(); showSide(sideTabs[j].getAttribute('data-side'));
+      var j = tabKey(e, sideTabs);
+      if (j < 0) return;
+      e.preventDefault();
+      showSide(sideTabs[j].getAttribute('data-side'), true);
     });
     $('#clone-all').addEventListener('click', function () { Y.cmd.cloneTo(true); });
     $('#clone-sel').addEventListener('click', function () { Y.cmd.cloneTo(false); });
     var viewTabs = Array.prototype.slice.call(document.querySelectorAll('[data-view]'));
     viewTabs.forEach(function (b) { b.addEventListener('click', function () { showTab(b.getAttribute('data-view')); }); });
     $('#view-seg').addEventListener('keydown', function (e) {
-      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
-      var i = viewTabs.indexOf(document.activeElement); if (i < 0) return;
+      var j = tabKey(e, viewTabs);
+      if (j < 0) return;
       e.preventDefault();
-      var j = e.key === 'Home' ? 0 : e.key === 'End' ? viewTabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + viewTabs.length) % viewTabs.length;
-      showTab(viewTabs[j].getAttribute('data-view')); viewTabs[j].focus();
+      showTab(viewTabs[j].getAttribute('data-view')); toTab(viewTabs[j]);
     });
     initGrip();
     initDrtView();
@@ -235,7 +246,9 @@
     Y.bus.on('busy', function (b) {
       document.body.classList.toggle('busy', !!b);
       // Stop stops fits only: Z-HIT, the KK test and the DRT save end by themselves, the model search has its own Stop
-      $('#btn-stop').hidden = !b || Y.state.S.busyWhat !== 'fit';     // the Fit button follows Y.cmd.why('fit')
+      var stop = $('#btn-stop'), had = document.activeElement === stop;
+      stop.hidden = !b || Y.state.S.busyWhat !== 'fit';               // the Fit button follows Y.cmd.why('fit')
+      if (had && stop.hidden) $('#btn-fit').focus();
     });
 
     var hist = Y.state.load('history'), cl = $('#cmdline');

@@ -77,8 +77,12 @@ Y.plots = (function () {
   function build(kind, list, opts) {
     opts = opts || {};
     // data, model curves and contributions are hidden independently from the legend
-    var main = [], res = [], lmax = S.settings.legendMax, rel = S.settings.resid === 'rel', ps = phaseScale();
-    list.forEach(function (ds, n) {
+    var main = [], res = [], rel = S.settings.resid === 'rel', ps = phaseScale();
+    // the parts and the ±10 % band are those of the dataset shown in Parameters, or of the first one drawn when that is not
+    // among them; the curves are a fit only when each of them comes from one, with no parameter changed since
+    var shown = Y.state.first(), lead = list.indexOf(shown) >= 0 ? shown : list[0];
+    var curveName = list.every(Y.state.fitted) ? 'Fit' : 'Model';
+    list.forEach(function (ds) {
       var col = color(ds, opts.report ? 'light' : null), idx = [], k;
       for (k = 0; k < ds.f.length; k++) if (!ds.mask[k]) idx.push(k);
       var X = new Float64Array(idx.length), Yv = new Float64Array(idx.length);
@@ -95,7 +99,7 @@ Y.plots = (function () {
       // apart without relying on colour; report images hold one dataset and keep the square
       var shape = opts.report ? 0 : (ds.look - 1) % 5;
       main.push({ name: ds.name, group: ds.id, x: X, y: Yv, color: col, mode: 'markers', scaleRole: 'data', hover: true,
-                  legend: n < lmax, ds: ds, idx: idx, size: opts.size, ex: ex, ey: ey, shape: shape });
+                  legend: true, ds: ds, idx: idx, size: opts.size, ex: ex, ey: ey, shape: shape });
       var midx = [];                                         // masked points stay visible, hollow and pale
       for (k = 0; k < ds.f.length; k++) if (ds.mask[k]) midx.push(k);
       if (midx.length) {
@@ -106,11 +110,11 @@ Y.plots = (function () {
       }
       var cv = Y.state.curveFor(ds);
       if (cv) {
-        var xy = curveXY(ds, cv, kind), line = { name: 'Fit', group: 'fit', x: xy[0], y: xy[1], color: col, mode: 'lines', scaleRole: 'model', legend: true, width: opts.width };
+        var xy = curveXY(ds, cv, kind), line = { name: curveName, group: 'fit', x: xy[0], y: xy[1], color: col, mode: 'lines', scaleRole: 'model', legend: true, width: opts.width };
         main.push(line);
-        if (n === 0 && S.settings.contrib && !opts.noContrib && kind !== 'phase')
+        if (ds === lead && S.settings.contrib && !opts.noContrib && kind !== 'phase')
           Array.prototype.push.apply(main, contribSeries(ds, kind, cv, kind === 'nyq' ? line : null).map(function (part) { part.scaleRole = 'model'; return part; }));
-        if (n === 0 && ghost && !opts.report) Array.prototype.push.apply(main, ghostSeries(ds, kind, cv, col));
+        if (ds === lead && ghost && !opts.report) Array.prototype.push.apply(main, ghostSeries(ds, kind, cv, col));
       }
       if (cv && (kind === 'zr' || kind === 'zi')) {
         var calc = Y.state.calcFor(ds), freqs = function (at) { return Float64Array.from(at, function (kk) { return ds.f[kk]; }); };
@@ -193,8 +197,8 @@ Y.plots = (function () {
   // ---------------------------------------------------------------- ±10 % ghost curves
   // They work for any circuit, nested or parallel, unlike the contributions (which split a series chain only).
   function pvec(ds) { return Float64Array.from(S.model.prog.names, function (nm) { return ds.p[nm]; }); }
-  // the parameter whose row the mouse or the keyboard focus is on (Parameters panel): the model curve of the first
-  // dataset with that parameter at 0.9 (dotted) and 1.1 (dashed) times its value, on the plot shown, and the region
+  // the parameter whose row the mouse or the keyboard focus is on (Parameters panel): the model curve of the
+  // dataset shown there with that parameter at 0.9 (dotted) and 1.1 (dashed) times its value, on the plot shown, and the region
   // between them faintly filled (hidden with the 0.9 curve); they do not change the axis limits
   var ghost = null;
   function setGhost(name) {
@@ -508,7 +512,7 @@ Y.plots = (function () {
           case 'zrdiff': x = ds.f[k]; z = ds.zr[k] - c.re[k]; break;
           case 'zidiff': x = ds.f[k]; z = ds.zi[k] - c.im[k]; break;
         }
-        xs.push(x); ys.push(n); zs.push(z);
+        xs.push(x); ys.push(n + 1); zs.push(z);                              // datasets counted from 1
       }
     });
     var zl = { nyq: '−Zi /Ω', nyqcalc: '−Zi calc /Ω', zr: 'Zr /Ω', zi: 'Zi /Ω', zrdiff: 'Zr − calc /Ω', zidiff: 'Zi − calc /Ω' }[mode];
