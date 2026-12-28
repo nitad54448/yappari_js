@@ -221,7 +221,7 @@ later.push(['an exponent n of a CPE above 1 by more than twice its error is told
   Y.state.setModel(Y.circuit.parse('R1(R2Q1)')); const f = freqs(1, 1e5, 40); seed = 3;
   const [a] = load12([Object.assign({ name: 'a' }, spectrum('R1(R2Q1)', f, [20, 100, 1e-6, 1.08], 0.003))]); await C12.fitSelected();
   assert(a.p.Q1_n > 1.05, a.p.Q1_n); assert.deepEqual(Y.state.overOne(a), ['Q1_n']);
-  assert.deepEqual([/ Q1_n is above 1, which no passive element can have: set the upper limit to 1 in Settings, or try another circuit\.$/.test(last()[0]), last()[1]], [true, 'warn'], last()[0]);
+  assert.deepEqual([/^Q1_n is above 1, which no passive element can have: set the upper limit to 1 in Settings, or try another circuit\. Fit of a: misfit /.test(last()[0]), last()[1]], [true, 'warn'], last()[0]);
   const st = a.stats; a.stats = Object.assign({}, st, { se: Object.assign({}, st.se, { Q1_n: 5 }) }); assert.deepEqual(Y.state.overOne(a), [], 'within its error');
   a.stats = Object.assign({}, st, { se: Object.assign({}, st.se, { Q1_n: null }) }); assert.deepEqual(Y.state.overOne(a), ['Q1_n'], 'on its limit, without an error');
   a.stats = st; a.fit.Q1_n = false; assert.deepEqual(Y.state.overOne(a), [], 'a value the user holds fixed'); a.stats = null; a.fit.Q1_n = true; assert.deepEqual(Y.state.overOne(a), []);

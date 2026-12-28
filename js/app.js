@@ -95,6 +95,7 @@
     });
     document.querySelectorAll('.side-panel').forEach(function (p) { p.classList.toggle('on', p.id === 'sp-' + name); });
     Y.state.store('side', name);
+    if (name === 'params') Y.ui.endOffer('Show parameters');      // they are shown now
   }
   Y.app.showSide = showSide;
   Y.app.side = function () { var p = $('.side-panel.on'); return p ? p.id.slice(3) : ''; };
@@ -179,14 +180,22 @@
     return k === 'ArrowRight' ? (i + 1) % n : k === 'ArrowLeft' ? (i + n - 1) % n : k === 'Home' ? 0 : k === 'End' ? n - 1 : -1;
   }
   // F9 and Ctrl+S take what is still being typed in a field (a value, a limit, a fit option), as leaving the field does; a circuit
-  // code typed is applied by the fit itself (Y.cmd.fitSelected)
+  // code typed is applied by the fit itself (Y.cmd.fitSelected). The name of the parameter whose text is not a number, else ''
   function endEdit() {
-    var a = document.activeElement;
-    Y.paramsPanel.commitEditing();                       // the value of a parameter
+    var a = document.activeElement, bad = Y.paramsPanel.commitEditing();                       // the value of a parameter
     if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && !a.classList.contains('pv')) { a.blur(); a.focus(); }
+    return bad;
   }
+  // a field with a text that is not in use yet: a value, a circuit, a command or another text being typed
+  function typing(el) {
+    if (!/^(INPUT|TEXTAREA)$/.test(el.tagName) || /^(checkbox|radio|range|button)$/.test(el.type)) return false;
+    return el.classList.contains('pv') ? el.value !== el.dataset.shown : el.id === 'cdc' ? el.value !== S.model.cdc : el.id === 'cmdline' ? !!el.value : true;
+  }
+  // a number that was refused is not in use: the fit would start from another one than the screen shows, so it waits
   function runFit() {
-    endEdit();
+    var bad = endEdit(), field = bad ? '' : Y.paramsPanel.refusedField();
+    if (bad) { Y.ui.toast('The fit was not started: the text typed for ' + bad + ' is not a number. The value before it is in the field again: type another one, or fit again to start from it.', 'warn'); return; }
+    if (field) { Y.ui.toast('The fit was not started: the text in the field ' + field + ' cannot be used. Correct it, or press Esc in it for the value in use, then fit again.', 'warn'); return; }
     if (fitMode() === 'global') Y.cmd.globalFit(); else Y.cmd.fitSelected();
   }
 
@@ -211,6 +220,8 @@
     });
 
     $('#btn-fit').addEventListener('click', runFit);
+    // a click on Fit leaves the keyboard focus in the field being typed in, so that it does the same as F9
+    $('#btn-fit').addEventListener('mousedown', function (e) { var a = document.activeElement; if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) e.preventDefault(); });
     document.querySelectorAll('[data-fitmode]').forEach(function (b) {
       b.addEventListener('click', function () { Y.state.setFitMode(b.getAttribute('data-fitmode')); });
     });
@@ -245,9 +256,9 @@
     $('#btn-stop').addEventListener('click', function () { Y.cmd.stop(); });
     Y.bus.on('busy', function (b) {
       document.body.classList.toggle('busy', !!b);
-      // Stop stops fits only: Z-HIT, the KK test and the DRT save end by themselves, the model search has its own Stop
+      // Stop: fits, and the tasks in slices (Z-HIT, the KK test, the DRT of many datasets); the model search has its own Stop
       var stop = $('#btn-stop'), had = document.activeElement === stop;
-      stop.hidden = !b || Y.state.S.busyWhat !== 'fit';               // the Fit button follows Y.cmd.why('fit')
+      stop.hidden = !b || Y.state.S.busyWhat !== 'fit' && !Y.state.S.busyStop;               // the Fit button follows Y.cmd.why('fit')
       if (had && stop.hidden) $('#btn-fit').focus();
     });
 
@@ -283,8 +294,15 @@
     document.addEventListener('keydown', function (e) {
       // not under an open dialog: a fit started there would run while the dialog's action (correct the unit of Z, delete points,
       // open project ...) changes the datasets being fitted
-      if (e.key === 'F9') { e.preventDefault(); if (!$('#dlg').open) runFit(); }
-      else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); endEdit(); Y.cmd.saveProject(); }
+      // a key held down acts once
+      var ctrl = (e.ctrlKey || e.metaKey) && !e.altKey, key = e.key.toLowerCase();
+      if (e.key === 'F9') { e.preventDefault(); if (!e.repeat && !$('#dlg').open) runFit(); }
+      else if (ctrl && !e.shiftKey && key === 's') { e.preventDefault(); if (!e.repeat) { endEdit(); Y.cmd.saveProject(); } }
+      else if (ctrl && (key === 'z' || key === 'y' && !e.shiftKey)) {
+        if (e.defaultPrevented || $('#dlg').open || typing(e.target)) return;      // in a text being typed, the browser takes back the typing
+        e.preventDefault();
+        if (key === 'y' || e.shiftKey) Y.cmd.redo(); else Y.cmd.undo();
+      }
     });
     window.addEventListener('beforeunload', function (e) { if (S.datasets.length) { e.preventDefault(); e.returnValue = ''; } });
 

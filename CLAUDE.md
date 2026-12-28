@@ -23,6 +23,7 @@ node tests/run_review9_tests.js
 node tests/run_review10_tests.js
 node tests/run_review11_tests.js
 node tests/run_review12_tests.js
+node tests/run_review13_tests.js
 python tests/browser_test.py          # needs Python Playwright + Chromium (see README §18); runs browser_panels.py too
 python tests/browser_panels.py        # panels, menus, dialogs, model search from disk alone (10 s)
 ```

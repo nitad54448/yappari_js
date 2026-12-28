@@ -749,26 +749,28 @@ test('numbers above the first #dataset line', () => {
 const P = list => W.paramsText(list, S.names(), { cdc: S.S.model.cdc, method: 'TRDL', weight: 'mod2', dec: '.', units: Object.fromEntries(S.names().map(n => [n, S.baseUnit(n)])) }).split('\n');
 test('Save parameters names the units', () => {
   const text = P([made(), made()]);
-  assert.deepEqual(text[2].split('\t'), ['Dataset', 'R^2', 'chi2_w', 'chi2_red', 'R1/Ohm', 'SE%_R1', 'R2/Ohm', 'SE%_R2', 'C1/F', 'SE%_C1']); assert.equal(text.length, 6); assert.equal(text[3].split('\t').length, 10);
+  assert.deepEqual(text[2].split('\t'), ['Dataset', 'misfit_rms', 'R^2', 'chi2_w', 'chi2_red', 'R1/Ohm', 'SE%_R1', 'R2/Ohm', 'SE%_R2', 'C1/F', 'SE%_C1', 'note']); assert.equal(text.length, 6); assert.equal(text[3].split('\t').length, 12);
   assert.match(text[1], /   SE in % of the value   chi2 without unit, but in Ohm with the weight 1\/\|Z\| and in Ohm\^2 with the weight 1$/);
   // the values include a correction factor: a column says so, when a dataset has one
-  const col = P([made(), made(3)]).slice(2, 5).map(l => l.split('\t')); assert.deepEqual([col.map(c => c[1]), col[0].slice(0, 4), col.map(c => c.length)], [['correction_factor', '1.00000000E+0', '3.00000000E+0'], ['Dataset', 'correction_factor', 'R^2', 'chi2_w'], [11, 11, 11]]);
-  S.setModel(Y.circuit.parse('RWQ'), { quiet: true }); assert.deepEqual(P([])[2].split('\t').slice(4).filter(h => !/^SE/.test(h)), ['R1/Ohm', 'W1/Ohm.s^-0.5', 'Q1/F.s^(n-1)', 'Q1_n']); S.setModel(Y.circuit.parse('R(RC)'), { quiet: true });
+  const col = P([made(), made(3)]).slice(2, 5).map(l => l.split('\t')); assert.deepEqual([col.map(c => c[1]), col[0].slice(0, 4), col.map(c => c.length)], [['correction_factor', '1.00000000E+0', '3.00000000E+0'], ['Dataset', 'correction_factor', 'misfit_rms', 'R^2'], [13, 13, 13]]);
+  S.setModel(Y.circuit.parse('RWQ'), { quiet: true }); assert.deepEqual(P([])[2].split('\t').slice(5).filter(h => !/^SE/.test(h)), ['R1/Ohm', 'W1/Ohm.s^-0.5', 'Q1/F.s^(n-1)', 'Q1_n', 'note']); S.setModel(Y.circuit.parse('R(RC)'), { quiet: true });
 });
 [W.paramsText([made()], S.names(), { cdc: 'R1', method: 'TRDL', weight: 'mod2', dec: '.', units: {} })].forEach(t => [undefined, three, table].forEach(read =>
   reads('Save parameters is no spectrum', t, { error: /this file was written by Save parameters\. It holds parameter values, not a spectrum\./ }, read)));
 
 // Save DRT: every table names its units; the spectrum it holds is read back
 test('Save DRT names the units and is read back', () => {
-  const r = { tau: [1e-3, 1e-2], g: [1, 2], f: [1000, 100, 10], zrExp: [10, 20, 30], ziExp: [-5, -8, -3], zr: [11, 21, 31], zi: [-6, -9, -4], rinf: 1, rpol: 2, err: 0.01, peaks: [{ f: 10, tau: 0.0159, R: 2, C: 0.00796, share: 1 }] };
-  const t = W.drtText([{ name: 'a', r }, { name: 'b', r }], 'tab', 'Tikhonov', '.');
-  assert(t.includes('\nDataset\tRinf/Ohm\tRpol/Ohm\tmisfit_rms\tpeaks\tf1/Hz\tR1/Ohm\tC1/F\n'), t.slice(0, 500));
+  const r = { tau: [1e-3, 1e-2], g: [1, 2], f: [1000, 100, 10], zrExp: [10, 20, 30], ziExp: [-5, -8, -3], zr: [11, 21, 31], zi: [-6, -9, -4], method: 'tikhonov', lambda: 0.01, rinf: 1, rpol: 2, err: 0.01, peaks: [{ f: 10, tau: 0.0159, R: 2, C: 0.00796, share: 1 }] };
+  // the λ of each dataset: with Auto they differ; with Gold, the iterations
+  const t = W.drtText([{ name: 'a', r }, { name: 'b', r: { ...r, lambda: 0.25 } }], 'tab', 'Tikhonov', '.');
+  assert.match(t, /\na\t1\.0*E-2\t.*\nb\t2\.50*E-1\t/); assert.match(W.drtText([{ name: 'a', r: { ...r, method: 'gold', iterations: 700 } }], 'tab', 'Gold', '.'), /\nDataset\titerations\tRinf.*\na\t700\t/);
+  assert(t.includes('\nDataset\tlambda\tRinf/Ohm\tRpol/Ohm\tmisfit_rms\tpeaks\tf1/Hz\tR1/Ohm\tC1/F\n'), t.slice(0, 500));
   assert(t.includes('\nfreq/Hz\tZr/Ohm\tZi/Ohm\tdrt_Zr/Ohm\tdrt_Zi/Ohm\n')); assert(t.includes('\nf/Hz\ttau/s\tR/Ohm\tC/F\tshare_of_Rpol\n')); assert.match(t, /; g\(tau\) has no unit, its area over ln tau is 1, and Rpol x g is the distribution in Ohm;/);
   const d = R.autoRead(t, 'x.txt', []);
   assert.deepEqual(d.map(x => [x.name, x.unit]), [['a', O], ['b', O]]); assert.deepEqual(d.warnings, []); assert.deepEqual(Array.from(d[0].zr), r.zrExp); assert.deepEqual(Array.from(d[0].zi), r.ziExp);
   // with the separator Space every heading and every value is one token, also for a name with blanks
   const spaced = W.drtText([{ name: 'my cell 0', r }], 'space', 'Tikhonov', '.').split('\n'), at = spaced.indexOf('#summary');
-  assert.deepEqual(spaced[at + 1].split(' ').slice(0, 3), ['Dataset', 'Rinf/Ohm', 'Rpol/Ohm']); assert.deepEqual(spaced[at + 2].split(' ').slice(0, 3), ['my_cell_0', '1.00000000E+0', '2.00000000E+0']);
+  assert.deepEqual(spaced[at + 1].split(' ').slice(0, 3), ['Dataset', 'lambda', 'Rinf/Ohm']); assert.deepEqual(spaced[at + 2].split(' ').slice(0, 3), ['my_cell_0', '1.00000000E-2', '1.00000000E+0']);
   assert.equal(spaced[at + 1].split(' ').length, spaced[at + 2].split(' ').length); assert(spaced.includes('#drt my cell 0'));
 });
 
@@ -995,6 +997,85 @@ test('messages about sweeps: several in one dataset, a chunk number twice, a seg
   assert(R.versa('<Segment1>\nDefinition=Frequency (Hz), Zreal, Zimag\n100,1,-1\n10,2,-2\n', 'x.par').warnings.some(w => /^The segment 1 has no end/.test(w)));
 });
 
+// ---------------------------------------------------------------- 6b. files that are damaged, cut off, or hold more than is read
+const bytes = (...a) => R.decode(new Uint8Array(Buffer.concat(a.map(x => Buffer.from(x)))));
+const lost = (what, om) => reads('kΩ written in ' + what, bytes("Frequency (Hz),Z' (k", om, "),Z'' (k", om, ')\n' + rows), plain({ doubt: /^The unit "k.+" of the column "Z' \(k.+\)" is not one that Yappari JS can read/ }));
+lost('Chinese (GBK)', [0xA6, 0xB8]); lost('Japanese (Shift-JIS)', [0x83, 0xB6]); lost('Korean (EUC-KR)', [0xA5, 0xD8]); lost('Greek (1253)', [0xD9]); lost('the code of DOS (437)', [0xEA]);
+reads('kΩ in UTF-8 taken for the code of Windows', "Frequency (Hz),Z' (kâ„¦),Z'' (kâ„¦)\n" + rows, kilo({ doubt: null }));
+reads('kΩ·cm² taken so', "Frequency (Hz),Z' (kÎ©Â·cmÂ²),Z'' (kÎ©Â·cmÂ²)\n" + rows, kilo({ unit: 'Ω·cm²', doubt: null }));
+reads('UTF-8 with one byte of another code', bytes('# caf', [0xE9], "\nFrequency (Hz),Z' (kΩ),Z'' (kΩ)\n" + rows), kilo({ doubt: null }));
+reads('other letters with accents stay', "Fréquence (Hz),Partie réelle (kΩ),Partie imaginaire (kΩ)\n" + rows, kilo({ doubt: null }));
+
+test('a file cut off in its last row: the last number is not used', () => {
+  const CUT = /^The file seems to be cut off: nothing ends its last row, ".*", and (it has fewer values than the row before|its last number is shorter than those above it)\./, cut = d => d.warnings.filter(w => CUT.test(w)).length;
+  const table = 'f/Hz\tZr/Ohm\tZi/Ohm\tT/K\n1000\t10.5\t-5.25\t300\n100\t20.5\t-8.25\t300\n10\t30.5\t-9.75\t300';
+  for (let n = table.length; n > table.length - 16; n--) {
+    const d = R.autoRead(table.slice(0, n), 'x.txt', []), whole = n > table.length - 4, k = d[0].f.length;
+    assert.deepEqual([k, all(d[0].zi)], whole ? [3, [-5.25, -8.25, -9.75]] : [2, [-5.25, -8.25]], JSON.stringify(table.slice(n - 12, n)));
+    assert.equal(cut(d), whole && n !== table.length - 3 ? 0 : 1, n + ' ' + d.warnings);      // that 30 or 3 was 300 cannot be told, and T is not used
+  }
+  const e = 'f/Hz,Zr/Ohm,Zi/Ohm\n1.00E+03,1.05E+01,-5.25E+00\n1.00E+02,2.05E+01,-8.25E+00\n1.00E+01,3.05E+01,-9.75E+00\n1.00E+00,3.15E+01,-1.25E+00';
+  for (let n = e.length; n > e.length - 30; n--) { const d = R.autoRead(e.slice(0, n), 'x.csv', []); assert.equal(d[0].f.length, n === e.length ? 4 : 3, JSON.stringify(e.slice(n - 20, n))); if (n < e.length && n > e.length - 18) assert.equal(cut(d), 1, d.warnings.join()); }
+  // not cut off: a last row without an end but complete, with a line end, numbers that drop their zeros, a line of text at the end
+  for (const t of [table, table + '\n', 'f Zr Zi\n1000 10 -5.1\n100 20 -9.3\n10 30 -4.2\n1 31 -2', table + '\n2026-12-28 10:00', table + '\n3 rows']) assert.equal(cut(R.autoRead(t, 'x.txt', [])), 0, t.slice(-20));
+  // LabOne: a line cut off, and a sweep without all its lines
+  const lab = [0, 1].map(k => ['frequency;1000;100;10', 'realz;1;2;3', 'imagz;-1;-2;-3'].map(l => k + ';1;3;' + l).join('\n')).join('\n'), whole = 'chunk;timestamp;size;fieldname\n' + lab;
+  assert.deepEqual(R.autoRead(whole + '\n', 'x.csv', []).warnings, []);
+  const a = R.autoRead(whole.slice(0, -1), 'x.csv', []); assert.deepEqual([a.map(d => d.f.length), a.skipped], [[3, 2], 1], 'the last number is only its sign');
+  const b = R.autoRead(whole.slice(0, -3), 'x.csv', []); assert.deepEqual([b.map(d => d.f.length), b.warnings.length], [[3, 1], 1]); assert.match(b.warnings[0], /its last line, imagz of the chunk 1, holds only 1 of 3 values\. The points without a value were left out\.$/);
+  const c = R.autoRead(whole.slice(0, -18), 'x.csv', []); assert.equal(c.length, 1); assert.match(c.warnings.join(), /^Sweeps with lines missing were left out: chunk 1 \(without imagz\)\. The file may be cut off\.$/);
+});
+test('rows without their last value are counted', () => {
+  for (const s of ['\t', ',', ' ', ';']) for (const head of [['f/Hz', 'Zr/Ohm', 'Zi/Ohm'].join(s) + '\n', '']) {
+    const d = R.autoRead(head + [[1000, 10, -5], [100, 20], [10, 30, -9], [1, 31, -2]].map(r => r.join(s)).join('\n') + '\n', 'x.txt', []);
+    assert.deepEqual([all(d[0].f), d.skipped], [[1000, 10, 1], 1], JSON.stringify([s, head]));
+  }
+  assert.equal(R.threeColumns('1000 10 -5\n100 20\n10 30 -9\n', 'x.txt').skipped, 1);
+});
+const BESIDE = /^The table holds more spectra side by side: only ".*" and ".*" were read, not ".*" and ".*"/;
+['f (Hz)\tsample1 real (Ohm)\tsample1 imag (Ohm)\tsample2 real (Ohm)\tsample2 imag (Ohm)', 'f (Hz)\t25C real\t25C imag\t35C real\t35C imag', 'f/Hz\tre(Z1)\tim(Z1)\tre(Z2)\tim(Z2)', 'f/Hz\tZr1\tZi1\tZr2\tZi2', "f/Hz\tA Z'\tA Z''\tB Z'\tB Z''"].forEach(h =>
+  reads('spectra side by side', h + '\n1000\t10\t-5\t110\t-50\n100\t20\t-8\t120\t-90\n10\t30\t-4\t130\t-40\n', plain({ doubt: BESIDE })));
+test('columns that are no other spectrum', () => {
+  for (const h of ['Re(Zce)\tIm(Zce)', 'sigma_Zr\tsigma_Zi', 'Zr_calc\tZi_calc', 'Re(Y)\tIm(Y)', 'E real\tE imag']) assert(!R.autoRead('f/Hz\tRe(Z)\tIm(Z)\t' + h + '\n1000\t10\t-5\t1\t2\n100\t20\t-8\t1\t2\n', 'x.txt', []).warnings.some(w => BESIDE.test(w)), h);
+});
+reads('row numbers without headings', '0,1000,10,-5\n1,100,20,-8\n2,10,30,-4\n3,1,31,-2\n', { f: [1, 2, 3], doubt: /^The first column counts 1, 2, 3 \.\.\., as row numbers do/ });
+reads('three columns, f counts up', '1,10,-5\n2,20,-8\n3,30,-4\n', { f: [1, 2, 3], doubt: null });
+reads('commas for the columns and the decimals', '100000,50, 283,80, -449,80\n10000,50, 293,85, -349,20\n1000,50, 383,15, -249,10\n', { doubt: /^The commas seem to separate the columns and also to be the decimal marks \("100000,50,283,80 \.\.\."\)/ });
+reads('six columns of whole numbers', '100000,50,-283,80,49,80\n10000,51,-293,85,-349,20\n1000,150,-383,15,-249,10\n', { f: [100000, 10000], doubt: null });
+test('up and down, the turning point measured twice', () => {
+  const t = f => 'f/Hz\tZr/Ohm\tZi/Ohm\n' + f.map((x, k) => x + '\t' + (k + 1) + '\t-1').join('\n') + '\n', sets = f => R.autoRead(t(f), 'x.txt', []).map(d => all(d.f));
+  assert.deepEqual(sets([1000, 100, 10, 10, 100, 1000]), [[1000, 100, 10], [10, 100, 1000]]); assert.deepEqual(sets([1, 10, 100, 100, 10, 1]), [[1, 10, 100], [100, 10, 1]]);
+  assert.deepEqual(sets([1000, 1000, 100, 100, 10, 10, 1000, 1000, 100, 10]), [[1000, 1000, 100, 100, 10, 10], [1000, 1000, 100, 10]], 'every point twice');
+});
+test('files that are no text are refused before they are read', () => {
+  const big = Buffer.alloc(400000); big.write('BIO-LOGIC MODULAR FILE\x1a'); for (let k = 64; k + 4 < big.length; k += 4) big.writeFloatLE(Math.sin(k) * 1000, k);
+  const t0 = Date.now(); assert.throws(() => R.autoRead(R.decode(new Uint8Array(big)), 'x.mpr', []), /this is a binary \.mpr file of EC-Lab\. In EC-Lab, export it as text \(\.mpt\)/); assert(Date.now() - t0 < 1000);
+  assert.throws(() => R.autoRead('ABC\u0000\u0001\u00005', 'x.dat', []), /this is a binary file, not a text file/);
+});
+test('Gamry: a curve without points does not hide the others', () => {
+  const head = '\tPt\tFreq\tZreal\tZimag\n\t#\tHz\tohm\tohm\n', g = k => 'ZCURVE' + k + '\tTABLE\n' + head, points = '\t0\t1000\t10\t-5\n\t1\t100\t20\t-8\n';
+  const d = R.autoRead('EXPLAIN\nTAG\tEISPOT\n' + g(1) + points + g(2), 'a.DTA', []); assert.deepEqual([d.length, d[0].name, all(d[0].f), d.warnings], [1, 'a', F, ['Without points of f, Zr and Zi, and left out: ZCURVE2.']]);
+  assert.throws(() => R.autoRead('EXPLAIN\nTAG\tEISPOT\n' + g(1), 'a.DTA', []), /no usable Gamry/i);
+});
+test('the column separator of the Settings does not fit the file', () => {
+  const t = '1000\t10,5\t-5,5\n100\t20,5\t-8,5\n10\t30,5\t-4,5\n', d = R.auto(t, 'x.txt', 'semicolon');
+  assert.deepEqual([all(d[0].zr), d.warnings], [[10.5, 20.5, 30.5], ['The column separator chosen in the Settings, ;, does not fit this file, so TAB was used.']]); assert.deepEqual(R.auto(t, 'x.txt', 'tab').warnings, []);
+  assert.throws(() => R.auto('nothing here\n', 'x.txt', 'tab'), /no rows with three numbers/);
+});
+test('Save data that a spreadsheet has saved again', () => {
+  const t = '#dataset a\nfreq/Hz,Zr/Ohm,Zi/Ohm\n1.00E+05,1.23E+02,-4.57E+01\n1.00E+04,1.33E+02,-5.57E+01\n1.00E+03,1.53E+02,-3.57E+01\n';
+  assert.match(R.autoRead(t, 'x.csv', []).warnings.join(), /^The numbers have only 3 digits: a spreadsheet seems to have saved this Save data file/);
+  reset([src()]); assert.deepEqual(R.autoRead(W.dataText(S.S.datasets, { sep: 'comma' }), 'x.csv', []).warnings, []);
+});
+test('masks of a spreadsheet in another language', () => {
+  for (const v of ['TRUE', 'VRAI', 'WAHR', 'VERO', 'VERDADERO', '"true"', '1']) assert.deepEqual(all(R.autoRead('freq/Hz;Zr/Ohm;Zi/Ohm;left_out\n1000;1;-1;FALSE\n100;2;-2;' + v + '\n10;3;-3;FAUX\n', 'x.csv', [])[0].mask || []), [0, 1, 0], v);
+});
+test('a definition whose unit of the phase does not fit', () => {
+  const def = unit => Object.assign({}, R.modernDefaults, { representation: 'polar', phase_unit: unit, separator: 'comma', mode: 'single' }), W1 = /^The phase was read in degrees, as the definition says, but never exceeds 1\.20, so it may be in radians\./, W2 = /^The phase was read in radians, as the definition says, but reaches 80\.0, so it may be in degrees\./;
+  const read = (unit, a, b) => R.custom('1000,10,' + a + '\n100,20,' + b + '\n10,30,' + a + '\n', 'x.csv', R.normalizeModern(def(unit))).warnings.join();
+  assert.match(read('deg', -0.5, -1.2), W1); assert.match(read('rad', -40, -80), W2); assert.equal(read('deg', -40, -80), ''); assert.equal(read('rad', -0.5, -1.2), '');
+});
+
 // ---------------------------------------------------------------- 7. the manual (help.html, "Units") says what the program does
 const manual = fs.readFileSync(path.join(__dirname, '..', 'help.html'), 'utf8').replace(/\r/g, '');
 const plainText = h => h.replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
@@ -1004,14 +1085,14 @@ const cells = (id) => Array.from(between('<table id="' + id + '"', '</table>').m
 const messages = cells('unit-message-table').map(c => { const text = plainText(c[0]); return { text, rx: new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[“”]/g, '"').replace('a unit of impedance', 'a unit of (impedance|frequency|phase|voltage|current)')
   .replace(/\bwere (not|now)\b/g, '(were|was) $1').replace('area was given', 'area (was|and thickness were) given').replace(/…/g, '.+?'), 'i') }; });
 // these are said by the program, not by the readers: section 8 makes it say them
-const byProgram = messages.filter(m => /^(The phase names no unit and|The phase was read in radians, as|Z read as Ω, as|… were not read, as|Z would be multiplied by|The global fit results|Parameters of …|It has the project version|Invalid project)/.test(m.text));
+const byProgram = messages.filter(m => /^(The phase names no unit and|The phase was read in radians, as LabOne|Z read as Ω, as|… were not read, as|Z would be multiplied by|The global fit results|Parameters of …|It has the project version|Invalid project)/.test(m.text));
 test('manual: every message of the table exists', () => {
   assert(messages.length > 30, 'rows: ' + messages.length); assert.equal(byProgram.length, 9);
   assert.deepEqual(messages.filter(m => !byProgram.includes(m) && !Array.from(said).some(s => m.rx.test(s))).map(m => m.text), []);
 });
 test('manual: every message of the readers about units is in the table', () => {
   // these say nothing about units: rows left out, files that hold no spectrum, faults of a definition
-  const other = /^Skipped \d+ invalid row|^Left out \d+ dataset|^Matching definitions failed|no rows with three numbers|no column header with frequency|was written by Save parameters|this file is a project|is missing|every dataset in the file is empty|hold no usable rows|no column headed|not a Save data file|no valid data rows|has no (measured|values)|no dataset start found|^Unsupported|no <Segment>|not an MFLI csv|no sweep with|no Gamry ZCURVE|no usable Gamry|holds no impedance|expected an EC-Lab|number of header lines|no numeric data block|holds settings|is an Excel workbook|not recognised\. No rows/;
+  const other = /^Skipped \d+ invalid row|^Left out \d+ dataset|^Matching definitions failed|no rows with three numbers|no column header with frequency|was written by Save parameters|this file is a project|is missing|every dataset in the file is empty|hold no usable rows|no column headed|not a Save data file|no valid data rows|has no (measured|values)|no dataset start found|^Unsupported|no <Segment>|not an MFLI csv|no sweep with|no Gamry ZCURVE|no usable Gamry|holds no impedance|expected an EC-Lab|number of header lines|no numeric data block|holds settings|is an Excel workbook|not recognised\. No (rows|usable Gamry)|this is a binary/;
   assert.deepEqual(Array.from(said).filter(s => !other.test(s) && !messages.some(m => m.rx.test(s))), []);
 });
 test('manual: the table of units', () => {
@@ -1341,8 +1422,8 @@ await atest('fits: datasets that were read in different units go together', asyn
 });
 await atest('Save data: a text too long for the browser is told', async () => {
   const l = reset([src()]), text = W.dataText; S.selectIds([l[0].id]); ask = { exp: true, calc: false, contrib: false, drt: false, sep: 'tab', decimal: 'point' };
-  await run('data', 'Save data'); assert.match(saved8.text, /freq\/Hz\tZr\/Ohm\tZi\/Ohm/); assert.equal(shown, 'Saved the data of 1 dataset, Z in Ω.');
-  W.dataText = () => { throw new RangeError('Invalid string length'); }; try { await run('data', 'Save data'); } finally { W.dataText = text; }
+  await run('file', 'Save data'); assert.match(saved8.text, /freq\/Hz\tZr\/Ohm\tZi\/Ohm/); assert.equal(shown, 'Saved the data of 1 dataset, Z in Ω.');
+  W.dataText = () => { throw new RangeError('Invalid string length'); }; try { await run('file', 'Save data'); } finally { W.dataText = text; }
   assert.equal(shown, 'The data were not saved: the text is longer than 512 MB, the longest that Chrome and Edge can hold. Save fewer datasets or columns at a time.'); assert.equal(saved8, null);
 });
 

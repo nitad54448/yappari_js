@@ -22,6 +22,8 @@
  *         right-drag = pan, wheel = zoom,
  *         double-click = autoscale and show hidden series, click on a legend entry = hide/show that group (data, Fit,
  *         a contribution; opts.onHide passes it on to a linked plot).
+ *  Touch: one finger = pan, two fingers = zoom and pan (fingers side by side: the x axis only, one above the other: the y axis only;
+ *         on an equal-scale plot always both). On a page that scrolls (phones), one finger scrolls it while the plot is autoscaled; tap = as a click, and the tooltip of the point near it, double tap = as a double-click.
  *  Keys, when the plot has the focus (Tab): arrows = pan (Shift: small steps), + and - = zoom, x / y = zoom in on one
  *         axis (X / Y zoom out; both axes on an equal-scale plot, where one axis cannot zoom alone), 0 or Home =
  *         autoscale and show hidden series (as double-click), . and , = next and previous point with its tooltip, Enter = click on that point (onPointClick,
@@ -47,7 +49,7 @@ Y.Plot2D = (function () {
   function sup(n) { return String(n).split('').map(function (c) { return SUP[c] || c; }).join(''); }
 
 
-  var HIT = 100;                                         // hover and click radius, squared pixels (10 px)
+  var HIT = 100, HIT_TOUCH = 484;                        // hover and click radius, squared pixels (10 px; 22 px for a finger)
   var DBL_MS = 300;                                      // a point click waits this long for a second click (double-click)
 
   function niceStep(span, target) {
@@ -227,6 +229,7 @@ Y.Plot2D = (function () {
   // double-click, 0 or Home: every series shown again (on a linked plot too, before both are scaled), and autoscale
   P._showAll = function () {
     var had = this.hidden.size > 0, self = this;
+    if (this._leg) this._leg.kept = false;
     this.hidden.clear();
     if (had && this.o.onHide) this.o.onHide(null, false);
     Plot2D.together([this], function () { self.autoscale(); });
@@ -490,6 +493,27 @@ Y.Plot2D = (function () {
     this._describe();
   };
 
+  // Where the legend goes: right top; when it would cover points there, the first corner where it covers none, else the one with the
+  // most room, with fewer names (at least 4, or all). w: its width, rows: the lines it needs. { right, top, rows }. It stays where it is as
+  // long as it covers nothing there, while the user zooms, and after a click on it (the next entry is still under the mouse).
+  P._corner = function (key, w, rows, lh) {
+    var was = this._leg, b = this.box, self = this, room = [0, 1, 2, 3].map(function () { return b.y1 - b.y0; });       // from the edge to the nearest point
+    if (was && was.key === key && (was.kept || !this.auto || this.drag)) return was;
+    this.visibleSeries().forEach(function (s) {
+      for (var i = 0; i < s.x.length; i++) {
+        var q = self._xy(s, i);
+        if (!q || q[0] < b.x0 || q[0] > b.x1 || q[1] < b.y0 || q[1] > b.y1) continue;
+        if (q[0] > b.x1 - w - 10) { room[0] = Math.min(room[0], q[1] - b.y0); room[2] = Math.min(room[2], b.y1 - q[1]); }
+        if (q[0] < b.x0 + w + 10) { room[1] = Math.min(room[1], q[1] - b.y0); room[3] = Math.min(room[3], b.y1 - q[1]); }
+      }
+    });
+    var fit = room.map(function (r) { return Math.floor((r - 18) / lh); }), order = [0, 1, 2, 3], best;      // right top, left top, right bottom, left bottom
+    if (was && was.key === key) order.unshift((was.right ? 0 : 1) + (was.top ? 0 : 2));
+    best = order.filter(function (k) { return fit[k] >= rows; })[0];
+    if (best == null) best = order.reduce(function (a, k) { return fit[k] > fit[a] ? k : a; });
+    return (this._leg = { key: key, right: best % 2 === 0, top: best < 2, rows: Math.min(rows, Math.max(fit[best], 5)) });
+  };
+
   P._legend = function (c, T) {
     this.legendHits = [];
     if (!this.o.legend) return;
@@ -504,13 +528,16 @@ Y.Plot2D = (function () {
     var lh = T.fontSize + 4, room = Math.floor((this.box.y1 - this.box.y0 - 20) / lh), max = Math.min(this.o.legendMax, room);
     if (groups.length > max) max = Math.min(this.o.legendMax, room - 1);
     if (max < 1) return;
-    var more = groups.length - max;
-    if (more > 0) groups = groups.slice(0, max);
+    max = Math.min(max, groups.length);
     c.font = T.fontSize + 'px ' + T.font;
-    var wMax = 0;
+    var wMax = 0, all = groups.length, place;
     groups.forEach(function (g) { wMax = Math.max(wMax, c.measureText(g.name).width); });
-    var w = Math.min(wMax + 30, 220), h = groups.length * lh + 8 + (more > 0 ? lh : 0);
-    var x = this.box.x1 - w - 6, y = this.box.y0 + 6;
+    var w = Math.min(wMax + 30, 220), rows = max < all ? max + 1 : all;
+    place = this._corner([this.W, this.H, max].concat(groups.map(function (g) { return g.group; })).join(), w, rows, lh);
+    if (place.rows < all) max = Math.min(max, place.rows - 1);
+    var more = all - max, h = max * lh + 8 + (more > 0 ? lh : 0);
+    if (more > 0) groups = groups.slice(0, max);
+    var x = place.right ? this.box.x1 - w - 6 : this.box.x0 + 6, y = place.top ? this.box.y0 + 6 : this.box.y1 - h - 6;
     c.globalAlpha = 0.9; c.fillStyle = T.bg; c.fillRect(x, y, w, h); c.globalAlpha = 1;
     c.strokeStyle = T.grid; c.strokeRect(x + 0.5, y + 0.5, w, h);
     c.textAlign = 'left'; c.textBaseline = 'middle';
@@ -597,23 +624,89 @@ Y.Plot2D = (function () {
       } else if (d.mode === 'pan' && d.moved) {
         self._describe();                                // skipped while dragging: the label says the new ranges now
         if (self.o.onView) self.o.onView(self.view);
-      } else if (d.mode === 'zoom') {
-        var hit = legendAt(d.x, d.y);
-        if (hit) {
-          if (self.hidden.has(hit.group)) self.hidden.delete(hit.group); else self.hidden.add(hit.group);   // draw() drops a point on it
-          Plot2D.together([self], function () {
-            if (self.auto) self.autoscale(true); else self.draw();
-            if (self.o.onHide) self.o.onHide(hit.group, self.hidden.has(hit.group));
-          });
-        }
-        else if (self.o.onPointClick && (!self.o.pointClickActive || self.o.pointClickActive())) {
-          // as the hover: same radius, not a point hidden past the frame. Run once the double-click time has passed,
-          // so a double-click (autoscale) does not also click the point twice; a second press cancels it
-          var nb = d.clicks > 1 ? null : self._nearest([d.x, d.y], HIT, true);
-          if (nb) { var tok = self._pc = setTimeout(function () { if (self._pc !== tok) return; self._pc = 0; self.o.onPointClick(nb.s, nb.i); }, DBL_MS); }
-        } else if (self.o.onClick) { var dv = self.dataAt(d.x, d.y); self.o.onClick(dv[0], dv[1]); }
-      }
+      } else if (d.mode === 'zoom') click(d.x, d.y, d.clicks > 1);
     });
+    // a click or a tap, not a drag. again: the second one of a double-click
+    function click(x, y, again) {
+      var hit = legendAt(x, y);
+      if (hit) {
+        if (self.hidden.has(hit.group)) self.hidden.delete(hit.group); else self.hidden.add(hit.group);   // draw() drops a point on it
+        if (self._leg) self._leg.kept = true;
+        Plot2D.together([self], function () {
+          if (self.auto) self.autoscale(true); else self.draw();
+          if (self.o.onHide) self.o.onHide(hit.group, self.hidden.has(hit.group));
+        });
+      }
+      else if (self.o.onPointClick && (!self.o.pointClickActive || self.o.pointClickActive())) {
+        // as the hover: same radius, not a point hidden past the frame. Run once the double-click time has passed,
+        // so a double-click (autoscale) does not also click the point twice; a second press cancels it
+        var nb = again ? null : self._nearest([x, y], self._reach || HIT, true);
+        if (nb) { var tok = self._pc = setTimeout(function () { if (self._pc !== tok) return; self._pc = 0; self.o.onPointClick(nb.s, nb.i); }, DBL_MS); }
+      } else if (self.o.onClick) { var dv = self.dataAt(x, y); self.o.onClick(dv[0], dv[1]); }
+    }
+
+    // ---- touch. A touch that starts in the frame is that of the plot: the page does not scroll and gets no mouse events. One in the margin
+    // scrolls the page, and so does one finger while the plot shows everything (autoscale): there is nothing to move then.
+    // t: the fingers on the plot { p: where each was, v: the view then, moved, page: may scroll the page }; it starts again when a finger comes or goes
+    var t = null, tapped = null;
+    function pageScrolls() { var r = document.documentElement; return !!r && r.scrollHeight > window.innerHeight + 1; }
+    function fingers(e) { return Array.prototype.slice.call(e.targetTouches, 0, 2).map(pos); }
+    function grab(p, moved) { t = p.length ? { p: p, v: Object.assign({}, self.view), moved: moved } : null; }
+    function middle(p) { return p.length > 1 ? [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2] : p[0]; }
+    cv.addEventListener('touchstart', function (e) {
+      var p = fingers(e), page = p.length === 1 && self.auto && pageScrolls();
+      if (!self.view || (!t && !inBox(p[0])) || !e.cancelable) return;      // not cancelable: the page scrolls already
+      if (!page) e.preventDefault();
+      if (!t && self.o.onInteract && !legendAt(p[0][0], p[0][1])) self.o.onInteract();
+      if (self._pc) { clearTimeout(self._pc); self._pc = 0; }
+      if (self._hov) { self._hov = null; self.tip.hidden = true; self.draw(); }
+      grab(p, !!t && t.moved || p.length > 1);
+      t.page = page;
+    }, { passive: false });
+    cv.addEventListener('touchmove', function (e) {
+      var p = fingers(e);
+      if (!t || !p.length || p.length !== t.p.length) return;
+      if (t.page) { if (Math.hypot(p[0][0] - t.p[0][0], p[0][1] - t.p[0][1]) >= 8) t = null; return; }
+      e.preventDefault();
+      var a = middle(t.p), c = middle(p), v = t.v, b = self.box, kx = 1, ky = 1;
+      if (!t.moved) {
+        if (Math.abs(c[0] - a[0]) + Math.abs(c[1] - a[1]) < 8) return;        // a finger is never quite still in a tap
+        t.moved = true;
+        if (self.o.onInteract) self.o.onInteract();
+      }
+      if (p.length > 1) {
+        var ux = Math.abs(t.p[0][0] - t.p[1][0]), uy = Math.abs(t.p[0][1] - t.p[1][1]), one = !(self.o.equal && !self.o.xlog && !self.o.ylog);
+        var k = Math.max(0.05, Math.min(20, Math.hypot(ux, uy) / Math.max(10, Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]))));
+        if (!(one && ux < 0.4 * uy)) kx = k;
+        if (!(one && uy < 0.4 * ux)) ky = k;
+      }
+      // what was under the fingers stays under them
+      var w = (v.x1 - v.x0) * kx, h = (v.y1 - v.y0) * ky, bw = b.x1 - b.x0, bh = b.y1 - b.y0;
+      var x0 = v.x0 + (a[0] - b.x0) / bw * (v.x1 - v.x0) - (c[0] - b.x0) / bw * w, y1 = v.y1 - (a[1] - b.y0) / bh * (v.y1 - v.y0) + (c[1] - b.y0) / bh * h;
+      var nv = { x0: x0, x1: x0 + w, y0: y1 - h, y1: y1 };
+      if (!validView(nv)) return;
+      self.view = nv; self.auto = false;
+      if (self.o.onManualView) self.o.onManualView();
+      self.draw();
+    }, { passive: false });
+    function release(e) {
+      if (!t) return;
+      var p = fingers(e), was = t, at = t.p[0], now = Date.now();
+      if (e.cancelable) e.preventDefault();                // no mouse events after it
+      grab(p, t.moved);
+      if (p.length) return;
+      if (was.moved) {
+        self._describe(); tapped = null;
+        if (self.o.onView) self.o.onView(self.view);
+      } else if (e.type === 'touchend') {
+        if (tapped && now - tapped.at < DBL_MS + 50 && Math.hypot(at[0] - tapped.p[0], at[1] - tapped.p[1]) < 30) { tapped = null; self._showAll(); return; }
+        tapped = legendAt(at[0], at[1]) ? null : { p: at, at: now };         // a second tap on the legend hides the next series, too
+        self._reach = HIT_TOUCH;
+        click(at[0], at[1], false);
+        if (self.o.tooltip && !self.legendHits.some(function (q) { return at[0] >= q.x0 && at[0] <= q.x1 && at[1] >= q.y0 && at[1] <= q.y1; })) self._hover(at);
+      }
+    }
+    cv.addEventListener('touchend', release); cv.addEventListener('touchcancel', release);
     cv.addEventListener('dblclick', function () { self._showAll(); });
     cv.addEventListener('keydown', function (e) {
       if (!self.view || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -667,6 +760,7 @@ Y.Plot2D = (function () {
     }, { passive: false });
     cv.addEventListener('mousemove', function (e) {
       if (self.drag || !self.o.tooltip) return;
+      self._reach = HIT;
       var p = pos(e);
       if (self._raf) return;
       self._raf = requestAnimationFrame(function () { self._raf = 0; self._hover(p); });
@@ -683,7 +777,7 @@ Y.Plot2D = (function () {
     if (this.drag) return;
     var r = this.canvas.getBoundingClientRect();
     this._mouse = [p[0] + r.left, p[1] + r.top];          // viewport (client) coordinates: _syncPoint keeps the mouse point under it
-    var best = this._nearest(p, HIT, true);                // points past the frame (in the margin) have no hover tooltip
+    var best = this._nearest(p, this._reach || HIT, true); // points past the frame (in the margin) have no hover tooltip
     if (!best) { if (this._hov) { this._hov = null; this.tip.hidden = true; this.draw(); } return; }   // a keyboard point stays
     if (this._hov && this._hov.s === best.s && this._hov.i === best.i) return;
     if (this._kbd && this.live) { clearTimeout(this._liveT); this.live.textContent = ''; }   // its values no longer apply
@@ -737,8 +831,8 @@ Y.Plot2D = (function () {
       if (gone || m[0] < 0 || m[1] < 0 || m[0] > this.W || m[1] > this.H) { this._mouse = null; this._leavePoint(); return null; }
     }
     // a refresh, zoom or resize moved the mouse point away from the resting mouse: the point now under it, or none
-    if (m && (!q || (q[0] - m[0]) * (q[0] - m[0]) + (q[1] - m[1]) * (q[1] - m[1]) > HIT)) {
-      var nb = this._nearest(m, HIT, true);
+    if (m && (!q || (q[0] - m[0]) * (q[0] - m[0]) + (q[1] - m[1]) * (q[1] - m[1]) > (this._reach || HIT))) {
+      var nb = this._nearest(m, this._reach || HIT, true);
       if (!nb) { this._leavePoint(); return null; }
       ref = this._hov = { s: nb.s, i: nb.i }; q = [nb.X, nb.Yp];
     }

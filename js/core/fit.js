@@ -518,7 +518,8 @@ Y.defineCore('fit', function (Y) {
           for (i = 0; i < m; i++) t += J[ca + i] * J[cb + i];
           A[a * sub + c] = t; A[c * sub + a] = t;
         }
-        return LA.invSPD(A, sub);
+        // columns that depend on each other leave a matrix that rounding can make invertible, with meaningless errors: no inverse then
+        return LA.dependent(A, sub, new Uint8Array(sub), maxd).some(function (v) { return v; }) ? null : LA.invSPD(A, sub);
       };
       // with the parameters on a limit that the data determine (the others have no effect: nothing to add); when
       // that matrix cannot be inverted, as if they were held fixed

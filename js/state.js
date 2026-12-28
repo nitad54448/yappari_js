@@ -38,7 +38,7 @@ Y.state = (function () {
     return { sep: 'auto', decimal: 'local', method: 'TRDL', weight: 'mod2', maxIter: 2500, tol: 1e-12,
              simStart: 1e-3, simEnd: 1e6, simPoints: 128, maxPlots: 60, legendMax: 24,
              nyqEqual: true, nyqSquare: false, plotScale: 'data', plotAuto: true, resid: 'rel', phase: 'deg', view3d: 'nyq', useSigma: false, analysisMasked: false, theme: 'system', contrib: false, contribStacked: false, nyqLegend: true, showLabels: true, schematicValues: true,
-             drtMethod: 'tikhonov', drtSource: 'both', drtLambda: -3, drtIter: Math.log10(5e4), drtX: 'f' };   // Gold: 50 000 iterations
+             drtMethod: 'tikhonov', drtSource: 'both', drtAuto: true, drtLambda: -1.4, drtIter: Math.log10(5e4), drtX: 'f' };   // drtAuto: λ from the data of each dataset; Gold: 50 000 iterations
   }
 
   var S = {
@@ -114,7 +114,8 @@ Y.state = (function () {
     Y.bus.emit('settings', key);
   }
   function replaceSettings(st) { S.settings = cleanSettings(st); store('settings', S.settings); Y.bus.emit('settings', '*'); }
-  function resetSettings() { S.settings = defaults(); store('settings', S.settings); Y.bus.emit('settings', '*'); }
+  // light or dark is not one of the settings of that tab: it stays
+  function resetSettings() { S.settings = Object.assign(defaults(), { theme: S.settings.theme }); store('settings', S.settings); Y.bus.emit('settings', '*'); }
   function saveElementOverrides() { store('elements', { version: SETTINGS_VERSION, elements: Y.elementOverrides }); }
 
   // start value and limits of new elements (Settings): ov = {def, min, max, fit} for parameter i of an element kind,
@@ -369,6 +370,13 @@ Y.state = (function () {
       var v = ds.p[pp.name], se = ds.stats.se && ds.stats.se[pp.name];
       return pp.kind === 'Q' && pp.pi === 1 && ds.fit[pp.name] && v * (1 - (se > 0 ? 2 * se / 100 : 0)) > 1;
     }).map(function (pp) { return pp.name; });
+  }
+  // what the result of a fit must be read with, in the report and in the file of parameters: [] for a good fit
+  function fitRemarks(ds) {
+    var st = ds.stats, over = overOne(ds), msg = (st && st.msg) || '';
+    if (!st) return ['no fit result'];
+    if (!fitted(ds)) return ['fit failed' + (msg ? ': ' + msg : '')];
+    return (msg && !/^converged/.test(msg) ? [msg] : []).concat(poorFit(ds) ? ['the curve is far from the points'] : [], over.length ? [over.join(', ') + ' above 1, which no passive element has'] : []);
   }
 
   // settings of a job, recorded with its result
@@ -789,13 +797,14 @@ Y.state = (function () {
   }
 
   // what: the task that makes the program busy, as a noun phrase ('fit', default; 'Z-HIT', 'the Kramers–Kronig test',
-  // 'the DRT save', 'the model search'). It names the task in refusals (busyText) and decides whether Stop applies.
-  function setBusy(b, what) { S.busy = b; S.busyWhat = b ? what || 'fit' : null; Y.bus.emit('busy', b); }
+  // 'the DRT', 'the model search'). It names the task in refusals (busyText).
+  // stop: function that ends the task, for the Stop button (Y.cmd.stop); fits have their own, and the model search has a Stop in its window
+  function setBusy(b, what, stop) { S.busy = b; S.busyWhat = b ? what || 'fit' : null; S.busyStop = b && stop || null; Y.bus.emit('busy', b); }
   // the refusal while busy: what runs and what to do instead
   function busyText() {
     var w = S.busyWhat || 'fit';
     if (w === 'fit') return 'A fit is running. Wait for it to finish or press Stop.';
-    return w.charAt(0).toUpperCase() + w.slice(1) + ' is running. Wait for it to finish' + (w === 'the model search' ? ', or press Stop in its window.' : '.');
+    return w.charAt(0).toUpperCase() + w.slice(1) + ' is running. Wait for it to finish' + (w === 'the model search' ? ', or press Stop in its window.' : S.busyStop ? ' or press Stop.' : '.');
   }
 
   // why there is nothing to see, or to mask, in these selected datasets, and what to do instead; '' when there is.
@@ -816,7 +825,7 @@ Y.state = (function () {
     selectIds: selectIds, toggle: toggle, range: range, selectAll: selectAll, selected: selected, first: first,
     vector: vector, setParam: setParam, setFit: setFit, copyParams: copyParams, applyResult: applyResult,
     invalidate: invalidate, invalidateAll: invalidateAll, calcFor: calcFor, curveFor: curveFor,
-    bounds: bounds, unmasked: unmasked, fitData: fitData, sigmaFor: sigmaFor, jobFor: jobFor, jobMeta: jobMeta, misfit: misfit, misfitText: misfitText, poorFit: poorFit, fitted: fitted, overOne: overOne, fitSummary: fitSummary, loadProject: loadProject, prepareProject: prepareProject, prepareSettings: prepareSettings, commitProject: commitProject, setBusy: setBusy, busyText: busyText, noPoints: noPoints, fromRecord: fromRecord,
+    bounds: bounds, unmasked: unmasked, fitData: fitData, sigmaFor: sigmaFor, jobFor: jobFor, jobMeta: jobMeta, misfit: misfit, misfitText: misfitText, poorFit: poorFit, fitted: fitted, overOne: overOne, fitRemarks: fitRemarks, fitSummary: fitSummary, loadProject: loadProject, prepareProject: prepareProject, prepareSettings: prepareSettings, commitProject: commitProject, setBusy: setBusy, busyText: busyText, noPoints: noPoints, fromRecord: fromRecord,
     toOhm: toOhm, geometry: geometry, readAs: readAs, ratio: ratio, correctReadUnit: correctReadUnit, scaleKey: scaleKey, geoText: geoText, unitNote: unitNote, chiUnit: chiUnit, baseUnit: baseUnit,
     cleanName: cleanName, cleanStats: cleanStats
   };

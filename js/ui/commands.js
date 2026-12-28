@@ -28,21 +28,22 @@ Y.cmd = (function () {
     Y.bus.emit('data');
     return others.length ? ' The global fit results of ' + plural(others.length, 'other dataset') + ' were cleared, too.' : '';
   }
-  // what the message of a fit adds: curves far from the points, exponents of a CPE above 1. list: the datasets fitted
+  // What the message of a fit begins with, as the status bar shows only its start: curves far from the points, exponents of a CPE above 1.
+  // list: the datasets fitted
   function fitNotes(list) { return poorNote(list) + overNote(list); }
   function overNote(list) {
     var names = [], n = 0;
     list.forEach(function (ds) { var o = Y.state.overOne(ds); if (o.length) n++; o.forEach(function (x) { if (names.indexOf(x) < 0) names.push(x); }); });
-    return !n ? '' : ' ' + names.join(', ') + (names.length > 1 ? ' are' : ' is') + ' above 1' + (list.length > 1 ? ' in ' + plural(n, 'dataset') : '') +
-      ', which no passive element can have: set the upper limit to 1 in Settings, or try another circuit.';
+    return !n ? '' : names.join(', ') + (names.length > 1 ? ' are' : ' is') + ' above 1' + (list.length > 1 ? ' in ' + plural(n, 'dataset') : '') +
+      ', which no passive element can have: set the upper limit to 1 in Settings, or try another circuit. ';
   }
   // when curves are far from the points although the fit converged
   function poorNote(list) {
     var bad = list.filter(function (ds) { return ds.stats && Y.state.poorFit(ds); });
     if (!bad.length) return '';
-    return (list.length === 1 ? ' The curve is far from the points (' + Y.state.misfitText(bad[0]) + ' of |Z|)' :
-      ' ' + plural(bad.length, 'curve') + (bad.length === 1 ? ' is' : ' are') + ' far from the points, by more than 5 % of |Z| (' + bad.slice(0, 3).map(function (ds) { return ds.name; }).join(', ') + (bad.length > 3 ? ' …' : '') + ')') +
-      ': look at the residuals, then try other start values or another circuit.';
+    return (list.length === 1 ? 'The curve is far from the points (' + Y.state.misfitText(bad[0]) + ' of |Z|)' :
+      plural(bad.length, 'curve') + (bad.length === 1 ? ' is' : ' are') + ' far from the points, by more than 5 % of |Z| (' + bad.slice(0, 3).map(function (ds) { return ds.name; }).join(', ') + (bad.length > 3 ? ' …' : '') + ')') +
+      ': look at the residuals, then try other start values or another circuit. ';
   }
   // Fitted parameters whose value lies outside its limits: a bounded fit starts them from the limit. isFit(ds, name).
   // '' when there are none, otherwise their names with the number of datasets.
@@ -237,8 +238,11 @@ Y.cmd = (function () {
       if (got.skipped && !w.some(function (t) { return /^Skipped \d/.test(t); })) skipped.push(r.name + ' (' + got.skipped + ')');
       w.forEach(function (t) { warnings.push({ file: r.name, text: t }); });
     });
+    if (all.length && S.busy) {                            // a fit was started while the files were read
+      tell([[plural(all.length, 'dataset') + ' of ' + reads.map(function (r) { return r.name; }).join(', ') + (all.length > 1 ? ' were' : ' was') + ' read but not added. ' + Y.state.busyText() + ' Then read ' + (reads.length > 1 ? 'the files' : 'the file') + ' again.', 'warn']].concat(refused));
+      return;
+    }
     if (all.length) {
-      if (!idle()) return;
       snapshot('reading ' + plural(reads.length, 'file'));
       Y.state.addDatasets(all);
       var pts = all.reduce(function (a, d) { return a + d.f.length; }, 0);
@@ -261,7 +265,7 @@ Y.cmd = (function () {
   }
 
   async function openProject(text) {
-    if (!idle()) return;
+    if (S.busy) throw new Error('the project was not opened. ' + Y.state.busyText() + ' Then open it again');
     var doc;
     try { doc = JSON.parse(text); }
     catch (e) {
@@ -274,7 +278,7 @@ Y.cmd = (function () {
       asked = ids();
       if (!(await ui.confirm('Opening a project replaces the ' + plural(S.datasets.length, 'dataset') + ' in memory, the circuit with its limits, the settings and the start values of new elements.', 'Open project', false, 'Open project'))) return;
     }
-    if (!idle()) return;
+    if (S.busy) throw new Error('the project was not opened. ' + Y.state.busyText() + ' Then open it again');
     snapshot('opening a project', { settings: true, project: true });
     Y.state.commitProject(pj);
     ui.logLoad(pj.log, 'Log saved with the project, ' + plural(pj.log.length, 'line') + ' (newest first):');
@@ -439,7 +443,7 @@ Y.cmd = (function () {
             var text = await ui.readText(fs[0]), got = Y.readers.custom(text, fs[0].name, v);
             preview.textContent = (v.detect ? 'Detection rules: ' + (Y.readers.detects(text, fs[0].name, v) ? 'match' : 'NO match') + ' for ' + fs[0].name + '.\n' : 'No detection rules: File, Auto will not use this definition.\n') + plural(got.length, 'dataset') + ', ' + plural(got.reduce(function (n, d) { return n + d.f.length; }, 0), 'point') + ', ' + plural(got.skipped || 0, 'invalid row') + ' skipped.\n' +
               got.slice(0, 5).map(function (d) { return d.name + ': ' + plural(d.f.length, 'point') + '; first point: f=' + d.f[0] + ' Hz, Zr=' + d.zr[0] + ' ' + d.unit + ', Zi=' + d.zi[0] + ' ' + d.unit; }).concat(unitsRead(got).trim(), got.warnings || []).join('\n');
-          }).catch(function (e) { preview.textContent = e.message; });
+          }).catch(function (e) { preview.textContent = ui.sentence(e.message); }).then(function () { preview.scrollIntoView({ block: 'nearest' }); });      // it is below the fields
         } },
         { label: 'Cancel', value: null },
         { label: 'Choose data files…', primary: true, onClick: function () { chosen = grab(); return !!chosen; }, value: function () { return chosen; } }
@@ -470,7 +474,7 @@ Y.cmd = (function () {
     warnOutside(list, function (ds, n) { return ds.fit[n]; });
     var snapId = snapshot('fit of ' + plural(list.length, 'dataset'));
     Y.history.takePending();
-    var t0 = performance.now(), last = 0, nOk = 0, nMax = 0, nStall = 0, nOther = 0, nBad = 0, nLim = 0, results, job = null;
+    var t0 = performance.now(), last = 0, nOk = 0, nMax = 0, nStall = 0, nOther = 0, nBad = 0, nLim = 0, nNone = 0, results, job = null;
     Y.state.setBusy(true);
     ui.progress(0, jobs.length);
     try {
@@ -487,6 +491,7 @@ Y.cmd = (function () {
         }
         if (!r.ok) nBad++; else if (/iteration limit/.test(r.msg)) nMax++; else if (/^stopped/.test(r.msg)) nStall++;
         else if (r.msg.indexOf(Y.fit.LIMIT_NOTE) >= 0) nLim++;
+        else if (/^no free parameters/.test(r.msg)) nNone++;
         else if (Y.fit.status(r.msg) === 'warn') nOther++; else nOk++;
         var now = performance.now();
         if (now - last > 300) { last = now; Y.bus.emit('stats'); }
@@ -504,25 +509,28 @@ Y.cmd = (function () {
       var r = results[0];
       if (r.ok) {
         var far = fitNotes(list);
-        ui.toast('Fit of ' + list[0].name + ': misfit ' + Y.state.misfitText(list[0]) + ' of |Z|, χ²red ' + fmt(r.chi2red) + Y.state.chiUnit(list[0]) + ', R² ' + (Number.isFinite(r.r2) ? r.r2.toFixed(6) : '—') + ', ' +
-          plural(r.iter, 'iteration') + ', ' + r.msg + (nSig ? ', weights 1/σ² (' + jobs[0].sigma + ')' : '') + '.' + far, far ? 'warn' : Y.fit.status(r.msg), false, snapId);
+        ui.toast(far + 'Fit of ' + list[0].name + ': misfit ' + Y.state.misfitText(list[0]) + ' of |Z|, χ²red ' + fmt(r.chi2red) + Y.state.chiUnit(list[0]) + ', R² ' + (Number.isFinite(r.r2) ? r.r2.toFixed(6) : '—') + ', ' +
+          plural(r.iter, 'iteration') + ', ' + r.msg + (nSig ? ', weights 1/σ² (' + jobs[0].sigma + ')' : '') + '.', far ? 'warn' : Y.fit.status(r.msg), false, snapId);
       } else {
         ui.toast('Fit of ' + list[0].name + ' failed: ' + (r.msg || 'unknown error') + '.', 'err', false, snapId);
       }
     } else {
-      var farOf = fitNotes(list);
-      ui.toast((stopped ? 'Stopped. ' : '') + 'Fitted ' + n + ' of ' + plural(list.length, 'dataset') + ' in ' + dt + ' s: ' + nOk + ' converged' +
+      var farOf = fitNotes(list.filter(function (ds, i) { return results[i]; }));      // not those that Stop left out
+      ui.toast(farOf + (stopped ? 'Stopped. ' : '') + 'Fitted ' + (n - nNone) + ' of ' + plural(list.length, 'dataset') + ' in ' + dt + ' s: ' + nOk + ' converged' +
         (nLim ? ', ' + nLim + ' converged with a parameter at a limit (the minimum lies outside the limits, or the fit went to a wrong one)' : '') +
         (nMax ? ', ' + nMax + ' stopped at the iteration limit' : '') + (nStall ? ', ' + nStall + ' stalled before a minimum' : '') +
         (nOther ? ', ' + nOther + ' ended otherwise (singular system, or all fitted parameters at their limits)' : '') +
         (nBad ? ', ' + nBad + ' failed' : '') +
         (S.settings.useSigma ? '; measured σ used for ' + nSig + ' of them' : '') + '.' +
-        (stopped && n < list.length ? ' The ' + (list.length - n) + ' not fitted keep their values.' : '') + farOf, farOf || stopped || nBad || nMax || nStall || nOther || nLim ? 'warn' : 'ok', false, snapId);
+        (stopped && n < list.length ? ' The ' + (list.length - n) + ' not fitted keep their values.' : '') +
+        (nNone ? ' ' + nNone + (nNone > 1 ? ' have' : ' has') + ' no parameter ticked, so only χ² and R² of ' + (nNone > 1 ? 'their' : 'its') + ' values were calculated.' : ''),
+        farOf || stopped || nBad || nMax || nStall || nOther || nLim || nNone ? 'warn' : 'ok', false, snapId);
     }
     if (n > nBad) offerValues();
   }
 
   function stop() {
+    if (S.busyStop) { S.busyStop(); return; }              // Z-HIT, the KK test, the DRT of many datasets
     if (!running) return;
     if (running.global) {
       if (!running.cancel()) ui.toast('This global fit runs on the main thread (no worker could be made), so it cannot be stopped. Wait for it to finish.', 'warn');
@@ -549,6 +557,11 @@ Y.cmd = (function () {
       if (!fit.some(function (v) { return v; })) { ui.toast('Tick "fit" next to at least one parameter of ' + first.name + '.', 'warn'); return; }
     }
     var sets = list.map(function (ds) { return Object.assign({ id: ds.id, p: Y.state.vector(ds) }, Y.state.unmasked(ds)); });
+    var none = list.filter(function (ds, i) { return !sets[i].f.length; });
+    if (none.length) {
+      ui.toast('The global fit was not started: ' + listNames(none) + (none.length > 1 ? ' have' : ' has') + ' no unmasked point. Unmask points there (Data menu), or leave ' + (none.length > 1 ? 'them' : 'it') + ' out of the selection.', 'warn');
+      return;
+    }
     // One χ² for all datasets: measured σ are used only when every dataset has them. With some datasets weighted by
     // 1/σ² and the others by the weight of Settings, terms in different units would be summed.
     var nSig = sets.filter(function (s) { return s.sr; }).length, mixedSigma = nSig > 0 && nSig < sets.length;
@@ -587,10 +600,11 @@ Y.cmd = (function () {
       Y.state.applyResult(ds, Object.assign({ iter: res.iter, msg: res.msg, ok: true }, r), meta);
     });
     Y.bus.emit('stats'); Y.bus.emit('params', {});
-    ui.toast('Global fit of ' + plural(list.length, 'dataset') + ': ' + res.nShared + ' shared and ' + res.nLocal + ' local parameters, χ²red ' +
+    var notes = fitNotes(list);
+    ui.toast(notes + 'Global fit of ' + plural(list.length, 'dataset') + ': ' + res.nShared + ' shared and ' + res.nLocal + ' local parameters, χ²red ' +
       fmt(res.chi2red) + Y.state.chiUnit(first) + ', ' + plural(res.iter, 'iteration') + ', ' + res.msg + (atLimit.length ? Y.fit.LIMIT_NOTE + atLimit.join(', ') : '') + '. Fit flags of ' + first.name + ' used for all.' +
-      (mixedSigma ? ' Measured σ were not used: only ' + nSig + ' of the ' + sets.length + ' datasets have them, so the weight of Settings applied to all.' : '') + fitNotes(list),
-      mixedSigma || atLimit.length || fitNotes(list) ? 'warn' : Y.fit.status(res.msg));
+      (mixedSigma ? ' Measured σ were not used: only ' + nSig + ' of the ' + sets.length + ' datasets have them, so the weight of Settings applied to all.' : ''),
+      mixedSigma || atLimit.length || notes ? 'warn' : Y.fit.status(res.msg));
     offerValues();
   }
 
@@ -938,10 +952,11 @@ Y.cmd = (function () {
     if (!list.length) return;
     if (v.drt && S.busy) { ui.toast(Y.state.busyText().replace(/ Wait for .*$/, '') + ' The data are saved without the DRT; save again once it has finished to include it.', 'warn'); v.drt = false; }
     var drtCount = 0, drtBad = 0;
-    if (v.drt) list.forEach(function (d) {
-      try { if (Y.drtTab && Y.drtTab.ensure) Y.drtTab.ensure(d); if (d.drt) { drtCount++; if (Y.drtTab.cautions(d.drt)) ui.log(d.name + ' (DRT): ' + Y.drtTab.cautions(d.drt), 'warn'); } }
-      catch (e) { d.drt = null; drtBad++; ui.log(d.name + ' (DRT): ' + e.message, 'warn'); }
-    });
+    if (v.drt) {
+      var made = await Y.drtTab.computeAll(list);
+      if (made.error || made.stopped) { ui.toast('The data were not saved: ' + (made.error ? ui.sentence(made.error.message || String(made.error)) : 'you stopped the DRT. Save again without the DRT, or wait for it.'), made.error ? 'err' : 'warn'); return; }
+      drtCount = made.items.length; drtBad = made.bad;
+    }
     var dec = Y.writers.decimalMark(v.decimal, v.sep);
     if (dec !== Y.writers.decimalMark(v.decimal)) ui.log('Saved with decimal points: decimal commas cannot be used with the comma separator. Choose TAB or Semicolon to have commas.', 'warn');
     try {
@@ -1001,7 +1016,7 @@ Y.cmd = (function () {
     if (S.model.cdc !== prog.cdc) Y.state.setModel(tree);
     Y.state.addDatasets(raws);                          // at the top of the list, 650 °C first and selected
     ui.toast('Added 24 simulated spectra of an anode-supported SOFC from 650 to 880 °C, with the circuit ' + prog.cdc +
-      ' and the values that made them. Fit them to see how well the values come back, or open the DRT tab to see the four processes.', 'ok');
+      ' and the values that made them. Fit them to see how well the values come back. The DRT tab shows the processes as peaks (at 650 °C, the one selected now, the small ones lie under the large one: compare with 800 °C).', 'ok');
   }
 
   // ---------------------------------------------------------------- history (js/history.js)
@@ -1009,6 +1024,7 @@ Y.cmd = (function () {
   // and the Log has a "Restore before" button on the line of each action still kept in memory.
   function snapshot(label, opts) { return Y.history.take(label, opts); }
   function undo() { if (idle()) Y.history.undo(); }
+  function redo() { if (idle()) Y.history.redo(); }
 
   // ---------------------------------------------------------------- frequency labels, DRT, Z-HIT, Kramers–Kronig test
   function parseFreq(t) {
@@ -1055,11 +1071,10 @@ Y.cmd = (function () {
   function showTab(t) { Y.app.showTab(t); }
   function drtSelected() { if (haveSel()) showTab('drt'); }
   function drtSave() { if (haveSel()) Y.drtTab.saveSelected(); }
-  // Z-HIT of the selected datasets, computed in slices with the progress bar (as the Kramers–Kronig test), so that a
-  // large selection keeps the window responsive; finish() always clears the busy state
+  // Z-HIT of the selected datasets, computed in slices with the progress bar and Stop (Y.ui.slices), as the Kramers–Kronig test
   function zhitSelected() {
     if (!idle() || !haveSel()) return;
-    var src = sel(), out = [], lines = [], warnings = [], failed = 0, i = 0;
+    var src = sel(), out = [], lines = [], warnings = [], failed = 0;
     function one(ds) {
       try {
         var r = Y.drt.zhit(Y.state.analysisData(ds));
@@ -1070,7 +1085,8 @@ Y.cmd = (function () {
           zr: Float64Array.from(idx, function (j) { return r.zr[j]; }),
           zi: Float64Array.from(idx, function (j) { return r.zi[j]; }),
           p: Object.assign({}, ds.p), fit: Object.assign({}, ds.fit), read: ds.read });
-        lines.push(ds.name + ': ' + (100 * r.rms).toFixed(2) + ' % rms, at most ' + (100 * r.max).toFixed(1) + ' % at ' + Y.plots.fmtF(r.fmax, 3) +
+        function most(x, where) { return x ? ', at most ' + (100 * x.dev).toFixed(1) + ' % at ' + Y.plots.fmtF(x.f, 3) + where : ''; }
+        lines.push(ds.name + ': ' + (100 * r.rms).toFixed(2) + ' % rms' + most(r.inner, '') + most(r.ends, r.inner ? ' in the first and last decade' : ' (all points lie within a decade of an end)') +
           ', ' + r.checked + ' of ' + r.f.length + ' distinct-frequency points checked' +
           (r.gap ? ', gaps split the data into ' + r.ranges + ' independently normalized ranges' : ''));
         r.skippedRanges.forEach(function (sg) {
@@ -1084,10 +1100,9 @@ Y.cmd = (function () {
         });
       } catch (e) { failed++; ui.toast(ds.name + ': ' + ui.sentence(e.message), 'err'); }
     }
-    function finish(err) {
-      Y.state.setBusy(false);
-      ui.progress(0, 0);
-      if (err) { ui.toast('Z-HIT stopped: ' + ((err && err.message) || err) + '. No dataset was added.', 'err'); return; }
+    function finish(err, stopped) {
+      if (err) { ui.toast('Z-HIT stopped: ' + ui.sentence((err && err.message) || String(err)) + ' No dataset was added.', 'err'); return; }
+      if (stopped) { ui.toast('Z-HIT stopped. No dataset was added.', 'warn'); return; }
       if (!out.length) return;
       snapshot('Z-HIT');
       var made = Y.state.addDatasets(out, { select: false });
@@ -1098,63 +1113,44 @@ Y.cmd = (function () {
         '. New datasets zh_… contain only checked points and are selected with the originals.' +
         (warnings.length ? ' ' + plural(warnings.length, 'note') + ' on unchecked or short ranges; see Log.' : '') +
         (failed ? ' ' + plural(failed, 'dataset') + ' failed; see Log.' : '') +
-        ' Deviations can also reflect noise, endpoints or sharp resonances; this is not a pass/fail test.', warnings.length || failed ? 'warn' : 'info');
+        ' Within a decade of the ends the method itself is less exact. Deviations can also reflect noise or sharp resonances; this is not a pass/fail test.', warnings.length || failed ? 'warn' : 'info');
     }
-    ui.progress(0, src.length);
-    Y.state.setBusy(true, 'Z-HIT');
-    (function slice() {
-      try {
-        var t0 = performance.now();
-        while (i < src.length && performance.now() - t0 < 40) one(src[i++]);
-        ui.progress(i, src.length);
-      } catch (e) { finish(e); return; }
-      if (i < src.length) setTimeout(slice, 0); else finish(null);
-    })();
+    ui.slices('Z-HIT', src, one, finish);
   }
-
 
   // Kramers–Kronig test (Lin-KK, js/core/kk.js). New datasets kk_… hold the fit that obeys the Kramers–Kronig relations,
   // at the distinct measured frequencies. o.M fixes the number of RC elements (kk>>M); otherwise M is where more elements
-  // stop improving the fit. The datasets are computed in slices with a progress bar, so a large selection keeps the
-  // window responsive.
+  // stop improving the fit.
   function kkSelected(o) {
     if (!idle() || !haveSel()) return;
     o = o || {};
-    var src = sel(), out = [], lines = [], failed = 0, i = 0;
-    // ends the run; always clears the busy state, also when something unexpected throws, so the program cannot stay busy
-    function finish(err) {
-      Y.state.setBusy(false);
-      ui.progress(0, 0);
-      if (err) { ui.toast('Kramers–Kronig test stopped: ' + ((err && err.message) || err) + '. No dataset was added.', 'err'); return; }
+    var src = sel(), out = [], lines = [], notes = [], failed = 0;
+    function finish(err, stopped) {
+      if (err) { ui.toast('Kramers–Kronig test stopped: ' + ui.sentence((err && err.message) || String(err)) + ' No dataset was added.', 'err'); return; }
+      if (stopped) { ui.toast('Kramers–Kronig test stopped. No dataset was added.', 'warn'); return; }
       if (!out.length) return;
       snapshot('Kramers–Kronig test');
       var made = Y.state.addDatasets(out, { select: false });
       Y.state.selectIds(made.map(function (d) { return d.id; }).concat(src.map(function (d) { return d.id; })));
       lines.forEach(function (l) { ui.log('KK ' + l, 'info'); });
+      notes.forEach(function (l) { ui.log('KK ' + l, 'warn'); });
       ui.toast('Kramers–Kronig test (Lin-KK), measured Z against a fit that obeys the Kramers–Kronig relations. ' + lines.slice(0, 2).join('; ') +
         (lines.length > 2 ? ' …' : '') + '. New datasets kk_… hold that fit and are selected with the originals.' +
+        (notes.length ? ' ' + plural(notes.length, 'dataset') + ' with too few points for a clear result, see Log.' : '') +
         (failed ? ' ' + plural(failed, 'dataset') + ' failed, see Log.' : '') +
-        ' Residuals above the noise, or with a trend, point to drift, non-linearity or artefacts; this is not a pass/fail test.', failed ? 'warn' : 'info');
+        ' Residuals above the noise, or with a trend, point to drift, non-linearity or artefacts; this is not a pass/fail test.', failed || notes.length ? 'warn' : 'info');
     }
-    ui.progress(0, src.length);
-    Y.state.setBusy(true, 'the Kramers–Kronig test');
-    (function slice() {
+    ui.slices('the Kramers–Kronig test', src, function (ds) {
       try {
-        var t0 = performance.now();
-        while (i < src.length && performance.now() - t0 < 40) {
-          var ds = src[i++];
-          try {
-            var r = Y.kk.run(Y.state.analysisData(ds), o);
-            out.push({ name: 'kk_' + ds.name, f: r.f, zr: r.zr, zi: r.zi, p: Object.assign({}, ds.p), fit: Object.assign({}, ds.fit), read: ds.read });
-            lines.push(ds.name + ': ' + plural(r.M, 'RC element') + (r.auto ? '' : ' (fixed)') + ', residuals Zr ' +
-              (100 * r.rmsRe).toFixed(2) + ' %, Zi ' + (100 * r.rmsIm).toFixed(2) + ' % rms, at most ' + (100 * r.max).toFixed(1) + ' % of |Z| at ' +
-              Y.plots.fmtF(r.fmax, 3) + ', ' + r.n + ' distinct-frequency points');
-          } catch (e) { failed++; ui.toast(ds.name + ': ' + ui.sentence(e.message), 'err'); }
-        }
-        ui.progress(i, src.length);
-      } catch (e) { finish(e); return; }
-      if (i < src.length) setTimeout(slice, 0); else finish(null);
-    })();
+        var r = Y.kk.run(Y.state.analysisData(ds), o);
+        out.push({ name: 'kk_' + ds.name, f: r.f, zr: r.zr, zi: r.zi, p: Object.assign({}, ds.p), fit: Object.assign({}, ds.fit), read: ds.read });
+        lines.push(ds.name + ': ' + plural(r.M, 'RC element') + (r.auto ? '' : ' (fixed)') + ', residuals Zr ' +
+          (100 * r.rmsRe).toFixed(2) + ' %, Zi ' + (100 * r.rmsIm).toFixed(2) + ' % rms, at most ' + (100 * r.max).toFixed(1) + ' % of |Z| at ' +
+          Y.plots.fmtF(r.fmax, 3) + ', ' + r.n + ' distinct-frequency points');
+        if (r.perDecade < 2.95) notes.push(ds.name + ': ' + r.perDecade.toFixed(1) + ' points per decade are too few for this test. With fewer than 3, good data leave residuals of 1 % to more than 10 %, from the test itself.');
+        else if (r.capped && r.rms > 0.01) notes.push(ds.name + ': the test used the most RC elements that it can (' + r.M + ') and residuals remain. With more points per decade they may be smaller.');
+      } catch (e) { failed++; ui.toast(ds.name + ': ' + ui.sentence(e.message), 'err'); }
+    }, finish);
   }
 
   // ---------------------------------------------------------------- availability
@@ -1179,10 +1175,12 @@ Y.cmd = (function () {
   }
   function fitWhy() {
     if (S.busy) return busyWhy();
-    var r = withModel();
+    // a code typed in the Model tab and not applied yet: the fit applies it first, and says when it cannot be used
+    var typed = !!(Y.modelEditor && Y.modelEditor.typed && Y.modelEditor.typed()), r = typed ? noSel() : withModel();
     if (r) return r;
     var g = !!(Y.app && Y.app.fitMode && Y.app.fitMode() === 'global'), list = sel(), names = Y.state.names();
     if (g && list.length < 2) return 'A global fit needs at least two selected datasets.';
+    if (typed) return '';
     var ticked = g ? names.some(function (n) { return Y.state.first().fit[n]; })
                    : list.some(function (ds) { return names.some(function (n) { return ds.fit[n]; }); });
     return ticked ? '' : 'Tick “fit” next to at least one parameter (Parameters tab).';
@@ -1195,6 +1193,7 @@ Y.cmd = (function () {
     selection: noSel,                                                           // save data, DRT view and search, PNG
     edit: idleSel,                                                              // commands that change the selected datasets, labels
     undo: function () { return S.busy ? busyWhy() : Y.history.why(); },
+    redo: function () { return S.busy ? busyWhy() : Y.history.whyRedo(); },
     inView: function () { return inViewWhy(false); },                         // mask: unmasked points in view
     deleteInView: function () { return inViewWhy(true); },                    // delete: any point in view
     unmask: function () { return idleSel() || (anyMasked(sel()) ? '' : 'No masked points in the selected datasets.'); },
@@ -1204,7 +1203,7 @@ Y.cmd = (function () {
     fit: fitWhy,
     cloneAll: function () { return S.busy ? busyWhy() : withModel() || (S.datasets.length > 1 ? '' : 'There is only one dataset.'); },
     cloneSel: function () { return S.busy ? busyWhy() : withModel() || (S.sel.size > 1 ? '' : 'Select the datasets to copy to as well.'); },
-    stop: function () { return running ? '' : 'Only fits can be stopped.'; }
+    stop: function () { return running || S.busyStop ? '' : 'Nothing that can be stopped is running.'; }
   };
   function why(id) { var f = WHY[id]; return f ? f() || '' : ''; }
 
@@ -1240,7 +1239,8 @@ Y.cmd = (function () {
     ['simulate', 'new dataset from the circuit and the parameters of the dataset shown'],
     ['select>>text', 'select the datasets whose name contains text (regular expressions work)'],
     ['demo', 'add 24 simulated SOFC spectra (650 to 880 °C) with their circuit and values'],
-    ['undo', 'go back one step, repeat to go further; the Log has a Restore before button on each action still kept'],
+    ['undo', 'go back one step, repeat to go further; the Log has a Restore before button on each action still kept (Ctrl+Z)'],
+    ['redo', 'do the step undone last again (Ctrl+Y or Ctrl+Shift+Z)'],
     ['label>>f', 'label the point nearest to f on the Nyquist plot (1k, 2.5M, 10m allowed)'],
     ['unlabel', 'remove the labels of the selected datasets'],
     ['contrib', 'show or hide the contributions of the parts in series'],
@@ -1268,6 +1268,8 @@ Y.cmd = (function () {
     var s = String(line).trim();
     if (!s) return;
     ui.log('› ' + s, 'cmd');
+    if (/^select(>>)?$/i.test(s)) { ui.toast('select>> needs a text: select>>800 selects the datasets whose name contains 800.', 'warn'); return; }
+    if (/^label(>>)?$/i.test(s)) { ui.toast('label>> needs a frequency: label>>1k labels the point nearest to 1 kHz.', 'warn'); return; }
     var lm = /^label>>(.+)$/i.exec(s);
     if (lm) { addLabels(parseFreq(lm[1])); return; }
     var m = /^select>>(.+)$/i.exec(s);
@@ -1311,6 +1313,7 @@ Y.cmd = (function () {
       case 'simulate': simulate(); break;
       case 'demo': demo(); break;
       case 'undo': undo(); break;
+      case 'redo': redo(); break;
       case 'unlabel': clearLabels(); break;
       case 'contrib': Y.state.setSetting('contrib', !S.settings.contrib); ui.toast('Contributions ' + (S.settings.contrib ? 'shown' : 'hidden') + '.', 'info'); break;
       case 'drt': drtSelected(); break;
@@ -1337,14 +1340,14 @@ Y.cmd = (function () {
              ['VersaStudio .par…', function () { read('versa'); }, 'read'],
              ['Custom format, xml', customDialog, 'read'], null,
              ['Open project…', function () { read('project'); }, 'read'], ['Save project', saveProject, 'saveProject'], null,
+             ['Save data of selected…', saveData, 'selection'], ['Save parameters of selected', saveParams, 'withModel'], null,
              ['Load the demo: 24 SOFC spectra and their circuit', demo, 'read']],
-      data: [['Undo the last command', undo, 'undo'], null,
+      data: [['Undo the last command', undo, 'undo'], ['Redo', redo, 'redo'], null,
              ['Mask points in the current view', function () { inView(false); }, 'inView'], ['Unmask selected datasets', unmask, 'unmask'],
              ['Delete points in the current view…', function () { inView(true); }, 'deleteInView'], ['Delete selected datasets', deleteDatasets, 'edit'], null,
              ['Correct unit of Z…', correctUnit, 'edit'], ['Negate Zi', negateZi, 'edit'], null,
              ['Add random noise…', noise, 'edit'], ['Spline to a log frequency grid…', spline, 'edit'],
              ['Smooth (Savitzky–Golay)…', smooth, 'edit'], ['Average selected datasets', average, 'average'], null,
-             ['Save parameters of selected', saveParams, 'withModel'], ['Save data of selected…', saveData, 'selection'], null,
              ['Simulate spectrum', simulate, 'simulate']],
       analysis: [['Report of selected datasets', report, 'withModel'], null,
                  ['Show the DRT of selected datasets', drtSelected, 'selection'], ['Save the DRT of selected datasets…', drtSave, 'edit'],
@@ -1364,7 +1367,7 @@ Y.cmd = (function () {
     syncButtons();
   }
 
-  return { init: init, readFiles: readFiles, fitSelected: fitSelected, globalFit: globalFit, stop: stop, cloneTo: cloneTo, undo: undo,
+  return { init: init, readFiles: readFiles, fitSelected: fitSelected, globalFit: globalFit, stop: stop, cloneTo: cloneTo, undo: undo, redo: redo,
            labelDialog: labelDialog, clearLabels: clearLabels, addLabels: addLabels, zhitSelected: zhitSelected, kkSelected: kkSelected, drtSelected: drtSelected,
            inView: inView, unmask: unmask, deleteDatasets: deleteDatasets, simulate: simulate, demo: demo,
            runCommand: runCommand, saveProject: saveProject, saveParams: saveParams, showHelp: showHelp, openHelp: openHelp,

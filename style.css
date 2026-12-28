@@ -186,7 +186,7 @@ small.field-err.going { visibility: hidden; }
 .plot-pane { padding: 2px 10px 10px; gap: 6px; }
 .plot-host { position: relative; flex: 1 1 0; min-height: 140px; overflow: hidden; }
 .plot-host.res { flex: 0 0 27%; min-height: 110px; }
-.plot-canvas { display: block; cursor: crosshair; }
+.plot-canvas { display: block; cursor: crosshair; touch-action: pan-x pan-y; }      /* two fingers zoom the plot, not the page */
 .plot-canvas:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 body.busy .plot-canvas { cursor: progress; }
 .plot-tip {
@@ -396,7 +396,15 @@ dialog { border: 1px solid var(--rule); padding: 0; background: var(--panel); co
 dialog.wide { width: min(700px, 94vw); }
 dialog::backdrop { background: rgba(20, 26, 32, 0.38); }
 .dlg h2 { font-size: 15px; margin: 0; padding: 16px 20px 6px; }
-.dlg .body { padding: 6px 20px 14px; overflow: auto; max-height: calc(90vh - 130px); }
+/* the title and the buttons stay in view, the body between them scrolls */
+.dlg { display: flex; flex-direction: column; max-height: calc(90vh - 2px); }
+.dlg > * { flex: none; }
+.dlg .body { flex: 0 1 auto; min-height: 0; padding: 6px 20px 14px; overflow: auto; }
+.dlg-msg { margin: 0; padding: 8px 20px; border-top: 1px solid var(--rule-2); color: var(--ink-2); max-height: 7em; overflow: auto; }
+.dlg-msg:empty { display: none; }
+.dlg-msg.warn { color: var(--warn); }
+.dlg-msg.err { color: var(--err); }
+.dlg-msg.ok { color: var(--ok); }
 .dlg .body p { margin: 0 0 10px; }
 .dlg .intro { color: var(--ink-2); }
 .dlg .btns { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--rule-2); }
@@ -655,7 +663,7 @@ button:not(.primary):disabled:hover { border-color: var(--rule); }
    these rules and the light-theme tokens, so saved reports need no external files.
    Keep each template on one line; use double quotes for the CSS string. */
 :root {
-  --report-css: "body{font:14px/1.45 var(--font-ui);color:var(--ink);background:var(--panel);max-width:1180px;margin:24px auto;padding:0 20px}h1{font-size:22px;margin:0 0 2px}h2{font-size:17px;margin:30px 0 6px;padding-top:12px;border-top:1px solid var(--rule)}table{border-collapse:collapse;margin:6px 0 12px}td,th{padding:3px 14px 3px 0;text-align:left;font-variant-numeric:tabular-nums;vertical-align:top}th{color:var(--ink-2);font-weight:600}.imgs{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}.imgs img{display:block;width:100%;max-width:560px;height:auto;box-sizing:border-box;border:1px solid var(--rule-2)}.imgs img.sq{max-width:360px}.muted{color:var(--ink-2)}code{font-family:var(--font-code);font-size:15px}svg{max-width:100%;height:auto}@media print{section{break-inside:auto}.imgs img{break-inside:avoid-page}}";
+  --report-css: "body{font:14px/1.45 var(--font-ui);color:var(--ink);background:var(--panel);max-width:1180px;margin:24px auto;padding:0 20px}h1{font-size:22px;margin:0 0 2px}h2{font-size:17px;margin:30px 0 6px;padding-top:12px;border-top:1px solid var(--rule)}table{border-collapse:collapse;margin:6px 0 12px}td,th{padding:3px 14px 3px 0;text-align:left;font-variant-numeric:tabular-nums;vertical-align:top}th{color:var(--ink-2);font-weight:600}.imgs{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}.imgs img{display:block;width:100%;max-width:560px;height:auto;box-sizing:border-box;border:1px solid var(--rule-2)}.imgs img.sq{max-width:360px}.muted{color:var(--ink-2)}.warn{color:var(--warn)}code{font-family:var(--font-code);font-size:15px}svg{max-width:100%;height:auto}@media print{section{break-inside:auto}.imgs img{break-inside:avoid-page}}";
   --schematic-css: ".w{stroke:var(--ink-2);stroke-width:var(--schematic-wire)}.sym{fill:var(--blue)}.sym-line{stroke:var(--blue);stroke-width:var(--schematic-line);fill:none;stroke-linecap:round;stroke-linejoin:round}.sym-box{fill:var(--panel);stroke:var(--blue);stroke-width:var(--schematic-box)}.sym-txt{fill:var(--blue);font:600 var(--schematic-symbol-size) var(--font-ui);text-anchor:middle}.lbl{fill:var(--ink);font:var(--schematic-font-size) var(--font-ui);text-anchor:middle}.hit,.grp{fill:none;stroke:none}.node{fill:var(--ink-2)}.term{fill:var(--panel);stroke:var(--ink-2);stroke-width:var(--schematic-wire)}";
 }
 button.danger:enabled:hover { background: color-mix(in srgb, var(--err) 88%, var(--ink)); border-color: var(--err); color: var(--on-err); }

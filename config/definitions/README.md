@@ -72,7 +72,7 @@ column of −phase a message says that the sign of Zi is wrong, and the reader `
 | Columns | Three distinct positive integer positions, numbered from 1; no 255 limit |
 | Frequency unit | `Hz` (default), `kHz`, `MHz`, `mHz`, `rad/s`, or another unit of frequency that the program reads |
 | Impedance unit | `Ohm` (default), with a prefix (`kOhm`, `MOhm`, `mOhm`), and with an area or a length (`Ohm.cm2`, `kOhm.cm2`, `Ohm.m2`, `Ohm.cm`, `Ohm.m`); any spelling of the table in the section Units of the main README. M is mega, m is milli |
-| Phase unit | `deg` (default), `rad` |
+| Phase unit | `deg` (default), `rad`. A message says so when the headings name the other unit, or when the values fit it better (degrees that never exceed 1.7, radians above 6.5) |
 | Invalid rows | `skipAndReport` (default), `error`; blank/comment lines are ignored; nonpositive frequency is invalid |
 
 Quoted fields and doubled quotes are supported with tab, comma and semicolon delimiters, including quoted decimal commas. Multiline quoted fields are not supported. Thousands separators are read (`1,234.5`, `1.234,5`, `100 000`). With `decimalSeparator="auto"` the decimal sign is found from the numbers of the block, as the main README describes. Whitespace-delimited fields cannot contain quoted spaces. Automatic delimiter detection is heuristic; choose an explicit delimiter for unusual data.

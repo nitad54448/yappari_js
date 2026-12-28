@@ -237,7 +237,7 @@ Y.defineCore('globalfit', function (Y) {
       // In a local block, columns that depend on the ones before them (parameters of one dataset that
       // the data cannot tell apart, or that have no effect) are left out as well: the column space is the same, so
       // the covariance of everything the data determine is unchanged, and only the parameters of that dependency get
-      // no SE. A singular shared block leaves every SE undetermined.
+      // no SE. The same for a shared parameter that depends on the other shared ones, or on them and local ones (R1 shared, R2 local, in series).
       var nPts = 0;
       probs.forEach(function (P) { nPts += 2 * P.n; });
       var dof = nPts - nX, chi2red = dof > 0 ? f / dof : NaN;
@@ -291,9 +291,29 @@ Y.defineCore('globalfit', function (Y) {
             Ssch[a * nS + c] -= t6;
           }
         }
-        var Sinv = !sharedOK ? null : nS ? LA.invSPD(Ssch, nS) : new Float64Array(0);
+        if (!sharedOK) return false;
+        var S0 = Float64Array.from(Ssch), gone = Uint8Array.from(offS), undS;
+        // almost nothing of the column is left once the local parameters are taken out: it depends on them
+        for (a = 0; a < nS; a++) if (!offS[a] && !(Ssch[a * nS + a] > 1e-10 * diagOf(a))) Ssch[a * nS + a] = 0;
+        undS = LA.dependent(Ssch, nS, gone, 0);
+        for (a = 0; a < nS; a++) if (gone[a]) { for (c = 0; c < nS; c++) { Ssch[a * nS + c] = 0; Ssch[c * nS + a] = 0; } Ssch[a * nS + a] = 1; }
+        var Sinv = nS ? LA.invSPD(Ssch, nS) : new Float64Array(0);
         if (!Sinv) return false;
-        for (a = 0; a < nS; a++) if (!offS[a]) seS[a] = Math.sqrt(Math.max(0, s2 * Sinv[a * nS + a]));
+        for (a = 0; a < nS; a++) if (gone[a]) {
+          Sinv[a * nS + a] = 0;
+          if (offS[a]) continue;
+          // the column a is the sum of w_c times the shared columns c and of the local columns b with these coefficients
+          for (i = 0; i < nd && nL; i++) for (b = 0; b < nL; b++) {
+            var part = Z[i][b * nS + a];
+            for (c = 0; c < nS; c++) if (!gone[c]) {
+              var wc = 0;
+              for (var e = 0; e < nS; e++) if (!gone[e]) wc += Sinv[c * nS + e] * S0[e * nS + a];
+              part -= wc * Z[i][b * nS + c];
+            }
+            if (Math.abs(part) * Math.sqrt(D2[i][b * nL + b]) > 1e-6 * Math.sqrt(diagOf(a))) undL[i][b] = 1;
+          }
+        }
+        for (a = 0; a < nS; a++) if (!offS[a] && !undS[a]) seS[a] = Math.sqrt(Math.max(0, s2 * Sinv[a * nS + a]));
         for (i = 0; i < nd && nL; i++) {
           for (b = 0; b < nL; b++) {
             if (offL[i][b] || undL[i][b]) continue;

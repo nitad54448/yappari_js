@@ -245,6 +245,30 @@ test('a double-click on a point autoscales without clicking the point; a single 
   assert.equal(clicks, 1);
   p.destroy();
 });
+test('touch: one finger pans, two zoom around themselves, a tap shows a point or clicks, a double tap autoscales', () => {
+  const seen = [], p = new Y.Plot2D(element(), { onPointClick: () => {}, pointClickActive: () => false, onClick: (x, y) => seen.push([x, y]), tooltip: () => 'x', onView: () => seen.push('view') });
+  p.setSeries([{ name: 's', group: 's', x: [0, 5, 10], y: [0, 5, 10], hover: true, legend: true, mode: 'markers' }]); flush();
+  let stopped = 0; const ev = p.canvas.events, send = (type, pts, more) => ev[type](Object.assign({ type, cancelable: true, targetTouches: pts.map(([x, y]) => ({ clientX: x, clientY: y })), preventDefault() { stopped++; } }, more));
+  const at = (x, y) => [p.px(x), p.py(y)], view = () => ({ ...p.view }), near = (a, b, what) => assert(Math.abs(a - b) < 1e-9 * 100, what + ': ' + a + ' / ' + b), all = view();
+  const go = (from, to) => { send('touchstart', from); send('touchmove', from.map((q, k) => [(q[0] + to[k][0]) / 2, (q[1] + to[k][1]) / 2])); send('touchmove', to); send('touchend', []); flush(); };
+  // one finger: what was under it stays under it
+  let a = at(4, 4), b = [a[0] + 60, a[1] - 40]; go([a], [b]); near(p.ix(b[0]), 4, 'x'); near(p.iy(b[1]), 4, 'y'); near(p.view.x1 - p.view.x0, all.x1 - all.x0, 'the scale stays'); assert(!p.auto); assert.deepStrictEqual(seen, ['view']); assert(stopped >= 4);
+  // two fingers on a slant: both axes by the same factor; side by side only x, one above the other only y
+  let c = [at(4, 4), at(6, 6)], m = view(); go(c, [[c[0][0] - 20, c[0][1] + 20], [c[1][0] + 20, c[1][1] - 20]]);
+  const kx = (p.view.x1 - p.view.x0) / (m.x1 - m.x0), ky = (p.view.y1 - p.view.y0) / (m.y1 - m.y0); near(kx, ky, 'the same factor'); assert(kx < 1); near(p.ix((c[0][0] + c[1][0]) / 2), 5, 'the middle');
+  m = view(); c = [[200, 200], [260, 200]]; go(c, [[170, 200], [290, 200]]); near((p.view.x1 - p.view.x0) / (m.x1 - m.x0), .5, 'x'); near(p.view.y0, m.y0, 'y stays');
+  m = view(); c = [[200, 150], [200, 210]]; go(c, [[200, 120], [200, 240]]); near((p.view.y1 - p.view.y0) / (m.y1 - m.y0), .5, 'y'); near(p.view.x0, m.x0, 'x stays');
+  // a double tap shows everything again; a tap beside a point its tooltip, on nothing none, on the legend hides the series
+  const tap = (q, off) => { send('touchstart', [q]); send('touchmove', [[q[0] + 3, q[1] + 2]]); send('touchend', []); flush(); };
+  tap([200, 200]); tap([204, 201]); assert(p.auto); near(p.view.x0, all.x0, 'autoscaled'); assert.equal(seen.filter(s => s !== 'view').length, 1, 'the first tap clicked, the second did not');
+  a = at(5, 5); tap([a[0] + 14, a[1] + 12]); assert(!p.tip.hidden && p._hov.i === 1); tap([a[0] + 80, a[1] + 60]); assert(p.tip.hidden && !p._hov);
+  const h = p.legendHits[0]; tap([(h.x0 + h.x1) / 2, (h.y0 + h.y1) / 2]); assert(p.hidden.has('s')); tap([(h.x0 + h.x1) / 2, (h.y0 + h.y1) / 2]); assert(!p.hidden.has('s'), 'shown again, not taken for a double tap');
+  // a page that scrolls: one finger scrolls it while the plot shows everything, and two zoom the plot
+  const root = sb.document.documentElement, high = sb.window.innerHeight; sb.document.documentElement = { scrollHeight: 2000 }; sb.window.innerHeight = 800;
+  p.autoscale(true); m = view(); stopped = 0; send('touchstart', [[200, 200]]); send('touchmove', [[200, 150]]); send('touchmove', [[200, 100]]); assert.equal(stopped, 0); assert.deepStrictEqual(view(), m); send('touchcancel', []);
+  go([[200, 200], [260, 260]], [[180, 180], [280, 280]]); assert(!p.auto && stopped > 0); m = view(); go([[200, 200]], [[240, 200]]); assert(p.view.x0 < m.x0, 'zoomed: one finger pans');
+  sb.document.documentElement = root; sb.window.innerHeight = high; p.destroy();
+});
 test('the residual plot keeps the x range of Zr and Zi after a resize and after Show or hide series', () => {
   Y.state.setSetting('plotAuto', true); choose('both');
   const [a, b] = Y.state.addDatasets([{ name: 'short', f: [10, 100, 1000], zr: [3, 2, 1], zi: [-1, -2, -1] }, { name: 'long', f: [0.01, 1, 1e5], zr: [3, 2, 1], zi: [-1, -2, -1] }]);
@@ -865,6 +889,20 @@ test('the legend names as many series as fit and counts the others', () => {
   p.o.legendMax = 0; set(60); assert.equal(p.legendHits.length, 0); assert.equal(more().length, 0);
   low.setSeries(p.series); assert(low.legendHits.length >= 1, 'a low plot has a legend too');
 });
+test('the legend goes where it covers no point, with fewer names when there is no such place, and stays while it is used', () => {
+  const p = new Y.Plot2D(null, { width: 500, height: 400, legendMax: 24 }), place = () => (p._leg.right ? 'right ' : 'left ') + (p._leg.top ? 'top' : 'bottom');
+  const many = (n, x, y) => Array.from({ length: n }, (_, i) => ({ name: 'name ' + i, group: i, legend: true, x, y: y.map(v => v + i * .01) })), x = Array.from({ length: 101 }, (_, k) => k / 100);
+  const covered = () => { const h = p.legendHits, y0 = h[0].y0 - 4, y1 = h[h.length - 1].y1 + 4; let n = 0; p.series.forEach(s => s.x.forEach((_, i) => { const q = p._xy(s, i); if (q[0] > h[0].x0 && q[0] < h[0].x1 && q[1] > y0 && q[1] < y1) n++; })); return n; };
+  for (const [y, where] of [[x.map(v => 1 - v), 'right top'], [x, 'left top'], [x.map(v => -4 * (v - .5) ** 2 + 1), 'right top'], [x.map(v => v > .7 ? 1 : v < .3 ? 1 : 0), 'right bottom'], [x.map(v => v > .7 ? .5 + .5 * Math.sin(99 * v) : 1), 'left bottom']]) {
+    p._leg = null; p.setSeries(many(6, x, y)); assert.equal(place(), where); assert.equal(covered(), 0, where); assert.equal(p.legendHits.length, 6);
+  }
+  // curves over the whole height at both sides: fewer names, but at least four of them
+  p._leg = null; p.setSeries(many(20, x, x.map(v => .8 * (1 - v)))); assert.equal(covered(), 0); const n = p.legendHits.length; assert(n >= 4 && n < 20, n + ' names');
+  p._leg = null; p.setSeries(many(20, x, x.map((v, k) => k % 2))); assert.equal(p.legendHits.length, 4);
+  // a zoom, or a click on it, does not move it; the double-click places it again
+  p._leg = null; p.setSeries(many(6, x, x)); assert.equal(place(), 'left top'); p.auto = false; p.view = { x0: .5, x1: 1.5, y0: -.5, y1: .5 }; p.draw(); assert.equal(place(), 'left top');
+  p._leg.kept = true; p.autoscale(true); p.series.forEach(s => { s.y = x.map(v => 1 - v); }); p.autoscale(true); assert.equal(place(), 'left top'); p._showAll(); assert.equal(place(), 'right top');
+});
 test('the power of ten of a frequency axis without a title is inside the plot', () => {
   for (const [xlabel, inside] of [['f /Hz', false], ['', true]]) {
     const p = new Y.Plot2D(null, { width: 400, height: 300, xlog: true, xlabel });
@@ -1038,12 +1076,17 @@ test('the 3D view: whole dataset numbers from 1, decimals by the step, one power
   checks++; console.log('PASS the questions and messages of mask, unmask, delete and mask>>f1&f2 fit one point, one dataset, and what would be left');
 
   // ---- the report (without its images)
-  Y.ui.esc = String; Y.schematic = { svgString: () => '' }; Y.theme.exportCSS = () => ''; const images = Y.plots.imagesFor; Y.plots.imagesFor = () => ({}); load('ui/report');
+  Y.ui.esc = Y.ui.sup = String; Y.schematic = { svgString: () => '' }; Y.theme.exportCSS = () => ''; const images = Y.plots.imagesFor; Y.plots.imagesFor = () => ({}); load('ui/report');
   for (const [n, text] of [[1, '1 iteration'], [2, '2 iterations']]) {
     o1.stats = { ok: true, chi2w: 1, chi2red: 1, r2: 1, method: 'LM', maxIter: n, tol: 1e-9, iter: n, msg: 'iteration limit reached' }; const html = Y.report.build([o1]);
     assert(html.includes(', at most ' + text + ', tolerance 1e-9. ') && html.includes('iteration limit reached, ' + text + '.</p>'), html);
   }
-  o1.stats = null; assert(Y.report.build([o1]).includes('No fit result for these values and points.')); Y.plots.imagesFor = images;
-  checks++; console.log('PASS the report counts one iteration, and says when there is no fit result');
+  // the misfit, and a note when the result cannot be used as it is; units with superscripts
+  const fit = more => { o1.stats = Object.assign({ ok: true, chi2w: 25e-6 * o1.f.length, chi2red: 1, r2: 1, method: 'LM', weight: 'mod2', n: o1.f.length, maxIter: 9, tol: 1e-9, iter: 9, msg: 'converged: χ² stable', se: {} }, more); return Y.report.build([o1]); };
+  assert(fit().includes('<th>Misfit</th><td>0.5 % of |Z|</td>') && !fit().includes('Note:')); assert(fit({ chi2w: .04 * o1.f.length }).includes('<td>20 % of |Z|</td>'));
+  assert(fit({ chi2w: .04 * o1.f.length }).includes('<b>Note:</b> the curve is far from the points.')); assert(fit({ msg: 'iteration limit reached' }).includes('<b>Note:</b> iteration limit reached.'));
+  const remarks = () => [...Y.state.fitRemarks(o1)]; assert.deepStrictEqual(remarks(), ['iteration limit reached']); o1.stats = { ok: false, msg: 'no way' }; assert.deepStrictEqual(remarks(), ['fit failed: no way']);
+  o1.stats = null; assert(Y.report.build([o1]).includes('No fit result for these values and points.')); assert.deepStrictEqual(remarks(), ['no fit result']); Y.plots.imagesFor = images;
+  checks++; console.log('PASS the report counts one iteration, gives the misfit and a note, and says when there is no fit result');
   console.log(checks + ' plot scaling checks passed.'); process.exitCode = 0;
 })().catch(e => { console.error(e); process.exit(1); });

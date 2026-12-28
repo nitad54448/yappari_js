@@ -92,8 +92,8 @@ Y.writers = (function () {
     return s === ' ' ? name.replace(/\s+/g, '_') : name.indexOf(s) >= 0 || name.charAt(0) === '"' ? '"' + name.replace(/"/g, '""') + '"' : name;
   }
 
-  // One line per dataset: name, R^2 (coefficient of determination; not "R2", which can be a parameter), chi2_w, chi2_red, then value and SE% of
-  // every parameter. When Z of a dataset was multiplied by a correction factor, the factors follow the names, as R, C ... include them.
+  // One line per dataset: name, misfit (rms of |Z - Z model| / |Z|), R^2 (coefficient of determination; not "R2", which can be a parameter),
+  // chi2_w, chi2_red, then value and SE% of every parameter, and what the result must be read with (a curve far from the points, a fit that did not converge). When Z of a dataset was multiplied by a correction factor, the factors follow the names, as R, C ... include them.
   // info.units: the unit of each parameter, for the headings (R1/Ohm)
   function paramsText(list, names, info) {
     var num = numberText(info.dec), units = info.units || {};
@@ -102,17 +102,17 @@ Y.writers = (function () {
                (info.iter ? '   iterations, tolerance: ' + info.iter : '') + '   SE in % of the value' +
                '   chi2 without unit, but in Ohm with the weight 1/|Z| and in Ohm^2 with the weight 1'];
     function factor(ds) { return (ds.read && ds.read.factor) || 1; }
-    var some = list.some(function (ds) { return factor(ds) !== 1; }), head = ['Dataset'].concat(some ? ['correction_factor'] : [], ['R^2', 'chi2_w', 'chi2_red']);
+    var some = list.some(function (ds) { return factor(ds) !== 1; }), head = ['Dataset'].concat(some ? ['correction_factor'] : [], ['misfit_rms', 'R^2', 'chi2_w', 'chi2_red']);
     names.forEach(function (n) { var u = Y.units.ascii(units[n]); head.push(n + (u ? '/' + u : ''), 'SE%_' + n); });
-    out.push(head.join('\t'));
+    out.push(head.concat('note').join('\t'));
     list.forEach(function (ds) {
-      var st = ds.stats, row = [nameField(ds.name, '\t')].concat(some ? [num(factor(ds))] : [], [st ? num(st.r2) : '', st ? num(st.chi2w) : '', st ? num(st.chi2red) : '']);
+      var st = ds.stats, row = [nameField(ds.name, '\t')].concat(some ? [num(factor(ds))] : [], [st ? num(Y.state.misfit(ds)) : '', st ? num(st.r2) : '', st ? num(st.chi2w) : '', st ? num(st.chi2red) : '']);
       names.forEach(function (n) {
         row.push(num(ds.p[n]));
         var se = st && st.se ? st.se[n] : undefined;
         row.push(st ? (st.bound && st.bound[n] ? 'at limit' : (se != null && isFinite(se) ? num(se) : (ds.fit[n] ? 'NaN' : 'fixed'))) : '');
       });
-      out.push(row.join('\t'));
+      out.push(row.concat(Y.state.fitRemarks(ds).join('; ').replace(/\s+/g, ' ')).join('\t'));
     });
     return out.join('\n') + '\n';
   }
@@ -199,11 +199,11 @@ Y.writers = (function () {
     var num = numberText(dec);
     var s = SEP[sep] || '\t', out = ['Yappari JS - DRT saved : ' + stamp(), '# ' + how + '; Rinf fitted with g (with Zi alone: mean of what remains of Zr); g(tau) has no unit, its area over ln tau is 1, and Rpol x g is the distribution in Ohm; peak R = Rpol x area of the peak, C = tau/R; misfit_rms is relative to |Z| (0.01 = 1 %)'], most = 0;
     items.forEach(function (it) { most = Math.max(most, it.r.peaks.length); });
-    var head = ['Dataset', 'Rinf/Ohm', 'Rpol/Ohm', 'misfit_rms', 'peaks'];
+    var head = ['Dataset', items.length && items[0].r.method === 'gold' ? 'iterations' : 'lambda', 'Rinf/Ohm', 'Rpol/Ohm', 'misfit_rms', 'peaks'];
     for (var q = 1; q <= most; q++) head.push('f' + q + '/Hz', 'R' + q + '/Ohm', 'C' + q + '/F');
     out.push('', '#summary', head.join(s));
     items.forEach(function (it) {
-      var r = it.r, row = [nameField(it.name, s), num(r.rinf), num(r.rpol), num(r.err), String(r.peaks.length)];
+      var r = it.r, row = [nameField(it.name, s), r.method === 'gold' ? String(r.iterations) : num(r.lambda), num(r.rinf), num(r.rpol), num(r.err), String(r.peaks.length)];
       r.peaks.forEach(function (p) { row.push(num(p.f), num(p.R), num(p.C)); });
       out.push(row.join(s));
     });

@@ -165,6 +165,11 @@ Y.readers = (function () {
     var v = splitter(sep)(line);
     return DIGIT.test(line.trim()) && v.length >= 3 && !v.every(function (x) { return !x.trim() || (/[a-z]/i.test(x) && !isFinite(num(x, sep !== 'comma', '')) && !startsWithNumber(x)); });
   }
+  // a row that ends before the last column needed (100  20 under f  Zr  Zi): two numbers or more, fewer than n, and nothing else
+  function endsEarly(line, sep, dec, n) {
+    var v = DIGIT.test(line.trim()) ? numericFields(line, sep, dec) : [];
+    return v.length > 1 && v.length < n && v.every(isFinite);
+  }
   var DECIMAL_COMMA = /^[-+\u2212\u2013]?\d*,\d+(?:e[-+]?\d+)?$/i;
   var DIGIT = /^"?[-+.\u2212\u2013]?\d/;                       // the start of a row of numbers, which may stand in quotes
   function goodRow(v) { return v.length >= 3 && v[0] > 0 && isFinite(v[0]) && isFinite(v[1]) && isFinite(v[2]); }
@@ -231,6 +236,8 @@ Y.readers = (function () {
     else if (/^\s*\{/.test(t) && String(text).indexOf('"yappari-js-project"') > 0) why = 'this file is a project. Open it with File, Open project.';
     else if (/^\s*\{\s*"format"\s*:\s*"yappari-js-settings"/.test(t)) why = 'this file holds settings. Load it with Load settings, in the Settings tab.';
     else if (/^(?:PK\u0003\u0004|\u00d0\u00cf\u0011\u00e0)/.test(t)) why = 'this is an Excel workbook or another packed file, not a text file. In Excel, save the sheet as CSV UTF-8 or as Unicode text, and read that file.';
+    else if (/^BIO-LOGIC MODULAR FILE/.test(t)) why = 'this is a binary .mpr file of EC-Lab. In EC-Lab, export it as text (.mpt) and read that file.';
+    else if (t.indexOf('\u0000') >= 0) why = 'this is a binary file, not a text file. In the program that wrote it, export the data as text (CSV, for example) and read that file.';
     if (why) throw new Error(baseName(fileName) + ': ' + why);
   }
 
@@ -419,6 +426,7 @@ Y.readers = (function () {
         'if they are wrong, choose the columns by their number with File, Custom format, xml, or write f, Zr and Zi in the headings.'));
     }
     if (H) tell(t.doubts, mangled(H[2]));
+    if (H && !t.refuse && H[1] && H[2]) tell(t.doubts, besideDoubt(ab.heads, c[1], c[2], beside(ab.heads, c[1], c[2])));
     if (n && ab.n > ab.heads.length) t.doubts.push(uneven(ab.heads.length, ab.n));
     if (!n && ab.misfit) {
       var z = ab.units ? null : unitIn([ab.misfit], OHM_RX, function (u) { return u.q === 'z' && !(u.unit === 'Ω' && u.k === 1); }), f = ab.units ? null : unitIn([ab.misfit], HZ_RX, function (u) { return u.q === 'w' || u.k !== 1; });
@@ -496,7 +504,7 @@ Y.readers = (function () {
         if (ab && ab.heads && numbering(L, i, splitter(s))) { tell(t.doubts, numbered(line)); return; }
         f.push(v[0] * (now.kf / t.kf)); zr.push(v[1] * (now.ka / t.ka)); zi.push(v[2] * (now.kb / t.kb) * (now.neg === t.neg ? 1 : -1));
       }
-      else if (incomplete(line, s)) skipped++;
+      else if (incomplete(line, s) || (f.length && endsEarly(line, s, sign.dec, 3))) skipped++;
       else if (/[a-z]/i.test(line)) text = true;
     });
     if (!f.length) throw new Error(baseName(fileName) + ': no rows with three numbers (separator ' + SEP_LABEL[s] + ')');
@@ -675,6 +683,7 @@ Y.readers = (function () {
       if (mr >= 0 && mi >= 0) { h.cr = mr; h.ci = mi; h.neg = cols[mi].charAt(0) === '-'; h.model = true; }
     }
     if (h.cf < 0 || h.cr < 0 || h.ci < 0) return null;
+    h.ofZ = at.r.concat(at.i);
     setUnits(h, null);
     h.maxCol = Math.max(h.cf, h.cr, h.ci, h.cc);
     return h;
@@ -898,6 +907,7 @@ Y.readers = (function () {
   // base_<value><suffix>, or base_<number> when that value is empty; strict, a missing group or label column is an
   // error instead of one dataset per table, and a single unlabelled dataset is named base; plain, the lines went through plain already
   // (a second time would take the end off a name such as a,,).
+  var TRUE = /^\s*"?(?:true|vrai|wahr|vero|verdadero)"?\s*$/i;      // as spreadsheets write it in several languages
   function tableRows(text, fileName, groupHeading, opts) {
     opts = opts || {};
     var L = opts.plain ? lines(text) : lines(text).map(plain), out = [], base = baseName(fileName), i = 0, pendingName = null, pendingSaved = false, pendingNorm = null, count = 0, skipped = 0, used = Object.create(null),
@@ -959,7 +969,7 @@ Y.readers = (function () {
           if (ok && h.polar) { most = Math.max(most, Math.abs(iv)); var th = iv; iv = rv * Math.sin(th); rv = rv * Math.cos(th); }
           if (ok && h.cz >= 0) ratios.push(value(fields, h.cz) * kz / Math.sqrt(rv * rv + iv * iv));
         }
-        if (!ok && incomplete(L[j], sep)) bad++;
+        if (!ok && (incomplete(L[j], sep) || endsEarly(L[j], sep, sign.dec, h.maxCol + 1))) bad++;
         if (ok) {
           if (h.cc < 0 && !saved) {
             if (seenF[fv] && fv !== prevF) {                 // from: the first row of the sweep that ends here
@@ -972,7 +982,7 @@ Y.readers = (function () {
           rows.at = j;                                       // the line of the last row
           rows.push([fv, rv, iv, h.cc >= 0 ? String(fields[h.cc]).trim() : (sweep ? '\u0001' + sweep : ''),
                      h.sr >= 0 && fields.length > h.sr ? value(fields, h.sr) * h.ssr : NaN, h.si >= 0 && fields.length > h.si ? value(fields, h.si) * h.ssi : NaN,
-                     h.cm >= 0 && fields.length > h.cm && (value(fields, h.cm) > 0 || /^\s*"?true"?\s*$/i.test(fields[h.cm])) ? 1 : 0,
+                     h.cm >= 0 && fields.length > h.cm && (value(fields, h.cm) > 0 || TRUE.test(fields[h.cm])) ? 1 : 0,
                      labelColumn >= 0 ? labelText(fields[labelColumn]) : '']);
           continue;
         }
@@ -1041,11 +1051,40 @@ Y.readers = (function () {
     var a = h.noPart || [];
     if (a.length) tell(h.t.doubts, 'The column' + (a.length > 1 ? 's ' : ' ') + quotes(a.slice(0, 3)) + (a.length > 1 ? ' were not used: their headings do not say whether they belong' : ' was not used: its heading does not say whether it belongs') + ' to Zr or to Zi.');
     if (h.twoF.length) tell(h.t.doubts, 'The frequency is in the columns ' + quotes(h.twoF.slice(0, 4)) + (h.twoF.length > 4 ? ' ...' : '') + ': ' + quote(h.raw[h.cf]) + ' was read.');
+    var pairs = h.polar || h.model ? [] : beside(h.raw, h.cr, h.ci, h.ofZ).filter(function (p) { return h.others.indexOf(p[0]) < 0; });
+    tell(h.t.doubts, besideDoubt(h.raw, h.cr, h.ci, pairs));
     if (h.others.length) {
       var more = h.others.filter(function (x, k, b) { return x !== h.raw[h.cr].trim() && b.indexOf(x) === k; }).slice(0, 3);
       tell(h.t.doubts, more.length ? (h.polar ? 'The modulus' : 'Zr') + ' is in the columns ' + quotes([h.raw[h.cr]].concat(more)) + ': ' + quote(h.raw[h.cr]) + ' was read.' : 'The heading ' + quote(h.raw[h.cr]) + ' occurs ' + (h.others.length + 1) + ' times: the first of these columns was read.');
     }
     if (h.model) tell(h.t.doubts, 'The file holds no measured values of Zr and Zi, so the values of the model were read as data.');
+  }
+  // What a heading of Zr or Zi names: its part (r or i, '' for another column) and its label, what it says besides: sample1 real is { r, sample1 }, -Im(Z2) is
+  // { i, 2 }, Z' is { r, '' }
+  var PART = /(imm?agin(?:ary|aire|aria|ario|ar|arteil)?|imm?ag|''|(?:^|[^a-z])z?_?im?(?![a-z]))|(realteil|reelle?|reale?|'|(?:^|[^a-z])z?_?re?(?![a-z]))/;
+  function partAndLabel(x) {
+    var s = reduced(U.split(x).name).replace(/^-/, ''), m = PART.exec(s);
+    return { part: !m ? '' : m[1] ? 'i' : 'r', label: !m ? '' : (s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length)).replace(/teil|part(?:ie|e)?|impedan(?:ce|z)|[^a-z\d.,+]/g, '').replace(/^z(?=\d|$)/, '') };
+  }
+  // The other spectra beside the one in the columns a (Zr) and b (Zi) of a table: pairs of columns that differ from these only by a number or a label
+  // (25C real, 25C imag, 35C real, 35C imag). Not the counter electrode of the same measurement, Re(Zce). [[heading of Zr, heading of Zi], ...]
+  // of: the columns that hold a Zr or Zi (missing: found by their headings)
+  function beside(raw, a, b, of) {
+    var P = raw.map(function (x, k) {
+      if (of) return of.indexOf(k) < 0 ? { part: '' } : partAndLabel(x);
+      var s = colName(x), u = U.split(x).unit;
+      return MODEL.test(s) || isError(s) || isOther(s, k, raw) || /std|dev|sigma|σ|pwr|(^|[^a-z])(sd|u)[^a-z]/.test(s) || (u && u.q !== 'z') ? { part: '' } : partAndLabel(x);
+    }), out = [];
+    if (P[a].part === 'r' && P[b].part === 'i') P.forEach(function (p, k) {
+      if (p.part !== 'r' || p.label === P[a].label || /^z?(we|ce|wece)$/.test(p.label)) return;
+      var i = P.findIndex(function (q, j) { return j !== b && q.part === 'i' && q.label === p.label; });
+      if (i >= 0) out.push([raw[k].trim(), raw[i].trim()]);
+    });
+    return out;
+  }
+  function besideDoubt(raw, a, b, pairs) {
+    return pairs.length ? ['The table holds more spectra side by side: only ' + quotes([raw[a], raw[b]]) + ' were read, not ' + pairs.slice(0, 2).map(quotes).join(', ') + (pairs.length > 2 ? ' ...' : '') +
+      '. To read another one, choose its columns by their number in File, Custom format, xml.'] : [];
   }
   function leftOut(heads) { return 'The numbers under the headings ' + quotes(heads.slice(0, 4)) + (heads.length > 4 ? ' ...' : '') + ' were left out: these headings do not name f, Zr and Zi.'; }
   // whether the row in line j only numbers the columns: 1  2  3, but not with 4  5  6 under it, as somebody types who tries the program
@@ -1078,15 +1117,18 @@ Y.readers = (function () {
   function gamryDTA(text, fileName) {
     var src = String(text).replace(/^\uFEFF/, '');
     if (!/^\s*ZCURVE\d*\s+TABLE\b/im.test(src)) throw new Error(baseName(fileName) + ': no Gamry ZCURVE TABLE impedance section found.');
-    var L = lines(src), out = [], skipped = 0, doubts = [];
+    var L = lines(src), out = [], none = [], skipped = 0, doubts = [];
     for (var i = 0; i < L.length; i++) {
       if (!/^\s*ZCURVE\d*\s+TABLE\b/i.test(L[i])) continue;
       var start = i + 1, end = start;
       while (end < L.length && !/^\s*\S+\s+TABLE\b/i.test(L[end])) end++;
-      var spectra = tableRows(L.slice(start, end).join('\n'), fileName);
-      skipped += spectra.skipped || 0; tell(doubts, spectra.warnings); out = out.concat(spectra); i = end - 1;
+      var spectra = [], curve = L[i].trim().split(/\s/)[0];
+      try { spectra = tableRows(L.slice(start, end).join('\n'), fileName); }      // a measurement that was stopped leaves a curve without points
+      catch (e) { none.push(curve); }
+      skipped += spectra.skipped || 0; tell(doubts, spectra.warnings || []); out = out.concat(spectra); i = end - 1;
     }
     if (!out.length) throw new Error(baseName(fileName) + ': no usable Gamry impedance data.');
+    if (none.length) doubts.push('Without points of f, Zr and Zi, and left out: ' + listOf(none.slice(0, 4)) + (none.length > 4 ? ' ...' : '') + '.');
     out.forEach(function (ds, k) { ds.name = baseName(fileName) + (out.length > 1 ? '_' + k : ''); });
     out.skipped = skipped; out.warnings = doubts; return out;
   }
@@ -1125,11 +1167,12 @@ Y.readers = (function () {
     var iC = head.indexOf('chunk'), iS = head.indexOf('size'), iF = head.indexOf('fieldname');
     if (iF < 0) return tableRows(text, fileName);              // one column per field: an ordinary table
     // chunks: the fields of each sweep, by its key; times: how often a field came in a chunk; units: that of the phase of a sweep, when it names one
-    var chunks = Object.create(null), order = [], units = Object.create(null), times = Object.create(null), again = [];
+    var chunks = Object.create(null), order = [], units = Object.create(null), times = Object.create(null), again = [], short = '';
     for (var j = h + 1; j < L.length; j++) {
       var p = L[j].split(sep);
       if (p.length <= iF + 1) continue;
       var ch = p[iC].trim().replace(/^"|"$/g, ''), field = p[iF].trim().replace(/^"|"$/g, '').toLowerCase(), chunk = ch;
+      if (field === 'fieldname') continue;                   // the line of headings again, above every chunk
       // LabOne names no unit, but somebody may have written it: phasez (deg)
       var x = /^phasez./.test(field) ? U.split(field) : null;
       if (x && x.unit && x.unit.q === 'phase') field = 'phasez'; else x = null;
@@ -1138,14 +1181,18 @@ Y.readers = (function () {
       if (!(ch in chunks)) { chunks[ch] = Object.create(null); order.push(ch); if (nth > 1) again.push([ch, chunk]); }
       if (x) units[ch] = x.unit;
       var vals = p.slice(iF + 1), size = iS >= 0 ? parseInt(p[iS], 10) : NaN;
+      // the file is cut off in its last line: the last number may be only the start of the one measured
+      if (j === L.length - 1 && size > vals.length) { vals.pop(); short = 'its last line, ' + field + ' of the chunk ' + chunk + ', holds only ' + vals.length + ' of ' + size + ' values'; }
       if (size > 0) vals = vals.slice(0, size);
       chunks[ch][field] = vals.map(function (x) { return num(x, dc); });
     }
     // LabOne names no units: f in Hz, Z in ohms, the phase in radians
-    var out = [], doubts = [], most = 0, skipped = 0;
+    var out = [], doubts = [], most = 0, skipped = 0, partly = [];
     order.forEach(function (ch) {
       var c = chunks[ch], f = c.frequency || c.grid, zr = c.realz, zi = c.imagz, polar = false;
-      if (!f || ((!zr || !zi) && (!c.absz || !c.phasez))) return;
+      if (!f || ((!zr || !zi) && (!c.absz || !c.phasez))) {
+        if (Object.keys(c).length > 1 || !again.some(function (a) { return a[0] === ch; })) partly.push(ch + ' (without ' + listOf((f ? [] : ['frequency']).concat(((zr || zi || !c.absz) ? ['realz', 'imagz'] : ['absz', 'phasez']).filter(function (x) { return !c[x]; }))) + ')'); return;
+      }
       if (!c.frequency) tell(doubts, 'The file has no line "frequency", so its line "grid" was read as the frequency in Hz.');
       if (!zr || !zi) {
         var u = units[ch], ph = u ? c.phasez.map(function (v) { return v * u.k; }) : c.phasez;
@@ -1164,6 +1211,8 @@ Y.readers = (function () {
       var fields = order.length ? Object.keys(chunks[order[0]]).join(', ') : 'none';
       throw new Error(base + ': no sweep with a frequency line and realz, imagz (or absz, phasez) lines. Lines found: ' + fields + '.');
     }
+    if (short) doubts.push('The file seems to be cut off: ' + short + '. The points without a value were left out.');
+    if (partly.length) doubts.push('Sweeps with lines missing were left out: chunk ' + listOf(partly.slice(0, 3)) + (partly.length > 3 ? ' ...' : '') + '. The file may be cut off.');
     phaseDoubt(most, { kb: 1, phase: 'rad', doubts: doubts });
     var twice = again.filter(function (a) { return out.some(function (d) { return d.name === base + '_' + a[0]; }); });
     if (twice.length) tell(doubts, 'The file holds more than one sweep with the same chunk number (' + listOf(twice.slice(0, 3).map(function (a) { return a[1]; }).filter(function (c, k, all) { return all.indexOf(c) === k; })) +
@@ -1182,8 +1231,19 @@ Y.readers = (function () {
   // 0 when there is no such jump, as in one sweep up and down.
   function begun(f, x) {
     var n = f.length, dir = Math.sign(x - f[n - 1]), k = n - 1;
+    // down and up again with the lowest frequency measured twice: its second point is the first one of the way back
+    if (n > 2 && dir && f[n - 1] === f[n - 2] && f[n - 3] === x) return 1;
     while (k > 0 && Math.sign(f[k] - f[k - 1]) === dir) k--;
     return dir && k > 1 && Math.sign(f[k - 1] - f[k - 2]) === dir ? n - k : 0;
+  }
+
+  // Commas between the columns and in the numbers, 100000,50, 283,80, -449,80: an even number of fields, no decimal point, and digits without a sign, always as
+  // many, in every second field
+  function twoCommas(L) {
+    var rows = L.filter(function (l) { return DIGIT.test(l.trim()); }).slice(0, 40).map(function (l) { return l.split(',').map(function (x) { return x.trim(); }); }), n = rows[0].length;
+    return rows.length > 2 && n > 5 && n % 2 === 0 && rows.every(function (r) {
+      return r.length === n && r.every(function (x, k) { return x.indexOf('.') < 0 && (k % 2 === 0 || (/^\d+$/.test(x) && x.length === rows[0][k].length)); });
+    }) ? ['The commas seem to separate the columns and also to be the decimal marks (' + quote(rows[0].slice(0, 4).join(',') + ' ...') + '), so columns 1, 2 and 3 are probably not f, Zr and Zi. Save the file with another separator (TAB or semicolon), or with decimal points, and read it again.'] : [];
   }
 
   function numericBlocks(text, fileName, sep) {
@@ -1213,7 +1273,7 @@ Y.readers = (function () {
           if (numbering(L, i, splitter(s)) && above(L, i, v.length, s, sign.dec).heads) { cur.numbers = line; return; }
         }
         cur.f.push(v[0]); cur.zr.push(v[1]); cur.zi.push(v[2]); cur.seen[v[0]] = true;
-      } else if (cur && incomplete(line, s)) cur.skipped++;          // inside a run: the row is dropped, the run goes on
+      } else if (cur && (incomplete(line, s) || endsEarly(line, s, sign.dec, 3))) cur.skipped++;          // inside a run: the row is dropped, the run goes on
       else if (/[A-Za-z]/.test(t)) { before = cur || before; cur = null; }
     });
     var good = blocks.filter(function (b) { return b.f.length >= 2; }), alone = blocks.filter(function (b) { return b.f.length === 1; }).length;
@@ -1227,11 +1287,14 @@ Y.readers = (function () {
       b.t = position(Object.assign({}, last, { text: ab.text }));      // the text above it is that of this run
       if (b.t.refuse) { tell(left, leftOut(last.heads)); return; }
       if (b.numbers) b.t.doubts.push(numbered(b.numbers));
+      if (!last.heads && b.n > 3 && b.f.length > 2 && b.f[0] === 1 && b.f.every(function (x, k) { return x === k + 1; })) b.t.doubts.push('The first column counts 1, 2, 3 ..., as row numbers do, but without headings columns 1, 2 and 3 were read as f, Zr and Zi. ' +
+        'If it numbers the rows, write the headings f, Zr and Zi above their columns and read the file again.');
       tell(doubts, b.t.doubts); out.push(b);
     });
     if (!out.length) throw new Error(base + ': ' + good[0].t.refuse.charAt(0).toLowerCase() + good[0].t.refuse.slice(1));
     out = out.map(function (b, k) { return convert(out.length > 1 ? base + '_' + k : base, b.f, b.zr, b.zi, b.t); });
     if (sign.doubt) doubts.push(sign.doubt);
+    if (s === 'comma' && !good.some(function (b) { return b.t.refuse || (last && last.heads); })) tell(doubts, twoCommas(L));
     tell(doubts, left);
     if (alone) doubts.push((alone > 1 ? 'Rows of numbers that stand alone between lines of text were left out, ' + alone + ' in all' : 'A row of numbers that stands alone between lines of text was left out') + ': a dataset needs two points or more.');
     out.warnings = doubts;
@@ -1261,7 +1324,7 @@ Y.readers = (function () {
         cur.rows.push(v); cur.n = Math.max(cur.n, v.length);
         return;
       }
-      if (incomplete(line, s)) { skipped++; return; }        // a bad row must not split the sweep
+      if (incomplete(line, s) || (cur && endsEarly(line, s, sign.dec, 3))) { skipped++; return; }        // a bad row must not split the sweep
       cur = null;
       var h = parseHeader(line);
       if (h) { heads = h; h.odd = ''; h.under = i > 0 && unitsLine(L[i - 1], h); }
@@ -1476,7 +1539,7 @@ Y.readers = (function () {
       if (cur) cur.rows.push({ text: line, line: n + 1 });
     });
     if (!blocks.length) throw new Error(base + ': no dataset start found; check the header and matching rule.');
-    var out = [], uf = U.parse(d.frequency_unit), uz = U.parse(d.impedance_unit), up = U.parse(d.phase_unit), polar = d.representation === 'polar';
+    var out = [], most = 0, uf = U.parse(d.frequency_unit), uz = U.parse(d.impedance_unit), up = U.parse(d.phase_unit), polar = d.representation === 'polar';
     var frequencyScale = uf.q === 'w' ? uf.k / (2 * Math.PI) : uf.k, zScale = uz.k;
     var missing = d.missing_values.split(';').map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean);
     // The definition decides on the units and the sign, but headings and a text above the numbers (which start at line i) that say otherwise are
@@ -1531,9 +1594,10 @@ Y.readers = (function () {
       function row(line) {
         var v = fields(line), f = value(v[d.column_freq - 1]) * frequencyScale,
           a = value(v[d.column_zr - 1]), b = value(v[d.column_zi - 1]), zr, zi;
-        if (d.representation === 'polar') {
+        if (polar) {
           if (a < 0) return null;
           var phase = b * up.k;
+          if (Math.abs(b) > most) most = Math.abs(b);
           zr = a * zScale * Math.cos(phase); zi = a * zScale * Math.sin(phase);
         } else { zr = a * zScale; zi = b * zScale * (d.negate_zi ? -1 : 1); }
         return f > 0 && isFinite(f) && isFinite(zr) && isFinite(zi) ? [f, zr, zi] : null;
@@ -1558,6 +1622,9 @@ Y.readers = (function () {
     });
     if (!out.length) throw new Error(base + ': no valid data rows; check columns, separator, units and skipped lines.');
     out.skipped = skipped;
+    var inDegrees = Math.abs(up.k * 180 / Math.PI - 1) < 1e-9;      // the phase of all rows does not fit the unit that the definition gives
+    if (polar && inDegrees ? most > 0 && most < 1.7 : polar && up.k === 1 && most > 6.5) tell(doubts, 'The phase was read in ' + (inDegrees ? 'degrees, as the definition says, but never exceeds ' : 'radians, as the definition says, but reaches ') + most.toPrecision(3) +
+      ', so it may be in ' + (inDegrees ? 'radians' : 'degrees') + '. If so, change the unit of the phase in the definition and read the file again.');
     if (skipped) doubts.unshift('Skipped ' + skipped + ' invalid row(s); first line numbers: ' + examples.join(', ') + '.');
     out.warnings = doubts;
     return out;
@@ -1594,6 +1661,10 @@ Y.readers = (function () {
       if (!heads.every(function (x) { return !/^Z[ri]/.test(x.column) || x.unit === '/Ohm'; }))
         throw new Error(base + ': the headings of the dataset ' + name + ' do not give Z in Ohm (Zr/Ohm). Read the file with Table with column headers.');
       if (source === 'auto' && !measured) tell(doubts, 'The file holds no measured values of Zr and Zi, so the values of the model were read as data.');
+      // Save data writes 9 digits; a spreadsheet that saves the file again writes those it shows: 1.23E+02
+      var shown = block.slice(h + 1).filter(function (l) { return DIGIT.test(l.trim()); }).map(function (l) { return splitter(sep)(l).filter(function (x) { return /\de[-+]?\d/i.test(x); }); });
+      if (shown.length > 2 && shown.every(function (r) { return r.length > 1 && r.every(function (x) { return /^\s*"?-?\d(?:[.,]\d{0,2})?e/i.test(x); }); }))
+        tell(doubts, 'The numbers have only 3 digits: a spreadsheet seems to have saved this Save data file with the digits that it shows. Read the file as Yappari JS saved it, or show more decimals in the spreadsheet before you save it there.');
       block[h] = heads.map(function (x) {
         if (selected === 'model' && /^(sigma_)?Z[ri]$/.test(x.column)) return 'unused';
         if (/_calc$/.test(x.column)) return selected === 'model' ? x.column.replace('_calc', '') + x.unit : 'unused';
@@ -1704,7 +1775,15 @@ Y.readers = (function () {
     var head = lines(String(text).slice(0, SCAN)).join('\n'), out;
     for (var i = 0; i < BUILTIN.length; i++) if (BUILTIN[i].test(head)) { out = BUILTIN[i].read(text, fileName); out.format = BUILTIN[i].name; return out; }
     try { out = headerTable(text, fileName); out.format = 'table with column headers'; }
-    catch (e) { out = numericBlocks(text, fileName, sep); out.format = 'numeric columns f, Zr, Zi'; }     // no usable column headings
+    catch (e) {                                            // no usable column headings
+      try { out = numericBlocks(text, fileName, sep); }
+      catch (e2) {                                         // perhaps the separator chosen in the Settings is not that of this file
+        if (!sep || sep === 'auto') throw e2;
+        out = numericBlocks(text, fileName);
+        tell(out.warnings, 'The column separator chosen in the Settings, ' + SEP_LABEL[sep] + ', does not fit this file, so ' + SEP_LABEL[detectSeparator(lines(text))] + ' was used.');
+      }
+      out.format = 'numeric columns f, Zr, Zi';
+    }
     return out;
   }
 
@@ -1751,9 +1830,31 @@ Y.readers = (function () {
     }
     return false;
   }
+  // A file cut off in its last row (a copy that was stopped, a full disk): nothing ends this row, and it has fewer values than the one before, or its last number
+  // stops before those above it (1.2 under 4.56E+02; decimals count only when zeros at the end are written). This number may be only the start of the
+  // one measured, so it is taken out. { text, note }, null for a complete file. Not for LabOne, whose lines have any length (see mfliCsv).
+  function cutOff(text) {
+    var s = String(text), tail = s.slice(-20000), L = tail.split(/[\r\n]+/), last = L.pop(), above = [];
+    if (!DIGIT.test(last.trim()) || isMfliCsv(s)) return null;
+    if (tail.length < s.length) L.shift();                   // it may be a part of a line
+    while (L.length && DIGIT.test(L[L.length - 1].trim())) above.push(L.pop());
+    if (!above.length) return null;
+    var ch = ['\t', ';', ','].filter(function (c) { return above[0].indexOf(c) >= 0; })[0], split = ch ? splitChar(ch) : splitter('space'), v = split(last), n = split(above[0]).length, end = v[v.length - 1].trim();
+    if (!isFinite(num(v.filter(function (x) { return x.trim(); })[0], ch !== ',', '')) || !/^[-+]?\d*[.,]?\d*(?:e[-+]?\d*)?$/i.test(end)) return null;
+    function form(x) { var m = /[.,][^.,]*$/.exec(x.trim()); return m ? m[0].replace(/\d/g, '0').replace(/e[-+]?/i, 'E+') : ''; }
+    var ends = above.map(function (l) { return split(l)[n - 1] || ''; }), one = form(ends[0]), short = v.length < n || (!end && v.length === n && ends.every(function (x) { return x.trim(); }));
+    if (!short && !(v.length === n && end && ends.length > 2 && form(end) !== one && one.indexOf(form(end).replace(/E\+$/, 'E')) === 0 && ends.every(function (x) { return form(x) === one; }) &&
+        (/E/.test(one) || ends.some(function (x) { return /0\s*$/.test(x); })))) return null;
+    return { text: s.slice(0, s.length - (ch ? last.length - last.lastIndexOf(ch) - 1 : /\S*\s*$/.exec(last)[0].length)),
+             note: 'The file seems to be cut off: nothing ends its last row, ' + quote(last) + ', and ' + (short ? 'it has fewer values than the row before' : 'its last number is shorter than those above it') +
+               '.' + (end ? ' Its last number may not be complete, so it was not used.' : '') + ' Points may be missing.' };
+  }
   function checked(read) {
     return function (text) {
-      var out = read.apply(null, arguments);
+      var cut = cutOff(text), args = Array.prototype.slice.call(arguments);
+      if (cut) args[0] = cut.text;
+      var out = read.apply(null, args);
+      if (cut) tell(out.warnings, cut.note);
       function doubt(what, test, then) {
         var flat = out.filter(function (d) { return d.f.length > 2 && test(d); });
         if (flat.length) tell(out.warnings, what + ' in every row' + (out.length > 1 ? ' of ' + (flat.length === out.length ? 'every dataset' : listOf(flat.slice(0, 3).map(function (d) { return d.name; })) + (flat.length > 3 ? ' ...' : '')) : '') + ': ' + then);

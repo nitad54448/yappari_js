@@ -285,6 +285,7 @@ process.exitCode = 1;
     },
     log(msg, kind) { logs.push({ msg, kind }); },
     progress() {},
+    slices(what, list, work, done) { Y.state.setBusy(true, what, () => {}); let error = null; try { list.forEach(d => work(d)); } catch (e) { error = e; } Y.state.setBusy(false); done(error, false); },
     confirm: async () => (typeof confirmReply === 'function' ? confirmReply() : confirmReply),
     // the fields refuse a number that is not positive, as in the dialog itself
     prompt: async (title, fields) => { const v = typeof promptReply === 'function' ? promptReply() : promptReply, low = v && fields.filter(f => f.positive && v[f.key] !== undefined && !(v[f.key] > 0)); refusedAt = low ? low.map(f => f.key).join() : ''; return refusedAt ? null : v; },
@@ -447,7 +448,7 @@ process.exitCode = 1;
   dsA.f = badF; dsA.zr = new Float64Array(10); dsA.zi = new Float64Array(10);
   dsB.f = badF; dsB.zr = new Float64Array(10); dsB.zi = new Float64Array(10);
   toasts.length = 0; downloads.length = 0;
-  Y.drtTab.saveSelected();
+  await Y.drtTab.saveSelected();
   assert.strictEqual(downloads.length, 0);
   assert(toasts.some(t => t.kind === 'err' && !/0 datasets/.test(t.msg)), 'drt save all failed: ' + JSON.stringify(toasts));
 
@@ -485,6 +486,7 @@ process.exitCode = 1;
     const FEW = ': the DRT needs at least 6 distinct frequencies (unmasked ones when analyses leave out masked points).', FLAT = ' No DRT of flat: Zr at the lowest frequency is not above Zr at the highest, so there is no polarization resistance to distribute; check the sign of Zr, or choose Zi only as the DRT data.';
     // the last sentences of the line; first: those written with the dataset shown alone, before the others are computed
     const last = () => document.querySelector('#drt-sum').children.slice(-2)[0].textContent.replace(/^\S+: misfit .*? \d+ peaks?\./, '').replace(/^ The spectrum, residuals and peaks are those of (\S+) \(shown in Parameters\), one of /, ' $1 of ');
+    Y.state.S.settings.drtAuto = false;                                          // one λ: a dataset without a DRT is counted, too (with Auto it fails before, in Y.drt.suggest)
     let n = 0, first = '', meanwhile = () => {}; Y.drt.compute = (...q) => { if (++n === 2) { first = last(); meanwhile(); } return compute(...q); };
     // the same for these datasets, the first one being shown, once m of them are computed
     const line = async (list, m = list.length) => {
@@ -516,8 +518,34 @@ process.exitCode = 1;
       Y.state.S.settings.drtX = 'tau'; const empty = 'τ /s Z − Z drt /%|Z|,τ /s g, area 1,τ /s Zr, −Zi /Ω,0,0,0', shown = Y.state.selectIds;
       await line([a]); assert.strictEqual(titles(), empty, 'no DRT');
       shown([]); Y.drtTab.show(); await new Promise(r => setTimeout(r, 40)); assert.strictEqual(titles(), empty, 'nothing selected');
-    } finally { Y.drt.compute = compute; Y.plots.plotted = plotted; Y.state.S.settings.drtX = 'f'; Y.state.S.settings.drtMethod = 'tikhonov'; }
+    } finally { Y.drt.compute = compute; Y.plots.plotted = plotted; Y.state.S.settings.drtX = 'f'; Y.state.S.settings.drtMethod = 'tikhonov'; Y.state.S.settings.drtAuto = true; }
     Y.state.removeDatasets([a, b, c, d, flat, ...rest].map(q => q.id));
+  }
+
+  // Auto: each dataset gets the λ that the search suggests for it; a λ set by the user applies to all and turns it off
+  {
+    const st = Y.state.S.settings, q = s => document.querySelector(s), wait = () => new Promise(r => setTimeout(r, 120)), sum = () => q('#drt-sum').children.slice(-2)[0].textContent, f = Array.from({ length: 31 }, (_, k) => 10 ** (5 - k / 5));
+    const cell = (name, noise) => ({ name, f, zr: f.map((x, k) => (10 + 100 / (1 + (x / 80) ** 2)) * (1 + noise * Math.sin(7.3 * k * k))), zi: f.map((x, k) => -100 * (x / 80) / (1 + (x / 80) ** 2) * (1 + noise * Math.cos(5.1 * k * k))) });
+    const [clean, noisy] = Y.state.addDatasets([cell('clean', 0), cell('noisy', 0.02)]), suggested = d => { const v = Y.drt.scanValues('tikhonov', 31), sc = Y.drt.scanner(d, { method: 'tikhonov', source: 'both' }, v); v.forEach((_, k) => sc.step(k)); return v[Y.drt.bestIndex(sc.result, 'tikhonov')]; };
+    assert(st.drtAuto === true); Y.state.selectIds([noisy.id, clean.id]); Y.state.setFocus(noisy.id); Y.drtTab.show(); await wait();
+    assert.deepStrictEqual([clean.drt.lambda, noisy.drt.lambda], [suggested(clean), suggested(noisy)]); assert(noisy.drt.lambda > 5 * clean.drt.lambda, noisy.drt.lambda + ' ' + clean.drt.lambda);
+    assert(sum().includes(' at λ = ' + q('#drt-par').value + ' (Auto), R∞ = '), sum()); assert.strictEqual(Math.abs(q('#drt-slider').value - Math.log10(noisy.drt.lambda)) < 1e-9, true); assert(q('#drt-auto').checked && !q('#drt-auto').parentNode.hidden);
+    // the λ of a result that still holds is not searched again; after a change of the data it is
+    const suggest = Y.drt.suggest; let searched = []; Y.drt.suggest = (d, o) => { searched.push(d.f.length); return suggest(d, o); };
+    Y.drtTab.show(); await wait(); assert.deepStrictEqual(searched, []); clean.drt = null; Y.drtTab.show(); await wait(); assert.strictEqual(searched.length, 1);
+    // a value that is refused does not stay in the field, a value typed applies to all
+    const type = v => { q('#drt-par').value = v; document.activeElement = q('#drt-par'); q('#drt-par').dispatchEvent({ type: 'change', target: q('#drt-par') }); document.activeElement = null; }, used = q('#drt-par').value;
+    toasts.length = 0; type('0'); assert.strictEqual(q('#drt-par').value, used); assert(/λ: enter a number from 1E-12 to 1E3\./.test(toasts[0].msg) && st.drtAuto, JSON.stringify(toasts));
+    // off: the λ shown stays and is used for every dataset
+    q('#drt-auto').checked = false; q('#drt-auto').dispatchEvent({ type: 'change', target: q('#drt-auto') }); await wait(); assert.strictEqual(st.drtAuto, false); assert(Math.abs(clean.drt.lambda / noisy.drt.lambda - 1) < 1e-9 && Math.abs(st.drtLambda - Math.log10(suggested(noisy))) < 1e-9);
+    q('#drt-auto').checked = true; q('#drt-auto').dispatchEvent({ type: 'change', target: q('#drt-auto') }); await wait(); assert.strictEqual(clean.drt.lambda, suggested(clean));
+    type('0.5'); await wait(); assert.strictEqual(st.drtAuto, false); assert(Math.abs(clean.drt.lambda - 0.5) < 1e-9 && Math.abs(noisy.drt.lambda - 0.5) < 1e-9 && !sum().includes('(Auto)'), sum());
+    // Save DRT: one λ for each dataset, named in the summary table
+    st.drtAuto = true; downloads.length = 0; toasts.length = 0; await Y.drtTab.saveSelected(); const table = downloads[0].txt.split('\n'), at = table.indexOf('#summary');
+    assert(table[1].startsWith('# Tikhonov, λ chosen for each dataset from its data, data Zr and Zi;'), table[1]); assert(/^Dataset\tlambda\tRinf\/Ohm/.test(table[at + 1])); assert.deepStrictEqual(table.slice(at + 2, at + 4).map(l => l.split('\t')[0]).sort(), ['clean', 'noisy']); assert.notStrictEqual(table[at + 2].split('\t')[1], table[at + 3].split('\t')[1]);
+    // stopped: no file
+    const slices = Y.ui.slices; Y.ui.slices = (what, list, work, done) => done(null, true); downloads.length = 0; toasts.length = 0; await Y.drtTab.saveSelected(); assert.deepStrictEqual([downloads.length, toasts[0].msg], [0, 'The DRT was stopped. No file was saved.']); Y.ui.slices = slices;
+    Y.drt.suggest = suggest; Y.state.removeDatasets([clean.id, noisy.id]);
   }
 
   // Fix 9 & Fix 13 (model_search defaults, idempotent stop retaining results once, and apply emitting stats)

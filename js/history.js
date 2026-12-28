@@ -5,13 +5,14 @@
  *  only when their content differs from the newest restore point that holds that dataset; otherwise that copy is shared
  *  (counted once). Restore points stay in memory up to 256 MB (at most 200); the oldest are dropped first, and none is
  *  kept when the datasets alone take more: that change cannot be undone, and Undo says so. The Log shows a "Restore before" button on the line of each action whose
- *  restore point is still kept; "undo" goes back one step. Both also bring back the settings, the start values, the mode and
+ *  restore point is still kept; "undo" goes back one step, and "redo" takes a step undone again, until something else is changed. Both also bring back the settings, the start values, the mode and
  *  the Log that the actions undone replaced; a single setting changed by hand has no restore point.
  */
 Y.history = (function () {
   'use strict';
   var S = Y.state.S, MAX_BYTES = 256 * 1024 * 1024, MAX_POINTS = 200, MERGE_MS = 1500;
-  var points = [], nextId = 1, pending = null, bytes = 0, warned = false;
+  // ahead: the states that Undo left, for Redo, the last one at the end; any other change drops them
+  var points = [], ahead = [], nextId = 1, pending = null, bytes = 0, warned = false;
   // the last change when no restore point could be kept for it, else ''; and what this was before that one
   var lost = '', lostBefore = '';
   // DATA: the arrays shared between restore points. latest: dataset id -> its newest record still kept (the copy to
@@ -53,7 +54,8 @@ Y.history = (function () {
   }
   function relink() {                                    // newest kept record of each dataset
     latest.clear();
-    for (var i = points.length - 1; i >= 0; i--) points[i].recs.forEach(function (r) { if (!latest.has(r.id)) latest.set(r.id, r); });
+    var all = ahead.concat(points);
+    for (var i = all.length - 1; i >= 0; i--) all[i].recs.forEach(function (r) { if (!latest.has(r.id)) latest.set(r.id, r); });
   }
   function info() {
     Y.bus.emit('history');
@@ -81,13 +83,10 @@ Y.history = (function () {
   // burst is one step of undo and older restore points are not pushed out.
   function take(label, opts) {
     var last = points[points.length - 1], now = Date.now(), merge = (opts && opts.merge) || null;
-    if (merge && last && last.merge === merge && !lost && now - last.at < MERGE_MS) { last.at = now; pending = null; return last.id; }
-    var recs = S.datasets.map(record);
-    var pt = { id: nextId++, label: label, time: new Date(), cdc: S.model.cdc, limits: JSON.parse(JSON.stringify(S.model.limits)),
-               settings: opts && opts.settings ? JSON.parse(JSON.stringify(S.settings)) : null,
-               elements: opts && (opts.settings || opts.elements) ? JSON.parse(JSON.stringify(Y.elementOverrides || {})) : null,
-               mode: opts && opts.project ? S.fitMode : null, log: opts && opts.project ? Y.ui.logEntries() : null,
-               shared: Object.assign({}, S.model.shared), recs: recs, sel: Array.from(S.sel), focus: S.focus, anchor: S.anchor, simCount: S.simCount, merge: merge, at: now, lost: lost };
+    if (merge && last && last.merge === merge && !lost && now - last.at < MERGE_MS) { noRedo(); last.at = now; pending = null; return last.id; }
+    noRedo();
+    var pt = capture(label, opts, merge), recs = pt.recs;
+    pt.lost = lost;
     if (fullSize(pt) > MAX_BYTES) {                      // the datasets alone take more than the memory for restore points
       recs.forEach(forget); relink(); pending = null; lostBefore = lost; lost = label;
       if (!warned && Y.ui) { warned = true; Y.ui.log('No restore point is kept, so changes cannot be undone: the datasets take more than 256 MB. Delete those that are not needed, or work on part of them at a time.', 'warn'); }
@@ -96,9 +95,23 @@ Y.history = (function () {
     }
     recs.forEach(function (r) { latest.set(r.id, r); });
     points.push(pt); pending = pt.id; lost = ''; warned = false;
-    while (points.length > 1 && (bytes > MAX_BYTES || points.length > MAX_POINTS)) drop(points.shift());
+    trim();
     info();
     return pt.id;
+  }
+  // the state of now
+  function capture(label, opts, merge) {
+    var recs = S.datasets.map(record);
+    return { id: nextId++, label: label, time: new Date(), cdc: S.model.cdc, limits: JSON.parse(JSON.stringify(S.model.limits)),
+               settings: opts && opts.settings ? JSON.parse(JSON.stringify(S.settings)) : null,
+               elements: opts && (opts.settings || opts.elements) ? JSON.parse(JSON.stringify(Y.elementOverrides || {})) : null,
+               mode: opts && opts.project ? S.fitMode : null, log: opts && opts.project ? Y.ui.logEntries() : null,
+               shared: Object.assign({}, S.model.shared), recs: recs, sel: Array.from(S.sel), focus: S.focus, anchor: S.anchor, simCount: S.simCount, merge: merge || null, at: Date.now(), lost: '' };
+  }
+  function noRedo() { if (ahead.length) { ahead.forEach(drop); ahead = []; relink(); } }
+  // at most 256 MB and 200 points: what Redo could bring back goes first, the furthest step at first, then the oldest restore points
+  function trim() {
+    while (points.length + ahead.length > 1 && (bytes > MAX_BYTES || points.length > MAX_POINTS)) drop(bytes > MAX_BYTES && ahead.length ? ahead.shift() : points.shift());
   }
   // the change for which no restore point could be kept was not made (its question was cancelled)
   function unchanged() { lost = lostBefore; info(); }
@@ -155,14 +168,35 @@ Y.history = (function () {
   }
   // one step back: the newest restore point is used and removed, so repeated undo goes further back
   function undo() {
+    if (S.busy) { Y.ui.toast(Y.state.busyText(), 'warn'); return; }
     var no = why(), pt = no ? null : points.pop();
     if (no) { Y.ui.toast(no, lost ? 'warn' : 'info'); return; }
+    var now = capture(pt.label, replaced(pt));           // for Redo
+    now.time = pt.time;
     drop(pt);
+    if (fullSize(now) > MAX_BYTES) { now.recs.forEach(forget); noRedo(); } else ahead.push(now);
     relink();
     apply(pt);
     lost = pt.lost;                                      // the change before this one had no restore point: Undo stops there
-    info();
+    trim(); info();
     Y.ui.toast('Undone: ' + pt.label + ' (back to ' + when(pt) + ').', 'ok');
+  }
+
+  // what the restore point pt keeps besides the datasets, as options of capture
+  function replaced(pt) { return { settings: !!pt.settings, elements: !!pt.elements, project: !!pt.mode }; }
+  function whyRedo() { return ahead.length ? '' : points.length ? 'Nothing to redo: Redo takes back an Undo, until something else is changed.' : 'Nothing to redo.'; }
+  // the last step undone, done again: the state that Undo left comes back, and Undo can take it back once more
+  function redo() {
+    if (S.busy) { Y.ui.toast(Y.state.busyText(), 'warn'); return; }
+    var no = whyRedo(), to = no ? null : ahead.pop();
+    if (no) { Y.ui.toast(no, 'info'); return; }
+    var pt = capture(to.label, replaced(to));
+    pt.time = to.time; pt.lost = lost; lost = '';
+    points.push(pt);
+    drop(to); relink();
+    apply(to);
+    trim(); pending = pt.id; info();
+    Y.ui.toast('Redone: ' + to.label + '.', 'ok');
   }
 
   function init() {
@@ -173,6 +207,7 @@ Y.history = (function () {
     info();
   }
 
-  return { init: init, take: take, takePending: takePending, restore: restore, undo: undo, why: why, unchanged: unchanged, count: function () { return points.length; },
+  return { init: init, take: take, takePending: takePending, restore: restore, undo: undo, redo: redo, why: why, whyRedo: whyRedo,
+           newest: function () { return points.length ? points[points.length - 1].id : null; }, unchanged: unchanged, count: function () { return points.length; },
            bytes: function () { return bytes; } };
 })();

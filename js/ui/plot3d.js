@@ -3,7 +3,7 @@
  *  setData({ x, y, z: arrays, labels: {x, y, z}, xlog })   y is usually the number of the dataset, a whole number.
  *  The axes have the ticks of Plot2D: labels with the decimals of their step, a power of ten shared by an axis and
  *  written after its name, whole decades on a log axis. The y axis has whole numbers only.
- *  Drag = rotate, wheel = zoom, double-click = reset view.
+ *  Drag = rotate, wheel = zoom, double-click = reset view. Touch: one finger = rotate, two = zoom, double tap = reset view.
  *  Keys, when the plot has the focus (Tab): arrows = rotate (Shift: small steps), + and - = zoom, 0 or Home = reset view.
  */
 Y.Plot3D = (function () {
@@ -171,6 +171,36 @@ Y.Plot3D = (function () {
       self.draw();
     }, { passive: false });
     cv.addEventListener('dblclick', function () { self.reset(); self.draw(); });
+    // touch: the page does not scroll from a touch on the plot; hold: the fingers, and the zoom when they came
+    var hold = null, tapped = 0;
+    function fingers(e) { return Array.prototype.slice.call(e.targetTouches, 0, 2).map(function (f) { return [f.clientX, f.clientY]; }); }
+    function apart(p) { return p.length > 1 ? Math.max(10, Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1])) : 0; }
+    function grab(p, moved) { hold = p.length ? { p: p, d: apart(p), zoom: self.zoom, moved: moved } : null; self.dragging = !!hold; }
+    cv.addEventListener('touchstart', function (e) {
+      if (!self.data || !self.data.x.length) return;
+      e.preventDefault(); grab(fingers(e), !!hold && hold.moved || e.targetTouches.length > 1);
+    }, { passive: false });
+    cv.addEventListener('touchmove', function (e) {
+      var p = fingers(e);
+      if (!hold || !p.length || p.length !== hold.p.length) return;
+      e.preventDefault();
+      var dx = p[0][0] - hold.p[0][0], dy = p[0][1] - hold.p[0][1];
+      if (!hold.moved && Math.abs(dx) + Math.abs(dy) < 8) return;             // a finger is never quite still in a tap
+      hold.moved = true;
+      if (p.length > 1) self.zoom = Math.max(0.3, Math.min(5, hold.zoom * apart(p) / hold.d));
+      else { self.az += dx * 0.01; self.el = Math.max(-1.5, Math.min(1.5, self.el + dy * 0.01)); hold.p = p; }
+      if (!self._raf) self._raf = requestAnimationFrame(function () { self._raf = 0; self.draw(); });
+    }, { passive: false });
+    function release(e) {
+      if (!hold) return;
+      var was = hold, now = Date.now();
+      if (e.cancelable) e.preventDefault();
+      grab(fingers(e), was.moved);
+      if (hold) return;
+      if (!was.moved && e.type === 'touchend') { if (now - tapped < 350) { tapped = 0; self.reset(); } else tapped = now; } else tapped = 0;
+      self.draw();
+    }
+    cv.addEventListener('touchend', release); cv.addEventListener('touchcancel', release);
     cv.addEventListener('keydown', function (e) {
       if (!self.data || !self.data.x.length || e.ctrlKey || e.metaKey || e.altKey) return;
       var k = e.key, st = e.shiftKey ? 0.02 : 0.1;

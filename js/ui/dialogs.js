@@ -1,5 +1,5 @@
 /*  Small UI toolkit: modal dialogs (prompt, confirm), drop-down menus, status messages and log,
- *  file picking, progress bar.
+ *  file picking, progress bar, long tasks in slices.
  */
 Y.ui = (function () {
   'use strict';
@@ -50,12 +50,15 @@ Y.ui = (function () {
     var body = h('div', { class: 'body' });
     if (typeof o.body === 'string') body.innerHTML = o.body; else if (o.body) body.appendChild(o.body);
     box.appendChild(body);
+    // what the status bar says while the dialog covers it (status): a value refused, a file that could not be read
+    box.appendChild(h('p', { id: 'dlg-msg', class: 'dlg-msg', role: 'alert' }));
     var row = h('div', { class: 'btns' });
     box.appendChild(row);
     dlg.appendChild(box);
     (o.buttons || [{ label: 'Close', value: null, primary: true }]).forEach(function (b) {
       var bt = h('button', { type: 'button', class: [b.primary ? 'primary' : '', b.danger ? 'danger' : '', b.left ? 'left' : ''].join(' ').trim(), text: b.label });
       bt.addEventListener('click', function () {
+        dialogMsg('');                                     // the message about the click before
         if (b.onClick && b.onClick(body) === false) return;
         if (b.close === false) return;
         var v = typeof b.value === 'function' ? b.value(body) : (b.value === undefined ? null : b.value);
@@ -263,8 +266,10 @@ Y.ui = (function () {
     list.insertBefore(head, list.firstChild);
     while (list.children.length > 500) list.removeChild(list.lastChild);
   }
-  // the status line alone; toast writes the message in the Log as well
+  function dialogMsg(msg, kind) { var el = $('#dlg-msg'); if (el) { el.textContent = msg; el.className = 'dlg-msg ' + (kind || ''); } }
+  // the status line alone; toast writes the message in the Log as well. A dialog that is open covers the status line, so it shows the message, too
   function status(msg, kind) {
+    if (isOpen) dialogMsg(msg, kind || 'info');
     var el = $('#status-msg');
     if (el) { el.textContent = msg; el.className = 'msg ' + (kind || 'info'); el.title = msg; }
   }
@@ -295,7 +300,11 @@ Y.ui = (function () {
     clearTimeout(undoTimer);
     (function arm() { undoTimer = setTimeout(function () { if (document.activeElement === b) arm(); else hideUndo(); }, UNDO_MS); })();
   }
-  function offerUndo(snap, what) { if (snap != null) offer('Undo', 'Undo ' + what, function () { Y.history.restore(snap); }); }
+  // the button is of no use any more: what it leads to is shown
+  function endOffer(label) { var b = $('#status-undo'); if (b && !b.hidden && b.textContent === label) hideUndo(); }
+  function offerUndo(snap, what) { if (snap != null) offer('Undo', 'Undo ' + what, function () {
+    if (Y.history.newest() === snap && !Y.history.why()) Y.history.undo(); else Y.history.restore(snap);      // a step back as Undo makes it, so that the next Undo goes on from there
+  }); }
 
   // ---------------------------------------------------------------- drop-down menus
   var openFor = null;
@@ -416,6 +425,24 @@ Y.ui = (function () {
     else { p.removeAttribute('aria-valuemax'); p.removeAttribute('aria-valuenow'); p.setAttribute('aria-valuetext', total < 0 ? 'working' : ''); }
   }
 
+  // Runs work(item) for each item of a list in slices of about 40 ms, so that the page stays live, with the busy state set (what: the name of the task, see
+  // Y.state.setBusy), the progress bar and the Stop button. done(error or null, stopped) runs once at the end, with the busy state cleared,
+  // also when work throws something unexpected: the program cannot stay busy.
+  function slices(what, list, work, done) {
+    var i = 0, stopped = false;
+    function end(err) { Y.state.setBusy(false); progress(0, 0); done(err, stopped); }
+    progress(0, list.length);
+    Y.state.setBusy(true, what, function () { stopped = true; });
+    (function slice() {
+      try {
+        var t = performance.now();
+        while (!stopped && i < list.length && performance.now() - t < 40) work(list[i++]);
+        progress(i, list.length);
+      } catch (e) { end(e); return; }
+      if (stopped || i >= list.length) end(null); else setTimeout(slice, 0);
+    })();
+  }
+
   // an error message of the core modules ("the DRT needs at least 6 points") as a sentence for the UI: a capital
   // first letter and a final period
   function sentence(msg) {
@@ -425,7 +452,7 @@ Y.ui = (function () {
     return /[.!?…]$/.test(t) ? t : t + '.';
   }
 
-  return { modal: modal, prompt: prompt, confirm: confirm, fieldHTML: fieldHTML, collect: collect, toast: toast, status: status, offerUndo: offerUndo, offer: offer, log: log, logEntries: logEntries, logLoad: logLoad, logRestore: logRestore,
-           menu: menu, closeMenu: closeMenu, able: able, isOff: isOff, fieldError: fieldError, pickFiles: pickFiles, readText: readText, progress: progress,
+  return { modal: modal, prompt: prompt, confirm: confirm, fieldHTML: fieldHTML, collect: collect, toast: toast, status: status, offerUndo: offerUndo, offer: offer, endOffer: endOffer, log: log, logEntries: logEntries, logLoad: logLoad, logRestore: logRestore,
+           menu: menu, closeMenu: closeMenu, able: able, isOff: isOff, fieldError: fieldError, pickFiles: pickFiles, readText: readText, progress: progress, slices: slices,
            esc: esc, sup: sup, h: h, parseNum: parseNum, sentence: sentence };
 })();

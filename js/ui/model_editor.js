@@ -3,6 +3,7 @@
  *  Without a selection, new elements are added at the end of the circuit.
  *  The code in the field is checked while it is typed: an error is shown at once, a valid code that differs from the
  *  circuit in use is announced as not applied yet (with its parameter count) and Apply becomes the primary button.
+ *  It is not lost: a fit, or an element clicked, applies it first. It gives way only when another circuit comes (a project, Undo).
  *  Show values (setting schematicValues) writes the parameters of the dataset shown under each element of the drawing.
  *  Templates list: a mouse pick inserts the template; from the keyboard ↑ ↓ choose one and Enter inserts it.
  */
@@ -135,9 +136,14 @@ Y.modelEditor = (function () {
     Y.ui.able($('#node-undo'), busy || Y.history.why());
     Y.ui.able($('#node-clear'), busy || (S.model.tree ? '' : 'No circuit to clear.'));
   }
+  // The code that the program last put in the field. Another text there was typed and is not applied yet: it stays while the circuit
+  // is the same (Undo of something else), and gives way when another circuit comes, also with the cursor in the field: else the
+  // next fit would replace the circuit of a project just opened by the old one.
+  var written = '';
+  function write() { written = $('#cdc').value = S.model.cdc; }
+  function typed() { var src = $('#cdc').value.trim(); return !!src && src !== S.model.cdc; }
   function sync() {
-    var inp = $('#cdc');
-    if (document.activeElement !== inp) inp.value = S.model.cdc;
+    if (written !== S.model.cdc) write();
     // the state of the circuit in words, next to the code (it was a coloured dot with the words in a tooltip)
     var state = $('#cdc-led'), n = S.model.prog ? S.model.prog.names.length : 0;
     state.className = 'cdc-state' + (S.model.prog ? '' : ' none');
@@ -163,9 +169,9 @@ Y.modelEditor = (function () {
     if (!src) { if (S.model.tree) commit(null, null); msg('', ''); return; }
     try {
       var tree = Y.circuit.parse(src);
-      if (Y.circuit.toCDC(tree) === S.model.cdc) { inp.value = S.model.cdc; checkTyped(); msg('No change.', ''); return; }
+      if (Y.circuit.toCDC(tree) === S.model.cdc) { write(); checkTyped(); msg('No change.', ''); return; }
       commit(tree, null);
-      inp.value = S.model.cdc;
+      write();
       msg('Circuit set.', 'ok');
     } catch (e) {
       checkTyped(); msg(sentence(e.message), 'err');
@@ -173,18 +179,28 @@ Y.modelEditor = (function () {
     }
   }
   // Before a fit: a code typed and not applied yet is applied, so that the fit is not one of the earlier circuit. false when it
-  // cannot be used, with the reason in the status bar; the fit then waits.
-  function takeTyped() {
+  // cannot be used, with the reason in the status bar; the fit then waits. then: what to do after correcting it
+  function takeTyped(then) {
     var inp = $('#cdc'), src = inp.value.trim();
     if (S.busy || src === S.model.cdc) return true;
     var bad = src ? '' : 'The circuit code is empty.';
     if (src) try { if (Y.circuit.toCDC(Y.circuit.parse(src)) === S.model.cdc) return true; } catch (e) { bad = 'The circuit code “' + src + '” cannot be used: ' + sentence(e.message); }
     if (!bad) { applyCode(); return true; }
-    Y.ui.toast(bad + ' Correct it in the Model tab' + (S.model.cdc ? ', or type ' + S.model.cdc + ', the circuit in use,' : '') + ' and fit again.', 'warn');
+    Y.ui.toast(bad + ' Correct it in the Model tab' + (S.model.cdc ? ', or type ' + S.model.cdc + ', the circuit in use,' : '') + ' and ' + (then || 'fit again') + '.', 'warn');
+    return false;
+  }
+  // Before a change made in the drawing: the same, so that a typed code is not lost (an empty field clears the circuit, as Apply does).
+  // The place selected belongs to the circuit before it: false then, as it has to be selected again.
+  function typedFirst(then) {
+    var was = S.model.cdc, had = selKey != null;
+    if (was && !$('#cdc').value.trim()) { commit(null, null); return true; }
+    if (!takeTyped(then)) return false;
+    if (S.model.cdc === was || !had) return true;
+    Y.ui.toast('The code typed was applied first: the circuit is now ' + S.model.cdc + '. Select the place in its drawing, then ' + then + '.', 'warn');
     return false;
   }
   function insert(sub) {
-    if (!guard()) return;
+    if (!guard() || !typedFirst('choose the element again')) return;
     var tree = S.model.tree ? Y.circuit.clone(S.model.tree) : null, path = selKey != null ? keyToPath(selKey) : [];
     var focus = Y.circuit.elements(sub)[0], out;
     if (mode === 'r') {
@@ -195,7 +211,7 @@ Y.modelEditor = (function () {
     msg('', '');
   }
   function del() {
-    if (!guard()) return;
+    if (!guard() || !typedFirst('press Delete again') || !S.model.tree) return;
     if (selKey == null) { Y.ui.toast('Select an element or group in the drawing first (click it, or use the arrow keys in the drawing).', 'warn'); return; }
     commit(Y.circuit.remove(Y.circuit.clone(S.model.tree), keyToPath(selKey)), null);
     msg('', '');
@@ -250,7 +266,7 @@ Y.modelEditor = (function () {
       });
     });
     $('#cdc').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); applyCode(); } });
-    $('#cdc').addEventListener('input', function () { clearTimeout(typeTimer); typeTimer = setTimeout(checkTyped, 300); });
+    $('#cdc').addEventListener('input', function () { clearTimeout(typeTimer); typeTimer = setTimeout(checkTyped, 300); Y.cmd.syncButtons(); });
     $('#cdc-apply').addEventListener('click', applyCode);
     $('#node-del').addEventListener('click', del);
     $('#node-undo').addEventListener('click', undo);
@@ -275,9 +291,10 @@ Y.modelEditor = (function () {
         if (e.ctrlKey || e.metaKey || e.altKey) return;
         e.preventDefault(); moveSelection(e.key);
       }
-      else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); del(); }
+      else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); if (!e.repeat) del(); }
       else if (e.key === 'Escape') { selKey = null; draw(); }
-      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+      // Ctrl+Y and Ctrl+Shift+Z are those of the whole page (js/app.js)
+      else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
     });
     $('#eq-table').innerHTML = '<table class="grid eq"><thead><tr><th>Code</th><th>Element</th><th>Impedance</th><th>Parameters, for element number 1</th></tr></thead><tbody>' +
       Y.elementKinds.map(function (k) {
@@ -307,5 +324,5 @@ Y.modelEditor = (function () {
     sync();
   }
 
-  return { init: init, applyCode: applyCode, takeTyped: takeTyped };
+  return { init: init, applyCode: applyCode, takeTyped: takeTyped, typed: typed };
 })();

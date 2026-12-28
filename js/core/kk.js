@@ -9,7 +9,7 @@
  *  'real' (R0, R_k from Zr; L, C from what remains of Zi) and 'imag' (R_k, L, C from Zi; R0 from Zr). Every term is
  *  causal, linear and stable whatever its sign, so Z_KK obeys the Kramers-Kronig relations; the residuals
  *  (Z - Z_KK)/|Z| show how far the data do not.
- *  M: the fit is made for M = 1 .. min(50, N/2) and the smallest M whose rms residual stays within 10 % (and 0.1
+ *  M: the fit is made for M = 1 .. min(50, N − 2) and the smallest M whose rms residual stays within 10 % (and 0.1
  *  percentage point) of the best one is kept: the elbow where more elements stop improving the fit, as for the lambda
  *  suggestion of the DRT. Or M is given, or chosen by Schoenleber's criterion (option c): M grows until
  *  mu = 1 - sum|R_k < 0| / sum|R_k >= 0| <= c (c = 0.85 in the paper); mu is returned in every case.
@@ -141,7 +141,7 @@ Y.kk = (function () {
       return { M: M, tau: tau, coef: coef, zr: zr, zi: zi, rms: Math.sqrt(e / n), mu: pos > 0 ? 1 - neg / pos : (neg > 0 ? -Infinity : 1) };
     }
 
-    var top = Math.max(1, Math.min(o.maxM, Math.floor(n / 2))), r = null, M, crit = o.M != null ? 'fixed' : o.c != null ? 'mu' : 'rms';
+    var top = Math.max(1, Math.min(o.maxM, n - 2)), r = null, M, crit = o.M != null ? 'fixed' : o.c != null ? 'mu' : 'rms';
     if (crit === 'fixed') r = fitM(o.M);
     else if (crit === 'mu') for (M = 1; M <= top; M++) { r = fitM(M); if (r.mu <= o.c) break; }
     else {                                                 // elbow: smallest M within 10 % (and 0.1 point) of the best rms
@@ -159,7 +159,8 @@ Y.kk = (function () {
     }
     if (!isFinite(sRe) || !isFinite(sIm)) throw new Error('the Kramers–Kronig fit is not finite; no result was accepted');
     var nM = r.M;
-    return { f: c.f, zr: r.zr, zi: r.zi, resRe: resRe, resIm: resIm, dev: dev, n: n,
+    // perDecade: with fewer than 3 points per decade even exact data of a simple circuit leave residuals of 1 to 12 %
+    return { f: c.f, perDecade: (n - 1) / Math.log10(c.f[n - 1] / c.f[0]), zr: r.zr, zi: r.zi, resRe: resRe, resIm: resIm, dev: dev, n: n,
              rmsRe: Math.sqrt(sRe / n), rmsIm: Math.sqrt(sIm / n), rms: Math.sqrt((sRe + sIm) / n), max: worst, fmax: fw, chi2ps: sRe + sIm,
              M: nM, mu: r.mu, c: o.c, crit: crit, auto: crit !== 'fixed', top: top, fit: o.fit, cap: !!o.cap,
              capped: crit === 'mu' ? !(r.mu <= o.c) : crit === 'rms' && nM === top,

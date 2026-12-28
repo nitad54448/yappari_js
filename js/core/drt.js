@@ -17,7 +17,7 @@
  *    lambda search: rms misfit of the DRT, and re-im cross-validation (Zr predicted by a DRT of Zi alone, its Rinf
  *    the mean of what remains of Zr, compared with the measured Zr, shown for information). The suggested value is the strongest regularisation whose
  *    misfit stays within 10 % of the best one and at most 0.1 percentage point above it: the elbow where more
- *    smoothing starts to cost accuracy.
+ *    smoothing starts to cost accuracy. suggest() finds the same value without the cross-validation, in half the time (Auto in the DRT tab).
  *    Peaks: R = Rpol * area, tau = exp(g-weighted mean of ln tau), C = tau / R.
  *
  *  Z-HIT: ln|Z(w0)| = C + (2/pi) integral phi dln(w) + g1 phi' + g3 phi''' + g5 phi(5) + g7 phi(7)  (derivatives in ln w)
@@ -250,6 +250,22 @@ Y.drt = (function () {
     return segs;
   }
 
+  // True when −Zi rises again towards the lowest frequency (mean of the three lowest points, against the lowest such mean within two
+  // decades, never below 0): the start of an arc of which the window holds only a part. The rise must stand out from the noise (4 standard deviations of such a
+  // mean, from the second differences) and be more than 0.5 % of the span of Zr.
+  // Of 208 simulated spectra (0.1 to 1 % noise) whose Rpol was wrong by more than 5 %, the rule for the outer half decade alone told 144, both together 188;
+  // of 510 whose arcs were measured to the end, this rule was wrong about 1
+  function rises(P) {
+    var n = P.n, d2 = [], s = [], low = Infinity, k;
+    for (k = 1; k + 1 < n; k++) {
+      d2.push(Math.abs(P.zi[k - 1] - 2 * P.zi[k] + P.zi[k + 1]) / Math.hypot(P.zr[k], P.zi[k]));
+      s[k] = -(P.zi[k - 1] + P.zi[k] + P.zi[k + 1]) / 3;
+      if (P.f[k] <= 100 * P.f[0]) low = Math.min(low, s[k]);
+    }
+    var sigma = median(d2) / 1.65 * Math.hypot(P.zr[1], P.zi[1]) / Math.sqrt(3);    // the second difference of noise has sqrt(6) times its deviation, and its median is 0.67 of that
+    return s[1] - Math.max(0, low) > Math.max(4 * sigma, 0.005 * P.scale);
+  }
+
   function compute(ds, o) {
     var P = prepare(ds, o.source || 'both'), K = kernels(P), sy = system(P, K, o.source || 'both'), u = unpack(P, K, sy, solve(sy, o)), n = P.n, err = 0;
     // Inductive points (Zi > 0 by more than 2 % of |Z|): the kernel has no inductive term, so they cannot be fitted and
@@ -266,7 +282,7 @@ Y.drt = (function () {
     // (median) with more than 10 % of the area in the outer half decade of τ, by 27 % with more than 20 %, and by less than 1 % below 6 %
     function edge(at) { var s = 0; for (var j = 0; j < P.nt; j++) if (Math.abs(P.lt[j] - at) <= Math.LN10 / 2) s += u.g[j] * P.dl[j]; return s > EDGE; }
     err = Math.sqrt(err / n);
-    return { open: { low: edge(P.lt[P.nt - 1]), high: edge(P.lt[0]) }, poor: err > POOR, inductive: ind >= 2 ? { n: ind, low: low, high: high } : null, f: P.f, tau: P.tau, g: u.g, zr: u.zr, zi: u.zi, zrExp: P.zr, ziExp: P.zi, rinf: u.rinf, rpol: u.rpol, peaks: peaks(P, u.g, u.rpol),
+    return { open: { low: edge(P.lt[P.nt - 1]), high: edge(P.lt[0]), rises: rises(P) }, poor: err > POOR, inductive: ind >= 2 ? { n: ind, low: low, high: high } : null, f: P.f, tau: P.tau, g: u.g, zr: u.zr, zi: u.zi, zrExp: P.zr, ziExp: P.zi, rinf: u.rinf, rpol: u.rpol, peaks: peaks(P, u.g, u.rpol),
              err: err, area: u.area, method: o.method, source: o.source || 'both', lambda: o.lambda, iterations: o.iterations };
   }
 
@@ -282,22 +298,28 @@ Y.drt = (function () {
     return out;
   }
 
+  // rms misfit of a rebuilt spectrum u, relative to |Z|
+  function misfit(P, u) {
+    var e = 0;
+    for (var m = 0; m < P.n; m++) { var d = Math.hypot(u.zr[m] - P.zr[m], u.zi[m] - P.zi[m]) / Math.hypot(P.zr[m], P.zi[m]); e += d * d; }
+    return Math.sqrt(e / P.n);
+  }
+  // the λ that the search suggests for a dataset (Tikhonov): its values and its rule, without the cross-validation
+  var SCAN = 31;
+  function suggest(ds, o) {
+    var P = prepare(ds, o.source || 'both'), K = kernels(P), sy = system(P, K, o.source || 'both'), NE = normal(sy), v = scanValues('tikhonov', SCAN);
+    return v[bestIndex({ err: v.map(function (l) { return misfit(P, unpack(P, K, sy, tikhonov(NE, sy, l))); }) }, 'tikhonov')];
+  }
+
   // lambda search, done step by step by the caller: step(k) for value k, in increasing k (for Gold, each step
   // continues the iterations of the previous one up to values[k])
   function scanner(ds, o, values) {
     var P = prepare(ds, o.source || 'both'), K = kernels(P), n = P.n, sF = system(P, K, o.source || 'both'), sI = system(P, K, 'im');
     var res = { values: values, err: new Float64Array(values.length).fill(NaN), cv: new Float64Array(values.length).fill(NaN) };
     function score(k, xF, xI) {
-      var uF = unpack(P, K, sF, xF), uI = unpack(P, K, sI, xI), e = 0, cv = 0;
-      for (var m = 0; m < n; m++) {
-        var mod = Math.hypot(P.zr[m], P.zi[m]);
-        if (!(mod > 0)) continue;
-        var de = Math.hypot(uF.zr[m] - P.zr[m], uF.zi[m] - P.zi[m]) / mod;
-        var dc = (uI.zr[m] - P.zr[m]) / mod;
-        e += de * de;
-        cv += dc * dc;
-      }
-      res.err[k] = Math.sqrt(e / n); res.cv[k] = Math.sqrt(cv / n);
+      var uI = unpack(P, K, sI, xI), cv = 0;
+      for (var m = 0; m < n; m++) { var dc = (uI.zr[m] - P.zr[m]) / Math.hypot(P.zr[m], P.zi[m]); cv += dc * dc; }
+      res.err[k] = misfit(P, unpack(P, K, sF, xF)); res.cv[k] = Math.sqrt(cv / n);
     }
     if (o.method === 'gold') {
       var stF = goldStart(sF), stI = goldStart(sI);
@@ -415,6 +437,9 @@ Y.drt = (function () {
     }
     segs.push([start, n]);
     var zr = new Float64Array(n).fill(NaN), zi = new Float64Array(n).fill(NaN), dev = new Float64Array(n).fill(NaN), rms = 0, done = 0, worst = 0, fw = null, skippedRanges = [];
+    // inner and ends: the largest deviation farther than one window from both ends of its range, and nearer: there it is nearly always the largest, from the
+    // method itself, so it says little about the data. { dev, f }, null without such points
+    var inner = null, ends = null;
     // shortRanges: checked ranges shorter than 4 windows. The full correction applies only where its window is
     // centred, so on such a range most points get the low-degree end estimate: a few % on exact data (1-100 Hz, one RC)
     var shortRanges = [];
@@ -434,14 +459,16 @@ Y.drt = (function () {
         dev[q] = Math.exp(r.lz[i]) / r.mod[i] - 1;
         if (!isFinite(dev[q]) || !isFinite(dev[q] * dev[q])) throw new Error('Z-HIT deviation is non-finite; no result was accepted');
         rms += dev[q] * dev[q]; done++;
-        if (fw == null || Math.abs(dev[q]) > worst) { worst = Math.abs(dev[q]); fw = c.f[q]; }
+        var d = Math.abs(dev[q]), near = Math.min(Math.log10(c.f[q] / c.f[a]), Math.log10(c.f[a + m - 1] / c.f[q])) < o.win - 1e-9;
+        if (fw == null || d > worst) { worst = d; fw = c.f[q]; }
+        if (near) { if (!ends || d > ends.dev) ends = { dev: d, f: c.f[q] }; } else if (!inner || d > inner.dev) inner = { dev: d, f: c.f[q] };
       }
     });
     if (!done) throw new Error('Z-HIT needs a continuous range with at least 10 distinct points spanning at least ' + (2 * o.win) + ' decades; no range was checked');
     if (!isFinite(rms)) throw new Error('Z-HIT RMS deviation is non-finite; no result was accepted');
-    return { f: c.f, zr: zr, zi: zi, dev: dev, rms: Math.sqrt(rms / done), max: worst, fmax: fw, gap: gap,
+    return { f: c.f, zr: zr, zi: zi, dev: dev, rms: Math.sqrt(rms / done), max: worst, fmax: fw, inner: inner, ends: ends, gap: gap,
              ranges: segs.length, checked: done, unchecked: n - done, skippedRanges: skippedRanges, shortRanges: shortRanges };
   }
 
-  return { compute: compute, scanValues: scanValues, scanner: scanner, bestIndex: bestIndex, zhit: zhit, unwrap: unwrap, GAMMA: GAMMA, GOLD_ITER: GOLD_ITER };
+  return { compute: compute, scanValues: scanValues, scanner: scanner, bestIndex: bestIndex, suggest: suggest, SCAN: SCAN, zhit: zhit, unwrap: unwrap, GAMMA: GAMMA, GOLD_ITER: GOLD_ITER };
 })();

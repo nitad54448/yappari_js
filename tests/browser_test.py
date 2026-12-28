@@ -711,7 +711,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     was = sets('all'); r = unit_dialog('kΩ', meanwhile="Y.state.selectAll()"); assert r == 'The selected datasets changed while the dialog was open, so nothing was done. Run the command again.' and sets('all') == was, r
     # Save data writes a file that names every unit, all in Ω, and the file read back gives the same values; a correction factor is in the file, too
     pg.evaluate("Y.state.selectIds([Y.state.S.datasets[0].id])"); unit_dialog(fields={'Correction factor k': '2'}); pg.evaluate("Y.state.selectAll()"); assert pg.inner_text('.ds .du') == '×2'
-    pg.click('[data-menu="data"]'); pg.locator('#menu-pop button', has_text='Save data of selected').click(); pg.wait_for_selector('#dlg[open] .primary')
+    pg.click('[data-menu="file"]'); pg.locator('#menu-pop button', has_text='Save data of selected').click(); pg.wait_for_selector('#dlg[open] .primary')
     with pg.expect_download() as d: pg.click('#dlg .primary')
     text = Path(d.value.path()).read_text(encoding='utf-8'); heads = [l for l in text.splitlines() if l.startswith('freq')]; print('headings saved:', [h[:44] for h in heads])
     assert len(heads) == 3 and all('Zr/Ohm\t' in h and 'Zi/Ohm\t' in h for h in heads) and text.count('#normalization') == 1 and '#normalization factor k=2' in text, heads

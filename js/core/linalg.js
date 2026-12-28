@@ -65,9 +65,12 @@ Y.defineCore('linalg', function (Y) {
   }
 
   // Columns of a Gram matrix M (n x n, JᵀJ) that depend on the kept columns before them, found by a Cholesky that
-  // skips such columns (pivot not above 1e-12 of the diagonal). off: 1 = column already left out (on a limit); the
+  // skips such columns (pivot not above TOL of the diagonal). off: 1 = column already left out (on a limit); the
   // dependent columns are added to it. Returns und: 1 for each parameter of a dependency (the dependent column and
   // the earlier columns it is made of), whose value the data do not determine.
+  // A column depends on the others when less than TOL of its square is left without them. The derivatives are differences, with an error of up to 1e-5 for a
+  // small resistance in series with a large one, and a parameter that is determined only so little would have an error of 1000 % or more.
+  var TOL = 1e-10;
   function dependent(M, n, off, scale) {
     var L = new Float64Array(n * n), und = new Uint8Array(n), c = new Float64Array(n), j, k, r, m, t;
     var floor = scale > 0 ? 1e-12 * scale : 0;
@@ -76,7 +79,7 @@ Y.defineCore('linalg', function (Y) {
       if (!(M[j * n + j] > floor)) { off[j] = 1; und[j] = 1; continue; }
       var s = M[j * n + j];
       for (k = 0; k < j; k++) if (!off[k]) s -= L[j * n + k] * L[j * n + k];
-      if (!(s > 1e-12 * M[j * n + j])) {
+      if (!(s > TOL * M[j * n + j])) {
         off[j] = 1; und[j] = 1;
         c.fill(0);                                                // column j = sum of c_k column k: L_KKᵀ c = row j of L
         for (k = j - 1; k >= 0; k--) {

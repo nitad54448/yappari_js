@@ -1,10 +1,10 @@
 /*  HTML report: circuit, settings, and for each dataset its statistics, parameters with standard
- *  errors and six plots (Nyquist, Zr, Zi, |Z|, phase, residuals). Up to 30 datasets it opens in a new
+ *  errors, the misfit with a note when the result cannot be used as it is, and six plots (Nyquist, Zr, Zi, |Z|, phase, residuals). Up to 30 datasets it opens in a new
  *  tab; larger reports are saved as an .html file.
  */
 Y.report = (function () {
   'use strict';
-  var S = Y.state.S, esc = Y.ui.esc;
+  var S = Y.state.S, esc = Y.ui.esc, sup = Y.ui.sup;
   function fmt(v) {
     if (typeof v !== 'number' || !isFinite(v)) return '—';
     var a = Math.abs(v);
@@ -17,7 +17,7 @@ Y.report = (function () {
     var fs = Y.state.fitSummary(list), names = Y.state.names();
     var lim = names.map(function (n) {
       var L = S.model.limits[n];
-      return '<tr><td>' + n + ' ' + esc(Y.state.baseUnit(n)) + '</td><td>' + fmt(L.min) + '</td><td>' + fmt(L.max) + '</td><td>' + (S.model.shared[n] ? 'shared' : 'local') + '</td></tr>';
+      return '<tr><td>' + n + ' ' + sup(Y.state.baseUnit(n)) + '</td><td>' + fmt(L.min) + '</td><td>' + fmt(L.max) + '</td><td>' + (S.model.shared[n] ? 'shared' : 'local') + '</td></tr>';
     }).join('');
     return '<h1>Yappari report</h1><p class="muted">' + Y.writers.stamp() + ', Yappari JS ' + esc(Y.version) + ', ' + list.length + ' dataset' + (list.length === 1 ? '' : 's') + '</p>' +
       '<h2>Circuit</h2><p><code>' + esc(S.model.cdc) + '</code></p>' + Y.schematic.svgString(S.model.tree) +
@@ -27,15 +27,15 @@ Y.report = (function () {
   }
 
   function section(ds) {
-    var st = ds.stats, names = Y.state.names(), img = Y.plots.imagesFor(ds, 560, 360);
+    var st = ds.stats, names = Y.state.names(), img = Y.plots.imagesFor(ds, 560, 360), notes = Y.state.fitted(ds) ? Y.state.fitRemarks(ds) : [];
     var rows = names.map(function (n) {
       var se = st && st.se ? st.se[n] : null, b = st && st.bound && st.bound[n];
-      return '<tr><td>' + n + '</td><td>' + fmt(ds.p[n]) + ' ' + esc(Y.state.baseUnit(n)) + '</td><td>' + (ds.fit[n] ? (b ? 'at its limit' : (Number.isFinite(se) ? '± ' + (+se.toPrecision(3)) + ' %' : '')) : 'fixed') + '</td></tr>';
+      return '<tr><td>' + n + '</td><td>' + fmt(ds.p[n]) + ' ' + sup(Y.state.baseUnit(n)) + '</td><td>' + (ds.fit[n] ? (b ? 'at its limit' : (Number.isFinite(se) ? '± ' + (+se.toPrecision(3)) + ' %' : '')) : 'fixed') + '</td></tr>';
     }).join('');
     var stats = st && st.ok !== false && st.chi2w != null && isFinite(st.chi2w) ?
-      '<table><tr><th>χ²w</th><td>' + fmt(st.chi2w) + esc(Y.state.chiUnit(ds)) + '</td><th>χ²red</th><td>' + fmt(st.chi2red) + esc(Y.state.chiUnit(ds)) + '</td><th>R²</th><td>' +
+      '<table><tr><th>Misfit</th><td>' + Y.state.misfitText(ds) + ' of |Z|</td><th>χ²w</th><td>' + fmt(st.chi2w) + esc(Y.state.chiUnit(ds)) + '</td><th>χ²red</th><td>' + fmt(st.chi2red) + esc(Y.state.chiUnit(ds)) + '</td><th>R²</th><td>' +
       (Number.isFinite(st.r2) ? st.r2.toFixed(6) : '—') + '</td><th>Points</th><td>' + esc(st.n || '') + '</td></tr></table><p class="muted">' +
-      (st.global ? 'Global fit. ' : '') + (st.method ? esc(Y.fit.methods[st.method] || st.method) + (st.maxIter != null ? ', at most ' + iterations(st.maxIter) + ', tolerance ' + esc(st.tol) : '') + '. ' : '') + (st.weight === 'sigma' ? 'Weights 1/σ², ' + esc(st.sigma || 'measured') + '. ' : '') + esc(st.msg || '') + (st.iter != null ? ', ' + iterations(st.iter) : '') + '.</p>' :
+      (st.global ? 'Global fit. ' : '') + (st.method ? esc(Y.fit.methods[st.method] || st.method) + (st.maxIter != null ? ', at most ' + iterations(st.maxIter) + ', tolerance ' + esc(st.tol) : '') + '. ' : '') + (st.weight === 'sigma' ? 'Weights 1/σ², ' + esc(st.sigma || 'measured') + '. ' : '') + esc(st.msg || '') + (st.iter != null ? ', ' + iterations(st.iter) : '') + '.</p>' + (notes.length ? '<p class="warn"><b>Note:</b> ' + esc(notes.join('; ')) + '.</p>' : '') :
       '<p class="muted">' + (st && st.ok === false ? 'Fit failed: ' + esc(st.msg || '') + '.' : 'No fit result for these values and points.') + '</p>';
     var alt = { nyq: 'Nyquist plot', zr: 'Zr against frequency', zi: 'Zi against frequency', mod: '|Z| against frequency',
                 ph: 'Phase against frequency', res: 'Residuals of Zr and Zi against frequency' };

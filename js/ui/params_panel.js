@@ -36,24 +36,46 @@ Y.paramsPanel = (function () {
   };
   function globalMode() { return !!(Y.app && Y.app.fitMode && Y.app.fitMode() === 'global'); }
 
+  // host gets new content. A field in it that has the keyboard focus sends "change" and "focusout" while it is removed: they must not
+  // write its text, which belongs to the values of before (Undo, a project). The id of that field, for refocus
+  var rebuilding = false;
+  function rebuild(host, html) {
+    var a = document.activeElement, id = a && host.contains(a) ? a.id : '';
+    rebuilding = true;
+    try { host.innerHTML = html; } finally { rebuilding = false; }
+    return id;
+  }
+  // the new field of the same name gets the focus back, unless the focus went elsewhere
+  function refocus(id) {
+    var a = document.activeElement, el = id && (!a || a === document.body) ? document.getElementById(id) : null;
+    if (!el || !el.offsetParent) return null;
+    el.focus();
+    if (el.select && el.type !== 'checkbox') el.select();
+    return el;
+  }
+
   // ---------------------------------------------------------------- side panel list
+  var editDs = null;                                       // the dataset whose value is being edited
   function renderList() {
     var host = $('#param-list'), ds = Y.state.first(), prog = S.model.prog, head = $('#param-ds'), more = S.sel.size > 1 ? S.sel.size - 1 : 0;
     head.textContent = ds ? ds.name : '';                  // cut with … when long (style.css); the whole name is in the tooltip
     $('#param-more').textContent = ds && more ? 'and ' + more + ' more' : '';
     head.title = !ds ? '' : more ? ds.name + ' (' + (Y.state.selected().indexOf(ds) + 1) + ' of ' + S.sel.size + ' selected; ← → show the others). Changes apply to all ' + S.sel.size + ' selected datasets.' : ds.name;
     syncStep();
-    editing = null;                                        // the value fields are rebuilt: a field removed while focused sends no focusout
-    if (!prog) { host.innerHTML = '<p class="hint">No circuit yet. Build one in the Model tab.</p>'; renderStats(); return; }
-    host.innerHTML = prog.params.map(function (pp) {
+    var was = editing && document.getElementById('pv_' + editing), text = was && ds && editDs === ds && was.value !== was.dataset.shown ? was.value : null;
+    editing = null;                                        // the value fields are rebuilt
+    if (!prog) { rebuild(host, '<p class="hint">No circuit yet. Build one in the Model tab.</p>'); renderStats(); return; }
+    var id = rebuild(host, prog.params.map(function (pp) {
       var E = Y.elements[pp.kind], dis = ds && !S.busy ? '' : ' disabled';
       return '<div class="prow" data-name="' + pp.name + '"><span class="pn" title="' + esc(E.title + ', ' + pp.label) + '">' + pp.name + '</span>' +
-        '<input class="pv" aria-label="' + pp.name + '" spellcheck="false" autocomplete="off"' + dis + '>' +
+        '<input class="pv" id="pv_' + pp.name + '" aria-label="' + pp.name + '" spellcheck="false" autocomplete="off"' + dis + '>' +
         '<span class="pu" title="' + esc(pp.unit) + '">' + Y.ui.sup(pp.unit) + '</span><span class="ps"></span>' +
-        '<button type="button" class="pl" aria-label="' + pp.name + ' shared in the global fit" aria-pressed="false"></button>' +
-        '<input class="pf" type="checkbox" title="Fit ' + pp.name + '" aria-label="Fit ' + pp.name + '"' + dis + '></div>';
-    }).join('') + (ds ? '' : '<p class="hint">Start values for new datasets. Select a dataset to edit its values.</p>');
+        '<button type="button" class="pl" id="pl_' + pp.name + '" aria-label="' + pp.name + ' shared in the global fit" aria-pressed="false"></button>' +
+        '<input class="pf" id="pf_' + pp.name + '" type="checkbox" title="Fit ' + pp.name + '" aria-label="Fit ' + pp.name + '"' + dis + '></div>';
+    }).join('') + (ds ? '' : '<p class="hint">Start values for new datasets. Select a dataset to edit its values.</p>'));
     renderValues();
+    var el = refocus(id);
+    if (el && text != null) el.value = text;               // the same dataset: what was being typed stays
   }
 
   // a padlock during a fit: unavailable but still in the Tab order, with the reason as its tooltip (as Y.ui.able; its
@@ -71,7 +93,8 @@ Y.paramsPanel = (function () {
       if (!pp) return;
       var d = Y.paramDefault(pp.kind, pp.pi), v = ds ? ds.p[n] : d.def, fit = ds ? ds.fit[n] : d.fit;
       var inp = row.querySelector('.pv');
-      if (editing !== n) inp.value = fmtVal(v);
+      // the field being edited keeps the text typed; when nothing was typed in it, it shows the new value as the others
+      if (editing !== n || inp.value === inp.dataset.shown) { if (inp.value !== fmtVal(v)) inp.value = fmtVal(v); inp.dataset.shown = inp.value; }
       // several selected datasets that disagree on the fit flag: mixed state; a click fits the parameter in all of them
       var nFit = list.filter(function (x) { return x.fit[n]; }).length, mixed = list.length > 1 && nFit > 0 && nFit < list.length;
       var pf = row.querySelector('.pf');
@@ -161,25 +184,30 @@ Y.paramsPanel = (function () {
     Y.ui.toast(n + ' set to ' + withUnit(n, fmtVal(v)) + (note || '') + '.', note ? 'warn' : 'info', merge);
   }
 
-  // enter: the Enter key, the only way an unchanged text acts (see below); leaving the field, Esc and F9 do not copy it
+  // enter: the Enter key, the only way an unchanged text acts (see below); leaving the field, Esc and F9 do not copy it.
+  // false when the text is not a number (told, and the value in use is back in the field)
   function commitInput(inp, enter) {
     var row = inp.closest('.prow'), n = row.getAttribute('data-name'), ds = Y.state.first();
-    if (!ds) return;
-    if (S.busy) { inp.value = fmtVal(ds.p[n]); return; }  // a running fit owns the values
+    if (!ds) return true;
+    if (S.busy) { inp.value = fmtVal(ds.p[n]); return true; }  // a running fit owns the values
     // the text of the value shown: nothing was typed, so nothing changes (the fit statistics stay). Only Enter gives
     // that exact value (not the rounded text) to the other selected datasets, when some of them have another one
     var shown = inp.value === fmtVal(ds.p[n]);
-    if (shown && (!enter || Y.state.selected().every(function (d) { return d.p[n] === ds.p[n]; }))) return;
+    if (shown && (!enter || Y.state.selected().every(function (d) { return d.p[n] === ds.p[n]; }))) return true;
     var v = shown ? ds.p[n] : Y.ui.parseNum(inp.value);
-    if (!isFinite(v)) { inp.value = fmtVal(ds.p[n]); Y.ui.toast('Not a number: ' + n + ' unchanged.', 'warn'); return; }
+    if (!isFinite(v)) { inp.value = fmtVal(ds.p[n]); Y.ui.toast('Not a number: ' + n + ' unchanged.', 'warn'); return false; }
     var c = clampVal(n, v), L = S.model.limits[n];
     changeValue(n, c, false, c === v ? '' : ': ' + fmtVal(v) + ' is outside its limits, ' + fmtVal(L.min) + ' to ' + withUnit(n, fmtVal(L.max)) + ' (see Settings)');
     inp.value = fmtVal(ds.p[n]);                          // the value set, so that leaving the field does not warn again
+    return true;
   }
 
   function step(n, dir, e) {
     var ds = Y.state.first(), pp = info(n);
     if (!ds || !pp || S.busy) return;
+    // a value typed in this field and not entered yet: the step goes on from it
+    var inp = editing === n && document.getElementById('pv_' + n);
+    if (inp && !commitInput(inp)) return;
     var v = ds.p[n], big = e.shiftKey, fine = e.altKey || e.ctrlKey;
     if (pp.scale === 'log' && v > 0) v *= Math.pow(big ? 1.1 : fine ? 1.002 : 1.02, dir);
     else v += dir * (big ? 0.05 : fine ? 0.001 : 0.005);
@@ -198,8 +226,8 @@ Y.paramsPanel = (function () {
     host.addEventListener('mouseleave', function () { Y.plots.ghost(host.contains(document.activeElement) ? rowName(document.activeElement) : null); });
     host.addEventListener('focusin', function (e) { Y.plots.ghost(rowName(e.target)); });
     host.addEventListener('focusout', function (e) { if (!host.contains(e.relatedTarget) && !host.matches(':hover')) Y.plots.ghost(null); });
-    host.addEventListener('focusin', function (e) { if (e.target.classList.contains('pv')) editing = e.target.closest('.prow').getAttribute('data-name'); });
-    host.addEventListener('focusout', function (e) { if (e.target.classList.contains('pv')) { commitInput(e.target); editing = null; renderValues(); } });
+    host.addEventListener('focusin', function (e) { if (e.target.classList.contains('pv')) { editing = e.target.closest('.prow').getAttribute('data-name'); editDs = Y.state.first(); } });
+    host.addEventListener('focusout', function (e) { if (e.target.classList.contains('pv') && !rebuilding) { commitInput(e.target); editing = null; renderValues(); } });
     host.addEventListener('keydown', function (e) {
       if (!e.target.classList.contains('pv')) return;
       var n = e.target.closest('.prow').getAttribute('data-name');
@@ -293,11 +321,12 @@ Y.paramsPanel = (function () {
       }).join('') + '</div></fieldset>';
     }).join('');
   }
-  function syncSettings() {
+  // all: every setting may be another one (a project, Undo), so a text being typed gives way, too
+  function syncSettings(all) {
     document.querySelectorAll('[data-set]').forEach(function (e) {
       var v = S.settings[e.getAttribute('data-set')];
       if (e.type === 'checkbox') e.checked = !!v;
-      else if (document.activeElement !== e) {
+      else if (all || document.activeElement !== e) {
         e.value = v;
         e.classList.remove('invalid');
         e.removeAttribute('aria-invalid');
@@ -324,16 +353,16 @@ Y.paramsPanel = (function () {
 
   function renderLimits() {
     var host = $('#limits'), prog = S.model.prog;
-    if (!prog) { host.innerHTML = '<p class="hint">No circuit yet.</p>'; return; }
-    host.innerHTML = '<table class="grid"><thead><tr><th scope="col">Parameter</th><th scope="col">Min</th><th scope="col">Max</th>' +
+    if (!prog) { rebuild(host, '<p class="hint">No circuit yet.</p>'); return; }
+    refocus(rebuild(host, '<table class="grid"><thead><tr><th scope="col">Parameter</th><th scope="col">Min</th><th scope="col">Max</th>' +
       '<th scope="col" title="Global fit: one value for all datasets (ticked) or one value per dataset">Shared in global fit</th></tr></thead><tbody>' +
       prog.params.map(function (pp) {
         var L = S.model.limits[pp.name];
-        return '<tr data-name="' + pp.name + '"><th scope="row">' + pp.name + ' <small>' + esc(pp.unit) + '</small></th>' +
+        return '<tr data-name="' + pp.name + '"><th scope="row">' + pp.name + ' <small>' + Y.ui.sup(pp.unit) + '</small></th>' +
           '<td><input id="lim_' + pp.name + '_min" data-lim="min" aria-label="' + pp.name + ' minimum" value="' + fmtVal(L.min) + '" inputmode="decimal" spellcheck="false" autocomplete="off"></td>' +
           '<td><input id="lim_' + pp.name + '_max" data-lim="max" aria-label="' + pp.name + ' maximum" value="' + fmtVal(L.max) + '" inputmode="decimal" spellcheck="false" autocomplete="off"></td>' +
           '<td><input type="checkbox" data-shared aria-label="' + pp.name + ' shared in the global fit"' + (S.model.shared[pp.name] ? ' checked' : '') + '></td></tr>';
-      }).join('') + '</tbody></table>';
+      }).join('') + '</tbody></table>'));
   }
   // the field of a limit, a start value or a tick shows the one in use (v) again, without an error
   function showUsed(el, v) { if (el.type === 'checkbox') el.checked = !!v; else { el.value = fmtVal(v); Y.ui.fieldError(el, ''); } }
@@ -345,7 +374,7 @@ Y.paramsPanel = (function () {
   function dropRefused(tr, used) { tr.querySelectorAll('[aria-invalid]').forEach(function (x) { showUsed(x, used(x)); }); }
   function onLimit(e) {
     var tr = e.target.closest('tr');
-    if (!tr) return;
+    if (!tr || rebuilding) return;
     var n = tr.getAttribute('data-name'), which = e.target.getAttribute('data-lim');
     if (S.busy) { refused(e.target, which ? S.model.limits[n][which] : S.model.shared[n]); return; }   // the running fit has its limits
     if (e.target.hasAttribute('data-shared')) {
@@ -368,22 +397,22 @@ Y.paramsPanel = (function () {
   }
 
   function renderElementDefaults() {
-    $('#elem-defaults').innerHTML = '<table class="grid"><thead><tr><th scope="col">Element</th><th scope="col">Parameter</th><th scope="col">Start value</th><th scope="col">Min</th><th scope="col">Max</th><th scope="col">Fit</th></tr></thead><tbody>' +
+    refocus(rebuild($('#elem-defaults'), '<table class="grid"><thead><tr><th scope="col">Element</th><th scope="col">Parameter</th><th scope="col">Start value</th><th scope="col">Min</th><th scope="col">Max</th><th scope="col">Fit</th></tr></thead><tbody>' +
       Y.elementKinds.map(function (k) {
         return Y.elements[k].params.map(function (p, i) {
           var d = Y.paramDefault(k, i), nm = esc(k + ' ' + p.label), id = 'ef_' + k + '_' + i;      // the names say element and parameter: R resistance start value
           function fld(f, what) { return '<td><input id="' + id + '_' + f + '" data-ef="' + f + '" aria-label="' + nm + ', ' + what + '" value="' + fmtVal(d[f]) + '" inputmode="decimal" spellcheck="false" autocomplete="off"></td>'; }
-          return '<tr data-kind="' + k + '" data-i="' + i + '"><td>' + (i ? '' : '<b>' + k + '</b>') + '</td><th scope="row">' + p.label + (p.unit ? ' <small>' + esc(p.unit) + '</small>' : '') + '</th>' +
+          return '<tr data-kind="' + k + '" data-i="' + i + '"><td>' + (i ? '' : '<b>' + k + '</b>') + '</td><th scope="row">' + p.label + (p.unit ? ' <small>' + Y.ui.sup(p.unit) + '</small>' : '') + '</th>' +
             fld('def', 'start value') + fld('min', 'minimum') + fld('max', 'maximum') +
             '<td><input type="checkbox" data-ef="fit" aria-label="' + nm + ', fitted by default"' + (d.fit ? ' checked' : '') + '></td></tr>';
         }).join('');
-      }).join('') + '</tbody></table>';
+      }).join('') + '</tbody></table>'));
     renderValues();                                        // without a selected dataset, the parameter list shows these values
   }
   // start value, min and max must fit together (min < max, min <= start value <= max); otherwise nothing is saved
   function onElem(e) {
     var tr = e.target.closest('tr'), f = e.target.getAttribute('data-ef');
-    if (!tr || !f) return;
+    if (!tr || !f || rebuilding) return;
     var k = tr.getAttribute('data-kind'), i = +tr.getAttribute('data-i');
     if (S.busy) { refused(e.target, Y.paramDefault(k, i)[f]); return; }
     var next = Object.assign({}, (Y.elementOverrides[k] || [])[i] || {});
@@ -404,7 +433,24 @@ Y.paramsPanel = (function () {
     Y.ui.toast('Saved: new ' + k + ' elements start with these values.', 'info');
   }
 
+  // Esc in a field of the settings, the limits or the start values: the number in use again, also for one that was refused
+  function onEsc(e) {
+    var el = e.target, tr = el.closest('tr'), k = el.getAttribute('data-set');
+    if (e.key !== 'Escape' || el.tagName !== 'INPUT' || el.type === 'checkbox') return;
+    if (k) { el.value = S.settings[k]; el.classList.remove('invalid'); el.removeAttribute('aria-invalid'); }
+    else if (el.hasAttribute('data-lim')) showUsed(el, S.model.limits[tr.getAttribute('data-name')][el.getAttribute('data-lim')]);
+    else if (el.hasAttribute('data-ef')) showUsed(el, Y.paramDefault(tr.getAttribute('data-kind'), +tr.getAttribute('data-i'))[el.getAttribute('data-ef')]);
+  }
+  // Before a fit: the first field with a number that was refused, among those that the fit uses; its name and place, or ''.
+  function refusedField() {
+    var el = document.querySelector('#sp-fit [aria-invalid="true"], #limits [aria-invalid="true"], #settings-form [data-set="maxIter"][aria-invalid="true"], #settings-form [data-set="tol"][aria-invalid="true"]');
+    if (!el) return '';
+    var name = el.getAttribute('aria-label') || (el.labels && el.labels[0] ? el.labels[0].textContent.trim() : '');
+    return '“' + name + '” (' + (el.closest('#sp-fit') ? 'Fit options' : 'Settings tab') + ')';
+  }
+
   function bindTab() {
+    ['#settings-form', '#sp-fit', '#limits', '#elem-defaults'].forEach(function (s) { $(s).addEventListener('keydown', onEsc); });
     $('#settings-form').addEventListener('change', onSetting);
     $('#sp-fit').addEventListener('change', onSetting);
     $('#limits').addEventListener('change', onLimit);
@@ -435,7 +481,7 @@ Y.paramsPanel = (function () {
     });
     $('#set-reset').addEventListener('click', function () {
       if (S.busy) { Y.ui.toast(Y.state.busyText(), 'warn'); return; }
-      Y.ui.confirm('Reset fit, data, simulation and plot settings to their original values?', 'Reset settings', false, 'Reset settings').then(function (ok) {
+      Y.ui.confirm('Reset the settings for fits, data files, analyses (also the method and λ of the DRT), simulation and plots to their original values? The start values of new elements stay (they have a button of their own), and Undo brings the settings back.', 'Reset settings', false, 'Reset settings').then(function (ok) {
         if (ok && !S.busy) { Y.history.take('reset settings', { settings: true }); Y.state.resetSettings(); Y.ui.toast('Settings reset.', 'info'); }
       });
     });
@@ -467,7 +513,7 @@ Y.paramsPanel = (function () {
     Y.bus.on('params', renderValues);
     Y.bus.on('stats', renderValues);
     Y.bus.on('data', renderValues);
-    Y.bus.on('settings', function (k) { syncSettings(); if (k === '*') renderElementDefaults(); });   // '*': a project or undo may bring other element values
+    Y.bus.on('settings', function (k) { syncSettings(k === '*'); if (k === '*') renderElementDefaults(); });   // '*': a project or undo may bring other element values
     Y.bus.on('elements', renderElementDefaults);          // undo of a change of the element values alone
     Y.bus.on('fitmode', renderValues);
     // in the limits table, only the tick of that parameter: the focus stays on it, and a refused value in its field
@@ -477,22 +523,29 @@ Y.paramsPanel = (function () {
       if (box) box.checked = !!S.model.shared[s.name];
     });
     // values and fit flags are locked while a fit runs: results would overwrite edits made meanwhile
+    // the field or tick that had the keyboard focus when they were locked gets it back, unless the focus went elsewhere meanwhile
+    var back = '';
     Y.bus.on('busy', function (b) {
-      if (b && editing) { var a = document.activeElement; if (a && a.blur) a.blur(); }
+      var a = document.activeElement, row = b && a && a.closest ? a.closest('#param-list .prow') : null;
+      if (b) back = row ? a.id : '';
+      if (b && editing && a && a.blur) a.blur();
       var on = !!Y.state.first() && !b;
       document.querySelectorAll('#param-list .pv, #param-list .pf').forEach(function (el) { el.disabled = !on; });
       document.querySelectorAll('#param-list .pl').forEach(lockAble);
-      if (!b) renderValues();                            // the padlock tooltips again
+      if (b) return;
+      renderValues();                                      // the padlock tooltips again
+      refocus(back); back = '';
     });
     renderList(); renderLimits();
   }
 
   // A value typed in a field and not yet committed (Enter or Tab) is committed now: F9 starts a fit from it rather
-  // than from the old value (the fit blurs the field, and a running fit would then throw the text away).
+  // than from the old value (the fit blurs the field, and a running fit would then throw the text away). The name of the parameter
+  // when the text is not a number, else ''.
   function commitEditing() {
     var a = document.activeElement;
-    if (a && a.classList && a.classList.contains('pv') && a.closest('#param-list')) commitInput(a);
+    return a && a.classList && a.classList.contains('pv') && a.closest('#param-list') && !commitInput(a) ? a.closest('.prow').getAttribute('data-name') : '';
   }
 
-  return { init: init, fmtVal: fmtVal, commitEditing: commitEditing };
+  return { init: init, fmtVal: fmtVal, commitEditing: commitEditing, refusedField: refusedField };
 })();

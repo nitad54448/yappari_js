@@ -535,7 +535,8 @@ Y.modelSearch = (function () {
           sel.onfocus = function () { holdSelect = sel; };
           sel.onblur = function () { if (holdSelect === sel) { holdSelect = null; selectMouse = false; render(); } };
           sel.onkeydown = function (ev) {
-            if (ev && ev.stopPropagation) ev.stopPropagation();
+            // the row must not take the keys of the list (Enter, the arrows); the page still gets F9 and those with Ctrl
+            if (ev && ev.stopPropagation && ev.key !== 'F9' && !ev.ctrlKey && !ev.metaKey) ev.stopPropagation();
             if (ev && ev.key === 'Escape' && holdSelect === sel) { holdSelect = null; selectMouse = false; render(); }
           };
           sel.onchange = function () {

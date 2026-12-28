@@ -38,10 +38,19 @@ Y.units = (function () {
     return !/[а-я]/i.test(s) ? s : s.replace(CYR_UNIT, function (_, a, p, u) { return a + (CYRILLIC[p] || '') + (u.charAt(0) === 'О' ? 'Ohm' : 'Hz'); })
       .replace(CYR_LENGTH, function (_, a, p) { return a + ({ с: 'c', м: 'm' }[p] || '') + 'm'; }).replace(CYR_RADS, 'rad/s');
   }
+  // UTF-8 that was taken for the one-byte code of Windows and saved again, or read so (a file in UTF-8 with one byte of another code): â„¦ is Ω, Â² is ²
+  var BYTES = '\u20ac\u0081\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u008d\u017d\u008f\u0090\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u009d\u017e\u0178';      // 80 to 9F
+  var TWICE = new RegExp('[\u00c2-\u00ef][\u0080-\u00bf' + BYTES + ']+', 'g');
+  function once(s) {
+    return s.replace(TWICE, function (x) {
+      var b = Uint8Array.from(x, function (c) { var k = BYTES.indexOf(c); return k < 0 ? c.charCodeAt(0) : 128 + k; });
+      try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch (e) { return x; }
+    });
+  }
   function clean(s) {
     s = String(s == null ? '' : s);
     if (/^[\w.,:;()[\]\/|%'"=+ \t-]*$/.test(s)) return s.replace(/\s+/g, ' ').trim();      // it has none of the characters replaced below
-    return latin(s
+    return latin(once(s)
       .replace(/&#(x[\da-f]{1,5}|\d{1,6});/gi, function (_, x) { return String.fromCodePoint((/^x/i.test(x) ? parseInt(x.slice(1), 16) : parseInt(x, 10)) || 32); })
       .replace(/&(\w+);/g, function (all, x) { return ENTITY[x] || all; })
       .replace(/\\g\(([^)]*)\)/gi, function (_, x) { return SYMBOL[x] || x; }).replace(/\\[+=\-bi]\(([^)]*)\)/gi, '$1')
@@ -170,10 +179,12 @@ Y.units = (function () {
   }
   // A text between brackets, or after a slash, that seems to be a unit without being one that parse knows. Its words count as a whole and not after
   // a number: (degraded), (radial), (500 rpm) and (20 mm) are no units. ω is one only as a wrong Ω (kω, ω·cm²), as in a heading put in small letters.
-  // Ω written by a program that has no such letter is ?, O, U+FFFD or ½ (which clean turns into 1⁄2).
+  // Ω written by a program that has no such letter is ?, O, U+FFFD or ½ (which clean turns into 1⁄2). Written in a code of another country, it is one or two
+  // letters of that code: k¦¸ (Chinese), kƒ¶ (Japanese), k¥Ø (Korean), kÙ (Greek), kê (DOS). They are told, not used: they could be another sign.
   var LOST = '(?:[?\ufffdO]|1\u20442)';
   var LIKE = new RegExp('ohm|her[tcz]|hz|(?:^|[^a-z\\d ] ?)(?:[mkμ]?(?:rad(?:ian)?s?|gradians?|gon|deg(?:ree)?s?)|cps|[rc]pm|[cm]m(?:\\^?-?\\d)?)(?![a-z\\d])|^1 ?/|[?\ufffd\u2044]|^[TGMkmμun]?W$|a\\. ?u|^- ?°', 'i');
-  var LIKE_OHM = new RegExp('Ω|[TGMkKmμun] ?ω|ω ?·? ?[cm]?m|^[TGMkKmμun] ?Omega|^Omega[ ·.^]|^[TGMkKmμun]? ?' + LOST + '(?:[ ·._x-]*c?m ?\\^? ?\\d?)?$|^[TGMkKmμun]?[^\\x00-\u024fθφωΩπ°]');
+  var ELSEWHERE = '[\\u0080-\\u00a6\\u00a8-\\u00af\\u00b1\\u00b4\\u00b6\\u00b8-\\u024f\\u0327\\u2010-\\u2122 ]{1,4}';
+  var LIKE_OHM = new RegExp('Ω|[TGMkKmμun] ?ω|ω ?·? ?[cm]?m|^[TGMkKmμun] ?Omega|^Omega[ ·.^]|^[TGMkKmμun]? ?' + LOST + '(?:[ ·._x-]*c?m ?\\^? ?\\d?)?$|^[TGMkKmμun]?[^\\x00-\u024fθφωΩπ°]|^[TGMkKmμun]? ?' + ELSEWHERE + '(?:[ ·._x-]*c?m ?\\^? ?\\d?)?$');
   // a prefix alone, in brackets: Zr (k), Zr (MEG); not (m) and (M), which can stand for measured
   var PREFIX_ALONE = new RegExp('^\\s*(?:[kKμ]|' + ci('kilo|mega?|milli|micro') + ')\\s*$');
   function unitLike(t) { return LIKE.test(t) || LIKE_OHM.test(t); }

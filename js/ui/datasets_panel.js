@@ -21,7 +21,7 @@ Y.datasetsPanel = (function () {
     var st = d.stats, ok = Y.state.fitted(d), poor = ok && Y.state.poorFit(d);
     return {
       cls: st ? (ok ? (poor ? 'warn' : Y.fit.status(st.msg)) : 'bad') : '',
-      tip: st ? (!ok ? 'fit failed: ' + (st.msg || '') : 'misfit ' + Y.state.misfitText(d) + (poor ? ' of |Z|, the curve is far from the points' : ' of |Z|') + ', χ²red ' + fmt(st.chi2red) + Y.state.chiUnit(d) + ', R² ' + (Number.isFinite(st.r2) ? st.r2.toFixed(5) : '—')) : 'not fitted'
+      tip: st ? (!ok ? 'fit failed: ' + (st.msg || '') : (/^no free/.test(st.msg || '') ? 'not fitted, as no parameter is ticked; ' : '') + 'misfit ' + Y.state.misfitText(d) + (poor ? ' of |Z|, the curve is far from the points' : ' of |Z|') + ', χ²red ' + fmt(st.chi2red) + Y.state.chiUnit(d) + ', R² ' + (Number.isFinite(st.r2) ? st.r2.toFixed(5) : '—')) : 'not fitted'
     };
   }
   function rowHTML(d) {
@@ -32,6 +32,7 @@ Y.datasetsPanel = (function () {
       '<span class="st ' + s.cls + '" role="img" aria-label="' + esc(s.tip) + '" title="' + esc(s.tip) + '"></span></div>';
   }
   function render() {
+    if (renaming) renaming();                              // a name being typed is taken before the list is built again
     if (!S.datasets.length) {
       list.innerHTML = '<div class="empty-list"><p>No datasets yet.</p><p>Use File, drop files on this window, or ' +
         '<button type="button" class="link" data-act="demo">load the demo (24 SOFC spectra and their circuit)</button>.</p></div>';
@@ -64,6 +65,7 @@ Y.datasetsPanel = (function () {
   }
   function rowOf(id) { return list.querySelector('.ds[data-id="' + id + '"]'); }
 
+  var renaming = null;
   function rename(id) {
     var row = rowOf(id), d = Y.state.byId(id);
     if (!row || !d) return;
@@ -77,7 +79,7 @@ Y.datasetsPanel = (function () {
     // where Space, the arrows and Delete act on the datasets.
     function end(save, refocus) {
       if (done) return;
-      done = true;
+      done = true; renaming = null;
       var nm2 = Y.state.cleanName(inp.value);
       if (save && nm2 && nm2 !== d.name) {
         var was = d.name;
@@ -87,7 +89,10 @@ Y.datasetsPanel = (function () {
       } else render();
       if (refocus) list.focus();
     }
-    inp.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') end(true, true); else if (e.key === 'Escape') end(false, true); });
+    // a dataset that Undo or a project replaced meanwhile keeps its name
+    renaming = function () { end(Y.state.byId(id) === d, false); };
+    // the keys of the list do not act while a name is typed (see init); F9 and Ctrl+S do
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') end(true, true); else if (e.key === 'Escape') end(false, true); });
     inp.addEventListener('blur', function (e) { end(true, !e.relatedTarget || list.contains(e.relatedTarget)); });
     inp.addEventListener('click', function (e) { e.stopPropagation(); });
     inp.addEventListener('dblclick', function (e) { e.stopPropagation(); });
@@ -144,8 +149,9 @@ Y.datasetsPanel = (function () {
     });
     list.addEventListener('dblclick', function (e) { var row = e.target.closest('.ds'); if (row) rename(+row.getAttribute('data-id')); });
     list.addEventListener('keydown', function (e) {
+      if (e.target.tagName === 'INPUT') return;                              // the name being typed (rename)
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); mine(Y.state.selectAll); }
-      else if (e.key === 'Delete') { e.preventDefault(); Y.cmd.deleteDatasets(); }
+      else if (e.key === 'Delete') { e.preventDefault(); if (!e.repeat) Y.cmd.deleteDatasets(); }      // a key held down deletes once
       else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.altKey) { e.preventDefault(); moveRow(e.key === 'ArrowDown' ? 1 : -1); }
       else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); moveSel(e.key === 'ArrowDown' ? 1 : -1, e.shiftKey, (e.ctrlKey || e.metaKey) && !e.shiftKey); }
       else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); moveSel(e.key === 'Home' ? 'first' : 'last', e.shiftKey, (e.ctrlKey || e.metaKey) && !e.shiftKey); }
