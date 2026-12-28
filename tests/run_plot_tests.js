@@ -1078,6 +1078,7 @@ test('the 3D view: whole dataset numbers from 1, decimals by the step, one power
   Y.ui.esc = Y.ui.sup = String; Y.schematic = { svgString: () => '' }; Y.theme.exportCSS = () => ''; const images = Y.plots.imagesFor; Y.plots.imagesFor = () => ({}); load('ui/report');
   for (const [n, text] of [[1, '1 iteration'], [2, '2 iterations']]) {
     o1.stats = { ok: true, chi2w: 1, chi2red: 1, r2: 1, method: 'LM', maxIter: n, tol: 1e-9, iter: n, msg: 'iteration limit reached' }; const html = Y.report.build([o1]);
+    assert(/<h2>Conversion to Ω·cm² or Ω·cm<\/h2>.*<td>Zr, Zi, \|Z\|, σ, R1[^<]*<\/td><td>value × A, in Ω·cm\^2<\/td><td>value × A \/ L, in Ω·cm<\/td>/.test(html), 'the conversion of the report');
     assert(html.includes(', at most ' + text + ', tolerance 1e-9. ') && html.includes('iteration limit reached, ' + text + '.</p>'), html);
   }
   // the misfit, and a note when the result cannot be used as it is; units with superscripts

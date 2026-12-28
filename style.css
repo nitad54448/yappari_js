@@ -561,7 +561,7 @@ body.resizing .plot-canvas { pointer-events: none; }
 .side-panel .side-h { padding: 6px 10px 4px; gap: 5px; }
 .side-h .sub.strong { color: var(--ink); font-weight: 600; }
 /* Parameters: a long dataset name is cut with …; the .tool-gap spacer before ← → keeps them at the right end */
-.param-head { align-items: center; }
+.param-head, .ds-head { align-items: center; }
 .param-head > .sub { flex: none; }
 .param-head > #param-ds { flex: 0 1 auto; }
 .ds-step { display: inline-flex; flex: none; gap: 3px; }

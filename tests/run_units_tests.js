@@ -747,13 +747,31 @@ test('numbers above the first #dataset line', () => {
 
 // Save parameters: the unit of every parameter
 const P = list => W.paramsText(list, S.names(), { cdc: S.S.model.cdc, method: 'TRDL', weight: 'mod2', dec: '.', units: Object.fromEntries(S.names().map(n => [n, S.baseUnit(n)])) }).split('\n');
+const tableOf = text => text.slice(text.findIndex(l => /^Dataset\t/.test(l)));            // without the lines above the headings
 test('Save parameters names the units', () => {
-  const text = P([made(), made()]);
-  assert.deepEqual(text[2].split('\t'), ['Dataset', 'misfit_rms', 'R^2', 'chi2_w', 'chi2_red', 'R1/Ohm', 'SE%_R1', 'R2/Ohm', 'SE%_R2', 'C1/F', 'SE%_C1', 'note']); assert.equal(text.length, 6); assert.equal(text[3].split('\t').length, 12);
-  assert.match(text[1], /   SE in % of the value   chi2 without unit, but in Ohm with the weight 1\/\|Z\| and in Ohm\^2 with the weight 1$/);
+  const all = P([made(), made()]), text = tableOf(all);
+  assert.deepEqual(text[0].split('\t'), ['Dataset', 'misfit_rms', 'R^2', 'chi2_w', 'chi2_red', 'R1/Ohm', 'SE%_R1', 'R2/Ohm', 'SE%_R2', 'C1/F', 'SE%_C1', 'note']); assert.equal(text.length, 4); assert.equal(text[1].split('\t').length, 12); assert(all.slice(1, -4).every(l => /^# /.test(l) && !/\t/.test(l)), 'the lines above the table begin with #');
+  const say = (...weights) => { const l = weights.map(weight => Object.assign(made(), { stats: { ok: true, chi2w: 1, chi2red: 1, r2: 1, se: {}, bound: {}, weight } })); return P(l).find(x => /^# chi2_w/.test(x)).replace(/.*freedom\. /, ''); };
+  assert.equal(say('mod2'), 'With this weight they are without a unit.'); assert.equal(say('sigma', 'mod2'), 'With this weight they are without a unit.'); assert.equal(say('mod', 'mod'), 'With this weight they are in Ohm.'); assert.equal(say(), 'No dataset has a fit result.');
+  assert.equal(say('unit', 'mod2'), 'They are in Ohm^2 for the fits with the weight 1, without a unit for the fits with the weight 1/|Z|^2 or 1/sigma^2.');
   // the values include a correction factor: a column says so, when a dataset has one
-  const col = P([made(), made(3)]).slice(2, 5).map(l => l.split('\t')); assert.deepEqual([col.map(c => c[1]), col[0].slice(0, 4), col.map(c => c.length)], [['correction_factor', '1.00000000E+0', '3.00000000E+0'], ['Dataset', 'correction_factor', 'misfit_rms', 'R^2'], [13, 13, 13]]);
-  S.setModel(Y.circuit.parse('RWQ'), { quiet: true }); assert.deepEqual(P([])[2].split('\t').slice(5).filter(h => !/^SE/.test(h)), ['R1/Ohm', 'W1/Ohm.s^-0.5', 'Q1/F.s^(n-1)', 'Q1_n', 'note']); S.setModel(Y.circuit.parse('R(RC)'), { quiet: true });
+  const col = tableOf(P([made(), made(3)])).slice(0, 3).map(l => l.split('\t')); assert.deepEqual([col.map(c => c[1]), col[0].slice(0, 4), col.map(c => c.length)], [['correction_factor', '1.00000000E+0', '3.00000000E+0'], ['Dataset', 'correction_factor', 'misfit_rms', 'R^2'], [13, 13, 13]]);
+  S.setModel(Y.circuit.parse('RWQ'), { quiet: true }); assert.deepEqual(tableOf(P([]))[0].split('\t').slice(5).filter(h => !/^SE/.test(h)), ['R1/Ohm', 'W1/Ohm.s^-0.5', 'Q1/F.s^(n-1)', 'Q1_n', 'note']); S.setModel(Y.circuit.parse('R(RC)'), { quiet: true });
+});
+// The formulas to convert to Ω·cm² and Ω·cm, in Save parameters and the report, give what the program itself gets when Z is multiplied by A or by A / L
+test('the conversions to Ohm.cm^2 and Ohm.cm are those of the program', () => {
+  const kinds = Y.elementKinds.join(''), A = 0.37, L = 0.12; S.setModel(Y.circuit.parse(kinds), { quiet: true });
+  const value = (how, v) => Function('v', 'A', 'L', 'return ' + how.replace(/value/, 'v').replace(/×/g, '*').replace(/\^/g, '**'))(v, A, L);
+  for (const weight of ['mod', 'unit', 'mod2', 'sigma']) for (const [key, k] of [['area', A], ['bulk', A / L]]) {
+    const d = S.makeDataset({ name: 'c', f: [100, 10, 1], zr: [10, 20, 30], zi: [-5, -8, -3] }); d.stats = { ok: true, chi2w: 3, chi2red: 2, r2: 1, se: {}, bound: {}, weight };
+    const c = S.conversions(S.names(), [d]), p = { ...d.p }, z = Array.from(d.zr), unit = n => (c.rows.find(r => r.names.includes(n)) || {})[key]; S.correctReadUnit(d, null, { factor: k });
+    S.names().forEach(n => { const u = unit(n); assert.equal(!u, c.same.includes(n), n); assert(near(u ? value(u.how, p[n]) : p[n], d.p[n]), [n, key, u && u.how, p[n], d.p[n]].join(' ')); });
+    assert(near(value(unit('Zr').how, z[1]), d.zr[1])); const x = unit('χ²'); assert.equal(!x, c.same.includes('χ²')); assert(near(x ? value(x.how, 3) : 3, d.stats.chi2w), weight + ' ' + key);
+  }
+  S.setModel(Y.circuit.parse('LR(RQ)C'), { quiet: true }); const lines = P([made()]).filter(l => /^#   /.test(l));
+  assert.deepEqual(lines, ['#   Zr, Zi, |Z|, sigma, R1, R2:  value * A  in Ohm.cm^2,  or  value * A / L  in Ohm.cm', '#   L1:  value * A  in H.cm^2,  or  value * A / L  in H.cm', '#   Q1:  value / A  in F.s^(n-1).cm^-2,  or  value * L / A  in F.s^(n-1).cm^-1',
+    '#   C1:  value / A  in F.cm^-2,  or  value * L / A  in F.cm^-1', '#   no change:  f, phase, Q1_n, misfit_rms, R^2', '#   absolute error = value * SE% / 100, with the converted value']);
+  S.setModel(Y.circuit.parse('R(RC)'), { quiet: true });
 });
 [W.paramsText([made()], S.names(), { cdc: 'R1', method: 'TRDL', weight: 'mod2', dec: '.', units: {} })].forEach(t => [undefined, three, table].forEach(read =>
   reads('Save parameters is no spectrum', t, { error: /this file was written by Save parameters\. It holds parameter values, not a spectrum\./ }, read)));

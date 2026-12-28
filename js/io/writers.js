@@ -94,15 +94,37 @@ Y.writers = (function () {
     return s === ' ' ? name.replace(/\s+/g, '_') : name.indexOf(s) >= 0 || name.charAt(0) === '"' ? '"' + name.replace(/"/g, '""') + '"' : name;
   }
 
+  // the unit of χ² of these datasets, which depends on the weight of their fits
+  function chiUnits(list) {
+    var u = list.filter(Y.state.fitted).map(function (d) { return Y.state.chiUnit(d); }).filter(function (x, i, a) { return a.indexOf(x) === i; });
+    function text(x) { return x ? 'in ' + (x === ' Ω' ? 'Ohm' : 'Ohm^2') : 'without a unit'; }
+    return !u.length ? 'No dataset has a fit result.' : u.length === 1 ? 'With this weight they are ' + text(u[0]) + '.' :
+      'They are ' + u.map(function (x) { return text(x) + ' for the fits with the weight ' + { ' Ω': '1/|Z|', ' Ω²': '1', '': '1/|Z|^2 or 1/sigma^2' }[x]; }).join(', ') + '.';
+  }
+  // how to convert the data, the parameters and their errors to Ohm.cm^2 or Ohm.cm (Y.state.conversions), in ASCII
+  function conversionLines(names, list) {
+    var c = Y.state.conversions(names, list);
+    function plain(t) { return Y.units.ascii(t.replace('χ²', 'chi2_w, chi2_red').replace('σ', 'sigma').replace('R²', 'R^2').replace('misfit', 'misfit_rms').replace(/×/g, '*')); }
+    return ['# To convert the data and the parameters from Ohm to Ohm.cm^2 (per area) or Ohm.cm (resistivity), with A = electrode area in cm^2 and L = thickness of the sample in cm:']
+      .concat(c.rows.map(function (r) {
+        return '#   ' + plain(r.names.join(', ')) + (r.weight ? ' of the fits with the weight ' + r.weight : '') + ':  ' + plain(r.area.how) + '  in ' + plain(r.area.unit) + ',  or  ' + plain(r.bulk.how) + '  in ' + plain(r.bulk.unit);
+      }), '#   no change:  ' + c.same.map(plain).join(', '),
+      '# Errors: SE% does not change when A and L are exact. When they have the relative errors uA% and uL%, SE% of a converted parameter is sqrt(SE%^2 + uA%^2) for Ohm.cm^2, and sqrt(SE%^2 + uA%^2 + uL%^2) for Ohm.cm.',
+      '#   absolute error = value * SE% / 100, with the converted value');
+  }
+
   // One line per dataset: name, misfit (rms of |Z - Z model| / |Z|), R^2 (coefficient of determination; not "R2", which can be a parameter),
   // chi2_w, chi2_red, then value and SE% of every parameter, and what the result must be read with (a curve far from the points, a fit that did not converge). When Z of a dataset was multiplied by a correction factor, the factors follow the names, as R, C ... include them.
   // info.units: the unit of each parameter, for the headings (R1/Ohm)
+  // Above the table, lines that begin with # say what its columns are and how to convert them to Ohm.cm^2 or Ohm.cm.
   function paramsText(list, names, info) {
     var num = numberText(info.dec), units = info.units || {};
     var out = ['Yappari JS - parameters saved : ' + stamp(),
-               '# circuit: ' + info.cdc + '   method: ' + info.method + '   weight: ' + info.weight +
-               (info.iter ? '   iterations, tolerance: ' + info.iter : '') + '   SE in % of the value' +
-               '   chi2 without unit, but in Ohm with the weight 1/|Z| and in Ohm^2 with the weight 1'];
+               '# circuit: ' + info.cdc,
+               '# method: ' + info.method + '   weight: ' + info.weight + (info.iter ? '   iterations, tolerance: ' + info.iter : ''),
+               '# misfit_rms: distance of the curve from the points, rms of |Z - Z model|/|Z|; 0.01 is 1 %',
+               '# chi2_w: weighted sum of squares that the fit makes smallest; chi2_red: the same per degree of freedom. ' + chiUnits(list),
+               '# SE%_x: standard error of the parameter x, in % of its value'].concat(conversionLines(names, list));
     function factor(ds) { return (ds.read && ds.read.factor) || 1; }
     var some = list.some(function (ds) { return factor(ds) !== 1; }), head = ['Dataset'].concat(some ? ['correction_factor'] : [], ['misfit_rms', 'R^2', 'chi2_w', 'chi2_red']);
     names.forEach(function (n) { var u = Y.units.ascii(units[n]); head.push(n + (u ? '/' + u : ''), 'SE%_' + n); });

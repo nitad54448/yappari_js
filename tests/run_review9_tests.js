@@ -9,8 +9,8 @@ function test(name, fn) { fn(); checks++; console.log('PASS ' + name); }
 
 test('parameter file: the coefficient of determination is R^2, so R2 is only the parameter', () => {
   const ds = { name: 'a', p: { R1: 1, R2: 2 }, fit: { R1: true, R2: true }, stats: { r2: 0.99, chi2w: 1, chi2red: 1, se: { R1: 1, R2: 2 }, bound: {} } };
-  Y.state = { misfit: () => .01, fitRemarks: () => [] };
-  const head = Y.writers.paramsText([ds], ['R1', 'R2'], { cdc: 'R1R2', units: { R1: 'Ω', R2: 'Ω' } }).split('\n')[2].split('\t');
+  Y.state = { misfit: () => .01, fitRemarks: () => [], fitted: () => true, chiUnit: () => '', conversions: () => ({ rows: [], same: [] }) };
+  const head = Y.writers.paramsText([ds], ['R1', 'R2'], { cdc: 'R1R2', units: { R1: 'Ω', R2: 'Ω' } }).split('\n').find(l => /^Dataset/.test(l)).split('\t');
   assert.deepEqual(head, ['Dataset', 'misfit_rms', 'R^2', 'chi2_w', 'chi2_red', 'R1/Ohm', 'SE%_R1', 'R2/Ohm', 'SE%_R2', 'note']);
 });
 

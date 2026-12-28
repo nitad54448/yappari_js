@@ -23,7 +23,18 @@ Y.report = (function () {
       '<h2>Circuit</h2><p><code>' + esc(S.model.cdc) + '</code></p>' + Y.schematic.svgString(S.model.tree) +
       '<table><tr><th>Method</th><td>' + esc(fs.method) + '</td></tr><tr><th>Weight</th><td>' + esc(fs.weight) +
       '</td></tr><tr><th>Iterations, tolerance</th><td>' + esc(fs.iter) + '</td></tr><tr><th>Standard errors</th><td>% of the value, from s²(JᵀJ)⁻¹ with s² = χ²red (with measured σ, the larger of 1 and χ²red; in a global fit, χ²red of all datasets together), DOF = 2N − p (in a global fit, all points and all fitted parameters)</td></tr></table>' +
-      '<table><tr><th>Parameter</th><th>Min</th><th>Max</th><th>Global fit</th></tr>' + lim + '</table>';
+      '<table><tr><th>Parameter</th><th>Min</th><th>Max</th><th>Global fit</th></tr>' + lim + '</table>' + conversion(names, list);
+  }
+  // how to convert the data, the parameters and their errors to Ω·cm² or Ω·cm: the program works in Ω alone
+  function conversion(names, list) {
+    var c = Y.state.conversions(names, list);
+    function cell(x) { return '<td>' + sup(x.how) + ', in ' + sup(x.unit) + '</td>'; }
+    return '<h2>Conversion to Ω·cm² or Ω·cm</h2><p>The values of this report are in Ω. A is the electrode area in cm², L the thickness of the sample in cm.</p>' +
+      '<table><tr><th>Quantity</th><th>Per area (Ω·cm²)</th><th>Resistivity (Ω·cm)</th></tr>' + c.rows.map(function (r) {
+        return '<tr><td>' + esc(r.names.join(', ') + (r.weight ? ' of the fits with the weight ' + r.weight : '')) + '</td>' + cell(r.area) + cell(r.bulk) + '</tr>';
+      }).join('') + '<tr><td>' + esc(c.same.join(', ')) + '</td><td>no change</td><td>no change</td></tr>' +
+      '<tr><td>Standard error SE, in %</td><td>no change; with a relative error u<sub>A</sub> % of A: √(SE² + u<sub>A</sub>²)</td><td>no change; with relative errors u<sub>A</sub> % of A and u<sub>L</sub> % of L: √(SE² + u<sub>A</sub>² + u<sub>L</sub>²)</td></tr></table>' +
+      '<p class="muted">The errors of A and L count only for the quantities that are converted. Absolute error = value × SE / 100, with the converted value.</p>';
   }
 
   function section(ds) {

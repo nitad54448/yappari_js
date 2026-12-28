@@ -100,7 +100,7 @@ const job = (cdc, p, ds, more) => { const pr = Y.circuit.compile(Y.circuit.parse
     // Stop after the first: the poor curve of the second belongs to an earlier fit
     cut = 1; await C.fitSelected(); cut = null; assert.match(last()[0], /^Stopped\. Fitted 1 of 3 datasets in .* s: 1 converged\. The 2 not fitted keep their values\.$/);
     Y.state.setModel(Y.circuit.parse('RC')); Y.state.selectIds([l[0].id]); await C.fitSelected(); assert.match(last()[0], /^The curve is far from the points \([\d.]+ % of \|Z\|\): look at the residuals, then try other start values or another circuit\. Fit of d0: misfit /);
-    C.saveParams(); const t = saved.pop().split('\n').slice(2, 4).map(x => x.split('\t')); assert.equal(t[0][1], 'misfit_rms'); assert(Math.abs(t[1][1] - Y.state.misfit(S.datasets[0])) < 1e-6 && t[1][1] > .05); assert.equal(t[0][t[0].length - 1], 'note'); assert.match(t[1][t[1].length - 1], /^the curve is far from the points/);
+    C.saveParams(); const t = saved.pop().replace(/^[^]*?\n(?=Dataset\t)/, '').split('\n').slice(0, 2).map(x => x.split('\t')); assert.equal(t[0][1], 'misfit_rms'); assert(Math.abs(t[1][1] - Y.state.misfit(S.datasets[0])) < 1e-6 && t[1][1] > .05); assert.equal(t[0][t[0].length - 1], 'note'); assert.match(t[1][t[1].length - 1], /^the curve is far from the points/);
   });
   await test('Fit can run with a circuit typed and not applied yet, also the first one', () => {
     load(spectra(1)); Y.state.setModel(null); assert.equal(C.why('fit'), 'No circuit yet. Build one in the Model tab.'); typed = true; assert.equal(C.why('fit'), ''); Y.state.selectIds([]); assert.notEqual(C.why('fit'), ''); typed = false; Y.state.setModel(Y.circuit.parse('R(RC)'));

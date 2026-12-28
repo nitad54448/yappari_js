@@ -698,8 +698,10 @@ Y.state = (function () {
   }
   // Zr × r and Zi × i, with their standard deviations. The parameters (and the remembered values of removed elements) follow, so the model still
   // matches: Ω and H × r, F ÷ r, the others unchanged.
+  function zPower(unit) { return /Ω|^H/.test(unit) ? 1 : /^F/.test(unit) ? -1 : 0; }                  // the power of Z that a quantity follows
+  function chiPower(weight) { return weight === 'unit' ? 2 : weight === 'mod' ? 1 : 0; }              // the same for χ²: 1/|Z|² and 1/σ² weights leave it unchanged
   function rescale(ds, r, i) {
-    function scaled(n, v) { var u = baseUnit(n); return /Ω|^H/.test(u) ? v * r : /^F/.test(u) ? v / r : v; }
+    function scaled(n, v) { var p = zPower(baseUnit(n)); return p > 0 ? v * r : p < 0 ? v / r : v; }
     Y.dataops.scaleZ(ds, r, i);
     Object.keys(ds.p).forEach(function (n) { ds.p[n] = scaled(n, ds.p[n]); });
     if (ds.mem) {                       // remembered entries are [value, fit flag]; new pairs, so undo records stay intact
@@ -708,11 +710,30 @@ Y.state = (function () {
       ds.mem = mem;
     }
     if (i !== r) ds.stats = null;                           // the shape of the spectrum changed: the fit is of other data
-    else if (ds.stats && ds.stats.chi2w != null) {          // 1/|Z|² and 1/σ² weights leave χ² unchanged
-      var w = ds.stats.weight, c = w === 'unit' ? r * r : w === 'mod' ? r : 1;
+    else if (ds.stats && ds.stats.chi2w != null) {
+      var c = Math.pow(r, chiPower(ds.stats.weight));
       ds.stats = Object.assign({}, ds.stats, { chi2w: ds.stats.chi2w * c, chi2red: ds.stats.chi2red * c },
                                ds.stats.globalChi2red != null ? { globalChi2red: ds.stats.globalChi2red * c } : {});
     }
+  }
+  // How the values of a list of datasets become values per area (Ω·cm²) or resistivities (Ω·cm), for the report and Save parameters: the program itself
+  // works in Ω alone. A: electrode area in cm², L: thickness in cm. { rows: [{ names, area: { how, unit }, bulk: { how, unit } }], same: [names without change] },
+  // the parameters with one unit together. weight: that of the fits whose χ² the row is about. Powers in the units are written with ^ (Y.ui.sup, Y.units.ascii)
+  function conversions(params, list) {
+    var rows = [], same = ['f', 'phase'], chi = [], by = { '1': ['value × A', 'value × A / L', '·cm^2', '·cm'], '-1': ['value / A', 'value × L / A', '·cm^−2', '·cm^−1'], '2': ['value × A^2', 'value × (A / L)^2', '·cm^4', '·cm^2'] };
+    function add(name, power, unit, weight) {
+      if (!power) { same.push(name); return; }
+      var row = weight ? null : rows.filter(function (r) { return r.of === unit; })[0], t = by[power];
+      if (row) row.names.push(name);
+      else rows.push({ of: unit, weight: weight, names: [name], area: { how: t[0], unit: unit + t[2] }, bulk: { how: t[1], unit: unit + t[3] } });
+    }
+    ['Zr', 'Zi', '|Z|', 'σ'].forEach(function (n) { add(n, 1, 'Ω'); });
+    params.forEach(function (n) { var u = baseUnit(n); add(n, zPower(u), u); });
+    same.push('misfit', 'R²');
+    list.forEach(function (d) { if (fitted(d) && chi.indexOf(d.stats.weight) < 0) chi.push(d.stats.weight); });
+    chi.filter(chiPower).forEach(function (w) { add('χ²', chiPower(w), w === 'unit' ? 'Ω^2' : 'Ω', w === 'unit' ? '1' : '1/|Z|'); });
+    if (chi.length && chi.every(function (w) { return !chiPower(w); })) same.push('χ²');
+    return { rows: rows, same: same };
   }
   function given(v) { if (!positive(v)) throw new Error('the electrode area and the thickness must be positive'); return v; }
   // a dataset from a reader in Ω·cm² or Ω·cm becomes one in Ω; geo: { A } or { A, L }, more is ignored
@@ -771,7 +792,7 @@ Y.state = (function () {
       (g.factor ? '; multiplied by the correction factor ' + num4(g.factor) : '');
   }
   // the unit of χ² of the last fit of a dataset, after a space: none ('') with the weights 1/|Z|² and 1/σ², Ω with 1/|Z|, its square with 1
-  function chiUnit(ds) { var w = ds.stats && ds.stats.weight; return w === 'mod' ? ' Ω' : w === 'unit' ? ' Ω²' : ''; }
+  function chiUnit(ds) { return ['', ' Ω', ' Ω²'][chiPower(ds.stats && ds.stats.weight)]; }
 
   // ---------------------------------------------------------------- units in projects
   // ds.read of a project file, checked; bad(text) refuses the file
@@ -829,7 +850,7 @@ Y.state = (function () {
     vector: vector, setParam: setParam, setFit: setFit, copyParams: copyParams, applyResult: applyResult,
     invalidate: invalidate, calcFor: calcFor, curveFor: curveFor,
     bounds: bounds, unmasked: unmasked, fitData: fitData, sigmaFor: sigmaFor, jobFor: jobFor, jobMeta: jobMeta, misfit: misfit, misfitText: misfitText, poorFit: poorFit, fitted: fitted, overOne: overOne, fitRemarks: fitRemarks, fitSummary: fitSummary, loadProject: loadProject, prepareProject: prepareProject, prepareSettings: prepareSettings, commitProject: commitProject, setBusy: setBusy, busyText: busyText, noPoints: noPoints, fromRecord: fromRecord,
-    toOhm: toOhm, geometry: geometry, readAs: readAs, ratio: ratio, correctReadUnit: correctReadUnit, scaleKey: scaleKey, geoText: geoText, unitNote: unitNote, chiUnit: chiUnit, baseUnit: baseUnit,
+    toOhm: toOhm, geometry: geometry, readAs: readAs, ratio: ratio, correctReadUnit: correctReadUnit, scaleKey: scaleKey, geoText: geoText, unitNote: unitNote, conversions: conversions, chiUnit: chiUnit, baseUnit: baseUnit,
     cleanName: cleanName, cleanStats: cleanStats
   };
 })();

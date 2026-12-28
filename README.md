@@ -111,7 +111,7 @@ same rules. The command line and the keyboard shortcuts still run the commands, 
 
 | Tab | Content |
 |---|---|
-| **Datasets** | All datasets, newest on top. Colour square = plot colour; after the name ×k for a correction factor (point at the name to see how its values became Ω); mark on the right = fit status (green circle converged; amber triangle: a result not to be used as it is, with a misfit above 5 %, a parameter at a limit, or an end at the iteration limit, stalled, without effect on the curve or with a singular system; red square failed). Selected datasets are tinted blue. |
+| **Datasets** | All datasets, newest on top. Colour square = plot colour; after the name ×k for a correction factor (point at the name to see how its values became Ω); mark on the right = fit status (green circle converged; amber triangle: a result not to be used as it is, with a misfit above 5 %, a parameter at a limit, or an end at the iteration limit, stalled, without effect on the curve or with a singular system; red square failed). Selected datasets are tinted blue. With two datasets or more, ← → above the list show one after the other. |
 | **Parameters** | Values of the dataset shown (the first selected one, or the one browsed to with ← →): name, value, unit, standard error (%), fit tick box (a dash when the selected datasets disagree; the tooltip gives the count, a click fits the parameter in all; in Global mode a padlock before it shows shared or local). Below: misfit, χ²w, χ²red, R², weights, the end of the fit, and a note when n of a CPE is above 1. At the bottom, with two datasets or more: *Copy these values to All datasets / Selected datasets*. The arrows ← → right of the dataset name (cut with … when it is long; the whole name shows on hover) show the previous or next dataset: with several datasets selected they cycle through those, and the selection is kept; with one selected they select the previous or next dataset of the list. |
 | **Fit options** | What will be fitted (number of selected datasets, circuit), mode **Individual** or **Global**, method, weights, max iterations and min χ² step (relative tolerance). In Global mode a line says which method is used, when it is not the one chosen. The **Fit** button is in the top bar, immediately left of Settings. All four fit settings have the same names in Settings and stay synchronized with them. *Stop* is in the status bar, beside the progress, while a fit runs. |
 
@@ -350,8 +350,10 @@ datasets of the reading that are in the same unit; files in Ω are read without 
 * *Cancel* leaves out the datasets in this unit and reads the others; a message names those left out.
 * The area, the thickness and the unit in the file are kept with the dataset, so a wrong area can be corrected without reading the file again.
 
-**Results per area** are not shown. To compare cells of different size, convert the saved parameters outside Yappari JS: R in Ω·cm² is R × A, C in
-F/cm² is C / A, with A in cm²; Q is divided by A too, and L and A_w are multiplied by it. A resistivity in Ω·cm is R × A / L.
+**Results per area** are not shown. To compare cells of different size, convert the saved values outside Yappari JS: the file of *Save parameters* and the
+report give the formula and the new unit for the data, each parameter of the circuit, χ² and the errors. R in Ω·cm² is R × A, C in
+F/cm² is C / A, with A in cm²; Q is divided by A too, and L and A_w are multiplied by it. A resistivity in Ω·cm is R × A / L. n, B, τ, the misfit, R² and the
+standard errors in % do not change; when A has a relative error u_A %, the error of a converted parameter becomes √(SE² + u_A²).
 
 ### Custom reading: local index.html versus a server
 
@@ -1052,6 +1054,8 @@ All act on the selected datasets (Data menu, or the command line).
 
 Dataset list: click to select, Ctrl+click to add one, Shift+click for a range, Ctrl+A for all; Delete removes; F2
 or double-click renames; drag to reorder. `select>>text` selects by name (regular expressions work).
+With two datasets or more, **← →** above the list select the previous or next dataset alone, so you can watch a spectrum change along a series. With several
+selected, → starts at the first of them and ← at the last. Turn *Autoscale* off (*Options* of the plot) to keep the same axes from one to the next.
 
 ### Correct the unit of Z
 
@@ -1085,10 +1089,10 @@ What changes with Z:
 
 | Item | Content |
 |---|---|
-| **Save parameters of selected** | Tab-separated: one line per dataset with the correction factor of Z (`correction_factor`, only when a dataset has one; the values include it), the misfit (`misfit_rms`, relative to \|Z\|: 0.01 is 1 %), R², χ²w, χ²red, value and SE % of each parameter, whose heading names its unit (`R1/Ohm`, `C1/F`); a dataset name that a spreadsheet would take for a formula (it begins with =, +, - or @) has an apostrophe before it, here and in *Save DRT*; and a `note` when the result must be read with care: the curve is far from the points, the fit did not converge, an n above 1, or no fit result. The line of the circuit says which unit χ² has. Yappari JS does not read this file back. |
+| **Save parameters of selected** | Tab-separated: one line per dataset with the correction factor of Z (`correction_factor`, only when a dataset has one; the values include it), the misfit (`misfit_rms`, relative to \|Z\|: 0.01 is 1 %), R², χ²w, χ²red, value and SE % of each parameter, whose heading names its unit (`R1/Ohm`, `C1/F`); a dataset name that a spreadsheet would take for a formula (it begins with =, +, - or @) has an apostrophe before it, here and in *Save DRT*; and a `note` when the result must be read with care: the curve is far from the points, the fit did not converge, an n above 1, or no fit result. Lines that begin with # above the table give the circuit and the method, say what the columns are and which unit χ² has, and give the formulas to convert the data, the parameters and the errors to Ω·cm² or Ω·cm. Yappari JS does not read this file back. |
 | **Decimal mark** | The parameters, data and DRT text files write numbers with the *Local* mark (the one the browser's language uses), a point or a comma: *Settings → Data files*, and also in the *Save data* dialog. With the comma separator they are always points. |
 | **Save data of selected…** | Measured and/or model Zr, Zi (and σ when present), one block per dataset, chosen separator, the unit in every heading ([layout](#layout-of-the-save-data-file)); masked points included, marked in a `masked` column. **Contributions** (off by default) adds `partK_Zr/Ohm`, `partK_Zi/Ohm` (at the row's frequency) for each part in series of the circuit (named on a `#contributions` line); values below 10⁻⁹ of the part's largest \|Z\| are written as 0. These columns are ignored when reading. Read back with *Auto*, the `Yappari_JS.xml` preset or *Table with column headers*, with names, units, σ, the correction factor and masks; a file with the model values only reads back as data. |
-| **Report of selected datasets** | HTML: misfit and statistics, with a note when the curve is far from the points, the fit did not converge or an n is above 1; how the values of the file became Ω, parameters with their units, and six plots per dataset (Nyquist, Zr, Zi with residuals, \|Z\|, phase). Up to 30 datasets it opens in a new tab; otherwise it is downloaded (about 1000 datasets in one file at most). |
+| **Report of selected datasets** | HTML: misfit and statistics, with a note when the curve is far from the points, the fit did not converge or an n is above 1; how the values of the file became Ω, the formulas to convert the data, the parameters and the errors to Ω·cm² or Ω·cm, parameters with their units, and six plots per dataset (Nyquist, Zr, Zi with residuals, \|Z\|, phase). Up to 30 datasets it opens in a new tab; otherwise it is downloaded (about 1000 datasets in one file at most). |
 | **Save project** (Ctrl+S) | One JSON file with everything needed to go on, see [What a project holds](#what-a-project-holds). |
 | **Save PNG** | The current plot. |
 | **Save DRT** | *Save DRT* in the DRT tab, or *Analysis → Save the DRT of selected datasets…*: see [Save DRT](#save-drt). |
@@ -1289,6 +1293,7 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 | Plot with the focus (Tab) | Arrows pan (Shift: small steps); + and − zoom; x and y zoom in on one axis, X and Y zoom out (both axes on the Nyquist plot while “Same scale on both Nyquist axes” is on); 0 or Home autoscale and show hidden series; L lists the series to show or hide; . and , step through the points and show their values; Enter labels the point (Nyquist, with “Click labels a point”) or chooses it (DRT λ search); Esc leaves the points. 3D: arrows rotate (Shift: small steps), + and − zoom, 0 or Home reset |
 | Parameter value | Mouse wheel or ↑/↓ change the value; Shift for larger steps, Alt or Ctrl for smaller ones; Enter applies a typed value (on an unchanged value, it gives the value shown to the other selected datasets), Esc puts back the value shown before, the wheel and ↑/↓ go on from a value typed but not entered; with the mouse on the row or the focus in it, the plot shows the model at 0.9 and 1.1 times the parameter, with the band between them |
 | Parameters tab | ← → right of the dataset name: cycle through the selected datasets (selection kept), or select the previous/next dataset when one is selected |
+| Datasets tab | ← → above the list: the previous or next dataset alone (from several selected, → goes to the first of them and ← to the last) |
 | Dataset list | ↑/↓ select, Home/End the first or last, Ctrl+A all, Shift+click or Shift+↑/↓ (Shift+Home/End) range, Ctrl+click one more (keys: Ctrl+↑/↓ or Ctrl+Home/End move the cursor, Space or Ctrl+Space adds or removes its row), Delete, F2 or double-click to rename (Enter keeps the name, Esc cancels), drag or Alt+↑/↓ to reorder |
 | Circuit drawing | Click to select, or ←/→ next and previous element or group, ↑ the group around it, ↓ its first part; Delete or Backspace to remove, Ctrl+Z to undo, Ctrl+Y to redo, Esc to deselect |
 | Templates list | ↑/↓ choose a template, Enter inserts it (a mouse pick inserts at once) |

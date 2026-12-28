@@ -2,6 +2,7 @@
  *  arrows, Home and End move, Delete removes, double-click or F2 renames, drag a row to reorder.
  *  Keys only: Shift+arrows extend the selection, Ctrl+arrows move the cursor without selecting and Space (or
  *  Ctrl+Space) then adds or removes the row under it, Alt+arrows move that row up or down the list.
+ *  ← → above the list (with two datasets or more) select one dataset after the other, to watch a spectrum change along a series.
  *  The mark on the right shows the fit state by colour and shape (green dot fitted, amber triangle fitted but not to be
  *  used as it is: iteration limit, stalled, a parameter at a limit, a misfit above 5 %; red square failed). The list is an ARIA listbox: the row under the cursor is its active descendant.
  */
@@ -49,7 +50,36 @@ Y.datasetsPanel = (function () {
     list.querySelectorAll('.ds.cur').forEach(function (r) { if (r !== row) r.classList.remove('cur'); });
     if (row) { row.classList.add('cur'); list.setAttribute('aria-activedescendant', row.id); } else list.removeAttribute('aria-activedescendant');
   }
-  function count() { $('#ds-count').textContent = S.datasets.length ? S.sel.size + ' of ' + S.datasets.length + ' selected' : ''; }
+  function count() { $('#ds-count').textContent = S.datasets.length ? S.sel.size + ' of ' + S.datasets.length + ' selected' : ''; syncStep(); }
+
+  // ← → above the list: the previous or next dataset alone. With several selected, → starts at the first of them and ← at the last;
+  // with none, at the top and at the bottom of the list. -1: there is no further one
+  function stepTo(dir) {
+    var arr = S.datasets, sel = Y.state.selected(), n = arr.length, i;
+    if (sel.length > 1) return arr.indexOf(sel[dir > 0 ? 0 : sel.length - 1]);
+    i = sel.length ? arr.indexOf(sel[0]) + dir : dir > 0 ? 0 : n - 1;
+    return i < n ? i : -1;
+  }
+  function syncStep() {
+    var box = $('#ds-step'), few = S.datasets.length < 2;
+    if (!box) return;
+    if (few && box.contains(document.activeElement)) list.focus();         // the buttons go away: the focus stays in the panel
+    box.hidden = few;
+    if (few) return;
+    [['#ds-prev', -1, 'Previous'], ['#ds-next', 1, 'Next']].forEach(function (b) {
+      var el = $(b[0]), j = stepTo(b[1]);
+      if (j >= 0) el.dataset.tip = (S.sel.size > 1 ? 'Show only ' : b[2] + ' dataset: ') + S.datasets[j].name + ' (' + (j + 1) + ' of ' + S.datasets.length + ')';
+      Y.ui.able(el, j >= 0 ? '' : b[1] < 0 ? 'This is the first dataset of the list.' : 'This is the last dataset of the list.');
+    });
+  }
+  function step(dir) {
+    var j = stepTo(dir);
+    if (j < 0) return;
+    cursor = S.datasets[j].id; free = false;
+    Y.state.selectIds([cursor]);
+    var r = rowOf(cursor);
+    if (r) r.scrollIntoView({ block: 'nearest' });
+  }
   function updateSel() {
     var rows = list.children;
     for (var i = 0; i < rows.length; i++) {
@@ -137,6 +167,7 @@ Y.datasetsPanel = (function () {
 
   function init() {
     list = $('#ds-list');
+    if ($('#ds-step')) { $('#ds-prev').addEventListener('click', function () { step(-1); }); $('#ds-next').addEventListener('click', function () { step(1); }); }
     list.addEventListener('click', function (e) {
       if (e.target.closest('[data-act="demo"]')) { Y.cmd.demo(); return; }
       var row = e.target.closest('.ds');

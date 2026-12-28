@@ -91,6 +91,14 @@ def run(p, root, watch, shot):
         pg.focus(box); on = pg.is_checked(box); pg.keyboard.press('Space'); pg.wait_for_timeout(80); r.append([pg.is_checked(box) != on, focused()]); pg.keyboard.press('Control+z'); pg.wait_for_timeout(100); r.append([pg.is_checked(box) == on, focused()])
     print('undo of a value and of ticks:', r); assert r == [33, True, True, True] + [[True, i] for i in ('lim_R1_shared', 'lim_R1_shared', 'ef_R_0_fit', 'ef_R_0_fit')], r
 
+    # ← → above the list of datasets: one dataset after the other; not there with a single one
+    load(4); pg.evaluate("Y.app.showTab('eis'); Y.app.showSide('datasets')"); sel = lambda: pg.evaluate("Y.state.selected().map(d => d.name).join()"); tip = lambda q: pg.get_attribute(q, 'title'); r = [tip('#ds-prev'), tip('#ds-next')]
+    pg.click('#ds-next'); r += [sel(), tip('#ds-prev')]; pg.focus('#ds-next'); pg.keyboard.press('Enter'); pg.wait_for_timeout(100); r += [sel(), pg.evaluate("Y.plots._plots.nyq.series.filter(s => s.ds).map(s => s.ds.name).join()"), focused()]; pg.click('#ds-prev'); r.append(sel())
+    pg.evaluate('Y.state.selectAll()'); pg.click('#ds-prev'); r.append(sel()); pg.click('#ds-next', force=True); r += [sel(), status()]; pg.evaluate('Y.state.selectIds([])'); pg.click('#ds-next'); r.append(sel()); shot(pg, 'p_datasets_step')
+    load(1); r.append(pg.is_visible('#ds-next')); print('← → above the datasets:', r)
+    assert r == ['Show only p_3 (4 of 4)', 'Show only p_0 (1 of 4)', 'p_0', 'This is the first dataset of the list.', 'p_1', 'p_1', 'ds-next', 'p_0', 'p_3', 'p_3', 'This is the last dataset of the list.', 'p_0', False], r
+    load(); pg.evaluate("Y.app.showSide('params')")
+
     # while a fit runs, Apply, the palette and the Fit ticks stay in the Tab order, say why and change nothing; without a dataset the ticks say so
     pg.evaluate("Y.app.showTab('model'); Y.state.setBusy(true, 'fit')"); tick = '#pf_R1'; r = [pg.get_attribute(q, 'aria-disabled') for q in ('#cdc-apply', '#palette button', '#templates', tick)]; cdc = pg.evaluate('Y.state.S.model.cdc'); on = pg.is_checked(tick)
     pg.locator('#palette button').first.click(force=True); r.append(status()); pg.click(tick, force=True); r += [status(), pg.is_checked(tick) == on, pg.evaluate('Y.state.S.model.cdc') == cdc]; pg.evaluate('Y.state.setBusy(false)'); r += [pg.get_attribute(q, 'aria-disabled') for q in ('#cdc-apply', '#palette button', tick)]
