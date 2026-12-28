@@ -189,6 +189,13 @@ def features(p, root, watch, shot):
     pg.evaluate("Y.app.showTab('drt')"); r = pg.eval_on_selector_all('#pane-drt .drt-tools button', "l => l.map(e => [e.textContent, Math.round(e.offsetWidth), Math.round(e.offsetHeight)])"); pg.evaluate("Y.app.showTab('nyq')")
     print('DRT buttons:', r); assert [x[0] for x in r] == ['Search λ…', 'Autoscale', 'Save DRT', 'Save PNG'] and len(set((x[1], x[2]) for x in r)) == 1, r
 
+    # labels with the real font: nine frequencies on two spectra that nearly coincide, none over another
+    r = pg.evaluate("""() => { const l = [], C = CanvasRenderingContext2D.prototype, f = C.fillText, S = Y.state.S; Y.state.selectIds(S.datasets.map(d => d.id)); [1e5, 3e4, 1e4, 3e3, 1e3, 300, 100, 30, 10].forEach(v => Y.cmd.addLabels(v)); Y.plots.refresh(false);
+      return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => { C.fillText = function (t, x, y) { if (this.textBaseline === 'bottom' && this.textAlign === 'left') l.push([x, y - Y.theme.get().fontSize, x + this.measureText(t).width, y]); return f.apply(this, arguments); };
+        try { Y.plots._plots.nyq.draw(); } finally { C.fillText = f; }
+        done([l.length, l.filter((a, i) => l.some((b, j) => j < i && Math.min(a[2], b[2]) > Math.max(a[0], b[0]) && Math.min(a[3], b[3]) > Math.max(a[1], b[1]))).length]); }))); }""")
+    shot(pg, 'p_labels'); print('labels, overlaps:', r); assert r[0] >= 12 and r[1] == 0, r
+
     # closing the page: it asks only with unsaved changes; the last change is in the recovery copy, which the next start offers, once
     ctx = b.new_context(viewport={'width': 1440, 'height': 900}, accept_downloads=True); q = ctx.new_page(); q.set_default_timeout(8000); watch(q); asked = []; q.on('dialog', lambda d: (asked.append(d.type), d.accept()))
     q.goto('file://' + os.path.join(root, 'index.html')); q.wait_for_timeout(400); q.mouse.click(5, 5); say = lambda: q.inner_text('#status-msg'); r = [say()[:6]]

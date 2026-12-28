@@ -43,6 +43,7 @@
  *         differ by more than their colour.
  *  plot.notes: labelled points drawn over the series, [{x, y, text, color, ink, group, drop}] (frequency labels,
  *         DRT peaks); a note with a group is hidden with that series, drop adds a dashed line down to the x axis.
+ *         The texts keep clear of each other, of the dots and of the legend.
  */
 Y.Plot2D = (function () {
   'use strict';
@@ -485,7 +486,8 @@ Y.Plot2D = (function () {
     vis.forEach(function (s) { if (s.mode === 'lines') self._line(c, s); });
     vis.forEach(function (s) { if (s.mode !== 'lines' && s.mode !== 'area' && s.mode !== 'band') self._markers(c, s); });
     c.restore();
-    this._notes(c, T);
+    var legend = this._legendPlace(c, T);
+    this._notes(c, T, legend);
     var pt = this._syncPoint();
     if (this.hoverPt) {
       var hb = 4.5 * T.ms;
@@ -497,7 +499,7 @@ Y.Plot2D = (function () {
       c.fillStyle = T.ink2; c.font = fs + 'px ' + T.font;
       Plot2D.message(c, this.o.empty, b.x1 - b.x0, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, fs);
     }
-    this._legend(c, T);
+    if (legend) this._legend(c, T, legend);
     if (this.drag && this.drag.mode === 'zoom' && this.drag.moved) {
       var d = this.drag;
       c.fillStyle = T.zoomFill; c.strokeStyle = T.zoomLine; c.lineWidth = 1;
@@ -530,20 +532,21 @@ Y.Plot2D = (function () {
     return (this._leg = { key: key, right: best % 2 === 0, top: best < 2, rows: Math.min(rows, Math.max(fit[best], 5)) });
   };
 
-  P._legend = function (c, T) {
+  // the legend to draw, null when there is none: { x, y, w, h, lh, groups (those named), more (how many others) }
+  P._legendPlace = function (c, T) {
     this.legendHits = [];
-    if (!this.o.legend) return;
-    var groups = [], seen = {}, self = this;
+    if (!this.o.legend) return null;
+    var groups = [], seen = {};
     this.series.forEach(function (s) {
       if (!s.legend || seen[s.group]) return;
       seen[s.group] = true;
       groups.push({ group: s.group, parent: s.parent, name: s.name, color: s.color, dash: s.dash, marker: s.mode !== 'lines' && s.mode !== 'area' && s.mode !== 'band', shape: s.shape || 0 });
     });
-    if (!groups.length) return;
+    if (!groups.length) return null;
     // at most legendMax names (0: no legend), and no more than fit in the plot; the last line then counts the others
     var lh = T.fontSize + 4, room = Math.floor((this.box.y1 - this.box.y0 - 20) / lh), max = Math.min(this.o.legendMax, room);
     if (groups.length > max) max = Math.min(this.o.legendMax, room - 1);
-    if (max < 1) return;
+    if (max < 1) return null;
     max = Math.min(max, groups.length);
     c.font = T.fontSize + 'px ' + T.font;
     var wMax = 0, all = groups.length, place;
@@ -552,8 +555,12 @@ Y.Plot2D = (function () {
     place = this._corner([this.W, this.H, max].concat(groups.map(function (g) { return g.group; })).join(), w, rows, lh);
     if (place.rows < all) max = Math.min(max, place.rows - 1);
     var more = all - max, h = max * lh + 8 + (more > 0 ? lh : 0);
-    if (more > 0) groups = groups.slice(0, max);
-    var x = place.right ? this.box.x1 - w - 6 : this.box.x0 + 6, y = place.top ? this.box.y0 + 6 : this.box.y1 - h - 6;
+    return { x: place.right ? this.box.x1 - w - 6 : this.box.x0 + 6, y: place.top ? this.box.y0 + 6 : this.box.y1 - h - 6, w: w, h: h, lh: lh, groups: more > 0 ? groups.slice(0, max) : groups, more: more };
+  };
+
+  P._legend = function (c, T, place) {
+    var self = this, x = place.x, y = place.y, w = place.w, h = place.h, lh = place.lh, groups = place.groups, more = place.more;
+    c.font = T.fontSize + 'px ' + T.font;
     c.globalAlpha = 0.9; c.fillStyle = T.bg; c.fillRect(x, y, w, h); c.globalAlpha = 1;
     c.strokeStyle = T.grid; c.strokeRect(x + 0.5, y + 0.5, w, h);
     c.textAlign = 'left'; c.textBaseline = 'middle';
@@ -979,10 +986,12 @@ Y.Plot2D = (function () {
   }
   // labels attached to data points (frequency labels on Nyquist plots, DRT peaks): {x, y, text, color, ink, group, drop};
   // color: the dot (and drop line); ink: colour of the text, the theme ink if not given (text in a series colour can be
-  // below 4.5:1 on the plot background); group: hidden with that series group; drop: a dashed line down to the x axis
-  P._notes = function (c, T) {
+  // below 4.5:1 on the plot background); group: hidden with that series group; drop: a dashed line down to the x axis.
+  // The text stands beside its dot. Where it would cover another label, the dot of another or the legend, it goes to the nearest free place
+  // (_notePlace), with a line to its dot when that is farther away. legend: see _legendPlace
+  P._notes = function (c, T, legend) {
     if (!this.notes || !this.notes.length) return;
-    var b = this.box, self = this, h = this.hidden;
+    var b = this.box, self = this, h = this.hidden, shown = [], taken = legend ? [[legend.x, legend.y, legend.x + legend.w, legend.y + legend.h]] : [];
     c.font = T.fontSize + 'px ' + T.font; c.textBaseline = 'bottom'; c.textAlign = 'left'; c.lineJoin = 'round';
     this.notes.forEach(function (nt) {
       if (nt.group != null && h.has(nt.group)) return;
@@ -994,11 +1003,47 @@ Y.Plot2D = (function () {
         c.save(); c.strokeStyle = nt.color; c.lineWidth = 1; c.setLineDash([4, 3]);
         c.beginPath(); c.moveTo(X, Yp); c.lineTo(X, b.y1); c.stroke(); c.restore();
       }
-      c.fillStyle = nt.color; c.beginPath(); c.arc(X, Yp, 3.2 * T.ms, 0, 2 * Math.PI); c.fill();
-      var tw = c.measureText(nt.text).width, tx = X + 7 + tw > b.x1 ? X - 7 - tw : X + 7, ty = Yp - T.fontSize - 6 < b.y0 ? Yp + T.fontSize + 6 : Yp - 5;
-      c.lineWidth = 3; c.strokeStyle = T.bg; c.strokeText(nt.text, tx, ty);
-      c.fillStyle = nt.ink || T.ink; c.fillText(nt.text, tx, ty);
+      shown.push({ nt: nt, X: X, Y: Yp, r: 3.2 * T.ms, w: c.measureText(nt.text).width });
     });
+    shown.forEach(function (q) {
+      c.fillStyle = q.nt.color; c.beginPath(); c.arc(q.X, q.Y, q.r, 0, 2 * Math.PI); c.fill();
+      q.at = self._notePlace(q, shown, taken, T.fontSize);
+      taken.push([q.at.x - 2, q.at.y - T.fontSize - 1, q.at.x + q.w + 2, q.at.y]);
+      if (q.at.far) {
+        c.strokeStyle = q.nt.color; c.lineWidth = 1;
+        c.beginPath(); c.moveTo(q.X, q.Y); c.lineTo(q.at.x > q.X ? q.at.x - 2 : q.at.x + q.w + 2, q.at.y - T.fontSize / 2); c.stroke();
+      }
+    });
+    shown.forEach(function (q) {
+      c.lineWidth = 3; c.strokeStyle = T.bg; c.strokeText(q.nt.text, q.at.x, q.at.y);
+      c.fillStyle = q.nt.ink || T.ink; c.fillText(q.nt.text, q.at.x, q.at.y);
+    });
+  };
+  // Where the text of label q goes, { x: left, y: bottom, far: not beside its dot }: right of the dot and just above it, else left of it, then line by
+  // line higher up and below; the first place inside the frame that covers no box of taken [x0, y0, x1, y1] and no dot of another label of all.
+  // Without such a place, the one that covers the least.
+  P._notePlace = function (q, all, taken, fs) {
+    var b = this.box, right = q.X + 7, left = q.X - 7 - q.w, best = null, least = Infinity;
+    function covered(x, y) {
+      var sum = 0;
+      function add(x0, y0, x1, y1) { sum += Math.max(0, Math.min(x + q.w, x1) - Math.max(x, x0)) * Math.max(0, Math.min(y, y1) - Math.max(y - fs - 1, y0)); }
+      taken.forEach(function (t) { add(t[0], t[1], t[2], t[3]); });
+      all.forEach(function (o) { if (o !== q) add(o.X - o.r, o.Y - o.r, o.X + o.r, o.Y + o.r); });
+      return sum;
+    }
+    function look(y, far) {
+      if (y - fs - 1 < b.y0 || y > b.y1) return;
+      [right, left].forEach(function (x) {
+        if (!least || x < b.x0 || x + q.w > b.x1) return;
+        var s = covered(x, y);
+        if (s < least) { least = s; best = { x: x, y: y, far: far }; }
+      });
+    }
+    for (var k = 0; k < 7 && least; k++) {
+      look(q.Y - 5 - k * (fs + 4), k > 0);
+      if (k) look(q.Y + fs + 6 + (k - 1) * (fs + 4), k > 1);
+    }
+    return best || { x: right + q.w > b.x1 ? left : right, y: q.Y - fs - 6 < b.y0 ? q.Y + fs + 6 : q.Y - 5, far: false };      // a plot too small for the text
   };
   // inFrame: only points inside the frame, so a point just past the edge does not hide a nearer one inside it
   P._nearest = function (p, maxD2, inFrame) {

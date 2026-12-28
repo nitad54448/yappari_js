@@ -780,7 +780,8 @@ reappear when the datasets drawn or the circuit change. Reports always include d
 *Label frequency…* (or `label>>1k`) labels the point nearest to that frequency, masked or not, in every selected
 dataset on the Nyquist plot; with *Click labels a point*, clicking a point adds or removes its label. *Clear labels*
 removes them. Turning off *Frequency labels* (plot *Options* menu, on by default, saved with the settings) hides them
-without removing them; adding a label turns it on again.
+without removing them; adding a label turns it on again. A label that would cover another label, the dot of another or
+the legend moves to the nearest free place, with a thin line to its dot when it is not beside it; so do the peak labels of the DRT.
 
 ### Mouse
 

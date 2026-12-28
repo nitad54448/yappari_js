@@ -158,6 +158,30 @@ test('settings persist and are validated, but startup always selects data', () =
   Y.state.restore();
   assert.equal(S.settings.plotScale, 'data'); assert.equal(S.settings.plotAuto, false);
 });
+test('labels of points stand beside their dot, and keep clear of each other, of the dots, the legend and the frame', () => {
+  const texts = [], W = 6, FS = theme.fontSize; ctx.measureText = t => ({ width: W * String(t).length }); ctx.fillText = (t, x, y) => { if (/^#/.test(t)) texts.push({ t, x, y }); };
+  try {
+    const p = new Y.Plot2D(null, { width: 600, height: 400 }), line = { x: [0, 100], y: [0, 100], mode: 'lines', color: '#00f', group: 'a', name: 'a long name', legend: true };
+    const put = pts => { p.notes = pts.map(([x, y], i) => ({ x, y, text: '#' + i + ': 100 kHz', color: '#00f', group: 'n' })); texts.length = 0; p.draw(); return texts.slice(); };
+    p.setSeries([line]); p.setView ? p.setView({ x0: 0, x1: 100, y0: 0, y1: 100 }) : (p.view = { x0: 0, x1: 100, y0: 0, y1: 100 }, p.auto = false);
+    const at = (x, y) => [p.px(x), p.py(y)], w = W * '#0: 100 kHz'.length, one = (x, y) => { const [l] = put([[x, y]]), [X, Yp] = at(x, y); return [l.x - X, l.y - Yp].map(v => Math.round(v * 1e6) / 1e6); };
+    // alone: right of the dot and above it; at the right edge left of it; at the top edge below it
+    assert.deepEqual(one(50, 50), [7, -5]); assert.deepEqual(one(99, 50), [-7 - w, -5]); assert.deepEqual(one(20, 99.9), [7, FS + 6]);
+    const boxes = l => l.map(q => [q.x, q.y - FS - 1, q.x + w, q.y]), hit = (a, b) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 0 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 0;
+    const clear = (pts, what) => {
+      const l = put(pts), bx = boxes(l), b = p.box, dots = pts.map(q => at(...q)).map(([X, Yp]) => [X - 3.2, Yp - 3.2, X + 3.2, Yp + 3.2]); assert.equal(l.length, pts.length, what);
+      bx.forEach((q, i) => { assert(q[0] >= b.x0 && q[2] <= b.x1 && q[1] >= b.y0 && q[3] <= b.y1, what + ': in the frame, ' + i); bx.slice(0, i).forEach((r, j) => assert(!hit(q, r), what + ': labels ' + i + ' and ' + j)); dots.forEach((d, j) => assert(j === i || !hit(q, d), what + ': label ' + i + ' on dot ' + j)); });
+      assert.deepEqual(put(pts), l, what + ': the same at the next drawing'); return bx;
+    };
+    clear([[99, 3], [90, 2]], 'two peaks at the right edge'); clear([[50, 50], [51, 50], [52, 50], [53, 51], [54, 50]], 'a row'); clear([[50, 50], [50, 50], [50, 50]], 'the same point in three datasets'); clear([[1, 1], [2, 2], [1, 3]], 'the lower left corner');
+    // the legend, in the top left corner as the line ends in the right one: a label that would go under it goes elsewhere
+    const g = p._legendPlace(ctx, theme), box = [g.x, g.y, g.x + g.w, g.y + g.h], x = p.ix(g.x + g.w / 2), y = p.iy(g.y + g.h + 8); assert(g.w > 0);
+    clear([[x, y]], 'by the legend').forEach(q => assert(!hit(q, box), 'under the legend'));
+    // more than there is room for: every label is still drawn, inside the frame
+    const many = put(Array.from({ length: 60 }, (_, i) => [50 + i / 100, 50])); assert.equal(many.length, 60); boxes(many).forEach(q => assert(q[0] >= p.box.x0 && q[2] <= p.box.x1 && q[1] >= p.box.y0 && q[3] <= p.box.y1));
+    p.hidden.add('n'); assert.equal(put([[50, 50]]).length, 0, 'hidden with its series');
+  } finally { delete ctx.measureText; delete ctx.fillText; }
+});
 test('the views and the 3D view have a plot to save as PNG, the tabs without plots have none', () => {
   assert.deepStrictEqual(['nyq', 'zr', 'zi', 'bode', 'd3', 'model', 'params', 'log', 'about'].filter(t => Y.plots.hasPlot(t)), ['nyq', 'zr', 'zi', 'bode', 'd3']);
 });
