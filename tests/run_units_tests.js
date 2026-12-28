@@ -1198,7 +1198,7 @@ Y.ui = {
   }, menu: (at, list) => { items = list; },
   logEntries: () => kept.map(e => ({ ...e })), logLoad: list => { kept = list.map(e => ({ ...e })); }, logRestore: list => { kept = list.map(e => ({ ...e })); }
 };
-Y.plots = { reframe() { framed++; }, fmtF: f => f + ' Hz', viewFor: () => null, plotted: () => S.selected(), nearestPoint: (ds, f) => all(ds.f).indexOf(f), refresh() {} };
+Y.plots = { reframe() { framed++; }, fmtF: f => f + ' Hz', viewFor: () => null, hasPlot: () => true, plotted: () => S.selected(), nearestPoint: (ds, f) => all(ds.f).indexOf(f), refresh() {} };
 Y.app = { fitMode: () => mode, tab: () => 'nyq', showTab() {} }; Y.modelSearch = { why: () => '' }; Y.recovery = { why: () => '' };
 W.download = (name, text) => { saved8 = { name, text }; };
 ['history', 'ui/commands'].forEach(load); Y.cmd.init();
@@ -1214,7 +1214,7 @@ await atest('several files read together: every message is in the Log, and the s
   reset(); begin();
   await C.readFiles([file('none.txt', 'some words, no table'), file('a.csv', 'freq (Hz),Zr (kOhm),Zi\n' + rows), file('b.csv', 'freq,Zr,Zi\n' + rows)], 'auto');
   assert.deepEqual(lines.map(l => l.kind), ['ok', 'warn', 'err'], lines.map(l => l.text).join('\n'));
-  assert.match(lines[0].text, /^Read 2 datasets \(4 points\) from 2 files: a_0, b_0\. Z in Ω \(kΩ in the file\) for 1 dataset; read as Ω for 1 dataset \(b_0\), as no usable unit is named for it\. f read as Hz for 1 dataset \(b_0\), as no usable unit is named for it\./); assert(lines[0].snap, 'Restore before stands on the line of the reading');
+  assert.match(lines[0].text, /^Read 2 datasets \(4 points\) from 2 files: a_0, b_0\. Z in Ω \(kΩ in the file\) for 1 dataset; read as Ω for 1 dataset \(b_0\), as no usable unit is named for it\. f read as Hz for 1 dataset \(b_0\), as no usable unit is named for it\./); assert(lines[0].snap, 'Restore stands on the line of the reading');
   assert.match(lines[1].text, /^a\.csv: /); assert.equal(lines[2].text, 'none.txt: The format was not recognised. No rows with three numbers.'); assert.equal(shown, '3 messages about this reading, see Log. The last: ' + lines[2].text);
   begin(); await C.readFiles([file('a.csv', 'freq (Hz),Zr (Ohm),Zi (Ohm)\n' + rows)], 'auto'); assert.equal(lines.length, 1); assert.equal(shown, lines[0].text);
   begin(); await C.readFiles(['p', 'q', 'r', 's'].map(n => file(n + '.csv', 'freq (Hz),Zr (kOhm),Zi\n' + rows)), 'auto'); assert.equal(lines.length, 2); assert(!/p\.csv/.test(lines[1].text.slice(0, 20))); assert.match(lines[1].text, /\. Files: p\.csv, q\.csv, r\.csv, s\.csv\.$/);
@@ -1317,7 +1317,7 @@ await atest('a project whose settings cannot all be used is opened, and the Log 
 await atest('Undo when no restore point could be kept', async () => {
   // more than the 256 MB of restore points, without the memory for it
   class Big extends Float64Array { get byteLength() { return 3e8; } }
-  const NO = ' cannot be undone: no restore point was kept, as the datasets take more than 256 MB.', EARLIER = ' “Restore before” in the Log goes back to an earlier state.', undoItem = () => { menus.data(); return items.find(x => x.label && x.label.startsWith('Undo')); };
+  const NO = ' cannot be undone: no restore point was kept, as the datasets take more than 256 MB.', EARLIER = ' “Restore” in the Log goes back to an earlier state.', undoItem = () => { menus.data(); return items.find(x => x.label && x.label.startsWith('Undo')); };
   const [a] = reset([src({ name: 'small' })]); S.selectIds([a.id]); while (Y.history.count()) Y.history.undo(); reset([src({ name: 'small' })]);
   assert.equal(Y.history.why(), 'Nothing to undo.'); Y.history.take('reading 1 file'); const [big] = S.addDatasets([src({ name: 'big' })]); big.f = Big.from([1, 2, 3]); assert.equal(Y.history.why(), '');
   begin(); assert.equal(Y.history.take('negate Zi'), null); assert.deepEqual(lines.map(l => l.text), ['No restore point is kept, so changes cannot be undone: the datasets take more than 256 MB. Delete those that are not needed, or work on part of them at a time.']);

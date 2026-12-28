@@ -4,7 +4,7 @@
  *  elements, these too, and before a project is opened also the mode (Individual, Series or Global) and the lines of the Log. Restore points are incremental: the data arrays of a dataset (f, Zr, Zi, mask, σ) are copied
  *  only when their content differs from the newest restore point that holds that dataset; otherwise that copy is shared
  *  (counted once). Restore points stay in memory up to 256 MB (at most 200); the oldest are dropped first, and none is
- *  kept when the datasets alone take more: that change cannot be undone, and Undo says so. The Log shows a "Restore before" button on the line of each action whose
+ *  kept when the datasets alone take more: that change cannot be undone, and Undo says so. The Log shows a "Restore" button on the line of each action whose
  *  restore point is still kept; "undo" goes back one step, and "redo" takes a step undone again, until something else is changed. Both also bring back the settings, the start values, the mode and
  *  the Log that the actions undone replaced; a single setting changed by hand has no restore point, but it ends a Redo that would replace the settings.
  */
@@ -64,10 +64,10 @@ Y.history = (function () {
     el.textContent = points.length ?
       'Restore points: ' + points.length + ' kept in memory, ' + (bytes / 1048576).toFixed(1) + ' MB of at most 256 MB and 200 points (data that did not change are ' +
       'kept once for all of them; the oldest are dropped first). ' +
-      '“Restore before” brings back the datasets, the selection (with the dataset shown in Parameters) and the circuit (with its limits and shared flags) ' +
+      '“Restore” brings back the datasets, the selection (with the dataset shown in Parameters) and the circuit (with its limits and shared flags) ' +
       'as they were just before that action, and the settings, the mode (Individual, Series or Global) and the start values of new elements if it or a later action replaced ' +
       'them (a single setting changed by hand has no restore point); undo goes back one step.' :
-      'A restore point is kept before every action that changes datasets; the line of that action then gets a “Restore before” button.';
+      'A restore point is kept before every action that changes datasets; the line of that action then gets a “Restore” button.';
   }
   function drop(pt) {
     pt.recs.forEach(forget);
@@ -118,7 +118,7 @@ Y.history = (function () {
   // why Undo cannot run now, '' when it can. Without a restore point of the last change it would undo an earlier one, too
   function why() {
     return !lost ? points.length ? '' : 'Nothing to undo.' : 'The last change (' + lost + ') cannot be undone: no restore point was kept, as the datasets take more than 256 MB.' +
-      (points.length ? ' “Restore before” in the Log goes back to an earlier state.' : '');
+      (points.length ? ' “Restore” in the Log goes back to an earlier state.' : '');
   }
   // id of the restore point taken for the action now being reported (used once, by Y.ui.toast)
   function takePending() { var p = pending; pending = null; return p; }

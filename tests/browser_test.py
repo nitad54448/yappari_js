@@ -360,9 +360,9 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     mk = [m for m in menu_state('data') if m[0].startswith('Mask')][0]
     pg.evaluate("void Y.cmd.inView(false)"); pg.wait_for_timeout(150)
     print('mask with the Model tab open: %s (%s) | command: %s' % ('greyed' if mk[1] else 'available', mk[2], status(pg)))
-    pg.evaluate("Y.app.showTab('nyq')"); pg.evaluate("Y.app.showSide('fit')"); pg.click('[data-fitmode="global"]'); pg.wait_for_timeout(100)
+    pg.evaluate("Y.app.showTab('nyq')"); pg.evaluate("Y.app.showSide('fit')"); pg.select_option('#fit-mode', 'global'); pg.wait_for_timeout(100)
     print('global fit, one dataset: Fit disabled %s |' % pg.evaluate("Y.ui.isOff(document.getElementById('btn-fit'))"), pg.inner_text('#fit-target').split('\n')[-1])
-    pg.click('[data-fitmode="single"]')
+    pg.select_option('#fit-mode', 'single')
     pg.evaluate("window._f = Object.assign({}, Y.state.first().fit); Y.state.names().forEach(n => Y.state.setFit(n, false))"); pg.wait_for_timeout(100)
     print('no parameter ticked: Fit disabled %s |' % pg.evaluate("Y.ui.isOff(document.getElementById('btn-fit'))"), pg.get_attribute('#btn-fit', 'title'))
     pg.evaluate("Object.keys(window._f).forEach(n => Y.state.setFit(n, window._f[n]))"); pg.wait_for_timeout(100)
@@ -428,7 +428,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
       Y.state.addDatasets(raws, { selectAll: true }); Y.state.setSetting('method', 'NM'); Y.state.setSetting('maxIter', 65535);
       Y.state.setFitMode('single'); })()""")
     before = pg.evaluate("Y.state.selected().map(d => d.p.R2)")
-    pg.evaluate("Y.app.showSide('fit')"); pg.click('[data-fitmode=\"single\"]'); pg.click('#btn-fit'); pg.wait_for_timeout(1500)
+    pg.evaluate("Y.app.showSide('fit')"); pg.select_option('#fit-mode', 'single'); pg.click('#btn-fit'); pg.wait_for_timeout(1500)
     t0 = time.time(); pg.click('#btn-stop'); pg.wait_for_function('!Y.state.S.busy', timeout=120000); dt = time.time() - t0
     after = pg.evaluate("Y.state.selected().map(d => d.p.R2)")
     print('stop: busy cleared %.2f s after Stop | values of the datasets not fitted unchanged: %s |' % (dt, before == after), status(pg)[:90])

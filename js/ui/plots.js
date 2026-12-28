@@ -530,6 +530,9 @@ Y.plots = (function () {
   // the 2D plots of a tab, from top to bottom
   function plotsOf(tab) { return tab === 'drt' ? Y.drtTab.plots() : (VIEWS[tab] || []).map(function (k) { return P[k]; }); }
 
+  // whether a tab shows a plot, 2D or 3D, that can be saved as PNG
+  function hasPlot(tab) { return tab === 'd3' || plotsOf(tab).length > 0; }
+
   // the buttons Autoscale of the DRT tab and Reset view of the 3D view (the 2D views have the item of the Options menu)
   function autoscale(tab) {
     if (tab === 'd3') { P.d3.reset(); P.d3.draw(); return; }
@@ -628,5 +631,5 @@ Y.plots = (function () {
 
   return { init: init, show: show, refresh: refresh, reframe: reframe, viewFor: viewFor, color: color, plotted: plotted, redrawAll: redrawAll, _plots: P,
            colorVar: colorVar, nearestPoint: nearestPoint,
-           imagesFor: imagesFor, seriesDialog: seriesDialog, ghost: setGhost, current: function () { return current; }, fmtF: fmtF };
+           imagesFor: imagesFor, seriesDialog: seriesDialog, exportPNG: exportPNG, hasPlot: hasPlot, ghost: setGhost, current: function () { return current; }, fmtF: fmtF };
 })();

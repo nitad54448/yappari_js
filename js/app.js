@@ -67,7 +67,7 @@
     if (row) row.hidden = !multi;
     if (hint) hint.hidden = !multi;
     var mode = fitMode(), g = mode === 'global';
-    document.querySelectorAll('[data-fitmode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-fitmode') === mode)); });
+    $('#fit-mode').value = mode;
     var button = $('#btn-fit');
     button.dataset.tip = g ? 'Global fit of selected datasets (F9)' : mode === 'series' ? 'Fit selected datasets as a series (F9)' : 'Fit selected datasets (F9)';
     Y.ui.able(button, Y.cmd.why('fit'));
@@ -228,9 +228,7 @@
     $('#btn-fit').addEventListener('click', runFit);
     // a click on Fit leaves the keyboard focus in the field being typed in, so that it does the same as F9
     $('#btn-fit').addEventListener('mousedown', function (e) { var a = document.activeElement; if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) e.preventDefault(); });
-    document.querySelectorAll('[data-fitmode]').forEach(function (b) {
-      b.addEventListener('click', function () { Y.state.setFitMode(b.getAttribute('data-fitmode')); });
-    });
+    $('#fit-mode').addEventListener('change', function () { Y.state.setFitMode(this.value); });
     Y.bus.on('fitmode', function () { syncFitbar(); syncTarget(); Y.cmd.syncButtons(); });      // also after a project was opened
     Y.bus.on('selection', syncTarget); Y.bus.on('datasets', syncTarget); Y.bus.on('datasets', syncFitbar); Y.bus.on('model', syncTarget);
     Y.bus.on('params', syncTarget); Y.bus.on('busy', syncTarget); Y.bus.on('shared', syncTarget); Y.bus.on('settings', syncTarget); Y.bus.on('settings', syncFitbar);

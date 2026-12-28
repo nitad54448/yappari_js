@@ -308,9 +308,11 @@ process.exitCode = 1;
   vm.runInContext(fs.readFileSync(path.join(root, 'js/ui/commands.js'), 'utf8'), ctx, { filename: 'js/ui/commands.js' });
 
   // Stub minimal plots for viewFor & plotted & colorVar
-  const curView = { x0: 0, x1: 50, y0: -50, y1: 50 };
+  const curView = { x0: 0, x1: 50, y0: -50, y1: 50 }, exported = [];
   Y.plots = {
     viewFor: () => ({ kind: 'nyq', v: curView }),
+    hasPlot: tab => tab === 'nyq',
+    exportPNG: async tab => { exported.push(tab); },
     plotted: () => Y.state.selected(),
     colorVar: () => '#000',
     color: () => '#00f',
@@ -361,6 +363,12 @@ process.exitCode = 1;
   const normItem = dataMenuBtn._lastMenu.find(x => x && /Correct unit of Z/.test(x.label));
   await normItem.act();
   assert.strictEqual(refusedAt, 'A,L', 'Correct unit of Z must reject negative A and L');
+
+  // Save plot as PNG in the File menu: the plot on screen; greyed with the reason on a tab without a plot, and with nothing selected
+  const pngItem = () => { fileMenuBtn.dispatchEvent({ type: 'click' }); return fileMenuBtn._lastMenu.find(x => x && x.label === 'Save plot as PNG'); }, tabWas = Y.app.tab;
+  assert.strictEqual(pngItem().off, ''); await pngItem().act(); assert.deepStrictEqual(exported, ['nyq']);
+  Y.app.tab = () => 'model'; assert.strictEqual(pngItem().off, 'Open the Spectra or DRT tab first. The tab shown has no plot to save.'); Y.app.tab = tabWas;
+  Y.state.selectIds([]); assert.strictEqual(pngItem().off, 'Select one or more datasets first.'); Y.state.selectIds([dsA.id]);
 
   // 1.77: the file dialog of every File entry shows the types of data files, not all files; Auto adds the definitions and
   // the projects it reads, too, and Open project shows projects only

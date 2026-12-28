@@ -247,7 +247,7 @@ Y.cmd = (function () {
       Y.state.addDatasets(all);
       var pts = all.reduce(function (a, d) { return a + d.f.length; }, 0);
       lines.push(['Read ' + plural(all.length, 'dataset') + ' (' + plural(pts, 'point') + ') from ' + plural(reads.length, 'file') + ': ' + listNames(all) + '.' + unitsRead(all) +
-        (formats.length ? ' Format: ' + formats.join(', ') + '.' : ''), 'ok', snap]);             // the first message: it takes the Restore before button
+        (formats.length ? ' Format: ' + formats.join(', ') + '.' : ''), 'ok', snap]);             // the first message: it takes the Restore button
     }
     if (left.length) lines.push([leftText(left), 'warn']);
     if (skipped.length) lines.push(['Rows without a frequency above 0, or with a missing or non-numeric value, were skipped: ' + skipped.join(', ') + '.', 'warn']);
@@ -983,6 +983,7 @@ Y.cmd = (function () {
   }
 
   // ---------------------------------------------------------------- saving
+  function savePNG() { return Y.plots.exportPNG(Y.app.tab()); }          // the plot on screen, like the button Save PNG above it
   function saveParams() {
     if (!haveModel() || !haveSel()) return;
     var units = {};
@@ -1085,7 +1086,7 @@ Y.cmd = (function () {
 
   // ---------------------------------------------------------------- history (js/history.js)
   // A restore point is taken before every command or action that changes datasets: "undo" goes back one step,
-  // and the Log has a "Restore before" button on the line of each action still kept in memory.
+  // and the Log has a "Restore" button on the line of each action still kept in memory.
   function snapshot(label, opts) { return Y.history.take(label, opts); }
   function undo() { if (idle()) Y.history.undo(); }
   function redo() { if (idle()) Y.history.redo(); }
@@ -1255,7 +1256,8 @@ Y.cmd = (function () {
     saveProject: function () { return S.datasets.length || S.model.prog ? '' : 'Nothing to save yet.'; },
     recovery: function () { return S.busy ? busyWhy() : Y.recovery.why(); },
     withModel: withModel,                                                       // save parameters, report
-    selection: noSel,                                                           // save data, DRT view and search, PNG
+    selection: noSel,                                                           // save data, DRT view and search, the buttons Save PNG
+    plot: function () { return noSel() || (Y.plots.hasPlot(Y.app.tab()) ? '' : 'Open the Spectra or DRT tab first. The tab shown has no plot to save.'); },     // save plot as PNG
     edit: idleSel,                                                              // commands that change the selected datasets, labels
     undo: function () { return S.busy ? busyWhy() : Y.history.why(); },
     redo: function () { return S.busy ? busyWhy() : Y.history.whyRedo(); },
@@ -1305,7 +1307,7 @@ Y.cmd = (function () {
     ['simulate', 'new dataset from the circuit and the parameters of the dataset shown'],
     ['select>>text', 'select the datasets whose name contains text (regular expressions work)'],
     ['demo', 'add 24 simulated SOFC spectra (650 to 880 °C) with their circuit and values'],
-    ['undo', 'go back one step, repeat to go further; the Log has a Restore before button on each action still kept (Ctrl+Z)'],
+    ['undo', 'go back one step, repeat to go further; the Log has a Restore button on each action still kept (Ctrl+Z)'],
     ['redo', 'do the step undone last again (Ctrl+Y or Ctrl+Shift+Z)'],
     ['label>>f', 'label the point nearest to f on the Nyquist plot (1k, 2.5M, 10m allowed)'],
     ['unlabel', 'remove the labels of the selected datasets'],
@@ -1408,7 +1410,8 @@ Y.cmd = (function () {
              ['Custom format, xml', customDialog, 'read'], null,
              ['Open project…', function () { read('project'); }, 'read'], ['Save project', saveProject, 'saveProject'],
              ['Recovery copies…', function () { Y.recovery.open(); }, 'recovery'], null,
-             ['Save data of selected…', saveData, 'selection'], ['Save parameters of selected', saveParams, 'withModel'], null,
+             ['Save data of selected…', saveData, 'selection'], ['Save parameters of selected', saveParams, 'withModel'],
+             ['Save plot as PNG', savePNG, 'plot'], null,
              ['Load the demo: 24 SOFC spectra and their circuit', demo, 'read']],
       data: [['Undo the last command', undo, 'undo'], ['Redo', redo, 'redo'], null,
              ['Mask points in the current view', function () { inView(false); }, 'inView'], ['Unmask selected datasets', unmask, 'unmask'],
@@ -1437,7 +1440,7 @@ Y.cmd = (function () {
 
   // An error inside the program ends a command with a message, from wherever the command was started (Y.ui.guard)
   var g = ui.guard;
-  read = g(read); readFiles = g(readFiles); customDialog = g(customDialog); saveProject = g(saveProject); saveData = g(saveData); saveParams = g(saveParams); demo = g(demo);
+  read = g(read); readFiles = g(readFiles); customDialog = g(customDialog); saveProject = g(saveProject); saveData = g(saveData); saveParams = g(saveParams); savePNG = g(savePNG); demo = g(demo);
   undo = g(undo); redo = g(redo); inView = g(inView); maskRange = g(maskRange); unmask = g(unmask); deleteDatasets = g(deleteDatasets); correctUnit = g(correctUnit);
   negateZi = g(negateZi); noise = g(noise); applyNoise = g(applyNoise); spline = g(spline); splineN = g(splineN); smooth = g(smooth); smoothN = g(smoothN); average = g(average); simulate = g(simulate);
   fitSelected = g(fitSelected); globalFit = g(globalFit); stop = g(stop); cloneTo = g(cloneTo); report = g(report); drtSelected = g(drtSelected); drtSave = g(drtSave);

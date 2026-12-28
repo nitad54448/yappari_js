@@ -158,6 +158,9 @@ test('settings persist and are validated, but startup always selects data', () =
   Y.state.restore();
   assert.equal(S.settings.plotScale, 'data'); assert.equal(S.settings.plotAuto, false);
 });
+test('the views and the 3D view have a plot to save as PNG, the tabs without plots have none', () => {
+  assert.deepStrictEqual(['nyq', 'zr', 'zi', 'bode', 'd3', 'model', 'params', 'log', 'about'].filter(t => Y.plots.hasPlot(t)), ['nyq', 'zr', 'zi', 'bode', 'd3']);
+});
 test('the Options menu shows what applies to the plot shown, with ticks for what is on', () => {
   const labels = () => [...openOptions().filter(it => !it.sep).map(it => it.label)];
   Y.state.setModel(Y.circuit.parse('R(RC)')); Y.state.selectIds(S.datasets.map(d => d.id)); flush();
@@ -485,7 +488,7 @@ test('a view opens on the data selected: Autoscale turned off in another view, p
   Y.history.undo(); flush(); assert.equal(Y.state.first().name, 'large');
   for (const tab of TABS) { show(tab); inFrame(tab, 'project undone'); }
 });
-test('Undo and Restore before bring back the datasets, the selection and the dataset shown together: no event finds the ids of datasets that are gone', () => {
+test('Undo and Restore bring back the datasets, the selection and the dataset shown together: no event finds the ids of datasets that are gone', () => {
   const file = add('p');
   const names = () => Y.state.selected().map(d => d.name).join(); let steps = null;
   for (const ev of ['settings', 'elements', 'model', 'datasets', 'selection', 'data', 'params', 'stats']) Y.bus.on(ev, () => {
@@ -508,7 +511,7 @@ test('Undo and Restore before bring back the datasets, the selection and the dat
   }
   flush();
 });
-test('Restore before also brings back the settings and the start values that later actions replaced, as repeated Undo does', () => {
+test('Restore also brings back the settings and the start values that later actions replaced, as repeated Undo does', () => {
   const now = () => [S.settings.method, S.settings.phase, 'R ' + Y.paramDefault('R', 0).def, S.model.cdc, S.datasets.map(d => d.name).join('+')].join(', ');
   const p = add('p'), doc = project('R(RQ)', [{ name: 'p', f: F, zr: [...p.zr], zi: [...p.zi] }], { settings: { method: 'NM', phase: 'rad' }, elements: { R: [{ def: 5 }] } });
   const own = { settings: JSON.stringify(S.settings), elements: Y.elementOverrides }, was = [], ids = [];
@@ -526,10 +529,10 @@ test('Restore before also brings back the settings and the start values that lat
   // a setting changed by hand has no restore point: the settings come back as the later action found them, with repeated Undo too
   const noise = Y.history.take('noise', {}), units = []; add('n'); Y.state.setSetting('phase', 'rad'); Y.history.take('reset settings', { settings: true }); Y.state.resetSettings();
   for (const act of [() => {}, () => Y.history.restore(noise), () => Y.history.undo(), () => Y.history.undo(), () => Y.history.undo()]) { act(); units.push(S.settings.phase + ' ' + S.datasets.length); }
-  assert.deepStrictEqual(units, ['deg 2', 'rad 1', 'deg 2', 'rad 2', 'rad 1'], 'reset, Restore before the noise, and three times Undo');
+  assert.deepStrictEqual(units, ['deg 2', 'rad 1', 'deg 2', 'rad 2', 'rad 1'], 'reset, Restore on the line of the noise, and three times Undo');
   Y.elementOverrides = own.elements; Y.state.replaceSettings(JSON.parse(own.settings)); flush();
 });
-test('Restore before works on the oldest restore point kept, which the point of that restore pushes out', () => {
+test('Restore works on the oldest restore point kept, which the point of that restore pushes out', () => {
   circuit('R(RC)'); const d = add('old'), own = Y.ui.logEntries, back = Y.ui.logRestore; let lines = 'now', put = null;
   Y.ui.logEntries = () => [lines]; Y.ui.logRestore = l => { put = l; };
   try {

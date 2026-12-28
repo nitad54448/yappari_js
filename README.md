@@ -83,7 +83,7 @@ Open the [program](https://nitad54448.github.io/yappari_js/index.html) in Chrome
 | **Spectra** | The impedance spectra of the selected datasets. The plot type is chosen in the toolbar: Nyquist, Zr, Zi, \|Z\| and θ (Bode), 3D. |
 | **Model** | Circuit code, element palette, templates, circuit drawing, table of element equations. |
 | **DRT** | Distribution of relaxation times, rebuilt spectrum, residuals and peak table, one view at a time. |
-| **Log** | Every action and message, also those about [units](#units), with *Restore before* buttons (see [History](#14-history-undo-and-the-log)). |
+| **Log** | Every action and message, also those about [units](#units), with *Restore* buttons (see [History](#14-history-undo-and-the-log)). |
 | **Help** | Not a tab: a link that opens the manual, `help.html`, in a window of its own, so the program stays visible beside it. |
 | **About** | Short help, mouse and keys, citation. |
 | **⚙ Settings** | Fit, data files, analysis, simulation and plot settings; parameter limits and *shared* flags; start values of new elements; settings file. |
@@ -99,12 +99,12 @@ the plots must be plain values (#hex, rgb(), rgba()).
 
 | Menu | Items |
 |---|---|
-| **File** | Read: Auto (detect the format). 3 columns · Table with column headers · ZView. BioLogic MPT · Gamry DTA · VersaStudio .par · Custom format, xml. Open project · Save project · Recovery copies. Save data of selected · Save parameters of selected. Load the demo (24 SOFC spectra and their circuit). |
+| **File** | Read: Auto (detect the format). 3 columns · Table with column headers · ZView. BioLogic MPT · Gamry DTA · VersaStudio .par · Custom format, xml. Open project · Save project · Recovery copies. Save data of selected · Save parameters of selected · Save plot as PNG. Load the demo (24 SOFC spectra and their circuit). |
 | **Data** | Undo the last command · Redo. Mask points in the current view · Unmask selected datasets · Delete points in the current view · Delete selected datasets. Correct unit of Z · Negate Zi. Add random noise · Spline to a log frequency grid · Smooth (Savitzky–Golay) · Average selected datasets. Simulate spectrum. |
 | **Analysis** | Report of selected datasets. Show / Save the DRT of selected datasets · DRT λ search. Z-HIT of selected datasets · Kramers–Kronig test of selected datasets. Label a frequency on the Nyquist plot · Clear Nyquist labels. Search models. |
 
 Items that cannot run in the current situation are greyed out, and their tooltip says why: no data loaded, no dataset
-selected, no circuit, no masked points to unmask, no labels to clear, nothing to undo or redo, a fit running, and so on. The
+selected, no circuit, no plot on screen to save, no masked points to unmask, no labels to clear, nothing to undo or redo, a fit running, and so on. The
 *Fit*, *Copy these values to*, *Save PNG* and DRT buttons, and the commands of the plot *Options* menu, follow the
 same rules. The command line and the keyboard shortcuts still run the commands, which then say in the status line why not.
 
@@ -648,7 +648,7 @@ the keyboard focus is in the same field again.
 
 ## 7. Global fit
 
-**Fit options tab → Global**, then *Fit* in the top bar (or F9): one fit of all selected datasets with one circuit. It needs at least two.
+**Fit options tab → Mode → Global**, then *Fit* in the top bar (or F9): one fit of all selected datasets with one circuit. It needs at least two.
 The program starts in the mode chosen last, and a project opens in the one in which it was saved. Each fitted parameter is
 
 * **shared**: one value for all datasets (ticked *shared* in *Settings → Parameter limits*; the default, which is
@@ -791,7 +791,7 @@ both plots of the view. Hovering a point shows its frequency, values and the mod
 
 ### Save PNG
 
-*Save PNG* saves the current plot, with its residual plot, also in the 3D view and the DRT tab. In **light mode** the picture is made for a publication: white background,
+*Save PNG*, above the plot, or *File → Save plot as PNG* saves the current plot, with its residual plot, also in the 3D view and the DRT tab. In **light mode** the picture is made for a publication: white background,
 black axes with tick marks, Arial, no grid, 2400 pixels wide, marked as 600 dpi (10 cm wide in a document). It has the axis limits, the series and the legend of the plot on screen,
 and about its proportions; a mouse over the plot leaves nothing in it. In **dark mode** the picture has the colours of the screen, for slides with a dark background. The button
 next to Settings switches between light and dark.
@@ -1074,7 +1074,7 @@ All act on the selected datasets (Data menu, or the command line).
 | **Average selected datasets** | New dataset: point-by-point mean, masked points included; all datasets must have the same frequencies. A point masked in every dataset is masked in the average. With at least two values at a point, the average also has the standard deviations of the mean, s/√n of Zr and of Zi, from the scatter of the datasets: they are its error bars, are saved with the data, and serve as weights with *Settings → Use measured standard deviations as weights*. From two or three datasets they are rough estimates. |
 | **Simulate spectrum** | New dataset from the circuit and the values of the dataset shown, which it keeps as its own parameters; frequencies from *Settings → Simulation* (the start and end must differ). |
 | **Mask / Unmask / Delete points** | See [Masked points](#masked-points). |
-| **Delete selected datasets** | At once, without a question: *Undo* appears next to the status message for 10 s (later: Data → Undo, or *Restore before* in the Log). Only when no restore point can be kept (datasets of more than 256 MB) does the program ask first. |
+| **Delete selected datasets** | At once, without a question: *Undo* appears next to the status message for 10 s (later: Data → Undo, or *Restore* in the Log). Only when no restore point can be kept (datasets of more than 256 MB) does the program ask first. |
 
 Dataset list: click to select, Ctrl+click to add one, Shift+click for a range, Ctrl+A for all; Delete removes; F2
 or double-click renames; drag to reorder. `select>>text` selects by name (regular expressions work).
@@ -1118,7 +1118,7 @@ What changes with Z:
 | **Save data of selected…** | Measured and/or model Zr, Zi (and σ when present), one block per dataset, chosen separator, the unit in every heading ([layout](#layout-of-the-save-data-file)); masked points included, marked in a `masked` column. **Contributions** (off by default) adds `partK_Zr/Ohm`, `partK_Zi/Ohm` (at the row's frequency) for each part in series of the circuit (named on a `#contributions` line); values below 10⁻⁹ of the part's largest \|Z\| are written as 0. These columns are ignored when reading. Read back with *Auto*, the `Yappari_JS.xml` preset or *Table with column headers*, with names, units, σ, the correction factor and masks; a file with the model values only reads back as data. |
 | **Report of selected datasets** | HTML: misfit and statistics, with a note when the curve is far from the points, the fit did not converge or an n is above 1; how the values of the file became Ω, the formulas to convert the data, the parameters and the errors to Ω·cm² or Ω·cm, parameters with their units, and six plots per dataset (Nyquist, Zr, Zi with residuals, \|Z\|, phase). Up to 30 datasets it opens in a new tab; otherwise it is downloaded (about 1000 datasets in one file at most). |
 | **Save project** (Ctrl+S) | One JSON file with everything needed to go on, see [What a project holds](#what-a-project-holds). |
-| **Save PNG** | The current plot; in light mode as a picture for a publication, white and 600 dpi: see [Save PNG](#save-png). |
+| **Save PNG** | *Save PNG* above the plot, or *File → Save plot as PNG*: the current plot; in light mode as a picture for a publication, white and 600 dpi: see [Save PNG](#save-png). |
 | **Save DRT** | *Save DRT* in the DRT tab, or *Analysis → Save the DRT of selected datasets…*: see [Save DRT](#save-drt). |
 | **Settings file** | *Settings → Save settings… / Load settings… / Reset settings*: the fit, data and plot settings, and the start values and limits of new elements. Its `units` name the unit of f (Hz) and of each start value and limit. A setting that the program does not know, or whose value is not valid, is not used, and a message names it. A file saved by version 1.84 or earlier is refused: enter its values in Settings and save them again. *Reset settings* keeps the light or dark colours, and the start values and limits of new elements (these have a button of their own). |
 
@@ -1150,7 +1150,7 @@ One `.json` file with the numbers themselves, not links to the data files:
 * **the circuit**, with the limits and the shared flags;
 * **the settings** (also *Show contributions*, *Show values*, *Plot labels*, *Frequency labels* and the DRT choices), the start values and
   limits of new elements, and the mode (Individual, Series or Global);
-* **the selection**, the dataset shown in Parameters, and the newest 5000 lines of the Log (without the *Restore before* buttons).
+* **the selection**, the dataset shown in Parameters, and the newest 5000 lines of the Log (without the *Restore* buttons).
 
 Not in the project: zooms, DRT results (computed again) and restore points. The file names its units:
 
@@ -1232,7 +1232,7 @@ Closing the page asks for confirmation only when datasets, results or the circui
 
 Before every command or action that changes datasets, a **restore point** keeps the datasets (data, masks,
 parameters, fit results, labels), the selection (with the dataset shown in the Parameters panel) and the circuit (with
-its limits and *shared* flags). In the **Log** tab, the line of each such action has a *Restore before* button that
+its limits and *shared* flags). In the **Log** tab, the line of each such action has a *Restore* button that
 brings back that state; a restore can itself be restored or undone. *Data → Undo the last command* (Ctrl+Z, or `undo`) goes back
 one step at a time, and *Data → Redo* (Ctrl+Y, Ctrl+Shift+Z, or `redo`) does the step undone last again, until something else is changed. While a text
 is typed in a field, Ctrl+Z takes back the typing, as in every program; once a parameter value, a limit or a start value is entered (Enter or Tab), Ctrl+Z undoes
@@ -1240,7 +1240,7 @@ that change. A setting has no restore point: in its field, Ctrl+Z stays with the
 apart) share one restore point and one line of the Log.
 
 An action that replaces the settings or the start values of new elements (opening a project, loading or resetting
-settings, changing or resetting start values) has a restore point too: undoing it, or *Restore before* on its line or
+settings, changing or resetting start values) has a restore point too: undoing it, or *Restore* on its line or
 an earlier one, also brings back the settings or start values it replaced. For a project, the mode (Individual, Series or Global) and the Log that
 is saved with the next project come back as well. A single setting changed by hand has none.
 

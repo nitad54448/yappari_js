@@ -46,8 +46,8 @@ def run(p, root, watch, shot):
     assert all(e[0] == e[2] and e[1] == e[3] and e[0] != e[1] for e in ends), r
 
     # Global: the method that is used is said when another one is chosen; the options have the names of Settings
-    hint = lambda: pg.is_visible('#fit-method-hint'); pg.evaluate("Y.app.showTab('nyq'); Y.app.showSide('fit'); Y.state.setSetting('method', 'TRDL')"); r = [hint()]; pg.click('[data-fitmode="global"]'); r.append(hint()); shot(pg, 'p_global')
-    pg.evaluate("Y.state.setSetting('method', 'LMB')"); r.append(hint()); pg.evaluate("Y.state.setSetting('method', 'NM')"); r.append(hint()); pg.evaluate("Y.state.setSetting('method', 'TRDL')"); pg.click('[data-fitmode="single"]')
+    hint = lambda: pg.is_visible('#fit-method-hint'); pg.evaluate("Y.app.showTab('nyq'); Y.app.showSide('fit'); Y.state.setSetting('method', 'TRDL')"); r = [hint()]; pg.select_option('#fit-mode', 'global'); r.append(hint()); shot(pg, 'p_global')
+    pg.evaluate("Y.state.setSetting('method', 'LMB')"); r.append(hint()); pg.evaluate("Y.state.setSetting('method', 'NM')"); r.append(hint()); pg.evaluate("Y.state.setSetting('method', 'TRDL')"); pg.select_option('#fit-mode', 'single')
     names = pg.evaluate("[...document.querySelectorAll('#sp-fit [data-set]')].map(e => [e.closest('label').querySelector('.fit-lbl').textContent, document.querySelector('label[for=\"set_' + e.dataset.set + '\"]').textContent])"); print('fit options:', r, names)
     assert r == [False, True, False, True] and len(names) == 4 and all(a == c for a, c in names), (r, names)
 
@@ -159,8 +159,8 @@ def features(p, root, watch, shot):
     pg.keyboard.press('F9'); pg.wait_for_timeout(300); idle(); r.append(status().split(' in ')[0]); print('an error inside:', r); assert r[0] is False and r[1].startswith('An error inside the program stopped this action (a test).') and r[2] == 'Fitted 3 of 3 datasets', r
 
     # Series in Fit options, and F9
-    pg.evaluate("Y.app.showSide('fit')"); pg.click('[data-fitmode="series"]'); r = [pg.eval_on_selector_all('[data-fitmode]', "l => l.map(e => e.getAttribute('aria-pressed'))"), pg.inner_text('#fit-mode-hint')[:26]]; shot(pg, 'p_series'); pg.keyboard.press('F9'); pg.wait_for_timeout(200); idle(); r.append('from neighbour to neighbour, beginning at "p_0"' in status())
-    pg.click('[data-fitmode="single"]'); print('Series:', r); assert r == [['false', 'true', 'false'], 'For spectra that change st', True], r
+    pg.evaluate("Y.app.showSide('fit')"); pg.select_option('#fit-mode', 'series'); r = [[pg.input_value('#fit-mode'), pg.evaluate('Y.app.fitMode()')], pg.inner_text('#fit-mode-hint')[:26]]; shot(pg, 'p_series'); pg.keyboard.press('F9'); pg.wait_for_timeout(200); idle(); r.append('from neighbour to neighbour, beginning at "p_0"' in status())
+    pg.select_option('#fit-mode', 'single'); print('Series:', r); assert r == [['series', 'series'], 'For spectra that change st', True], r
 
     # parameters that the data hardly tell apart, under the fit result
     pg.evaluate("""async () => { Y.state.clearAll(); Y.state.setModel(Y.circuit.parse('R(RQ)(RQ)')); const v = [10, 50, 1e-5, .9, 80, 2e-5, .9], f = Y.dataops.logspace(1e5, .1, 61), z = Y.circuit.impedance(Y.state.S.model.prog, f, Float64Array.from(v));
@@ -175,6 +175,19 @@ def features(p, root, watch, shot):
         pg.wait_for_function("document.getElementById('status-msg').textContent.startsWith('Saved the plot')"); im = Image.open(dl.value.path()); corner = im.convert('RGB').getpixel((2, 2)); r.append([theme, tab, im.size[0], round((im.info.get('dpi') or [0])[0]), corner == (255, 255, 255), 'for publication: white background' in status(), before == pg.evaluate("document.querySelector('.pane.on canvas').toDataURL()")])
     pg.evaluate("Y.state.setSetting('theme', 'light')"); print('Save PNG:', r)
     assert [x[2:] for x in r[:3]] == [[2400, 600, True, True, True]] * 3 and r[3][3:] == [0, False, False, True], r
+
+    # the same from the File menu, in the Spectra and the DRT tab, with the keyboard; on a tab without a plot the item is greyed and says why
+    r = []; item = lambda: pg.locator('#menu-pop').get_by_role('menuitem', name='Save plot as PNG', exact=True)
+    for tab in ('nyq', 'd3', 'drt'):
+        pg.evaluate("v => Y.app.showTab(v)", tab); pg.wait_for_timeout(300); pg.evaluate('Y.ui.toast("-", "info")'); pg.click('[data-menu="file"]'); item().focus()
+        with pg.expect_download() as dl: pg.keyboard.press('Enter')
+        pg.wait_for_function("document.getElementById('status-msg').textContent.startsWith('Saved the plot')"); r.append([dl.value.suggested_filename.split('_')[1], Image.open(dl.value.path()).size[0]])
+    pg.evaluate("Y.app.showTab('model')"); pg.click('[data-menu="file"]'); shot(pg, 'p_file_menu'); r.append([item().get_attribute('aria-disabled'), item().get_attribute('title')]); pg.keyboard.press('Escape'); pg.evaluate("Y.app.showTab('nyq')")
+    print('Save plot as PNG, File menu:', r); assert r == [['nyq', 2400], ['d3', 2400], ['drt', 2400], ['true', 'Open the Spectra or DRT tab first. The tab shown has no plot to save.']], r
+
+    # the DRT toolbar: Search λ, Autoscale, Save DRT and Save PNG have one size
+    pg.evaluate("Y.app.showTab('drt')"); r = pg.eval_on_selector_all('#pane-drt .drt-tools button', "l => l.map(e => [e.textContent, Math.round(e.offsetWidth), Math.round(e.offsetHeight)])"); pg.evaluate("Y.app.showTab('nyq')")
+    print('DRT buttons:', r); assert [x[0] for x in r] == ['Search λ…', 'Autoscale', 'Save DRT', 'Save PNG'] and len(set((x[1], x[2]) for x in r)) == 1, r
 
     # closing the page: it asks only with unsaved changes; the last change is in the recovery copy, which the next start offers, once
     ctx = b.new_context(viewport={'width': 1440, 'height': 900}, accept_downloads=True); q = ctx.new_page(); q.set_default_timeout(8000); watch(q); asked = []; q.on('dialog', lambda d: (asked.append(d.type), d.accept()))

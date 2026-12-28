@@ -596,8 +596,6 @@ body.resizing .plot-canvas { pointer-events: none; }
 /* one label column for every row, so Mode, Method, Weights and the number fields start at the same x */
 .fit-row { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 8px; }
 .fit-lbl { color: var(--ink-2); }
-.fit-row .seg { justify-self: start; }
-.fit-row .seg button { padding: 5px 14px; }
 .fit-mode-hint { margin: -4px 0 0 112px; }
 
 .drt-pane .drt-view .drt-peaks { max-height: none; min-height: 0; flex: 1 1 auto; overflow: auto; padding: 0 4px; }
@@ -615,6 +613,7 @@ body.resizing .plot-canvas { pointer-events: none; }
 .drt-pane { gap: 4px; }
 .drt-pane > .drt-tools:first-child { padding-top: 10px; }
 .drt-tools .tool-gap { flex: 1 1 auto; }
+.drt-tools button { min-width: 6.5em; }      /* Search λ, Autoscale, Save DRT and Save PNG: one width */
 .drt-tools > label:nth-of-type(-n+2) { display: inline-grid; grid-template-columns: minmax(var(--drt-lw), max-content) var(--drt-cw); gap: 6px; }
 .drt-tools > label:nth-of-type(1) { --drt-lw: 3.6em; --drt-cw: 10.5em; }
 .drt-tools > label:nth-of-type(2) { --drt-lw: 2.2em; --drt-cw: 7em; }

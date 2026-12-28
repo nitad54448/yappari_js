@@ -236,7 +236,7 @@ Y.ui = (function () {
     var li = h('li', { class: kind || 'info' });
     if (merge) li.setAttribute('data-merge', merge);
     li.innerHTML = '<time>' + new Date().toLocaleTimeString() + '</time><span>' + esc(msg) + '</span>' +
-      (snap ? '<button type="button" class="restore" data-restore="' + snap + '" title="Bring back the datasets, the selection (with the dataset shown in Parameters) and the circuit (with its limits and shared flags) as they were just before this action, and the settings, the mode and the start values of new elements if it or a later action replaced them">Restore before</button>' : '');
+      (snap ? '<button type="button" class="restore" data-restore="' + snap + '" title="Bring back the datasets, the selection (with the dataset shown in Parameters) and the circuit (with its limits and shared flags) as they were just before this action, and the settings, the mode and the start values of new elements if it or a later action replaced them">Restore</button>' : '');
     list.insertBefore(li, list.firstChild);
     while (list.children.length > 500) list.removeChild(list.lastChild);
   }
@@ -246,7 +246,7 @@ Y.ui = (function () {
   function logRestore(list) { entries = copyLines(list); }
   // the log saved with a project being opened (checked by Y.state.prepareProject): shown with its dates under a heading,
   // and the log kept for the project starts again from it. The lines shown before stay below it, under a heading of
-  // their own, with their Restore before buttons: those restore points are still kept (and Undo reaches them).
+  // their own, with their Restore buttons: those restore points are still kept (and Undo reaches them).
   function logLoad(saved, title) {
     var list = $('#log-list');
     entries = copyLines(saved || []);
