@@ -84,7 +84,7 @@ test('Laplace evidence matches numerical integration for one parameter', () => {
     for (let x = Math.log(res.p[0]) - 0.2; x <= Math.log(res.p[0]) + 0.2; x += h) {
       let chi = 0; const Rv = Math.exp(x);
       for (let k = 0; k < 30; k++) { const a = (Rv - dd.zr[k]) * metric.wr[k], b = (0 - dd.zi[k]) * metric.wi[k]; chi += a * a + b * b; }
-      const lnL = sigma ? -chi / 2 : -(m / 2) * Math.log(chi / metric.energy);
+      const lnL = sigma ? -chi / 2 : -(m / 2) * Math.log(chi / metric.energy) - m / 2;     // −m/2: the scale of the known σ (likelihood)
       const v = lnL - 0.5 * ((x - pr.mu) / pr.sd) ** 2 - Math.log(pr.sd) - 0.5 * Math.log(2 * Math.PI);
       vals.push(v); peak = Math.max(peak, v);
     }
@@ -156,7 +156,7 @@ test('correlated residuals: share of independent points', () => {
   const f = Y.dataops.logspace(1e5, 1e-1, 51), d = spectrum('R(RQ)', [20, 1000, 1e-6, 0.85], f, 0.01);
   const metric = M.scoring(d, 'mod2', 0, { mode: 'bayes', priors: R.builtin() }), e = search('R(RQ)', d, metric);
   assert.equal(e.at(1), e.lnZ); assert(Math.abs(e.rho) < 0.35, 'random noise: rho ' + e.rho);
-  const lnL = -51 * Math.log(e.chi2 / metric.energy);
+  const lnL = -51 * (Math.log(e.chi2 / metric.energy) + 1);
   assert(e.at(0.2) > e.lnZ - 0.8 * lnL && e.at(0.2) < e.lnZ - 0.8 * lnL + 0.5 * 4 * Math.log(5) + 1e-6, 'share 0.2');
   // the order of the points in the file does not matter
   const o = Array.from(f, (_, i) => (i * 7) % 51), pick = a => Float64Array.from(o, i => a[i]), d2 = { f: pick(d.f), zr: pick(d.zr), zi: pick(d.zi) };
@@ -176,8 +176,8 @@ test('ranking: a smooth misfit lowers the value of a better fit; random residual
 });
 
 // entries of made-up fits with the ln L of the program: k parameters that cost occam each
-const fake = (cdc, chi2, weight, rho, k = 5, occam = 3) => {
-  const o = { chi2, m: 200, energy: 1 };
+const fake = (cdc, chi2, weight, rho, k = 5, occam = 3, sigma = false) => {
+  const o = { chi2, m: 200, energy: 1, sigma };
   return { cdc, key: cdc, parameters: k, rms: 1, curve: null, weight, chi2, rho, m: o.m, noise: R.noiseOf(o, k),
            at: (share, noise) => R.likelihood(Object.assign({ share, noise }, o)).lnL - k * occam };
 };
@@ -198,6 +198,22 @@ test('ranking: more fits than are kept give the table and the total of all, for 
       assert(Math.abs(R.logTotal(T.rows, T.other) - total) < 0.1, strength + ', rho ' + rho + ': ' + R.logTotal(T.rows, T.other) + ' ' + total);
     }
     assert.equal(T.use('strong'), false); assert.equal(T.use('constructor'), false); assert.equal(T.strength, 'full');
+  }
+});
+
+test('ranking: measured σ that explain the last fit only: the dropped fits keep their part of the total', () => {
+  // χ²/(m − k) of the best fit stays just above 1, so its noise is known with m − k degrees of freedom; the last fit is below 1, and the σ count as exact
+  for (const rho of [0, 0.4, 0.85]) {
+    const T = R.ranking(100), all = [], add = e => { all.push(e); T.add(e); };
+    for (let i = 0; i < 8000; i++) { const k = 2 + Math.floor(9 * rnd()); add(fake('c' + i, (200 - k) * (1.02 + 0.3 * rnd()), Math.exp(16 * rnd() - 11), rho, k, 3, true)); if (i % 500 === 499) T.settle(); }
+    assert(T.noise.s2 > 1 && T.noise.dof < 200, 'the noise is estimated until then');
+    add(fake('best', 195 * 0.99, 1, rho, 5, 3, true));
+    assert(T.settle(true)); assert.deepEqual(T.noise, { s2: 1, dof: Infinity });
+    for (const strength of ['full', 'weak', 'none']) {
+      T.use(strength);
+      const total = all.reduce((s, e) => R.logAddExp(s, e.at(T.share, T.noise) + lnW(e.weight, strength)), -Infinity), got = R.logTotal(T.rows, T.other);
+      assert(Math.abs(got - total) < 0.1, strength + ', rho ' + rho + ': ' + got + ' ' + total);
+    }
   }
 });
 
@@ -230,6 +246,8 @@ test('noise: what the best fit leaves, at least that of measured σ and never th
   // the more is known, the nearer to a Gaussian with that noise; known exactly with measured σ
   assert(Math.abs(R.likelihood({ chi2: 1.5, noise: { s2: 0.01, dof: 1e9 }, ...o }).lnL - R.likelihood({ chi2: 1, noise: { s2: 0.01, dof: 1e9 }, ...o }).lnL + 25) < 1e-4);
   assert.equal(R.likelihood({ chi2: 150, sigma: true, noise: { s2: 1, dof: Infinity }, share: 0.5, ...o }).lnL, -37.5);
+  // the values themselves too, not only their differences: a ranking adds values of both kinds
+  for (const chi2 of [80, 100, 150]) for (const share of [1, 0.5]) { const L = dof => R.likelihood({ chi2, sigma: true, noise: { s2: 1, dof }, share, ...o }).lnL; assert(Math.abs(L(1e8) - L(Infinity)) < 1e-4, chi2 + ' ' + share + ': ' + L(1e8) + ' ' + L(Infinity)); }
   // a minimum of independent values
   assert.equal(R.independentShare(0.95, 100), 0.15); assert.equal(R.independentShare(0.95, 10), 1); close(R.independentShare(0.5, 100), 1 / 3);
   // exact data: the simplest circuit wins, whatever the rounding left by its fit

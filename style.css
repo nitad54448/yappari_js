@@ -476,7 +476,8 @@ dialog.xl { width: min(1000px, 96vw); }
 /* ---------- narrow windows ---------- */
 @media (max-width: 920px) {
   html, body { height: auto; overflow: auto; }
-  body { grid-template-rows: auto auto auto; }
+  /* the column keeps the width of the window: what is wider, such as the row of tabs on a phone, scrolls by itself */
+  body { grid-template: auto auto auto / minmax(0, 1fr); }
   .top { flex-wrap: wrap; gap: 4px 16px; }
   .work { grid-template-columns: minmax(0, 1fr); }
   .stage { height: 72vh; border-right: 0; border-bottom: 1px solid var(--rule); }

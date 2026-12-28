@@ -10,9 +10,10 @@
  *              Weighted residuals as in the fit, m = 2N of them. Measured σ: ln L = −χ²w / 2, s² = 1. Otherwise the variance
  *              of the noise is integrated out, with what the best fit of the search says about it as its prior (scaled
  *              inverse χ²): s0² = χ²w / (m − k) of that fit, known with ν = m − k degrees of freedom (noiseOf). Then
- *                ln L = −(ν + m)/2 · ln(s²/s0²) − m/2 · ln s0²,  s² = (ν s0² + χ²w) / (ν + m),
+ *                ln L = −(ν + m)/2 · ln(s²/s0²) − m/2 · ln s0² − m/2,  s² = (ν s0² + χ²w) / (ν + m),
  *              with s² in units of the mean weighted data energy, so the result does not depend on units (other constants are
- *              dropped). Measured σ that are too small for the best fit (χ²w > m − k) are scaled by it in the same way.
+ *              dropped; −m/2 is kept, because for ν → ∞ it makes this the formula of the measured σ: a ranking adds values of
+ *              both). Measured σ that are too small for the best fit (χ²w > m − k) are scaled by it in the same way.
  *              Without a best fit (ν = 0) a circuit would take its own misfit as the noise: when the residuals are correlated
  *              (see below) few independent values are left, and a circuit that misses the data by 20 % then loses less than
  *              its short list of parameters gains.
@@ -180,13 +181,15 @@ Y.modelRank = (function () {
     if (o.sigma && s2 <= 1) return { s2: 1, dof: Infinity };
     return { s2: o.sigma ? s2 : Math.max(s2, NOISE_MIN * NOISE_MIN * (o.energy || 1) / o.m), dof: dof };
   }
-  // ln L of a fit and the variance s2 of the noise in it (o: chi2, m, energy, sigma, share, noise as in evidence)
+  // ln L of a fit and the variance s2 of the noise in it (o: chi2, m, energy, sigma, share, noise as in evidence). Both
+  // formulas have the same scale: the second tends to the first when dof grows. During a search with measured σ the best fit
+  // can pass from one to the other, and the sums of the dropped fits (ranking) are then added to values of the other kind.
   function likelihood(o) {
     var share = o.share > 0 ? o.share : 1, unit = o.sigma ? 1 : (o.energy || 1) / o.m, m = share * o.m;
     var noise = o.noise || (o.sigma ? { s2: 1, dof: Infinity } : { s2: 0, dof: 0 }), nu = share * noise.dof;
     if (nu === Infinity) return { s2: noise.s2, lnL: -share * o.chi2 / (2 * noise.s2) };
     var s2 = Math.max((nu * noise.s2 + share * o.chi2) / (nu + m), 1e-300 * unit), s0 = nu > 0 ? noise.s2 : s2;
-    return { s2: s2, lnL: -(nu + m) / 2 * Math.log(s2 / s0) - m / 2 * Math.log(s0 / unit) };
+    return { s2: s2, lnL: -(nu + m) / 2 * Math.log(s2 / s0) - m / 2 * Math.log(s0 / unit) - m / 2 };
   }
   // o: { prog, p, jtj (nf×nf natural JᵀJ of the weighted residuals), free (optional indices in prog), chi2 (weighted), m (2N), sigma (measured σ), energy,
   //      share (optional: fraction of independent points, default 1), noise (optional: noiseOf the best fit) }

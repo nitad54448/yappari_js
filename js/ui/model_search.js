@@ -405,7 +405,7 @@ Y.modelSearch = (function () {
         var key = th.getAttribute('data-sort'); ascending = sortKey === key ? !ascending : ['score', 'prob', 'evidence', 'prior'].indexOf(key) < 0; sortKey = key; dirty = true; holdSelect = null; selectMouse = false; render();
       };
     });
-    var buttons, dlgEl = null, timer, holdSelect = null, selectMouse = false, focusAfter = false, byUser = false;
+    var buttons, dlgEl = null, timer, holdSelect = null, selectMouse = false, focusAfter = false, byUser = false, clicked = null;
     function selectActive(table) {
       if (!holdSelect) return false;
       if (table && table.contains && !table.contains(holdSelect)) { holdSelect = null; selectMouse = false; return false; }
@@ -435,9 +435,13 @@ Y.modelSearch = (function () {
       if (!change()) return;
       dirty = true;
       if (!was) return;
-      var cdc = was.pick || was.rep.cdc;
-      selected = byUser ? rowOf(cdc) : rows[0] || null;
+      selected = byUser ? rowOf(form(was)) : rows[0] || null;
       if (selected && byUser && was.pick) selected.pick = was.pick;
+    }
+    // the circuit of a row that Apply circuit installs: the one chosen in its list; in the selected row, the one that the row
+    // showed when it was clicked, although another form can have become its first one since; else its first one
+    function form(cl) {
+      return cl.pick || (cl === selected && byUser && cl.members.some(function (m) { return m.cdc === clicked; }) ? clicked : cl.rep.cdc);
     }
     // the row of a circuit in the table as it is now: it may have been ranked again while a list in it was open
     function rowOf(cdc) { return rows.find(function (cl) { return cl.members.some(function (m) { return m.cdc === cdc; }); }) || null; }
@@ -464,7 +468,7 @@ Y.modelSearch = (function () {
       body.querySelector('.search-status').textContent = total === null ? label + (stopped ? '.' : ', counting eligible models…') :
         label + ' · ' + fitted + ' of ' + total + ' models done' + (stopped || fitted >= total ? '' : ', ' + (total - fitted) + ' remaining') + '.' +
         ({ weak: ' Ranked with the weak prior.', none: ' Ranked by the evidence only.' }[ranked.strength] || '') +
-        (stopped && selected ? selected === rows[0] ? ' The top circuit is selected.' : ' ' + (selected.pick || selected.rep.cdc) + ' is selected.' : '');
+        (stopped && selected ? selected === rows[0] && form(selected) === selected.rep.cdc ? ' The top circuit is selected.' : ' ' + form(selected) + ' is selected.' : '');
       body.querySelector('.search-count').textContent = scanned + ' models scanned · ' + (listed ? listed + ' added from catalog/priors.txt · ' : '') + fitted + ' circuits fitted · ' + attempts + ' fits completed · ' +
         invalid + ' invalid/skipped · ' + (excluded ? excluded + ' excluded (prior weight 0) · ' : '') +
         rejected + ' rejected (no converged fit, or n of a CPE at ' + N_MIN + (filters.bounds || filters.se ? ', or discarded by your filters' : '') + ') · ' + workers + ' workers' + (priorText ? ' · ' + priorText : '') +
@@ -502,7 +506,7 @@ Y.modelSearch = (function () {
           sel.setAttribute('aria-label', 'Equivalent circuits of ' + r.cdc);
           cl.members.forEach(function (m) {
             var o = document.createElement('option'); o.value = m.cdc;
-            o.textContent = m.cdc + (m === r ? '' : ' (Δ ln P ' + (m.lw - r.lw).toFixed(1) + ')'); o.selected = m.cdc === (cl.pick || r.cdc); sel.appendChild(o);
+            o.textContent = m.cdc + (m === r ? '' : ' (Δ ln P ' + (m.lw - r.lw).toFixed(1) + ')'); o.selected = m.cdc === form(cl); sel.appendChild(o);
           });
           sel.onmousedown = function () { holdSelect = sel; selectMouse = true; };
           sel.onfocus = function () { holdSelect = sel; };
@@ -530,7 +534,7 @@ Y.modelSearch = (function () {
         cell(r.rms.toPrecision(4)); cell((r.hits || 0) + ' / ' + (r.starts || 0)); cell(r.result.msg); cell((r.notes || []).join('; '));
         var td = document.createElement('td'); td.className = 'c-res';
         var canvas = document.createElement('canvas'); canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'Zr and Zi relative residuals of ' + r.cdc); td.appendChild(canvas); tr.appendChild(td); plot(canvas, r.samples);
-        function choose() { selected = rowOf(r.cdc) || cl; byUser = true; dirty = true; holdSelect = null; selectMouse = false; render(); }
+        function choose() { selected = rowOf(r.cdc) || cl; clicked = r.cdc; byUser = true; dirty = true; holdSelect = null; selectMouse = false; render(); }
         tr.onclick = choose; tr.onkeydown = function (e) { if (e.target && (e.target.tagName === 'SELECT' || e.target.tag === 'select')) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } }; table.appendChild(tr);
       });
       body.querySelector('.search-results').classList.toggle('no-equiv', !rows.some(function (cl) { return cl.members.length > 1; }));
@@ -548,7 +552,8 @@ Y.modelSearch = (function () {
       { label: 'Apply circuit', primary: true, value: 'apply', onClick: function () {
         if (rows.indexOf(selected) < 0) { note(rows.length ? 'Choose a circuit in the list first.' : stopped ? 'No circuit to apply: this search kept none.' : 'No circuit to apply yet. Wait for the first results.'); return false; }
         // taken before the search stops: the last ranking can move the row out of the table
-        chosen = selected.members.find(function (m) { return m.cdc === (selected.pick || selected.rep.cdc); }) || selected.rep;
+        var code = form(selected);
+        chosen = selected.members.find(function (m) { return m.cdc === code; }) || selected.rep;
         stop(); } }],
       onOpen: function (b) { var dlg = dlgEl = b.closest('dialog'); dlg.classList.add('search-dialog'); buttons = dlg.querySelectorAll('.btns button'); buttons[0].focus(); render(); } });
     timer = setInterval(render, 400);

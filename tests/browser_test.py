@@ -304,6 +304,13 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
             return [x(document.getElementById('history-info')), x(document.querySelector('#log-list li')), p.scrollWidth - p.clientWidth]; }""")
         assert text == line and over == 0, (w, text, line, over)
     print('  text of the Log as wide as its lines: yes, %.0f px in a window of %d px' % (text[1] - text[0], w))
+    # on a phone the page (its body, which scrolls there) is not wider than the window: the row of tabs scrolls by itself, and its last tab is reached with the keyboard
+    for w in (920, 409, 390, 360, 320):
+        pg.set_viewport_size({'width': w, 'height': 900}); pg.wait_for_timeout(100); pg.evaluate("document.querySelector('.tabs').scrollLeft = 0")
+        pg.focus('[data-tab="log"]'); pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(100)
+        page, tab, end = pg.evaluate("[Math.max(document.documentElement.scrollWidth, document.body.scrollWidth), document.activeElement.id, document.activeElement.getBoundingClientRect().right]")
+        assert page <= w and tab == 'tab-about' and end <= w, (w, page, tab, end)
+    pg.click('[data-tab="log"]'); print('  windows of 920 to 320 px: the page is as wide as the window, About is in view when it has the focus')
     pg.set_viewport_size({'width': 1440, 'height': 900}); pg.wait_for_timeout(100)
     # contributions follow the legend; the unit of Z corrected to Ω·cm² with an electrode area, and back
     pg.evaluate("Y.cmd.runCommand('select>>^sofc_670C$')"); pg.evaluate("Y.app.showTab('nyq')"); pg.wait_for_timeout(100)

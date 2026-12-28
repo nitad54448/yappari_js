@@ -334,6 +334,51 @@ async function listedSearch(mode){
  assert(body.controls['.search-count'].textContent.includes((big?2:1)+' added from catalog/priors.txt'),body.controls['.search-count'].textContent);
  console.log('PASS search of listed circuits '+mode);
 }
+// a row holds equivalent forms, and another of them can become its first one after the click: the clicked circuit is the one applied.
+// late: the form fitted after the click on the row of the other one; its weight puts it first with the full prior
+async function clickedForm(late,again){
+ const forms=['R(RC)(RC)','R(C[R(RC)])'].map(s=>M.candidate(s,allowed,5).prog.cdc),shown=forms.find(s=>s!==forms[late]),other=forms[late];
+ const f=Float64Array.from({length:41},(_,i)=>Math.pow(10,5-i/6)),z=Y.circuit.impedance(Y.circuit.compile(Y.circuit.parse('R(RC)(RC)')),f,Float64Array.from([20,300,2e-5,40,2e-3]));
+ const rnd=M.streamFor(3,'noise'),d={f,zr:z.re.map(v=>v*(1+4e-3*(rnd()-.5))),zi:z.im.map(v=>v*(1+4e-3*(rnd()-.5)))},ds={id:'k',fit:{},p:{}};
+ let body,opts2,applied=null,open,held=new Promise(r=>open=r),finished,finish=new Promise(r=>finished=r);
+ const until=async ok=>{for(let i=0;i<600&&!ok();i++)await new Promise(r=>setTimeout(r,20));assert(ok(),'waited in vain: '+ok);};
+ global.fetch=async url=>({ok:true,status:200,text:async()=>/priors/.test(url)?'default\t1\ncircuit\t'+['R(RC)(RC)','R(C[R(RC)])'][late]+'\t50\n':/models_5/.test(url)?'R(RC)(RC)\nR(C[R(RC)])\n':''});
+ global.document={createElement:tag=>{const n=new Node(tag);n.controls['.search-strength']=new Node('select');return n;}};
+ Y.ui={toast:(m,k)=>{if(k==='err')throw Error(m)},modal:async opts=>{
+  body=opts.body;const c=body.controls;
+  if(opts.title==='Search models'){Object.assign(c,{'.search-max':{value:'5'},'.search-mode':{value:'bayes'},'.search-large':{checked:false},'.search-kinds input[type=checkbox]:checked':['R','C'].map(value=>({value})),
+   '.search-starts':{value:'8'},'.search-seed':{value:'3'},'.search-maxse':{value:'50'},'.search-drop-bounds':{checked:false},'.search-drop-se':{checked:false}});return true;}
+  ['.search-status','.search-progress','.search-count','tbody','.search-note'].forEach(k=>c[k]=new Node('p'));c['.search-results']={classList:{toggle(){}}};
+  Object.defineProperty(c.tbody,'textContent',{set(){this.children=[]},get(){return ''}});
+  opts2=opts;opts.onOpen(body);return finish;}};
+ Y.app={fitMode:()=>'single'};
+ Y.state={S:{busy:false,datasets:[ds],settings:{method:'TRDL',weight:'mod2',maxIter:300,tol:1e-10}},selected:()=>[ds],fitData:()=>d,setBusy:v=>{Y.state.S.busy=v},setModel:t=>{applied=Y.circuit.compile(t).cdc},applyResult:()=>{}};
+ Y.history={take:()=>{}};Y.bus={emit:()=>{}};
+ // a queue of its own: the fits of the late form wait for the click
+ Y.pool={size:()=>1,fitQueue:(next,cb)=>{let off=false;const wait=[];return {cancel(){off=true;},promise:(async()=>{
+  const run=async t=>{const r=Y.fit.run(t.job);await new Promise(q=>setTimeout(q,0));if(!off)cb(r,t);};
+  for(;;){const got=next();if(off||!got)break;if(!got.length){if(!wait.length)break;await held;for(const t of wait.splice(0))await run(t);continue;}for(const t of got)if(t.job.cdc===other&&!clickedNow)wait.push(t);else await run(t);}
+ })()};}};
+ let clickedNow=false;
+ const task=M.open();
+ try{
+  const rows=()=>body.controls.tbody?body.controls.tbody.children:[],status=()=>body.controls['.search-status'].textContent,rank=v=>{const l=body.controls['.search-strength'];l.value=v;l.onchange();};
+  const list=()=>rows()[0].children[2].children[0].children.find(o=>o.selected).value;
+  await until(()=>rows().length===1);assert.equal(rows()[0].children[1].textContent,shown);
+  rows()[0].onclick();clickedNow=true;open();
+  await until(()=>/^Search complete/.test(status()));
+  assert.equal(rows().length,1,'one row for both forms');assert.equal(rows()[0].children[1].textContent,other,'the form with the higher prior heads the row');
+  if(again){rows()[0].onclick();assert(status().endsWith(' The top circuit is selected.'),status());}         // a click takes what the row shows now
+  const want=again?other:shown;
+  for(const s of ['none','weak','full','none']){
+   rank(s);const first=rows()[0].children[1].textContent;seen.add(first===want);
+   assert.equal(list(),want,s+': the list of the row shows the form that will be applied');
+   assert(status().endsWith(first===want?' The top circuit is selected.':' '+want+' is selected.'),s+': '+status());
+  }
+  opts2.buttons[2].onClick();finished('apply');await task;assert.equal(applied,want,'the clicked form is applied');
+ }finally{finished(null);await task.catch(()=>{});}
+}
+const seen=new Set();
 // a file that finishes reading while the settings are open selects its dataset: the search must not run on another dataset than the one meant
 async function otherDataset(){
  const a={id:'a',fit:{},p:{}},b={id:'b',fit:{},p:{}};let now=[a],said=[];
@@ -353,4 +398,6 @@ async function otherDataset(){
 // the last check has passed; or, while its window is open, keep it running, so there is a time limit (the checks take some seconds)
 process.exitCode=1;setTimeout(()=>{console.error('A model search did not end within 2 minutes.');process.exit(1)},120000).unref();
 (async()=>{for(const action of ['cancel','apply','stopApply','completeApply','applySigma','reject','noSeed'])await lifecycle(action);await otherDataset();await nextGroups();await equivSelectHold();await listedSearch('bayes');await listedSearch('bic');
+ for(const late of [0,1])for(const again of [false,true])await clickedForm(late,again);
+ assert.equal(seen.size,2,'the first form of the row did change with the prior');console.log('PASS the clicked form stays chosen when its row is ranked again');
  console.log(checks+' model search tests passed');process.exitCode=0;})().catch(e=>{console.error(e);process.exitCode=1});
