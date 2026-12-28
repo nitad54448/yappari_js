@@ -167,6 +167,28 @@ def features(p, root, watch, shot):
       const [d] = Y.state.addDatasets([{ name: 'near', f, zr: z.re.map((x, k) => x * (1 + .002 * Math.sin(k * k * 3.1))), zi: z.im.map((x, k) => x * (1 + .002 * Math.cos(k * k * 1.7))) }]); Y.state.names().forEach((n, j) => { d.p[n] = v[j]; }); Y.app.showSide('params'); await Y.cmd.fitSelected(); }""")
     pg.wait_for_timeout(100); r = [pg.inner_text('#param-stats .pairs'), 'hardly told apart by the data: R2 and R3' in pg.evaluate('Y.report.build(Y.state.selected())')]; shot(pg, 'p_correlated'); print('correlated:', r); assert r[0].startswith('R2 and R3 (r = −0.99') and r[1], r
 
+    # a series in the workers, from 500 to 860 °C: the data of the first spectrum hardly tell its arcs apart, and a wrong minimum there is not handed on; twice the same result, whichever worker is ready first
+    r = pg.evaluate("""async () => { Y.state.clearAll(); Y.state.setModel(Y.circuit.parse('R(RQ)(RQ)GWs')); const S = Y.state.S, f = Y.dataops.logspace(1e6, .1, 57), rnd = Y.randomStream(5, 'series'), names = Y.state.names(), true_ = [], raws = [];
+      for (let i = 0; i < 25; i++) { const T = 773 + 15 * i, a = e => Math.exp(e / 8.617e-5 * (1 / T - 1 / 1073)), rq = (R, f0, x) => [R, (2 * Math.PI * f0) ** -x / R, x], v = [.06 * a(.75), ...rq(.012 * a(1), 2e4, .95), ...rq(.035 * a(1), 2.5e3, .85), .045 * a(1.3), a(.9) / 942, .07 / a(.1), .3154], z = Y.circuit.impedance(S.model.prog, f, Float64Array.from(v));
+        const n = () => .006 * (rnd() - .5); true_.push(v); raws.push({ name: 'T' + T, f: f.slice(), zr: z.re.map((x, k) => x + n() * Math.hypot(x, z.im[k])), zi: z.im.map((x, k) => x + n() * Math.hypot(x, z.re[k])) }); }
+      const l = Y.state.addDatasets(raws), p0 = Y.dataStarts(S.model.prog, l[0].f, l[0].zr, l[0].zi), out = [];
+      for (let q = 0; q < 2; q++) { l.forEach(d => names.forEach((m, j) => { d.p[m] = p0[j]; })); Y.state.selectIds(l.map(d => d.id)); Y.state.setFocus(l[0].id); await Y.cmd.fitSelected(true); out.push(JSON.stringify(l.map(d => [d.p, d.stats.msg]))); }
+      const wrong = l.filter((d, i) => { const b = Y.fit.run(Object.assign(Y.state.jobFor(d, Y.state.bounds()), { p: Float64Array.from(true_[i]) })); return !(d.stats.ok && d.stats.chi2w < b.chi2w + 10 * b.chi2red); }).map(d => d.name);
+      return [Y.pool.usingWorkers(), out[0] === out[1], wrong, l.filter(d => /other start/.test(d.stats.msg)).length]; }"""); print('a series from 500 to 860 C in the workers: workers %s, twice the same %s, wrong %s, tried again %d; %s' % (*r, status()[:160]))
+    assert r[0] and r[1] and len(r[2]) <= 2 and r[3] > 0 and 'Fitted 25 of 25 datasets' in status(), r
+    # a fit in a worker that ends in a wrong minimum (the faster arc is the last one of the circuit) is tried again from other start values. Under the fit result: the noise of
+    # the points, the second try, parameters that the data do not determine, C and the peak frequency of each R‖Q, these without a fit too
+    stats = lambda: dict(pg.evaluate("[...document.querySelectorAll('#param-stats dt')].map(t => [t.textContent, t.nextElementSibling.textContent])")); r = []
+    for cdc in ('R(RQ)G', 'RR(RQ)G'):
+        pg.evaluate("""async cdc => { Y.state.clearAll(); Y.state.setModel(Y.circuit.parse('R(RQ)G')); const f = Y.dataops.logspace(1e6, .1, 57), z = Y.circuit.impedance(Y.state.S.model.prog, f, Float64Array.from([10, 100, 1e-3, .9, 80, 1e-4]));
+          Y.state.addDatasets([{ name: 'order', f, zr: z.re.map((x, k) => x * (1 + .003 * Math.sin(k * k * 3.1))), zi: z.im.map((x, k) => x * (1 + .003 * Math.cos(k * k * 1.7))) }]); Y.state.setModel(Y.circuit.parse(cdc)); Y.app.showSide('params'); await Y.cmd.fitSelected(); }""", cdc)
+        pg.wait_for_timeout(100); r.append([stats(), status()]); shot(pg, 'p_second_try_' + str(len(cdc)))
+    pg.evaluate("Y.state.setParam('R2', 90)"); pg.wait_for_timeout(100); bare = stats(); print('second try:', r, bare)
+    assert r[0][0]['Second try'].startswith('found from other start values (those given led to a misfit of ') and ' it, converged (' in r[0][0]['Fit'] and 'Note' not in r[0][0] and 'found from other start values' in r[0][1], r
+    assert r[0][0]['Noise'].startswith('about 0.') and r[0][0]['R2‖Q1'].startswith('C ') and ', peak at 2.0' in r[0][0]['R2‖Q1'] and r[0][0]['R2‖Q1'].count('±') == 2, r
+    assert r[1][0]['Note'] == 'not determined by the data: R1, R2' and 'not determined by the data: R1, R2' in r[1][1], r
+    assert list(bare) == ['R3‖Q1'] and '±' not in bare['R3‖Q1'], bare
+
     # Save PNG: in light mode drawn for publication, white, 600 dpi, wide; in dark mode as on the screen. The view on the screen stays as it is
     r = []; load(); pg.evaluate("Y.app.showTab('nyq')"); pg.mouse.move(5, 5)          # not over a parameter, whose band would be on the plot
     for theme, tab in (('light', 'nyq'), ('light', 'zr'), ('light', 'd3'), ('dark', 'nyq')):

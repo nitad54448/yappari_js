@@ -1,6 +1,6 @@
-/*  HTML report: circuit, settings, and for each dataset its statistics, parameters with standard
- *  errors, the misfit with a note when the result cannot be used as it is, and six plots (Nyquist, Zr, Zi, |Z|, phase, residuals). Up to 30 datasets it opens in a new
- *  tab; larger reports are saved as an .html file.
+/*  HTML report: circuit, settings, and for each dataset the misfit, the noise of the points and the statistics, with a note when the result
+ *  cannot be used as it is, the parameters with their standard errors, C and the peak frequency of each R‖Q, and six plots (Nyquist, Zr, Zi,
+ *  |Z|, phase, residuals). Up to 30 datasets it opens in a new tab; larger reports are saved as an .html file.
  */
 Y.report = (function () {
   'use strict';
@@ -27,7 +27,7 @@ Y.report = (function () {
   }
   // how to convert the data, the parameters and their errors to Ω·cm² or Ω·cm: the program works in Ω alone
   function conversion(names, list) {
-    var c = Y.state.conversions(names, list);
+    var c = Y.state.conversions(names, list, list.some(function (ds) { return Y.state.arcs(ds).length; }));
     function cell(x) { return '<td>' + sup(x.how) + ', in ' + sup(x.unit) + '</td>'; }
     return '<h2>Conversion to Ω·cm² or Ω·cm</h2><p>The values of this report are in Ω. A is the electrode area in cm², L the thickness of the sample in cm.</p>' +
       '<table><tr><th>Quantity</th><th>Per area (Ω·cm²)</th><th>Resistivity (Ω·cm)</th></tr>' + c.rows.map(function (r) {
@@ -38,13 +38,16 @@ Y.report = (function () {
   }
 
   function section(ds) {
-    var st = ds.stats, names = Y.state.names(), img = Y.plots.imagesFor(ds, 560, 360), notes = Y.state.fitted(ds) ? Y.state.fitRemarks(ds) : [];
+    var st = ds.stats, names = Y.state.names(), noise = Y.state.noiseText(ds), img = Y.plots.imagesFor(ds, 560, 360), notes = Y.state.fitted(ds) ? Y.state.fitRemarks(ds) : [];
     var rows = names.map(function (n) {
       var se = st && st.se ? st.se[n] : null, b = st && st.bound && st.bound[n];
       return '<tr><td>' + n + '</td><td>' + fmt(ds.p[n]) + ' ' + sup(Y.state.baseUnit(n)) + '</td><td>' + (ds.fit[n] ? (b ? 'at its limit' : (Number.isFinite(se) ? '± ' + (+se.toPrecision(3)) + ' %' : '')) : 'fixed') + '</td></tr>';
+    }).join('') + Y.state.arcs(ds).map(function (a) {           // calculated from the values above
+      function row(what, v, unit, se) { return '<tr><td>' + what + ' of ' + a.r + '‖' + a.q + '</td><td>' + fmt(v) + ' ' + unit + '</td><td>' + (se >= 0 ? '± ' + (+se.toPrecision(3)) + ' %' : '') + '</td></tr>'; }
+      return row('C', a.C, 'F', a.seC) + row('Peak frequency', a.f, 'Hz', a.seF);
     }).join('');
     var stats = st && st.ok !== false && st.chi2w != null && isFinite(st.chi2w) ?
-      '<table><tr><th>Misfit</th><td>' + Y.state.misfitText(ds) + ' of |Z|</td><th>χ²w</th><td>' + fmt(st.chi2w) + esc(Y.state.chiUnit(ds)) + '</td><th>χ²red</th><td>' + fmt(st.chi2red) + esc(Y.state.chiUnit(ds)) + '</td><th>R²</th><td>' +
+      '<table><tr><th>Misfit</th><td>' + Y.state.misfitText(ds) + ' of |Z|</td>' + (noise ? '<th>Noise of the points</th><td>' + noise + ' of |Z|</td>' : '') + '<th>χ²w</th><td>' + fmt(st.chi2w) + esc(Y.state.chiUnit(ds)) + '</td><th>χ²red</th><td>' + fmt(st.chi2red) + esc(Y.state.chiUnit(ds)) + '</td><th>R²</th><td>' +
       (Number.isFinite(st.r2) ? st.r2.toFixed(6) : '—') + '</td><th>Points</th><td>' + esc(st.n || '') + '</td></tr></table><p class="muted">' +
       (st.global ? 'Global fit. ' : '') + (st.method ? esc(Y.fit.methods[st.method] || st.method) + (st.maxIter != null ? ', at most ' + iterations(st.maxIter) + ', tolerance ' + esc(st.tol) : '') + '. ' : '') + (st.weight === 'sigma' ? 'Weights 1/σ², ' + esc(st.sigma || 'measured') + '. ' : '') + esc(st.msg || '') + (st.iter != null ? ', ' + iterations(st.iter) : '') + '.</p>' + (notes.length ? '<p class="warn"><b>Note:</b> ' + esc(notes.join('; ')) + '.</p>' : '') +
       (Y.state.correlated(ds).length ? '<p class="muted">Strongly correlated, hardly told apart by the data: ' + esc(Y.state.correlatedText(ds, 6)) + '.</p>' : '') :

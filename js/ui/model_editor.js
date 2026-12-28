@@ -327,5 +327,5 @@ Y.modelEditor = (function () {
     sync();
   }
 
-  return { init: init, takeTyped: takeTyped, typed: typed };
+  return { init: init, takeTyped: takeTyped, typed: typed, valueText: valueText };
 })();

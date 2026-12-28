@@ -248,7 +248,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     pg.click('[data-tab="model"]'); pg.wait_for_timeout(300); shot(pg, 'a_contrib_model')
     pg.uncheck('#contrib-model')
     print('fit status:', pg.inner_text('#param-stats').replace('\n', ' | '))
-    assert pg.inner_text('#param-stats') == 'No fit result for these values and points.'
+    assert pg.inner_text('#param-stats .hint') == 'No fit result for these values and points.' and [x[:4] for x in pg.locator('#param-stats dt').all_inner_texts()] == ['R2‖Q', 'R3‖Q']      # C and the peak frequency follow from the values
     pg.evaluate("""() => { const d = Y.state.first(); const sr = Array.from(d.zr, (v, k) => 0.01 * Math.hypot(d.zr[k], d.zi[k]) * (k < 30 ? NaN : 1));
         Y.state.addDatasets([{ name: 'with_sigma', f: d.f, zr: d.zr, zi: d.zi, sr: sr, si: sr, p: d.p, fit: d.fit }]); Y.state.setSetting('useSigma', true); }""")
     pg.evaluate("Y.app.showSide('fit')"); pg.click('#btn-fit'); pg.wait_for_timeout(100); pg.wait_for_function('!Y.state.S.busy', timeout=30000)

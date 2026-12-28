@@ -221,7 +221,7 @@ Y.writers = (function () {
   // distribution g(tau), the spectrum rebuilt from it and its peaks. items: [{ name, r }]
   function drtText(items, sep, how, dec) {
     var num = numberText(dec);
-    var s = SEP[sep] || '\t', out = ['Yappari JS - DRT saved : ' + stamp(), '# ' + how + '; Rinf fitted with g (with Zi alone: mean of what remains of Zr); g(tau) has no unit, its area over ln tau is 1, and Rpol x g is the distribution in Ohm; peak R = Rpol x area of the peak, C = tau/R; misfit_rms is relative to |Z| (0.01 = 1 %)'], most = 0;
+    var s = SEP[sep] || '\t', out = ['Yappari JS - DRT saved : ' + stamp(), '# ' + how + '; each point counts by its error relative to |Z|; Rinf fitted with g (with Zi alone: mean of what remains of Zr); g(tau) has no unit, its area over ln tau is 1, and Rpol x g is the distribution in Ohm; peak R = Rpol x area of the peak, C = tau/R; misfit_rms is relative to |Z| (0.01 = 1 %)'], most = 0;
     items.forEach(function (it) { most = Math.max(most, it.r.peaks.length); });
     var head = ['Dataset', items.length && items[0].r.method === 'gold' ? 'iterations' : 'lambda', 'Rinf/Ohm', 'Rpol/Ohm', 'misfit_rms', 'peaks'];
     for (var q = 1; q <= most; q++) head.push('f' + q + '/Hz', 'R' + q + '/Ohm', 'C' + q + '/F');

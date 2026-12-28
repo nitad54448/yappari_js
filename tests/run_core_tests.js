@@ -239,7 +239,7 @@ function job(sim, p0, fitMask, method, weight) {
   ok(two.length === 2, 'two R‖C 3x apart in τ give two DRT peaks, got ' + two.length);
   ok(two.length === 2 && Math.abs(two[0].tau / 1e-3 - 1) < 0.15 && Math.abs(two[1].tau / 3e-3 - 1) < 0.15, 'DRT peak τ near 1 ms and 3 ms (sorted by falling f)');
   ok(two.length === 2 && two.every(p => Math.abs(p.R / 100 - 1) < 0.1), 'DRT peak R near 100 Ω each');
-  const one = pk('R(RQ)', [10, 100, 1e-5, 0.8], 1e-2);
+  const one = pk('R(RQ)', [10, 100, 1e-5, 0.8], 3e-2);
   ok(one.length === 1 && Math.abs(one[0].R / 100 - 1) < 0.05, 'one R‖Q gives one DRT peak');
 }
 

@@ -4,7 +4,8 @@
  *  Ctrl+Space) then adds or removes the row under it, Alt+arrows move that row up or down the list.
  *  ← → above the list (with two datasets or more) select one dataset after the other, to watch a spectrum change along a series.
  *  The mark on the right shows the fit state by colour and shape (green dot fitted, amber triangle fitted but not to be
- *  used as it is: iteration limit, stalled, a parameter at a limit, a misfit above 5 %; red square failed). The list is an ARIA listbox: the row under the cursor is its active descendant.
+ *  used as it is: iteration limit, stalled, a parameter at a limit or not determined by the data, a misfit above 5 %; red square failed).
+ *  The list is an ARIA listbox: the row under the cursor is its active descendant.
  */
 Y.datasetsPanel = (function () {
   'use strict';
@@ -19,10 +20,10 @@ Y.datasetsPanel = (function () {
   }
 
   function statusInfo(d) {
-    var st = d.stats, ok = Y.state.fitted(d), poor = ok && Y.state.poorFit(d);
+    var st = d.stats, ok = Y.state.fitted(d), poor = ok && Y.state.poorFit(d), notes = ok && !/^no free/.test(st.msg || '') ? Y.state.endNotes(st) : [];
     return {
       cls: st ? (ok ? (poor ? 'warn' : Y.fit.status(st.msg)) : 'bad') : '',
-      tip: st ? (!ok ? 'fit failed: ' + (st.msg || '') : (/^no free/.test(st.msg || '') ? 'not fitted, as no parameter is ticked; ' : '') + 'misfit ' + Y.state.misfitText(d) + (poor ? ' of |Z|, the curve is far from the points' : ' of |Z|') + ', χ²red ' + fmt(st.chi2red) + Y.state.chiUnit(d) + ', R² ' + (Number.isFinite(st.r2) ? st.r2.toFixed(5) : '—')) : 'not fitted'
+      tip: st ? (!ok ? 'fit failed: ' + (st.msg || '') : (/^no free/.test(st.msg || '') ? 'not fitted, as no parameter is ticked; ' : '') + 'misfit ' + Y.state.misfitText(d) + (poor ? ' of |Z|, the curve is far from the points' : ' of |Z|') + ', χ²red ' + fmt(st.chi2red) + Y.state.chiUnit(d) + ', R² ' + (Number.isFinite(st.r2) ? st.r2.toFixed(5) : '—') + (notes.length ? '; ' + notes.join('; ') : '')) : 'not fitted'
     };
   }
   function rowHTML(d) {

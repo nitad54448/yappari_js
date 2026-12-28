@@ -1113,7 +1113,19 @@ test('the 3D view: whole dataset numbers from 1, decimals by the step, one power
   assert(fit().includes('<th>Misfit</th><td>0.5 % of |Z|</td>') && !fit().includes('Note:')); assert(fit({ chi2w: .04 * o1.f.length }).includes('<td>20 % of |Z|</td>'));
   assert(fit({ chi2w: .04 * o1.f.length }).includes('<b>Note:</b> the curve is far from the points.')); assert(fit({ msg: 'iteration limit reached' }).includes('<b>Note:</b> iteration limit reached.'));
   const remarks = () => [...Y.state.fitRemarks(o1)]; assert.deepStrictEqual(remarks(), ['iteration limit reached']); o1.stats = { ok: false, msg: 'no way' }; assert.deepStrictEqual(remarks(), ['fit failed: no way']);
-  o1.stats = null; assert(Y.report.build([o1]).includes('No fit result for these values and points.')); assert.deepStrictEqual(remarks(), ['no fit result']); Y.plots.imagesFor = images;
+  o1.stats = null; assert(Y.report.build([o1]).includes('No fit result for these values and points.')); assert.deepStrictEqual(remarks(), ['no fit result']);
   checks++; console.log('PASS the report counts one iteration, gives the misfit and a note, and says when there is no fit result');
+  // the noise of the points beside the misfit; what the message of the fit says against its values, but not the second try, is in the note
+  const shown = (msg, more) => { const h = fit(Object.assign({ msg }, more)), m = /<b>Note:<\/b> ([^<]*)\.<\/p>/.exec(h); assert(h.includes(msg + ', 9 iterations.</p>'), h); return m && m[1]; }, c0 = 'converged: zero gradient', tried = '; no better fit from 17 other starts'; o1.mask.fill(0);
+  assert(/^(below 0\.01|about [\d.]+) %$/.test((fit(), Y.state.noiseText(o1)))); assert(fit().includes(' of |Z|</td><th>Noise of the points</th><td>' + Y.state.noiseText(o1) + ' of |Z|</td><th>χ²w</th>'));
+  assert.deepStrictEqual([shown(c0), shown(c0 + tried), shown(c0 + '; at a limit: R1; not determined by the data: C1' + tried), shown('singular system' + tried), shown(c0 + '; not determined by the data: C1', { chi2w: .04 * o1.f.length })],
+    [null, null, 'at a limit: R1; not determined by the data: C1', 'singular system', 'not determined by the data: C1; the curve is far from the points']);
+  // C and the peak frequency of an R‖Q after the parameters, with their errors after a fit, and in the table of the conversion
+  const arcRows = () => [...Y.report.build([o1]).matchAll(/<tr><td>((?:C|Peak frequency) of R2‖Q1)<\/td><td>([^<]*)<\/td><td>([^<]*)<\/td><\/tr>/g)].map(m => m.slice(1)); o1.stats = null; assert.deepStrictEqual(arcRows(), []); assert(!Y.report.build([o1]).includes('peak frequency'));
+  Y.state.setModel(Y.circuit.parse('R(RQ)')); const v1 = [10, 100, 1e-5, .8], z1 = Y.circuit.impedance(S.model.prog, o1.f, Float64Array.from(v1)); Y.state.names().forEach((n, j) => { o1.p[n] = v1[j]; }); o1.f.forEach((_, k) => { o1.zr[k] = z1.re[k] * (1 + .003 * Math.sin(k * k)); o1.zi[k] = z1.im[k] * (1 + .003 * Math.cos(k * k)); });
+  assert.deepStrictEqual(arcRows(), [['C of R2‖Q1', '1.7783E-6 F', ''], ['Peak frequency of R2‖Q1', '894.994 Hz', '']]);
+  const job1 = Y.state.jobFor(o1, Y.state.bounds()); Y.state.applyResult(o1, Y.fit.run(job1), Y.state.jobMeta(job1)); const got1 = arcRows(); got1.forEach(r => assert(/^± 0?\.?\d[\d.]* %$/.test(r[2]) && parseFloat(r[2].slice(2)) < 3, r.join())); assert(Math.abs(parseFloat(got1[1][1]) / 895 - 1) < .02);
+  assert(/<tr><td>C of R‖Q<\/td><td>value \/ A, in F·cm\^−2<\/td><td>value × L \/ A, in F·cm\^−1<\/td><\/tr>/.test(Y.report.build([o1]))); assert(/<td>f, phase, [^<]*peak frequency, misfit, R²[^<]*<\/td><td>no change<\/td>/.test(Y.report.build([o1]))); Y.plots.imagesFor = images;
+  checks++; console.log('PASS the report gives the noise of the points, the notes of the fit, and C and the peak frequency of an R‖Q with their errors and conversion');
   console.log(checks + ' plot scaling checks passed.'); process.exitCode = 0;
 })().catch(e => { console.error(e); process.exit(1); });

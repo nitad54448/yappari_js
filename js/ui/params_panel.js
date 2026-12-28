@@ -4,6 +4,8 @@
  *  Shift = larger steps, Alt or Ctrl = finer steps. Arrow keys do the same in the value field. One step is a notch of the
  *  wheel or 100 px on a trackpad. When the list is longer than the panel, the wheel changes a value only over its field and
  *  scrolls the list elsewhere.
+ *  Under the list: the fit result (misfit, noise of the points, χ², R², the end of the fit in its parts, notes, the second try, correlated
+ *  parameters), and C and the peak frequency of each R‖Q, these without a fit too.
  */
 Y.paramsPanel = (function () {
   'use strict';
@@ -128,23 +130,40 @@ Y.paramsPanel = (function () {
     renderStats();
   }
 
+  // C and the peak frequency of each R‖Q: a row of the statistics, without a fit too, as they follow from the values
+  function arcRows(ds) {
+    function error(se) { return !(se >= 0) ? '' : se >= 100 ? ' (>100%)' : ' ±' + fmtPct(se); }
+    return Y.state.arcs(ds).map(function (a) {
+      return '<dt>' + a.r + '‖' + a.q + '</dt><dd class="arc" title="Capacitance and peak frequency of this arc, from its values: C = (R^(1−n)·Q)^(1/n), f = 1/(2π·(R·Q)^(1/n)). ' +
+        'After a fit with their standard errors, in which the errors of R, Q and n, which go together, are taken into account.">C ' + esc(Y.modelEditor.valueText(a.C, 'F') + error(a.seC) + ', peak at ' + Y.modelEditor.valueText(a.f, 'Hz') + error(a.seF)) + '</dd>';
+    }).join('');
+  }
   function renderStats() {
     var ds = Y.state.first(), st = ds && ds.stats, host = $('#param-stats');
     if (!ds || !S.model.prog) { host.innerHTML = ''; return; }
-    if (!st) { host.innerHTML = '<p class="hint">No fit result for these values and points.</p>'; return; }
-    if (st.ok === false || st.chi2w == null || !isFinite(st.chi2w)) { host.innerHTML = '<p class="hint err">Fit failed: ' + esc(st.msg || '') + '</p>'; return; }
-    var msg = st.msg || '', short = /^converged/.test(msg) ? 'converged' : /iteration limit/.test(msg) ? 'iteration limit' : /^stopped/.test(msg) ? 'stalled, not a minimum' : /^zero sensitivity/.test(msg) ? 'no effect on the curve' : msg;
+    var arcs = arcRows(ds), alone = arcs && '<dl>' + arcs + '</dl>';
+    if (!st) { host.innerHTML = '<p class="hint">No fit result for these values and points.</p>' + alone; return; }
+    if (st.ok === false || st.chi2w == null || !isFinite(st.chi2w)) { host.innerHTML = '<p class="hint err">Fit failed: ' + esc(st.msg || '') + '</p>' + alone; return; }
+    var msg = st.msg || '', q = Y.fit.parts(msg), short = /^converged/.test(msg) ? 'converged' : /iteration limit/.test(msg) ? 'iteration limit' : /^stopped/.test(msg) ? 'stalled, not a minimum' : /^zero sensitivity/.test(msg) ? 'no effect on the curve' : q.end;
     var wname = { mod: '1/|Z|', mod2: '1/|Z|²', unit: '1', sigma: '1/σ², ' + (st.sigma || 'measured') }[st.weight] || st.weight || '';
-    var poor = Y.state.poorFit(ds), over = Y.state.overOne(ds), pairs = Y.state.correlatedText(ds, 3);
+    var poor = Y.state.poorFit(ds), over = Y.state.overOne(ds), pairs = Y.state.correlatedText(ds, 3), noise = Y.state.noiseText(ds);
     host.innerHTML = '<dl><dt>Misfit</dt><dd' + (poor ? ' class="poor"' : '') + ' title="Distance of the curve from the unmasked points: rms of |Z − Z model| / |Z|">' + Y.state.misfitText(ds) + ' of |Z|' + (poor ? ', far from the points' : '') +
+      (noise ? '</dd><dt>Noise</dt><dd title="Scatter of the points themselves, found without a circuit: how far each one lies from the smooth curve through its neighbours, in the same measure as the misfit. ' +
+        'With the right circuit and the right minimum the misfit is near it. With fewer than about 7 points per decade it is often too large.">' + noise + ' of |Z|' : '') +
       '</dd><dt>χ²<sub>w</sub></dt><dd>' + fmtStat(st.chi2w) + esc(Y.state.chiUnit(ds)) + '</dd><dt>χ²<sub>red</sub></dt><dd>' + fmtStat(st.chi2red) + esc(Y.state.chiUnit(ds)) +
       '</dd><dt>R²</dt><dd>' + (Number.isFinite(st.r2) ? st.r2.toFixed(6) : '—') + '</dd><dt>Weights</dt><dd>' + esc(wname) +
       '</dd><dt>Fit</dt><dd title="' + esc(msg) + '">' + (st.global ? 'global, ' : '') + (st.iter != null ? esc(st.iter) + ' it, ' : '') + esc(short) +
-      (short === 'converged' ? ' <span class="why">(' + esc(msg.replace(/^converged: /, '')) + ')</span>' : '') +
-      (over.length ? '</dd><dt>Note</dt><dd class="poor" title="A constant phase element with n above 1 has a phase beyond −90° and a negative real part, which no passive element has. Set the upper limit of n to 1 in Settings, or try another circuit.">' +
+      (short === 'converged' ? ' <span class="why">(' + esc(q.end.replace(/^converged: /, '')) + ')</span>' : '') +
+      q.notes.map(function (t) {
+        return '</dd><dt>Note</dt><dd class="poor note" title="' + (/^at a limit/.test(t) ? 'The minimum lies outside the limits of these parameters: widen them in Settings if the values can be real, or try other start values or another circuit.' :
+          'Their standard error is above 100 %, or there is none: their values mean nothing, although the curve may be good. Hold them fixed at known values, use a simpler circuit, or measure a wider range of frequencies.') + '">' + esc(t);
+      }).join('') +
+      (q.tried ? '</dd><dt>Second try</dt><dd class="note" title="A fit that looks like a wrong minimum (a parameter at a limit or not determined by the data, or a misfit of more than 1.1 times the noise) is tried again from 16 or more other sets of start values: those taken from the data, and these changed at random inside the limits. ' +
+        'Another result takes the place of the first one only when its χ² is clearly lower.">' + esc(q.tried) : '') +
+      (over.length ? '</dd><dt>Note</dt><dd class="poor note" title="A constant phase element with n above 1 has a phase beyond −90° and a negative real part, which no passive element has. Set the upper limit of n to 1 in Settings, or try another circuit.">' +
         esc(over.join(', ')) + ' above 1, not physical' : '') +
       (pairs ? '</dd><dt>Correlated</dt><dd class="pairs" title="The data hardly tell these parameters apart: a change of one is almost made up for by a change of the other, so their errors are large although the curve may be good. ' +
-        'Hold one of them fixed at a known value, measure a wider frequency range, or use a simpler circuit. r is the correlation coefficient.">' + esc(pairs) : '') + '</dd></dl>';
+        'Hold one of them fixed at a known value, measure a wider frequency range, or use a simpler circuit. r is the correlation coefficient.">' + esc(pairs) : '') + '</dd>' + arcs + '</dl>';
   }
 
   // ← → next to the dataset name. Several datasets selected: the panel shows the previous or next of them, in a cycle;

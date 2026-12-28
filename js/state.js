@@ -366,6 +366,15 @@ Y.state = (function () {
   // is the curve far from the points, whatever the message of the fit says? With measured σ, only when they do not explain it
   function poorFit(ds) { return misfit(ds) > POOR && !(ds.stats.weight === 'sigma' && ds.stats.chi2red < 4); }
   function misfitText(ds) { var m = misfit(ds); return m == null ? '—' : +(100 * m).toPrecision(3) + ' %'; }
+  // the scatter of the unmasked points themselves, to compare the misfit with (Y.dataops.noise, the same measure): '' when they are too few to tell
+  var noises = new WeakMap();
+  function noiseText(ds) {
+    var st = ds.stats;
+    if (!fitted(ds)) return '';
+    if (!noises.has(st)) { var u = fitData(ds); noises.set(st, Y.dataops.noise(u.f, u.zr, u.zi)); }
+    var e = noises.get(st);
+    return !isFinite(e) ? '' : e < 1e-4 ? 'below 0.01 %' : 'about ' + +(100 * e).toPrecision(2) + ' %';
+  }
 
   // the exponents n of a CPE that a fit put above 1 by more than twice their standard error (its limit is 1.2): the phase would go
   // beyond −90° and the real part below 0, which no passive element does
@@ -376,29 +385,48 @@ Y.state = (function () {
       return pp.kind === 'Q' && pp.pi === 1 && ds.fit[pp.name] && v * (1 - (se > 0 ? 2 * se / 100 : 0)) > 1;
     }).map(function (pp) { return pp.name; });
   }
+  // what the message of a fit says against its result: another end than a minimum, parameters at a limit or not determined by the data; [] for nothing
+  function endNotes(st) {
+    var q = Y.fit.parts(st.msg);
+    return /^converged/.test(q.end) ? q.notes : q.end ? [q.end] : [];
+  }
   // what the result of a fit must be read with, in the report and in the file of parameters: [] for a good fit
   function fitRemarks(ds) {
     var st = ds.stats, over = overOne(ds), msg = (st && st.msg) || '';
     if (!st) return ['no fit result'];
     if (!fitted(ds)) return ['fit failed' + (msg ? ': ' + msg : '')];
-    return (msg && !/^converged/.test(msg) ? [msg] : []).concat(poorFit(ds) ? ['the curve is far from the points'] : [], over.length ? [over.join(', ') + ' above 1, which no passive element has'] : []);
+    return endNotes(st).concat(poorFit(ds) ? ['the curve is far from the points'] : [], over.length ? [over.join(', ') + ' above 1, which no passive element has'] : []);
   }
 
-  // The pairs of fitted parameters that the data hardly tell apart (Y.fit.correlated), with the weights of the result, whatever the settings are
-  // now. Kept by result, as the misfit. None for a global fit, whose parameters depend on all its datasets, nor for very long spectra.
+  // The job of a result at its end, for what the covariance of the parameters tells (kept by result, as the misfit): with the weights of the result, whatever
+  // the settings are now. None for a global fit, whose parameters depend on all its datasets, nor for very long spectra.
+  function ended(ds) {
+    var st = ds.stats;
+    if (!fitted(ds) || st.global || !S.model.prog || ds.f.length > 20000) return null;
+    var b = bounds(), u = fitData(ds, st.weight === 'sigma');
+    return { cdc: S.model.cdc, f: u.f, zr: u.zr, zi: u.zi, sr: u.sr, si: u.si, p: vector(ds), lo: b.lo, hi: b.hi, method: st.method,
+             weight: st.weight === 'sigma' ? 'mod2' : st.weight, fit: Uint8Array.from(names(), function (n) { return ds.fit[n] ? 1 : 0; }) };
+  }
+  // the pairs of fitted parameters that the data hardly tell apart (Y.fit.correlated)
   var pairs = new WeakMap();
   function correlated(ds) {
     var st = ds.stats;
-    if (!fitted(ds) || st.global || !S.model.prog || ds.f.length > 20000) return [];
+    if (!st) return [];
     if (!pairs.has(st)) {
-      var b = bounds(), u = fitData(ds, st.weight === 'sigma'), se = st.se || {}, out = [];
-      try {
-        out = Y.fit.correlated({ cdc: S.model.cdc, f: u.f, zr: u.zr, zi: u.zi, sr: u.sr, si: u.si, p: vector(ds), lo: b.lo, hi: b.hi, method: st.method,
-          weight: st.weight === 'sigma' ? 'mod2' : st.weight, fit: Uint8Array.from(names(), function (n) { return n in se || st.bound && st.bound[n] ? 1 : 0; }) });
-      } catch (e) { /* a result of a project that does not go with its data: nothing to say */ }
+      var job = ended(ds), out = [];
+      try { if (job) out = Y.fit.correlated(job); } catch (e) { /* a result of a project that does not go with its data: nothing to say */ }
       pairs.set(st, out);
     }
     return pairs.get(st);
+  }
+  // C and the peak frequency of each R‖Q of the circuit (Y.fit.arcs), from the values of now; with errors after a fit, except a global one
+  var arcErrors = new WeakMap();
+  function arcs(ds) {
+    var st = ds.stats, job;
+    if (!S.model.prog) return [];
+    if (st && arcErrors.has(st)) return arcErrors.get(st);
+    try { job = ended(ds); if (job) { arcErrors.set(st, Y.fit.arcs(job, true)); return arcErrors.get(st); } } catch (e) { /* as above: the values alone */ }
+    return Y.fit.arcs({ cdc: S.model.cdc, p: vector(ds) });
   }
   // as a text: 'R2 and R3 (r = −0.9998)', the most pairs given, then how many more
   function correlatedText(ds, most) {
@@ -744,7 +772,8 @@ Y.state = (function () {
   // How the values of a list of datasets become values per area (Ω·cm²) or resistivities (Ω·cm), for the report and Save parameters: the program itself
   // works in Ω alone. A: electrode area in cm², L: thickness in cm. { rows: [{ names, area: { how, unit }, bulk: { how, unit } }], same: [names without change] },
   // the parameters with one unit together. weight: that of the fits whose χ² the row is about. Powers in the units are written with ^ (Y.ui.sup, Y.units.ascii)
-  function conversions(params, list) {
+  // withArcs: also C and the peak frequency of the R‖Q (arcs)
+  function conversions(params, list, withArcs) {
     var rows = [], same = ['f', 'phase'], chi = [], by = { '1': ['value × A', 'value × A / L', '·cm^2', '·cm'], '-1': ['value / A', 'value × L / A', '·cm^−2', '·cm^−1'], '2': ['value × A^2', 'value × (A / L)^2', '·cm^4', '·cm^2'] };
     function add(name, power, unit, weight) {
       if (!power) { same.push(name); return; }
@@ -754,6 +783,7 @@ Y.state = (function () {
     }
     ['Zr', 'Zi', '|Z|', 'σ'].forEach(function (n) { add(n, 1, 'Ω'); });
     params.forEach(function (n) { var u = baseUnit(n); add(n, zPower(u), u); });
+    if (withArcs) { add('C of R‖Q', zPower('F'), 'F'); same.push('peak frequency'); }
     same.push('misfit', 'R²');
     list.forEach(function (d) { if (fitted(d) && chi.indexOf(d.stats.weight) < 0) chi.push(d.stats.weight); });
     chi.filter(chiPower).forEach(function (w) { add('χ²', chiPower(w), w === 'unit' ? 'Ω^2' : 'Ω', w === 'unit' ? '1' : '1/|Z|'); });
@@ -874,7 +904,7 @@ Y.state = (function () {
     selectIds: selectIds, toggle: toggle, range: range, selectAll: selectAll, selected: selected, first: first,
     vector: vector, setParam: setParam, setFit: setFit, copyParams: copyParams, applyResult: applyResult,
     invalidate: invalidate, calcFor: calcFor, curveFor: curveFor,
-    bounds: bounds, unmasked: unmasked, fitData: fitData, sigmaFor: sigmaFor, jobFor: jobFor, jobMeta: jobMeta, misfit: misfit, misfitText: misfitText, poorFit: poorFit, fitted: fitted, overOne: overOne, correlated: correlated, correlatedText: correlatedText, fitRemarks: fitRemarks, fitSummary: fitSummary, loadProject: loadProject, prepareProject: prepareProject, prepareSettings: prepareSettings, commitProject: commitProject, setBusy: setBusy, busyText: busyText, noPoints: noPoints, fromRecord: fromRecord,
+    bounds: bounds, unmasked: unmasked, fitData: fitData, sigmaFor: sigmaFor, jobFor: jobFor, jobMeta: jobMeta, misfit: misfit, misfitText: misfitText, noiseText: noiseText, poorFit: poorFit, fitted: fitted, overOne: overOne, correlated: correlated, correlatedText: correlatedText, arcs: arcs, fitRemarks: fitRemarks, endNotes: endNotes, fitSummary: fitSummary, loadProject: loadProject, prepareProject: prepareProject, prepareSettings: prepareSettings, commitProject: commitProject, setBusy: setBusy, busyText: busyText, noPoints: noPoints, fromRecord: fromRecord,
     toOhm: toOhm, geometry: geometry, readAs: readAs, ratio: ratio, correctReadUnit: correctReadUnit, scaleKey: scaleKey, geoText: geoText, unitNote: unitNote, conversions: conversions, chiUnit: chiUnit, baseUnit: baseUnit,
     cleanName: cleanName, cleanStats: cleanStats
   };

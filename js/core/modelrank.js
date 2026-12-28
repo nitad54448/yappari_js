@@ -19,8 +19,12 @@
  *              its short list of parameters gains.
  *              π: independent priors per parameter (priors.txt): log-normal for R, C, L, Q, Aw, B, τ, centred on the values
  *              the measured window can show (frequencies and |Z| of the data), k standard deviations to either end; normal
- *              for n, α, β. A parameter the data do not determine costs little and gains nothing; a sharply determined one
- *              costs ln(prior width / posterior width): the Occam factor that replaces the k ln m of BIC.
+ *              for n, α, β. A sharply determined parameter costs ln(prior width / posterior width): the Occam factor that
+ *              replaces the k ln m of BIC. One that the data do not determine gains nothing. The exact integral would not charge
+ *              for it either; the expansion at θ* does, about z²/2 with z the distance of its fitted value from the centre of its
+ *              prior in standard deviations: up to 3 ln units against the integral computed by sampling. So a circuit with an
+ *              element that does nothing is ranked a little too low. (An expansion at the maximum of L·π is no cure: that
+ *              maximum can lie on another arm of the likelihood.)
  *              Residuals that vary smoothly with frequency (a systematic misfit) are not independent, and counting each point
  *              would let any circuit that follows the misfit a little better win by hundreds of ln units, whatever its prior.
  *              So m, ν and χ²w above and JᵀJ are multiplied by share = (1 − ρ) / (1 + ρ), the fraction of independent points
@@ -151,7 +155,7 @@ Y.modelRank = (function () {
   var STRENGTHS = { full: function (w) { return w; }, weak: function (w) { return w > 1 ? Math.sqrt(w) : w; }, none: function (w) { return w > 0 ? 1 : 0; } };
 
   // ---------------------------------------------------------------- parameter priors
-  // natural coordinate of parameter j and its prior { x, mu, sd } (ranges: Y.modelSearch.dataRanges)
+  // natural coordinate of parameter j and its prior { x, mu, sd } (ranges: Y.dataRanges)
   function paramPrior(prog, p, j, priors, ranges) {
     var pp = prog.params[j], key = pp.kind + Y.elements[pp.kind].params[pp.pi].suffix;
     var spec = priors.params[key] || priors.params[pp.kind] || null;

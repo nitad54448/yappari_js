@@ -112,8 +112,8 @@ same rules. The command line and the keyboard shortcuts still run the commands, 
 
 | Tab | Content |
 |---|---|
-| **Datasets** | All datasets, newest on top. Colour square = plot colour; after the name ×k for a correction factor (point at the name to see how its values became Ω); mark on the right = fit status (green circle converged; amber triangle: a result not to be used as it is, with a misfit above 5 %, a parameter at a limit, or an end at the iteration limit, stalled, without effect on the curve or with a singular system; red square failed). Selected datasets are tinted blue. With two datasets or more, ← → above the list show one after the other. |
-| **Parameters** | Values of the dataset shown (the first selected one, or the one browsed to with ← →): name, value, unit, standard error (%), fit tick box (a dash when the selected datasets disagree; the tooltip gives the count, a click fits the parameter in all; in Global mode a padlock before it shows shared or local). Below: misfit, χ²w, χ²red, R², weights, the end of the fit, a note when n of a CPE is above 1, and the parameters that are strongly correlated. At the bottom, with two datasets or more: *Copy these values to All datasets / Selected datasets*. The arrows ← → right of the dataset name (cut with … when it is long; the whole name shows on hover) show the previous or next dataset: with several datasets selected they cycle through those, and the selection is kept; with one selected they select the previous or next dataset of the list. |
+| **Datasets** | All datasets, newest on top. Colour square = plot colour; after the name ×k for a correction factor (point at the name to see how its values became Ω); mark on the right = fit status (green circle converged; amber triangle: a result not to be used as it is, with a misfit above 5 %, a parameter at a limit or not determined by the data, or an end at the iteration limit, stalled, without effect on the curve or with a singular system; red square failed). Selected datasets are tinted blue. With two datasets or more, ← → above the list show one after the other. |
+| **Parameters** | Values of the dataset shown (the first selected one, or the one browsed to with ← →): name, value, unit, standard error (%), fit tick box (a dash when the selected datasets disagree; the tooltip gives the count, a click fits the parameter in all; in Global mode a padlock before it shows shared or local). Below: misfit and [noise of the points](#end-of-a-fit), χ²w, χ²red, R², weights, the end of the fit, notes (parameters at a limit or not determined by the data, n of a CPE above 1), what a [second try](#running-fits) gave, the parameters that are strongly correlated, and C and the peak frequency of each R‖Q. At the bottom, with two datasets or more: *Copy these values to All datasets / Selected datasets*. The arrows ← → right of the dataset name (cut with … when it is long; the whole name shows on hover) show the previous or next dataset: with several datasets selected they cycle through those, and the selection is kept; with one selected they select the previous or next dataset of the list. |
 | **Fit options** | What will be fitted (number of selected datasets, circuit), mode **Individual**, **Series** or **Global**, method, weights, max iterations and min χ² step (relative tolerance). In Global mode a line says which method is used, when it is not the one chosen. The **Fit** button is in the top bar, immediately left of Settings. All four fit settings have the same names in Settings and stay synchronized with them. *Stop* is in the status bar, beside the progress, while a fit runs. |
 
 Drag the **left edge of the side panel** to resize it (arrow keys when it has the focus; double-click resets).
@@ -175,7 +175,9 @@ spaces separate the columns and the commas are decimal commas.
   * **|Z| and phase**: without real and imaginary columns, a modulus and a phase (`|Z|`, `Zmod` …; `Phase`, `Zphz`, `θ` …, in degrees unless the
     heading says rad; LabOne's `phasez` is in radians) are converted.
   * **Standard deviations** are read when their heading names the part (`sigma_Zr`, `stddev_Zi`, `SD Zr`, `u(Zr)`, `Standard deviation of Re(Z)`),
-    and also multiples of them (`2*sigma_Zr`, `Zr (2 SD)`, `3σ Zr`), which are divided by their factor. Not read are those in %, columns called only
+    and also multiples of them (`2*sigma_Zr`, `Zr (2 SD)`, `3σ Zr`), which are divided by their factor. With |Z| and the phase θ, those of both
+    (`stddev |Z|`, `stddev Phase`) give σ² of Zr = (cos θ · σ of |Z|)² + (|Z| sin θ · σ of θ)², and σ² of Zi with sin and cos exchanged; that of |Z|
+    alone counts for both parts. Not read are those in %, columns called only
     *deviation*, *error* or *residual*, and a conductivity σ (`sigma_re_S_m`).
   * **Calculated values** (a model, a fit, a simulation, a Kramers–Kronig test) are taken for Zr and Zi only when the file has no others, and a
     message says so.
@@ -193,7 +195,7 @@ spaces separate the columns and the commas are decimal commas.
   `chunk;timestamp;size;fieldname;values…`. Each chunk is a dataset (`name_0`, `name_1` …), and a chunk number
   that comes again, as in files joined into one, gives another one (`name_0_2`), with a message; f comes from the
   `frequency` line (or `grid`), Z from `realz` and `imagz` (or `absz` and `phasez`, the phase in radians); points
-  still `nan` are skipped and reported. The format fixes the units: Hz, Ω and radians (a unit behind the name of the phase counts before: `phasez (deg)`). Standard deviations (`realzstddev`, `imagzstddev`, `abszstddev`) are kept for weighting.
+  still `nan` are skipped and reported. The format fixes the units: Hz, Ω and radians (a unit behind the name of the phase counts before: `phasez (deg)`). Standard deviations (`realzstddev` and `imagzstddev`, or else those of |Z| and the phase, `abszstddev` and `phasezstddev`, combined as above) are kept for weighting.
 * **ZView .z / .txt** (also available as the `MFLI_ZView.xml` custom preset): f, Z′ and Z″ from columns 1, 5 and 6; each block of numbers is a dataset.
   Hz and Ω, unless the headings or a line of units name other units (the `Z'(a)` and `Z''(b)` of ZView name
   none). A file that ZView did not write is read as *Auto* reads it,
@@ -453,7 +455,9 @@ with ω = 2πf and j² = −1. Zr = Re Z, Zi = Im Z.
 Remarks:
 
 * **Q** with n = 1 is a capacitor, n = 0.5 a Warburg, n = 0 a resistor. For a Zarc (R‖Q) the equivalent capacitance
-  is $C = (R^{1-n} Q)^{1/n}$ and the peak frequency $f_0 = 1/\left(2\pi (RQ)^{1/n}\right)$.
+  is $C = (R^{1-n} Q)^{1/n}$ and the peak frequency $f_0 = 1/\left(2\pi (RQ)^{1/n}\right)$. The Parameters panel gives both for each parallel
+  group of one R and one Q (a row such as *R2‖Q1*, also without a fit), and so does the report; after an individual or series fit with their
+  [standard errors](#statistics).
 * **W, Wo, Ws** follow Yappari's theory notes. For large B, Wo and Ws become a W whose A_w is their
   own A_w divided by √2, because W is written with √ω and Wo, Ws with √(jω). At low frequency Wo behaves as a capacitor, $Z_{Wo} \to 1/(j\omega C)$ with $C = B/A_w$, and Ws as a resistance,
   $Z_{Ws} \to A_w B$.
@@ -475,8 +479,9 @@ Remarks:
 
   A start value typed in *Settings* for a parameter is used instead. So the order of the arcs in the circuit matters: write
   the fastest first. On 3400 simulated spectra of 17 circuits (0.5 % noise, sizes and time constants at random) 1.4 % of the
-  fits from these values missed the best minimum, almost all of them with three arcs close to each other. A fit can still end
-  in a wrong minimum: look at the misfit and the residuals.
+  fits from these values missed the best minimum, almost all of them with three arcs close to each other. With a slow arc written
+  before a faster one of another kind it was more than half. Most of these fits are noticed and [tried again from other start
+  values](#running-fits), but not all: look at the misfit and the residuals.
 
 The table *Element equations and parameter names* at the bottom of the Model tab repeats these equations.
 
@@ -499,8 +504,8 @@ over the N unmasked frequencies, with the weight (Fit options tab or Settings):
 
 With modulus weights, every unmasked point must have finite, nonzero |Z|. A zero modulus or a weight outside the numeric range stops the fit with an error instead of silently discarding that point. Mask the affected point, rescale the data when needed, or use equal or valid measured-sigma weights. Fixed models that produce non-finite residuals are also reported as failures.
 
-|Z| is the measured modulus. Measured σ come from the `realzstddev`, `imagzstddev` or `abszstddev` lines of MFLI csv
-files and from the columns of standard deviations of a table (`sigma_Zr/Ohm`, `Zr_sd`, `stddev Zi`, `u_z_re_ohm_k2` …), with their own unit (see
+|Z| is the measured modulus. Measured σ come from the `realzstddev` and `imagzstddev` lines of MFLI csv files (without them, from `abszstddev` and `phasezstddev`)
+and from the columns of standard deviations of a table (`sigma_Zr/Ohm`, `Zr_sd`, `stddev Zi`, `u_z_re_ohm_k2` …), with their own unit (see
 [Units](#units)). χ²w and χ²red are in Ω² with the weight 1 and in Ω with 1/|Z|: they then depend on the size of |Z|, so compare them only between fits of the
 same data.
 Points without a σ get the median relative error (σ/|Z|) of the others; with fewer than 3 measured points the usual
@@ -528,10 +533,17 @@ and error bars are drawn on the plots, except |Z|, θ.
   determine it, so the errors of the others include what is not known about it. With measured σ as weights the factor is $\max(1, \chi^2_\text{red})$: the σ give the scale, and a fit
   worse than they allow widens the errors, never narrows them. A parameter the data do not determine (it has no
   effect, or cannot be told apart from another one, as R1 and R2 in series) gets none, and the errors of the others
-  are given with it left out. A fit needs more values (2N) than fitted parameters;
+  are given with it left out; the message of the fit [names it](#end-of-a-fit). A fit needs more values (2N) than fitted parameters;
   otherwise it is refused. On simulated spectra with noise matching the weights, these errors agree
   with the scatter of repeated fits. Large errors (tens of %) or strongly correlated parameters usually mean the
   data do not determine that parameter: fix it or simplify the circuit.
+
+* Standard errors of C and of the peak frequency $f_0$ of an R‖Q, in %, from the same matrix:
+
+  $$100\sqrt{\chi^2_\text{red}\; g^\mathsf{T} (J^\mathsf{T}J)^{-1} g}, \qquad g = \left(\tfrac{1}{n} - 1,\ \tfrac{1}{n},\ -\tfrac{\ln RQ}{n^2}\right) \text{ for } C, \quad g = \left(-\tfrac{1}{n},\ -\tfrac{1}{n},\ \tfrac{\ln RQ}{n^2}\right) \text{ for } f_0$$
+
+  the derivatives with respect to ln R, ln Q and n. These errors agree with the scatter of repeated fits. Do not add up the errors of R, Q and
+  n instead: Q and n always go together, and the sum is up to 6 times too large.
 
 * Correlation of two parameters, from the same matrix:
 
@@ -563,12 +575,28 @@ them is brought back to the nearest limit. The limits are common to all datasets
   Workers (the status bar shows how many). *Stop*, in the status bar beside the progress, ends a running batch at once: the datasets already fitted keep
   their results, the fits still running are abandoned (their workers are replaced) and those datasets keep their
   values. A running global fit is stopped at once and its result discarded (parameters unchanged).
+* **Second try**: a fit can converge in a wrong minimum. In the modes Individual and Series, a fit that looks like one is tried again, once, from other
+  start values. It looks like one when a parameter is at a limit or not determined by the data, or when the misfit is more than 1.1 times the
+  [noise of the points](#end-of-a-fit). The other start values are those [taken from the data](#5-circuit-elements-and-equations), the same ones with
+  the places of the arcs exchanged, and 15 more sets, made from them at random inside the limits. Each set gets a short fit, and the three best
+  different results are fitted to the end.
+  * Another result replaces the first one only when its χ²w is lower by more than 10 χ²red. So a fit never gets worse, and among results that
+    are as good as each other the one from your start values stays. Equal arcs are put in the order that they have in your start values.
+  * The message and the Parameters panel say what came out: `found from other start values (those given led to a misfit of 5.97 %)` or
+    `no better fit from 17 other starts`. The random numbers are always the same ones, so the same fit gives the same result again.
+  * To keep a fit in the minimum that you want, set limits or hold parameters fixed: the second try respects both.
+  * It takes 10 to 15 times as long as a fit. There is none after a fit that stopped at the iteration limit, and none in a global fit.
+  * On 1200 simulated spectra of 20 circuits (0.5 % noise, arcs of random size and order) 128 first fits ended in a wrong minimum, and 11 after the second try.
 * **Series** mode (or `seriesfit`): for spectra that change little from one to the next. The dataset shown in Parameters is fitted first, from its own
   start values; the fits then go up and down the list from it, each one starting from the result of its neighbour. So good start values are
   needed for one dataset only, and the order of the list is the order of the series (drag the datasets, or Alt+↑/↓, to change it). When a fit does not come to a good
   end, or ends worse than the values the dataset had, it is done again from those values and the better result is kept; a bad result is not handed on. Parameters that are
-  not ticked keep their value in each dataset. With the 24 demo spectra and one common set of start values, individual fits ended in a wrong minimum for 3 to 14
-  of them, the series for none. *Stop* keeps the datasets already fitted.
+  not ticked keep their value in each dataset. With the 24 demo spectra and one common set of start values, 1 to 13 of the individual fits ended in a wrong
+  minimum, one at most after the second try, and none in a series. *Stop* keeps the datasets already fitted.
+  * A series needs the second try too: at one end of it the data often hardly tell the arcs apart, and a wrong minimum there would be handed on. The
+    second tries run on the workers that the series leaves free. Where one finds a better minimum, the neighbours on both sides are fitted
+    once more from there, for as long as they get better too. In simulated series of 25 spectra like those of the demo, but from 500 to 860 °C, 517 of
+    1125 fits were wrong without second tries, and none with them.
 * A worker that stops by itself (in practice out of memory) is replaced by a fresh one, and the fit it was running
   is tried once more there; a fit that stops a worker twice is reported as failed. Fits run in this window only
   when the browser cannot start workers at all, or when they stop before they have started.
@@ -598,7 +626,7 @@ Changing a fit tick clears the previous fit statistics and standard errors; refi
 | ▬ amber dash in the tick box | *Mixed*: fitted in some selected datasets only (the tooltip gives the count, e.g. 2 of 5) | Fits it in all |
 | 🔒 grey closed padlock (Global mode only) | Shared: one value for all datasets in the global fit | Makes it local |
 | 🔓 amber open padlock (Global mode only) | Local: one value per dataset in the global fit | Makes it shared |
-| ±x % next to the value | Standard error of the last fit; amber *>100%* when the error is larger than the value (the data do not determine the parameter: fix it, or use a simpler circuit), amber *limit* when the parameter ended on a limit | — |
+| ±x % next to the value | Standard error of the last fit; amber *>100%* when the error is larger than the value (the data do not determine the parameter: fix it, or use a simpler circuit), amber *limit* when the parameter ended on a limit; nothing when there is no error, and a *Note* below then names the parameter | — |
 
 The padlocks appear only when the Fit options tab is set to **Global**, and are dimmed for parameters held fixed. Shared or
 local is a property of the circuit's parameter (the same as the *shared* column of *Settings → Parameter limits*),
@@ -619,6 +647,8 @@ All are equally good minima. The other ends have an amber triangle in the list:
 
 * `converged: …; at a limit: R1`: the fit converged with that parameter on a limit, shown as a warning: the minimum
   lies outside the limits (widen them in *Settings*), or the fit went to a wrong minimum (other start values);
+* `converged: …; not determined by the data: R2, C1`: the fit converged, but these parameters have no standard error, or one above 100 %. Their
+  values mean nothing, although the curve may be good: hold them fixed at known values, use a simpler circuit, or measure a wider range of frequencies;
 * `iteration limit reached`: the fit did not finish; raise *Max iterations* or improve the start values;
 * `stopped: … not a minimum` (stalled): see *Running fits*;
 * `singular system`: the parameters ticked cannot all be determined by the data; fix one or simplify the circuit;
@@ -626,11 +656,20 @@ All are equally good minima. The other ends have an amber triangle in the list:
 * `zero sensitivity`: at their start values the fitted parameters do not change the curve at all, so the fit cannot move them. Give
   them values that show in the measured range, or hold them fixed.
 
+After these, the message can tell the result of a [second try](#running-fits).
+
 A converged fit can still be a local minimum. The **misfit**, the rms of |Z − Zcalc|/|Z| over the unmasked points, says how far the
-curve is from the points whatever the weights (with 1/|Z|² it is √(χ²w/N)); a good fit has about the noise of the data. It is in the message of the
+curve is from the points whatever the weights (with 1/|Z|² it is √(χ²w/N)). It is in the message of the
 fit and in the Parameters panel. Above 5 % the mark of the dataset is a triangle and the message says so, also when the
 fit converged (with measured σ, only when χ²red is above 4 as well): look at the residuals, and try other start values or
 another circuit.
+
+Compare the misfit with the **noise** of the points, given beside it: the scatter of the points themselves, found without a circuit, in the same measure. It
+is the rms distance, relative to |Z|, of each point from the smooth curve through its neighbours (a polynomial in ln f through up to four
+points on either side), corrected for the scatter of these neighbours. With the right circuit and the right minimum the misfit is about as large as the
+noise. A misfit several times larger means that something systematic is left, as is usual with a simple circuit and real data. The noise needs at least 8
+frequencies. On simulated spectra with 10 points per decade it was right within 15 %; with fewer than 7 per decade it can be too large. It only decides
+whether a fit is tried a second time, and changes nothing else.
 
 The exponent n of a CPE can be fitted up to 1.2, but a passive element cannot have n above 1: its phase would go beyond −90° and its
 real part below 0. When a fit ends with n above 1 by more than twice its standard error, the message of the fit and a
@@ -673,8 +712,8 @@ Standard errors come from the covariance of all the parameters together, scaled 
 datasets (with measured σ, by max(1, χ²red)). A global fit in which every parameter is local therefore gives the
 same values as single fits, but slightly different standard errors: each single fit uses its own χ²red. A parameter
 that ends on a limit gets none, but stays in JᵀJ for the others when the data determine it, as in a single fit (see above). A parameter that the data cannot
-determine, local or shared (it has no effect, or cannot be told apart from another one), gets none either; the other standard errors
-are not affected.
+determine, local or shared (it has no effect, or cannot be told apart from another one), gets none either, and the message of the fit names it; the other standard errors
+are not affected. A global fit is not [tried again](#running-fits) from other start values: when in doubt, fit the datasets in Individual mode first.
 
 ---
 
@@ -846,9 +885,13 @@ $$Z(\omega) = R_\infty + R_\text{pol}\int_{-\infty}^{\infty} \frac{g(\tau)}{1 + 
 * τ is log-spaced over $1/\omega_\text{max} … 1/\omega_\text{min}$ with the density of the data, at least 10 points
   per decade (so gaps in the frequencies leave no holes in g) and at most 20 (the cost grows as the cube of the
   number of τ values, so dense sweeps stay fast). Masked points are used.
-* Discretised, the problem is $A\,x = y$, where x holds $R_\infty$ and g and y the chosen parts of Z, all divided by
-  the span of Zr (Zr at the lowest minus Zr at the highest frequency, close to $R_\text{pol}$), which makes λ
-  independent of the size of the impedance.
+* Discretised, the problem is $A\,x = y$, where y holds the chosen parts of Z, and x $R_\infty$ and g in units of the
+  span of Zr (Zr at the lowest minus Zr at the highest frequency, close to $R_\text{pol}$). Each row is divided by |Z| of its
+  point: every frequency counts by its relative error, as in a fit with the weight $1/|Z|^2$, because the errors of a measurement are
+  a part of |Z|. So λ has the same meaning for a small and a large impedance or $R_\infty$: it follows the noise.
+  (Up to version 1.87 the rows were not divided by |Z|, and the few largest values decided alone. In simulated spectra of two R‖C arcs of
+  about 1000 Ω with $R_\infty$ = 10 Ω and 0.2 % noise, $R_\infty$ was wrong by 4.6 %, and is now by 0.1 %; a fast arc of 20 Ω beside one of
+  1000 Ω was wrong by 1.1 %, and is now by 0.1 %. The λ of an older result does not give the same smoothing now.)
 
 ### Toolbar
 
@@ -877,24 +920,26 @@ those of the datasets computed whose DRT is not possible, with the reason.
 A warning under that line, also written to the Log by *Save DRT* and by *Save data* with the DRT, says when the numbers must not be trusted:
 
 * **a misfit above 5 %**: the distribution does not describe the data. A blocking electrode (−Zi that goes on growing at low frequency)
-  cannot be described by RC elements at all: its R∞, Rpol and peaks are meaningless;
-* **more than 10 % of Rpol in the last half decade of τ**: an arc or a diffusion goes on below the lowest frequency. In 400
-  simulated spectra Rpol was then wrong by 3 % (median), and by 27 % when that part was above 20 %; below 6 % the
-  median error was under 1 %, but it can still be large when most of a slow arc is missing (the next point). The same in the **first** half decade: an arc goes on above the highest frequency, and R∞ and Rpol share it wrongly;
+  cannot be described by RC elements at all: its Rpol and peaks are meaningless;
+* **more than 10 % of Rpol in the last half decade of τ**: an arc or a diffusion goes on below the lowest frequency. In 1040
+  simulated spectra of two arcs, the slow one measured to its end or only in part, Rpol was then wrong by 14 % (median); when that part was below 6 %,
+  by 0.2 %, but it can still be far off when most of a slow arc is missing (the next point). The same in the **first** half decade: an arc goes on above the highest frequency, and R∞ and Rpol share it wrongly;
 * **−Zi that rises again towards the lowest frequency**: a slow arc, a diffusion or a blocking electrode of which only the first part was measured. The
-  distribution then describes the part measured, with a small misfit, and Rpol leaves out the rest: 70 Ω instead of 140 Ω, for example. In 208
-  simulated spectra (0.1 to 1 % noise) with Rpol wrong by more than 5 %, the two rules together warned of 188, the first one alone of 144. At the
+  distribution then describes the part measured, with a small misfit, and Rpol leaves out the rest: 70 Ω instead of 140 Ω, for example. Of the 340
+  simulated spectra (0.1 to 1 % noise) with Rpol wrong by more than 5 %, the two rules together warned of 318, the first one alone of 256; of the 347 whose slow arc was measured to
+  its end, of none. At the
   high-frequency end an arc of which only a part was measured often cannot be recognised: it looks like a larger R∞;
 * **inductive points** (see [Inductive data and DRT](#inductive-data-and-drt)).
 
 ### Choosing λ: Auto and Search λ
 
 Too small a λ turns the noise into peaks, too large a λ merges arcs. In 40 simulated spectra of two arcs, λ = 0.001 gave the right number of peaks (those of more than
-5 % of $R_\text{pol}$) in 9 with 0.1 % noise and in 2, 0 and 0 with 0.3, 1 and 3 %; the suggested λ, between 0.02 and 0.1, gave it in 39, 40, 40 and 38. So *Auto* is on by default.
+5 % of $R_\text{pol}$) in 19 with 0.1 % noise and in 10, 5 and 6 with 0.3, 1 and 3 %; the suggested λ, about 0.01, 0.03, 0.06 and 0.1 at these four levels of noise, gave it in 40, 39, 39 and 34.
+So *Auto* is on by default.
 
 *Search λ…* shows how the value is found. It scans λ from 10⁻⁶ to 1 (or Gold iterations from 100 to 50 000) and plots the rms misfit of the DRT and a re–im cross-validation (Zr predicted by a DRT
 of Zi alone, its R∞ the mean of what remains of Zr, compared with the measured Zr, for information). The suggested value is the strongest regularisation
-whose misfit stays within 10 % (and 0.1 percentage point) of the best one: the elbow where more smoothing starts to
+whose misfit stays within 5 % (and 0.05 percentage point) of the best one: the elbow where more smoothing starts to
 cost accuracy. Click the plot to choose another value. The value chosen is used for every distribution drawn, for
 *Save DRT* and for the DRT columns of *Save data*, and turns *Auto* off. With *Auto*, each dataset has its own λ in all of these.
 
@@ -910,10 +955,10 @@ line down to the axis, and the number of the peak in the table with its frequenc
 
 A peak is a stretch of g above 0.1 % of its maximum, split at the low points between its humps: two neighbouring
 maxima are separate peaks when g between them falls below 75 % of the lower one, so overlapping arcs give one peak each (two equal R‖C three
-times apart in τ with up to 0.3 % noise and the suggested λ, four times apart with 1 % noise), while a shallower dip is taken as a wiggle of one peak. Peaks with
+times apart in τ with up to 0.3 % noise and the suggested λ, four to five times apart with 1 % noise), while a shallower dip is taken as a wiggle of one peak. Peaks with
 less than 0.2 % of $R_\text{pol}$ are left out. A **?** marks a peak with less than 5 % of $R_\text{pol}$, in the table and on the plot: such a peak can be
-false. Simulated spectra of one or two arcs (0.2 to 1 % noise, the suggested λ) gave up to 9 peaks: noise and the wide arc of a Q add
-some, usually with 2 to 3 % of $R_\text{pol}$ each and rarely above 5 %. A smaller λ gives more of them.
+false. Simulated spectra of two arcs (0.1 to 3 % noise, the suggested λ) gave up to 9 peaks: noise and the wide arc of a Q add
+some, usually with about 1 % of $R_\text{pol}$ each and rarely above 3 %. A smaller λ gives more of them.
 
 ### Save DRT
 
@@ -942,7 +987,7 @@ $$\ln\lvert Z(\omega_0)\rvert = C + \frac{2}{\pi}\int^{\omega_0}\varphi\,d\ln\om
 Derivatives are with respect to ln ω; phase is in radians. The phase is first unwrapped: going up in frequency,
 2π is added or subtracted where it jumps by more than π, so a phase crossing ±180° (Zr < 0) stays continuous;
 ordinary spectra (Zr > 0) are not changed. It is then interpolated on a uniform ln ω
-grid (natural cubic spline, at least 10 points per decade). By default, local degree-5 polynomial fits
+grid (natural cubic spline, at least 10 points per decade); the integral is that of the spline. By default, local degree-5 polynomial fits
 over a two-decade window estimate the first, third and fifth derivatives; the seventh-derivative term
 is zero. The integration constant C is the median difference between measured and reconstructed
 ln|Z| within each checked range. The reconstructed impedance retains the measured phase.
@@ -1069,9 +1114,9 @@ All act on the selected datasets (Data menu, or the command line).
 |---|---|
 | **Correct unit of Z** | See [below](#correct-the-unit-of-z). |
 | **Negate Zi** | $Z_i \to -Z_i$ (files written with the opposite sign convention). |
-| **Add random noise** | Uniform noise in ±x % of \|Z\| added to Zr and Zi, Zr only or Zi only; or ±x % of each frequency added to f (tests; x below 100 %, so that the frequencies stay positive). |
+| **Add random noise** | Uniform noise in ±x % of \|Z\| added to Zr and Zi, Zr only or Zi only; or ±x % of each frequency added to f (tests; x below 100 %, so that the frequencies stay positive). A dataset with measured standard deviations of Z gets larger ones, √(σ² + (x % of \|Z\|)²/3): the uniform noise has a standard deviation of x/√3 % of \|Z\|. |
 | **Spline to a log frequency grid** | New datasets (a selected dataset with fewer than 3 frequencies is left out, and named): natural cubic spline of Zr and Zi versus log f, on n log-spaced frequencies. Masked points are used. Points closer than 2 % of the median log-frequency spacing are averaged first. |
-| **Smooth (Savitzky–Golay)** | New datasets (a selected dataset with fewer than 3 points is left out, and named): least-squares polynomial of degree d on 2s + 1 neighbours (frequencies taken as log-spaced); windows are shifted at the ends instead of shrunk. Masked points are used. |
+| **Smooth (Savitzky–Golay)** | New datasets (a selected dataset with fewer than 3 points is left out, and named): least-squares polynomial of degree d in ln f on 2s + 1 neighbours, so a missing point or unevenly spaced frequencies do no harm; windows are shifted at the ends instead of shrunk. Masked points are used. |
 | **Average selected datasets** | New dataset: point-by-point mean, masked points included; all datasets must have the same frequencies. A point masked in every dataset is masked in the average. With at least two values at a point, the average also has the standard deviations of the mean, s/√n of Zr and of Zi, from the scatter of the datasets: they are its error bars, are saved with the data, and serve as weights with *Settings → Use measured standard deviations as weights*. From two or three datasets they are rough estimates. |
 | **Simulate spectrum** | New dataset from the circuit and the values of the dataset shown, which it keeps as its own parameters; frequencies from *Settings → Simulation* (the start and end must differ). |
 | **Mask / Unmask / Delete points** | See [Masked points](#masked-points). |
@@ -1114,10 +1159,10 @@ What changes with Z:
 
 | Item | Content |
 |---|---|
-| **Save parameters of selected** | Tab-separated: one line per dataset with the correction factor of Z (`correction_factor`, only when a dataset has one; the values include it), the misfit (`misfit_rms`, relative to \|Z\|: 0.01 is 1 %), R², χ²w, χ²red, value and SE % of each parameter, whose heading names its unit (`R1/Ohm`, `C1/F`); a dataset name that a spreadsheet would take for a formula (it begins with =, +, - or @) has an apostrophe before it, here and in *Save DRT*; and a `note` when the result must be read with care: the curve is far from the points, the fit did not converge, an n above 1, or no fit result. Lines that begin with # above the table give the circuit and the method, say what the columns are and which unit χ² has, and give the formulas to convert the data, the parameters and the errors to Ω·cm² or Ω·cm. Yappari JS does not read this file back. |
+| **Save parameters of selected** | Tab-separated: one line per dataset with the correction factor of Z (`correction_factor`, only when a dataset has one; the values include it), the misfit (`misfit_rms`, relative to \|Z\|: 0.01 is 1 %), R², χ²w, χ²red, value and SE % of each parameter, whose heading names its unit (`R1/Ohm`, `C1/F`); a dataset name that a spreadsheet would take for a formula (it begins with =, +, - or @) has an apostrophe before it, here and in *Save DRT*; and a `note` when the result must be read with care: the curve is far from the points, the fit did not converge, a parameter at a limit or not determined by the data, an n above 1, or no fit result. Lines that begin with # above the table give the circuit and the method, say what the columns are and which unit χ² has, and give the formulas to convert the data, the parameters and the errors to Ω·cm² or Ω·cm. Yappari JS does not read this file back. |
 | **Decimal mark** | The parameters, data and DRT text files write numbers with the *Local* mark (the one the browser's language uses), a point or a comma: *Settings → Data files*, and also in the *Save data* dialog. With the comma separator they are always points. |
 | **Save data of selected…** | Measured and/or model Zr, Zi (and σ when present), one block per dataset, chosen separator, the unit in every heading ([layout](#layout-of-the-save-data-file)); masked points included, marked in a `masked` column. **Contributions** (off by default) adds `partK_Zr/Ohm`, `partK_Zi/Ohm` (at the row's frequency) for each part in series of the circuit (named on a `#contributions` line); values below 10⁻⁹ of the part's largest \|Z\| are written as 0. These columns are ignored when reading. Read back with *Auto*, the `Yappari_JS.xml` preset or *Table with column headers*, with names, units, σ, the correction factor and masks; a file with the model values only reads back as data. |
-| **Report of selected datasets** | HTML: misfit and statistics, with a note when the curve is far from the points, the fit did not converge or an n is above 1; how the values of the file became Ω, the formulas to convert the data, the parameters and the errors to Ω·cm² or Ω·cm, parameters with their units, and six plots per dataset (Nyquist, Zr, Zi with residuals, \|Z\|, phase). Up to 30 datasets it opens in a new tab; otherwise it is downloaded (about 1000 datasets in one file at most). |
+| **Report of selected datasets** | HTML: misfit, noise of the points and statistics, with a note when the curve is far from the points, the fit did not converge, a parameter is at a limit or not determined by the data, or an n is above 1; how the values of the file became Ω, the formulas to convert the data, the parameters and the errors to Ω·cm² or Ω·cm, parameters with their units, C and the peak frequency of each R‖Q, and six plots per dataset (Nyquist, Zr, Zi with residuals, \|Z\|, phase). Up to 30 datasets it opens in a new tab; otherwise it is downloaded (about 1000 datasets in one file at most). |
 | **Save project** (Ctrl+S) | One JSON file with everything needed to go on, see [What a project holds](#what-a-project-holds). |
 | **Save PNG** | *Save PNG* above the plot, or *File → Save plot as PNG*: the current plot; in light mode as a picture for a publication, white and 600 dpi: see [Save PNG](#save-png). |
 | **Save DRT** | *Save DRT* in the DRT tab, or *Analysis → Save the DRT of selected datasets…*: see [Save DRT](#save-drt). |
@@ -1199,8 +1244,9 @@ Firefox and Safari hold longer texts (not tested).
 | 39 000, numbers with 6 digits | 267 MB | 3.5 s | 2.2 s | 1.8 GB |
 
 **Speed.** With 5000 of these spectra, all selected, every step tried (select, change the data, undo, save, open) took less than a second; with 39 000,
-up to 5 seconds. Fits of 11 parameters from start values near the solution took 0.3 s for 1000 spectra and 2.6 s for 10 000; a global fit of 1000 spectra
-with 5 shared and 6 local parameters took 1.6 s. Poor start values take longer.
+up to 5 seconds. Fits of 11 parameters from start values near the solution took 0.7 s for 1000 spectra and 6.4 s for 10 000, with a [second try](#running-fits)
+for 4 % of them; from start values taken from the data 5 s for 1000, with a second try for 40 %. A series of 1000 took 2 s, and 9 s with a circuit that does
+not describe the data, when nearly every fit is tried again. A global fit of 1000 spectra with 5 shared and 6 local parameters took 1.6 s.
 
 Measured in Chromium on a desktop computer (Intel Core i7-12700, 12 workers).
 
@@ -1347,12 +1393,14 @@ help.html             full built-in user manual
 style.css             the whole look: page, plots, circuit drawing and report (light and dark)
 js/core/namespace.js  global object Y; Y.defineCore keeps the source of DOM-free modules for the workers
 js/core/units.js      every spelling of a unit, the unit in a heading, and the factors and doubts for the columns of a table
-js/core/elements.js   element library: parameters, start values, limits, Z(ω)
+js/core/elements.js   element library: parameters, start values (from the data, at random), limits, Z(ω)
 js/core/circuit.js    circuit code parser and printer, tree editing, compiler, vectorised evaluator
 js/core/linalg.js     Cholesky solve and inverse
-js/core/fit.js        weights, residuals, TRDL, LM (bounded / unbounded), Nelder–Mead, statistics, correlated parameters
+js/core/fit.js        weights, residuals, TRDL, LM (bounded / unbounded), Nelder–Mead, statistics, correlated parameters,
+                      C and peak frequency of an R‖Q, second try from other start values
 js/core/globalfit.js  global fit with shared and local parameters (block Levenberg–Marquardt)
-js/core/dataops.js    noise, Zi sign, correction factor, log spline, Savitzky–Golay, average with its standard deviations, view selection
+js/core/dataops.js    adding noise, the noise of the points, Zi sign, correction factor, log spline, Savitzky–Golay, average with its standard
+                      deviations, view selection
 js/core/drt.js        DRT (Tikhonov NNLS, Gold, λ search, peaks), in the workers for many datasets, and Z-HIT
 js/core/kk.js         Kramers–Kronig test (Lin-KK): linear least squares on a chain of RC elements
 js/core/modelrank.js  Bayesian ranking (Laplace evidence, priors.txt parser, equivalent-circuit classes)
@@ -1381,7 +1429,8 @@ tests/                node tests/run_core_tests.js runs core, IO, DRT, Z-HIT and
                       run_xml_tests.js, run_plot_tests.js, run_modelrank_tests.js, run_priors_tests.js, run_model_search_tests.js,
                       run_worker_search_tests.js cover XML presets, plot limits and masking, and model search;
                       run_review9_tests.js, run_review10_tests.js, run_review11_tests.js, run_review12_tests.js,
-                      run_review13_tests.js, run_review14_tests.js, run_review15_tests.js hold the tests of faults found in reviews;
+                      run_review13_tests.js, run_review14_tests.js, run_review15_tests.js, run_review16_tests.js hold the tests of faults found
+                      in reviews;
                       pool_rounds.js, xml_shim.js, browser_fixtures.py and browser_panels.py (panels, menus, the search from disk, recovery copies, Save PNG; also runs alone) are
                       parts used by these tests;
                       python tests/browser_test.py [out_dir] drives index.html in headless Chromium (Playwright; the
@@ -1406,6 +1455,7 @@ node tests/run_review12_tests.js
 node tests/run_review13_tests.js
 node tests/run_review14_tests.js
 node tests/run_review15_tests.js
+node tests/run_review16_tests.js
 ```
 
 For browser tests, install Python Playwright, Pillow and Chromium once, then run:
@@ -1461,7 +1511,7 @@ The search uses `Math.max(1, Math.min(12, (navigator.hardwareConcurrency || 4) -
 
 Circuits with the same elements whose fitted curves differ on the dataset by less than 10% of the residuals (such as Voigt and ladder forms) are grouped into one equivalence class, retaining up to 100 classes in the live table. Two ranking modes are available:
 
-- **Bayesian (default)**: ranks classes by posterior probability `P(M | D) ∝ P(D | M) · P(M)`, combining Laplace-approximated model evidence (`ln P(D | M)`) with literature prior weights from `catalog/priors.txt`: about the number of papers that use a circuit, and for circuits found in no paper a small weight that depends on their size and structure. Columns show posterior probability `P %`, `Δ ln P` relative to the best class, `Δ ln Z` (the evidence alone, relative to the same class) and `Prior` weight. All circuits are compared with the noise that the best fit of the search leaves (or with the measured sigma), so a popular circuit that misses the data cannot win by taking its own misfit as noise. When the residuals of the best fit vary smoothly with frequency, they are not independent noise: the log-likelihood of all circuits is then multiplied by `(1 - ρ)/(1 + ρ)`, with `ρ` the correlation of neighbouring residuals of the best fit (shown as *independent points* in the counts; at least 15 values count), so that a slightly better fit does not outweigh the prior. The **Literature prior** list above the table ranks the same fits again with the full weights (default), with a weak prior (square root of the weights above 1) or without prior (evidence only); nothing is fitted again.
+- **Bayesian (default)**: ranks classes by posterior probability `P(M | D) ∝ P(D | M) · P(M)`, combining Laplace-approximated model evidence (`ln P(D | M)`) with literature prior weights from `catalog/priors.txt`: about the number of papers that use a circuit, and for circuits found in no paper a small weight that depends on their size and structure. Columns show posterior probability `P %`, `Δ ln P` relative to the best class, `Δ ln Z` (the evidence alone, relative to the same class) and `Prior` weight. All circuits are compared with the noise that the best fit of the search leaves (or with the measured sigma), so a popular circuit that misses the data cannot win by taking its own misfit as noise. A parameter that the data do not determine gains nothing, but the approximation, made at the fitted optimum, still charges for it when the fit left it far from the centre of its prior (up to about 3 ln units against the exact integral), so a circuit with an element that does nothing is ranked a little too low. When the residuals of the best fit vary smoothly with frequency, they are not independent noise: the log-likelihood of all circuits is then multiplied by `(1 - ρ)/(1 + ρ)`, with `ρ` the correlation of neighbouring residuals of the best fit (shown as *independent points* in the counts; at least 15 values count), so that a slightly better fit does not outweigh the prior. The **Literature prior** list above the table ranks the same fits again with the full weights (default), with a weak prior (square root of the weights above 1) or without prior (evidence only); nothing is fitted again.
 - **BIC with element penalty**: ranks by `FOM` (**higher FOM is better**), with an **Element penalty λ slider** from 0 to 10 (step 0.25, default 1). Let `m=2*unmasked_points`, `k=number_of_fitted_parameters`, `e=number_of_elements`, and `SSEw=sum(weighted_residual²)` over real plus imaginary components. With sigma weights, FOM is `-SSEw - (k + λ*e)*ln(m)`; otherwise `-m*ln(max(SSEw/weighted_data_energy,1e-24)) - (k + λ*e)*ln(m)`. In this mode `Δ ln P` is half the difference in FOM from the best class, `P %` follows from it, and `Δ ln Z` and `Prior` show —.
 
 By default, converged fits are kept and parameters at a limit, without a standard error, or with SE above the chosen threshold (default 50%) are listed in the **Notes** column; optional checkboxes in the setup dialog can discard such fits instead.

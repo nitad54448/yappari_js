@@ -19,7 +19,8 @@
  *  Measured standard deviations (job.sr, job.si) replace the weights: w = 1/sigma^2 for each part.
  *  Stop messages start with "converged:" followed by the rule that ended the fit (all are normal ends);
  *  the other ends ("iteration limit reached", "stopped: ...", "singular system", "all fitted parameters are at
- *  their limits") are warnings (status 'warn').
+ *  their limits") are warnings (status 'warn'). So is a fit that converged with fitted parameters that the data do not determine, those
+ *  without an SE or with one above 100 % ("; not determined by the data: R2, C1"): their values mean nothing.
  *
  *  Methods:  'TRDL' trust-region dogleg with box bounds (dogbox variant)   'LMB' Levenberg-Marquardt with bounds
  *            'LM'   Levenberg-Marquardt without bounds                        'NM'  Nelder-Mead with bounds
@@ -29,7 +30,9 @@
  *  job = { id, cdc, f, zr, zi (Float64Array, unmasked points), p (all parameters, circuit order),
  *          fit (Uint8Array 1 = free), lo, hi (limits), method, weight, maxIter, tol, hessian (optional: also return jtj,
  *          the curvature JᵀJ in natural coordinates, and free, the parameters it covers), starts (optional: several sets
- *          of start values one after the other, used instead of p: the fit starts from the set nearest to the data) }
+ *          of start values one after the other, used instead of p: the fit starts from the set nearest to the data),
+ *          again (optional: a second try from other start values when the result looks like a wrong minimum, see secondTry),
+ *          first (optional, with again: the result of the fit from p, when it was done before: then only the second try is made) }
  */
 Y.defineCore('fit', function (Y) {
   'use strict';
@@ -549,11 +552,20 @@ Y.defineCore('fit', function (Y) {
         if (atBound[j] || (und && und[q])) continue;
         if (vv >= 0 && P.p[j] !== 0) se[j] = P.isLog[q] ? 100 * Math.sqrt(vv) : 100 * Math.sqrt(vv) * P.sc[q] / Math.abs(P.p[j]);
       }
-      // for correlated: the covariance (without its scale) and the fitted parameters it is of; und: those that the data do not determine
-      if (inv) { out.cov = inv; out.cols = cols; }
+      // for correlated and arcs: the covariance, its scale and the fitted parameters it is of; und: those that the data do not determine
+      if (inv) { out.cov = inv; out.cols = cols; out.s2 = s2; }
       out.und = und;
     }
     return out;
+  }
+
+  // the statistics at the values p of a job, those of a fit that has ended, with the covariance; null when it has none
+  function statsAt(job) {
+    var P = new Problem(job, getProg(job.cdc)), x = P.initialX(), m = 2 * P.n, r = new Float64Array(m);
+    if (!x.length || m <= x.length) return null;
+    var st = finalStats(P, x, P.resid(x, r), 0, function () { var J = new Float64Array(m * x.length); P.jac(x, r, J, true); P.setX(x); return J; });
+    st.P = P;
+    return st.cov ? st : null;
   }
 
   // Which fitted parameters the data hardly tell apart, for a job whose p are the fitted values: [[name, name, r], ...], the pairs whose
@@ -564,16 +576,47 @@ Y.defineCore('fit', function (Y) {
   // determined at all) are in no pair.
   var CORRELATED = 0.995, OF_ONE = 0.999;
   function correlated(job) {
-    var P = new Problem(job, getProg(job.cdc)), x = P.initialX(), m = 2 * P.n, r = new Float64Array(m), out = [], a, c;
-    if (!x.length || m <= x.length) return out;
-    var st = finalStats(P, x, P.resid(x, r), 0, function () { var J = new Float64Array(m * x.length); P.jac(x, r, J, true); P.setX(x); return J; });
-    if (!st.cov) return out;
-    var n = st.cols.length, name = function (q) { return P.prog.names[P.free[q]]; }, of = function (q) { return P.prog.params[P.free[q]].elem; }, shown = function (q) { return st.se[P.free[q]] >= 0; };
+    var st = statsAt(job), out = [], a, c;
+    if (!st) return out;
+    var P = st.P, n = st.cols.length, name = function (q) { return P.prog.names[P.free[q]]; }, of = function (q) { return P.prog.params[P.free[q]].elem; }, shown = function (q) { return st.se[P.free[q]] >= 0; };
     for (a = 0; a < n; a++) for (c = a + 1; c < n; c++) {
       var v = st.cov[a * n + c] / Math.sqrt(st.cov[a * n + a] * st.cov[c * n + c]);
       if (Math.abs(v) >= (of(st.cols[a]) === of(st.cols[c]) ? OF_ONE : CORRELATED) && shown(st.cols[a]) && shown(st.cols[c])) out.push([name(st.cols[a]), name(st.cols[c]), Math.max(-1, Math.min(1, v))]);
     }
     return out.sort(function (p, q) { return Math.abs(q[2]) - Math.abs(p[2]); });
+  }
+
+  // The capacitance and the peak frequency of every R ‖ Q of a circuit (a parallel group of one R and one Q), from its values:
+  // C = (R^(1−n) Q)^(1/n) and f = 1 / (2π (RQ)^(1/n)). job: { cdc, p }; with errors, the job of a fit that has ended with these p.
+  // [{ r, q (names), C, f, seC, seF }], the errors in %, from the covariance of ln R, ln Q and n: Q and n always go together, so their own errors do
+  // not add up to that of C. NaN without errors: no fit, none of the three fitted, or one of them has none (at a limit, not determined).
+  function arcs(job, errors) {
+    var prog = getProg(job.cdc), st = null, out = [];
+    function error(at, d) {
+      var P = st.P, v = 0, any = false, g = [];
+      for (var i = 0; i < 3; i++) {
+        var q = P.free.indexOf(at[i]);
+        if (q < 0) continue;                               // held fixed: known
+        if (!(st.se[at[i]] >= 0)) return NaN;
+        any = true; g.push([st.cols.indexOf(q), d[i] * (i === 2 ? P.sc[q] : P.isLog[q] ? 1 : P.sc[q] / P.p[at[i]])]);
+      }
+      g.forEach(function (a) { g.forEach(function (b) { v += a[1] * b[1] * st.cov[a[0] * st.cols.length + b[0]]; }); });
+      return any && v >= 0 ? 100 * Math.sqrt(st.s2 * v) : NaN;
+    }
+    if (errors) st = statsAt(job);
+    (function walk(node) {
+      if (node.t === 'e') return;
+      node.c.forEach(walk);
+      var r = node.c[0], q = node.c[1];
+      if (node.t !== 'p' || node.c.length !== 2) return;
+      if (r.k === 'Q') { r = q; q = node.c[0]; }
+      if (r.k !== 'R' || q.k !== 'Q') return;
+      var at = [r.k + r.n, q.k + q.n, q.k + q.n + '_n'].map(function (x) { return prog.names.indexOf(x); });
+      var n = job.p[at[2]], l = Math.log(job.p[at[0]]) + Math.log(job.p[at[1]]), C = Math.exp(l / n) / job.p[at[0]], f = Math.exp(-l / n) / (2 * Math.PI);
+      if (!(n > 0 && C > 0 && C < Infinity && f > 0 && f < Infinity)) return;
+      out.push({ r: prog.names[at[0]], q: prog.names[at[1]], C: C, f: f, seC: st ? error(at, [1 / n - 1, 1 / n, -l / n / n]) : NaN, seF: st ? error(at, [-1 / n, -1 / n, l / n / n]) : NaN });
+    })(Y.circuit.parse(job.cdc));
+    return out;
   }
 
   // ---------------------------------------------------------------- curvature for model comparison
@@ -645,11 +688,23 @@ Y.defineCore('fit', function (Y) {
   // fit status from the message: 'ok' converged (or statistics only, nothing fitted); 'warn' every other end:
   // iteration limit, stalled, singular system, all fitted parameters at their limits. Failures are told by ok: false.
   // A fit that converged with a parameter on a limit ("; at a limit: ...") is a warning as well: the minimum lies
-  // outside the limits, or the fit went to a wrong minimum.
-  var LIMIT_NOTE = '; at a limit: ';
-  function status(msg) { return /^(converged|no free parameters)/.test(msg || '') && (msg || '').indexOf(LIMIT_NOTE) < 0 ? 'ok' : 'warn'; }
+  // outside the limits, or the fit went to a wrong minimum. The same for parameters that the data do not determine.
+  var LIMIT_NOTE = '; at a limit: ', OPEN_NOTE = '; not determined by the data: ';
+  function status(msg) { return /^(converged|no free parameters)/.test(msg || '') && msg.indexOf(LIMIT_NOTE) < 0 && msg.indexOf(OPEN_NOTE) < 0 ? 'ok' : 'warn'; }
+  // The message of a fit that converged with the fitted parameters (fit) at a limit, and those that the data do not determine: without a standard error, or
+  // with one above 100 %. Also for a dataset of a global fit
+  function noted(msg, names, fit, se, atBound) {
+    if (!/^converged/.test(msg)) return msg;
+    var at = names.filter(function (_, j) { return atBound[j]; }), loose = names.filter(function (_, j) { return fit[j] && !atBound[j] && !(se[j] <= 100); });
+    return msg + (at.length ? LIMIT_NOTE + at.join(', ') : '') + (loose.length ? OPEN_NOTE + loose.join(', ') : '');
+  }
+  // a message in its parts: { end: how the fit ended, notes: what the values of a fit that converged must be read with, tried: what the second try gave, '' without one }
+  function parts(msg) {
+    var m = /^([^]*?)(?:; (no better fit from \d+ other starts|found from other start values \([^)]*\)))?$/.exec(msg || ''), notes = /^converged/.test(m[1]) ? m[1].split('; ') : [m[1]];
+    return { end: notes[0], notes: notes.slice(1), tried: m[2] || '' };
+  }
 
-  // ---------------------------------------------------------------- entry point (also used inside workers)
+  // ---------------------------------------------------------------- one fit
   // The set of start values in job.starts whose curve is nearest to the data: least sum of (ln|Z| difference)² +
   // (phase difference)². Logarithms, because a random start may be decades off and must still be comparable. A
   // screening costs one model evaluation, a fit hundreds. job.p when no set gives a finite curve.
@@ -671,7 +726,7 @@ Y.defineCore('fit', function (Y) {
     }
     return best;
   }
-  function run(job) {
+  function single(job) {
     var t0 = Date.now();
     try {
       var prog = getProg(job.cdc);
@@ -688,15 +743,14 @@ Y.defineCore('fit', function (Y) {
       else if (job.method === 'NM') res = nelderMead(P, x, o);
       else if (job.method === 'LM' || job.method === 'LMB') res = lm(P, x, o);
       else res = trdl(P, x, o);
-      if (res.fail) return { id: job.id, ok: false, msg: res.msg, iter: res.it, nev: P.nev, ms: Date.now() - t0 };
+      if (res.fail) return { id: job.id, ok: false, msg: res.msg, iter: res.it, nev: P.nev, ms: Date.now() - t0, badStart: true };
       var m = 2 * P.n, nf = res.x.length, r = new Float64Array(m), chi2 = P.resid(res.x, r), r2 = r2Of(P), J = null;
       function getJ() { if (!J) { J = new Float64Array(m * nf); P.jac(res.x, r, J, true); P.setX(res.x); } return J; }
       if (/^converged/.test(res.msg) && stalled(P, res.x, o.tol, r, chi2, getJ))
         res.msg = STALL_MSG;
       var st = finalStats(P, res.x, chi2, r2, getJ);
       P.setX(res.x);
-      var onLimit = prog.names.filter(function (_, jj) { return st.atBound[jj]; });
-      if (onLimit.length && /^converged/.test(res.msg)) res.msg += LIMIT_NOTE + onLimit.join(', ');
+      res.msg = noted(res.msg, prog.names, job.fit, st.se, st.atBound);
       if (!isFinite(st.chi2w)) throw new Error('the model or weighted residuals are non-finite; check the parameter values and data');
       var out = { id: job.id, ok: true, p: Float64Array.from(P.p), se: st.se, atBound: st.atBound,
                chi2w: st.chi2w, chi2red: st.chi2red, r2: st.r2, dof: st.dof, n: P.n,
@@ -708,7 +762,143 @@ Y.defineCore('fit', function (Y) {
     }
   }
 
-  Y.fit = { run: run, correlated: correlated, naturalJtJ: naturalJtJ, status: status, r2Of: r2Of, LIMIT_NOTE: LIMIT_NOTE, stalled: stalled, STALL_MSG: STALL_MSG, NO_EFFECT: NO_EFFECT, getProg: getProg, weights: weights, Problem: Problem, normalEq: normalEq,
+  // ---------------------------------------------------------------- many starts
+  // For the second try below and for the model search (Y.modelSearch). A start is the one of DRAWS random draws that is nearest to the data (job.starts); a short
+  // fit of each start, of SHORT iterations, then a full one for the best different minima, finds the lowest minimum more often than a few long fits in the same time.
+  var DRAWS = 16, SHORT = 30, GROUP = 1e-3;
+  // the draws of one start one after the other; one() makes a draw, an array with a value for each parameter (Y.randomStart)
+  function draws(one) {
+    var out = [];
+    for (var i = 0; i < DRAWS; i++) out.push(one());
+    return Float64Array.from([].concat.apply([], out));
+  }
+  // the short fit of a start (the curvature is needed only for the full fits)
+  function shortJob(job) { return Object.assign({}, job, { maxIter: Math.min(SHORT, job.maxIter), hessian: false }); }
+  // short fits in groups of the same χ² (relative difference within GROUP), best first: { result: the best fit of the group, count: how many came to it }
+  function groups(results) {
+    var out = [];
+    results.filter(function (r) { return r && r.ok && r.p && isFinite(r.chi2w); }).sort(function (a, b) { return a.chi2w - b.chi2w; }).forEach(function (r) {
+      var last = out[out.length - 1];
+      if (last && r.chi2w <= last.result.chi2w * (1 + GROUP)) last.count++;
+      else out.push({ result: r, count: 1 });
+    });
+    return out;
+  }
+
+  // ---------------------------------------------------------------- second try
+  // A fit can converge in a wrong minimum. It often shows (suspect): an element went to a place where it does nothing (a parameter without an error below 100 %,
+  // or at a limit), or the misfit is above NOISE times the scatter of the points themselves (Y.dataops.noise). With job.again such a fit is tried once more
+  // from other starts, and the ENDS best different minima are fitted to the end. Not after the iteration limit: that fit was not at its end yet.
+  // The starts: the values taken from the data (Y.dataStarts), these with the places of the arcs exchanged, and TRIES − 1 more: in turn those from the data with two
+  // elements at random places, and with every value changed at random (by a factor of up to e^SPREAD; n, α and β by up to 0.1 SPREAD). Random values for all the elements
+  // lead to the best minimum of a circuit with many overlapping arcs too seldom.
+  // The first result stays unless the new χ² is lower by more than BETTER times χ²red: the data are then more than a hundred times as likely (e^5), so the
+  // values do not jump between minima that are as good as each other, and a fit never gets worse. The random numbers are the same for a circuit: so is the result.
+  // On 1200 simulated spectra of 20 circuits (0.5 % noise) 128 first fits missed the best minimum by more than 10 % in χ², and 11 after the second try, which
+  // 503 got; no right one was replaced. On 120 spectra like those of the demo (R(RQ)(RQ)GWs) 37, and then 3 (mean of 10 sequences of random numbers). It takes 10 to 15 times
+  // as long as a fit. NOISE: a wrong minimum of such a circuit can have a misfit of only 1.2 times the noise, with a value that is off by a factor of 30.
+  var TRIES = 16, ENDS = 3, SPREAD = 2, NOISE = 1.1, BETTER = 10, MANY = 100;
+  // rms of |Z − Z model| / |Z| for the parameters p: the misfit of Y.state
+  function misfit(job, prog, p) {
+    var z = Y.circuit.impedance(prog, job.f, p), s = 0, n = 0;
+    for (var k = 0; k < job.f.length; k++) {
+      var m = Math.hypot(job.zr[k], job.zi[k]), a = z.re[k] - job.zr[k], b = z.im[k] - job.zi[k];
+      if (m > 0) { s += (a * a + b * b) / (m * m); n++; }
+    }
+    return Math.sqrt(s / n);
+  }
+  // for the short fits, MANY points of a long spectrum, evenly from the lowest frequency to the highest
+  function thinned(job) {
+    var n = job.f.length;
+    if (n <= MANY) return job;
+    var ord = Array.from(job.f, function (_, k) { return k; }).sort(function (a, b) { return job.f[a] - job.f[b]; }), out = Object.assign({}, job);
+    ['f', 'zr', 'zi', 'sr', 'si'].forEach(function (key) { if (job[key]) out[key] = Float64Array.from({ length: MANY }, function (_, i) { return job[key][ord[Math.round(i * (n - 1) / (MANY - 1))]]; }); });
+    return out;
+  }
+  // The values p of a fit from other starts with equal parts of the circuit, such as the arcs of R(RQ)(RQ), in the order of the start values job.p: the curve is the
+  // same in any order, but the first arc of one spectrum must not be the second one of the next. The fastest part gets the place of the part that was the fastest
+  // at the start values, and so on (the first place, when they were all alike). Equal are parts of the same elements with the same limits, fitted alike, and with the
+  // same values held fixed.
+  function arrange(job, prog, p) {
+    var out = Float64Array.from(p), lnf = Array.from(job.f, function (v) { return Math.log(v); });
+    // what a part is, whatever the order in it (sig), and where its parameters are, in the same order for equal parts (at)
+    function part(node) {
+      if (node.t !== 'e') {
+        var c = node.c.map(part).sort(function (a, b) { return a.sig < b.sig ? -1 : a.sig > b.sig ? 1 : 0; });
+        return { node: node, sig: node.t + '(' + c.map(function (x) { return x.sig; }).join() + ')', at: [].concat.apply([], c.map(function (x) { return x.at; })) };
+      }
+      var at = prog.names.map(function (_, j) { return j; }).filter(function (j) { return prog.params[j].elem === node.k + node.n; });
+      return { node: node, sig: node.k + at.map(function (j) { return ':' + job.lo[j] + ':' + job.hi[j] + (job.fit[j] ? '' : '=' + job.p[j]); }).join(''), at: at };
+    }
+    // the places of equal parts, the fastest first: the mean of ln f weighted by |Zi| of the part at the values v
+    function bySpeed(set, v) {
+      var at = set.map(function (x) {
+        var pr = Y.circuit.compile(x.node), z = Y.circuit.impedance(pr, job.f, Float64Array.from(pr.names, function (nm) { return v[prog.names.indexOf(nm)]; })), s = 0, t = 0;
+        lnf.forEach(function (l, k) { s += Math.abs(z.im[k]); t += Math.abs(z.im[k]) * l; });
+        return s > 0 && isFinite(t) ? t / s : -Infinity;
+      });
+      return set.map(function (_, i) { return i; }).sort(function (a, b) { return at[a] === at[b] ? a - b : at[b] - at[a]; });
+    }
+    (function walk(node) {
+      if (node.t === 'e') return;
+      var sets = {};
+      node.c.map(part).forEach(function (x) { (sets[x.sig] = sets[x.sig] || []).push(x); });
+      Object.keys(sets).forEach(function (key) {
+        var set = sets[key], was = Float64Array.from(out);
+        if (set.length < 2) return;
+        var from = bySpeed(set, was);
+        bySpeed(set, job.p).forEach(function (to, i) { set[to].at.forEach(function (j, q) { out[j] = was[set[from[i]].at[q]]; }); });
+      });
+      node.c.forEach(walk);
+    })(Y.circuit.parse(job.cdc));
+    return out;
+  }
+  // does the result r of a job look like a wrong minimum?
+  function suspect(job, r) {
+    if (!r.ok || /^(no free parameters|iteration limit)/.test(r.msg)) return !r.ok && !!r.badStart;
+    return status(r.msg) !== 'ok' || misfit(job, getProg(job.cdc), r.p) > NOISE * Y.dataops.noise(job.f, job.zr, job.zi);
+  }
+  function secondTry(job, first) {
+    if (!suspect(job, first)) return first;
+    var prog = getProg(job.cdc), t0 = Date.now(), was = first.ok ? misfit(job, prog, first.p) : NaN;
+    var ps = prog.params, rng = Y.randomStream(1, prog.cdc), ranges = Y.dataRanges(job), some = thinned(job), short = [], best = null;
+    var held = Array.from(job.p, function (v, j) { return job.fit[j] ? NaN : v; }), els = ps.map(function (pp) { return pp.elem; });
+    els = els.filter(function (e, i) { return els.indexOf(e) === i && els.some(function (x, j) { return x === e && job.fit[j]; }); });
+    function inside(v, j) { return Math.min(job.hi[j], Math.max(job.lo[j], v)); }
+    function fromData(turn) { return Y.dataStarts(prog, job.f, job.zr, job.zi, null, turn, held).map(function (v, j) { return job.fit[j] && v != null ? inside(v, j) : job.p[j]; }); }
+    var data = fromData(0), other, i;
+    // the values from the data with two elements at random places
+    function moved() {
+      var p = Y.randomStart(ps, job.lo, job.hi, rng, ranges, held), a = Math.floor(rng() * els.length), b = (a + 1 + Math.floor(rng() * (els.length - 1))) % els.length;
+      return p.map(function (v, j) { return ps[j].elem === els[a] || ps[j].elem === els[b] ? v : data[j]; });
+    }
+    // the values from the data, all changed at random
+    function changed() {
+      return data.map(function (v, j) { var u = 2 * rng() - 1; return !job.fit[j] ? v : inside(ps[j].scale === 'log' ? v * Math.exp(SPREAD * u) : v + 0.1 * SPREAD * u, j); });
+    }
+    function tried(o) { short.push(single(shortJob(Object.assign({}, some, o)))); }
+    tried({ p: Float64Array.from(data) });
+    for (i = 1; i < ps.length && (other = fromData(i)).some(function (v, j) { return v !== data[j]; }); i++) tried({ p: Float64Array.from(other) });      // until every arc is at its own place again
+    for (i = 1; i < TRIES; i++) tried({ starts: draws(i % 2 ? moved : changed) });
+    groups(short).slice(0, ENDS).forEach(function (g) {
+      var r = single(Object.assign({}, job, { p: arrange(job, prog, g.result.p) }));
+      if (r.ok && (!best || r.chi2w < best.chi2w)) { best = r; best.iter += g.result.iter; }
+    });
+    var ended = first.ok && /^converged/.test(first.msg), better = best && (!first.ok || first.chi2w - best.chi2w > (ended ? BETTER * best.chi2red : 0)), out = better ? best : first;
+    out.again = better ? 'better' : 'same';
+    out.msg += better ? '; found from other start values (those given led to ' + (first.ok ? 'a misfit of ' + +(100 * was).toPrecision(3) + ' %' : 'no result') + ')' : '; no better fit from ' + short.length + ' other starts';
+    out.ms = first.ms + Date.now() - t0;
+    return out;
+  }
+
+  // ---------------------------------------------------------------- entry point (also used inside workers)
+  function run(job) {
+    var first = job.first || single(job);
+    if (!job.again) return first;
+    try { return secondTry(job, first); } catch (e) { return first; }      // never lose a result to the attempt to better it
+  }
+
+  Y.fit = { run: run, suspect: suspect, correlated: correlated, arcs: arcs, naturalJtJ: naturalJtJ, status: status, noted: noted, parts: parts, r2Of: r2Of, LIMIT_NOTE: LIMIT_NOTE, OPEN_NOTE: OPEN_NOTE, DRAWS: DRAWS, SHORT: SHORT, draws: draws, shortJob: shortJob, groups: groups, arrange: arrange, stalled: stalled, STALL_MSG: STALL_MSG, NO_EFFECT: NO_EFFECT, getProg: getProg, weights: weights, Problem: Problem, normalEq: normalEq,
             methods: { TRDL: 'Trust-region dogleg (bounded)', LMB: 'Levenberg–Marquardt (bounded)',
                        LM: 'Levenberg–Marquardt (unbounded)', NM: 'Nelder–Mead (bounded)' },
             weightModes: { mod: '|Z|  (w = 1/|Z|)', mod2: '|Z|²  (w = 1/|Z|²)', unit: 'equal  (w = 1)' } };

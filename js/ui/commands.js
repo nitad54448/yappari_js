@@ -470,43 +470,53 @@ Y.cmd = (function () {
   // the value of each dataset. A result far from the points, or one that did not converge well, is not handed on: the last good one goes further.
   // A dataset whose own values were nearer to its points than the result, or whose result is not good, is fitted once more from its own
   // values, and the better result stays: a series never replaces a good fit by a worse one.
-  // jobs: those of the individual fits; take(r, i): keeps a result; done(r, i): the result that stays. Gives next and onResult of Y.pool.fitQueue
-  function seriesOf(jobs, list, start, take, done) {
-    var tasks = [{ i: start }], again = new Map(), good = null, first = null;
+  // A result that looks like a wrong minimum gets a second try from other start values (Y.fit), that of the first dataset before the chains begin, the others
+  // on the workers that the chains leave free. Where it finds a better minimum, the neighbours are fitted once more from there, down the list and then up,
+  // for as long as they get better too. Without this, a wrong minimum at one end of a series, where the data hardly tell the arcs apart, went on to
+  // the other end. What a fit starts from never depends on which worker is ready first, so the same series gives the same results again.
+  // jobs: those of the individual fits; take(r, i): keeps a result, a better one can follow; progress(n): n datasets are ready. Gives next and
+  // onResult of Y.pool.fitQueue, and results: the one of each dataset that stays.
+  function seriesOf(jobs, list, start, take, progress) {
+    var chains = [{ i: start, job: jobs[start] }], seconds = [], results = new Array(jobs.length), better = [], ready = 0, open = 0, dir = 1, at = 0;
+    function jobFrom(i, p, more) { var own = jobs[i]; return Object.assign({}, own, { again: false, p: Float64Array.from(own.p, function (v, j) { return own.fit[j] ? p[j] : v; }) }, more); }
     // from: the result the next one starts from; sure: it is a good one
     function chain(i, dir, from, sure) {
       var to = i + dir;
-      if (to < 0 || to >= jobs.length) return;
-      var own = jobs[to];
-      tasks.push({ i: to, dir: dir, from: from, sure: sure, job: Object.assign({}, own, { p: Float64Array.from(own.p, function (v, j) { return own.fit[j] ? from[j] : v; }) }) });
+      if (to >= 0 && to < jobs.length) chains.push({ i: to, dir: dir, from: from, sure: sure, job: jobFrom(to, from) });
     }
     function isGood(r, i) { return r.ok && Y.fit.status(r.msg) === 'ok' && !Y.state.poorFit(list[i]); }
-    function on(t, r) {                                    // the chain goes on from here
-      var well = isGood(r, t.i) && !/^no free/.test(r.msg), from = well ? r.p : !t.from ? r.ok ? r.p : jobs[t.i].p : t.sure || !r.ok ? t.from : r.p, sure = well || !!t.sure;
-      if (t.i === start) { chain(start, -1, from, sure); chain(start, 1, from, sure); } else chain(t.i, t.dir, from, sure);
+    function isBetter(r, was) { return r.ok && (!was.ok || r.chi2w < was.chi2w * (1 - 1e-6)); }
+    function keep(r, i) { results[i] = r; take(r, i); }
+    // the chains go on from the result of a dataset
+    function goOn(t) {
+      var i = t.i, r = results[i], well = isGood(r, i) && !/^no free/.test(r.msg), from = well ? r.p : !t.from ? r.ok ? r.p : jobs[i].p : t.sure || !r.ok ? t.from : r.p, sure = well || !!t.sure;
+      if (i === start) { chain(start, -1, from, sure); chain(start, 1, from, sure); } else chain(i, t.dir, from, sure);
+      if (i !== start && Y.fit.suspect(jobs[i], r)) seconds.push({ i: i, second: true, job: jobFrom(i, t.from, { again: true, first: r }) }); else progress(++ready);
+    }
+    // when all this is done: the next neighbour of a dataset with a better minimum
+    function neighbour() {
+      for (; dir; dir = dir > 0 ? -1 : 0, at = jobs.length - 1)
+        for (; at + dir >= 0 && at + dir < jobs.length; at += dir) if (better[at]) { at += dir; return { i: at, near: true, job: jobFrom(at, results[at - dir].p) }; }
+      return null;
     }
     return {
-      next: function () { var t = tasks.shift(); if (!t) return null; if (!t.job) t.job = jobs[t.i]; return [t]; },
+      results: results,
+      next: function () { var t = chains.shift() || seconds.shift() || (open ? null : neighbour()); if (!t) return null; open++; return [t]; },
       onResult: function (r, t) {
-        var was = t.was;
-        if (was) {                                         // the second fit, from the values of the dataset itself
-          again.delete(t.i);
-          var better = r.ok && (!was.ok || r.chi2w < was.chi2w * (1 - 1e-6));
-          if (better) take(r, t.i); else { take(was, t.i); r = was; }
-          done(r, t.i); on(t, r);
+        var i = t.i, was = results[i];
+        open--;
+        if (t.second || t.near) {
+          if (isBetter(r, was)) { better[i] = true; keep(r, i); } else if (r.again) keep(r, i);      // the same result, with a message that tells of the second try
+          if (t.second) progress(++ready);
           return;
         }
-        take(r, t.i);
-        if (t.i !== start) {
-          var own = Y.fit.run(Object.assign({}, jobs[t.i], { fit: new Uint8Array(jobs[t.i].fit.length) }));      // χ² of its own values
-          if (!isGood(r, t.i) || own.ok && own.chi2w < r.chi2w * (1 - 1e-6)) {
-            again.set(t.i, r); tasks.unshift({ i: t.i, dir: t.dir, from: t.from, sure: t.sure, was: r });
-            return;
-          }
+        if (!t.own || isBetter(r, was)) keep(r, i);
+        if (!t.own && i !== start) {
+          var own = Y.fit.run(Object.assign({}, jobs[i], { fit: new Uint8Array(jobs[i].fit.length) }));      // χ² of its own values
+          if (!isGood(r, i) || isBetter(own, r)) { chains.unshift(Object.assign({}, t, { own: true, job: Object.assign({}, jobs[i], { again: false }) })); return; }
         }
-        done(r, t.i); on(t, r);
-      },
-      end: function () { again.forEach(function (r, i) { done(r, i); }); again.clear(); }      // Stop, before a second fit was done
+        goOn(t);
+      }
     };
   }
 
@@ -517,14 +527,15 @@ Y.cmd = (function () {
     if (!list.some(function (ds) { return names.some(function (n) { return ds.fit[n]; }); })) {
       ui.toast('Tick "fit" next to at least one parameter.', 'warn'); return;
     }
-    var b = Y.state.bounds(), cdc = S.model.cdc, jobs = list.map(function (ds) { return Y.state.jobFor(ds, b); });
-    var nSig = jobs.filter(function (j) { return j.sr; }).length, sigmaOn = S.settings.useSigma;      // the setting may change while the fit runs
-    var start = list.indexOf(Y.state.first());
     series = series === true && list.length > 1;
+    // again: a second try from other start values when a result looks like a wrong minimum (Y.fit)
+    var b = Y.state.bounds(), cdc = S.model.cdc, start = list.indexOf(Y.state.first());
+    var jobs = list.map(function (ds) { return Object.assign(Y.state.jobFor(ds, b), { again: true }); });
+    var nSig = jobs.filter(function (j) { return j.sr; }).length, sigmaOn = S.settings.useSigma;      // the setting may change while the fit runs
     warnOutside(series ? [list[start]] : list, function (ds, n) { return ds.fit[n]; });
     var snapId = snapshot((series ? 'series fit of ' : 'fit of ') + plural(list.length, 'dataset'));
     Y.history.takePending();
-    var t0 = performance.now(), last = 0, nOk = 0, nMax = 0, nStall = 0, nOther = 0, nBad = 0, nLim = 0, nNone = 0, results, job = null;
+    var t0 = performance.now(), last = 0, nOk = 0, nMax = 0, nStall = 0, nOther = 0, nBad = 0, nLim = 0, nOpen = 0, nNone = 0, nBetter = 0, results, job = null;
     // a result goes to its dataset
     function take(r, ji) {
       var ds = Y.state.byId(r.id);
@@ -532,29 +543,29 @@ Y.cmd = (function () {
       var meta = Y.state.jobMeta(jobs[ji]);
       if (jobs[ji].sr) { meta.weight = 'sigma'; meta.sigma = jobs[ji].sigma; }
       if (r.ok && r.p) Y.state.applyResult(ds, r, meta); else ds.stats = { ok: false, msg: r.msg };
+      var now = performance.now();
+      if (now - last > 300) { last = now; Y.bus.emit('stats'); }
     }
-    // and is counted for the message
+    // and is counted for the message, when all fits have ended
     function count(r) {
       if (S.model.cdc !== cdc || !Y.state.byId(r.id)) return;
       if (!r.ok && list.length > 1) ui.log(Y.state.byId(r.id).name + ': fit failed (' + (r.msg || 'unknown error') + ').', 'err');
       if (!r.ok) nBad++; else if (/iteration limit/.test(r.msg)) nMax++; else if (/^stopped/.test(r.msg)) nStall++;
       else if (r.msg.indexOf(Y.fit.LIMIT_NOTE) >= 0) nLim++;
+      else if (r.msg.indexOf(Y.fit.OPEN_NOTE) >= 0) nOpen++;
       else if (/^no free parameters/.test(r.msg)) nNone++;
       else if (Y.fit.status(r.msg) === 'warn') nOther++; else nOk++;
-      var now = performance.now();
-      if (now - last > 300) { last = now; Y.bus.emit('stats'); }
+      if (r.again === 'better') nBetter++;
     }
     Y.state.setBusy(true);
     ui.progress(0, jobs.length);
     try {
-      if (series) {
-        var nDone = 0, sr = seriesOf(jobs, list, start, take, function (r, ji) { results[ji] = r; count(r); ui.progress(++nDone, jobs.length); });
-        results = new Array(jobs.length);
-        running = job = Y.pool.fitQueue(sr.next, sr.onResult);
-      } else running = job = Y.pool.fitMany(jobs, function (r, ji) { take(r, ji); count(r); }, function (done, total) { ui.progress(done, total); });
+      var sr = series && seriesOf(jobs, list, start, take, function (done) { ui.progress(done, jobs.length); });
+      running = job = series ? Y.pool.fitQueue(sr.next, sr.onResult) : Y.pool.fitMany(jobs, take, function (done, total) { ui.progress(done, total); });
       syncButtons();                                     // Stop can stop it now
       var got = await running.promise;
-      if (series) sr.end(); else results = got;
+      results = series ? sr.results : got;
+      results.filter(Boolean).forEach(count);            // after a Stop some datasets have no result
     } finally {
       running = null;
       Y.state.setBusy(false);
@@ -565,8 +576,8 @@ Y.cmd = (function () {
     if (list.length === 1 && results[0]) {
       var r = results[0];
       if (r.ok) {
-        var far = fitNotes(list);
-        ui.toast(far + 'Fit of ' + list[0].name + ': misfit ' + Y.state.misfitText(list[0]) + ' of |Z|, χ²red ' + fmt(r.chi2red) + Y.state.chiUnit(list[0]) + ', R² ' + (Number.isFinite(r.r2) ? r.r2.toFixed(6) : '—') + ', ' +
+        var far = fitNotes(list), noise = Y.state.noiseText(list[0]);
+        ui.toast(far + 'Fit of ' + list[0].name + ': misfit ' + Y.state.misfitText(list[0]) + ' of |Z|' + (noise ? ' (noise of the points ' + noise + ')' : '') + ', χ²red ' + fmt(r.chi2red) + Y.state.chiUnit(list[0]) + ', R² ' + (Number.isFinite(r.r2) ? r.r2.toFixed(6) : '—') + ', ' +
           plural(r.iter, 'iteration') + ', ' + r.msg + (nSig ? ', weights 1/σ² (' + jobs[0].sigma + ')' : '') + '.', far ? 'warn' : Y.fit.status(r.msg), false, snapId);
       } else {
         ui.toast('Fit of ' + list[0].name + ' failed: ' + (r.msg || 'unknown error') + '.', 'err', false, snapId);
@@ -575,13 +586,15 @@ Y.cmd = (function () {
       var farOf = fitNotes(list.filter(function (ds, i) { return results[i]; }));      // not those that Stop left out
       ui.toast(farOf + (stopped ? 'Stopped. ' : '') + 'Fitted ' + (n - nNone) + ' of ' + plural(list.length, 'dataset') + ' in ' + dt + ' s' + (series ? ', from neighbour to neighbour, beginning at "' + list[start].name + '"' : '') + ': ' + nOk + ' converged' +
         (nLim ? ', ' + nLim + ' converged with a parameter at a limit (the minimum lies outside the limits, or the fit went to a wrong one)' : '') +
+        (nOpen ? ', ' + nOpen + ' converged with parameters that the data do not determine (their values mean nothing: hold them fixed, or use a simpler circuit)' : '') +
         (nMax ? ', ' + nMax + ' stopped at the iteration limit' : '') + (nStall ? ', ' + nStall + ' stalled before a minimum' : '') +
         (nOther ? ', ' + nOther + ' ended otherwise (singular system, all fitted parameters at their limits, or parameters without effect on the curve)' : '') +
         (nBad ? ', ' + nBad + ' failed' : '') +
+        (nBetter ? '; for ' + nBetter + ' of them other start values than those given led to a better minimum' : '') +
         (sigmaOn ? '; measured σ used for ' + nSig + ' of them' : '') + '.' +
         (stopped && n < list.length ? (list.length - n > 1 ? ' The ' + (list.length - n) + ' not fitted keep their values.' : ' The one not fitted keeps its values.') : '') +
         (nNone ? ' ' + nNone + (nNone > 1 ? ' have' : ' has') + ' no parameter ticked, so only χ² and R² of ' + (nNone > 1 ? 'their' : 'its') + ' values were calculated.' : ''),
-        farOf || stopped || nBad || nMax || nStall || nOther || nLim || nNone ? 'warn' : 'ok', false, snapId);
+        farOf || stopped || nBad || nMax || nStall || nOther || nLim || nOpen || nNone ? 'warn' : 'ok', false, snapId);
     }
     if (n > nBad) offerValues();
   }
@@ -643,13 +656,12 @@ Y.cmd = (function () {
     if (res.cancelled) { ui.toast('Global fit stopped; the parameters are unchanged.', 'info'); return; }
     if (!res.ok) { ui.toast('Global fit failed: ' + ui.sentence(res.msg), 'err'); return; }
     snapshot('global fit');
-    var atLimit = [], ids = res.sets.map(function (r) { return r.id; });      // atLimit: parameters that ended on a limit, in any dataset
+    var ids = res.sets.map(function (r) { return r.id; }), atLimit = new Uint8Array(names.length), se = new Float64Array(names.length);      // of each parameter over all datasets: at a limit in one of them, its worst error (NaN: none)
     res.sets.forEach(function (r) {
       var ds = Y.state.byId(r.id);
       if (!ds) return;
-      var lim = names.filter(function (n, j) { return r.atBound && r.atBound[j]; });
-      lim.forEach(function (n) { if (atLimit.indexOf(n) < 0) atLimit.push(n); });
-      if (lim.length && /^converged/.test(res.msg)) r = Object.assign({}, r, { msg: res.msg + Y.fit.LIMIT_NOTE + lim.join(', ') });
+      names.forEach(function (n, j) { if (r.atBound[j]) atLimit[j] = 1; else if (!isNaN(se[j]) && !(r.se[j] <= se[j])) se[j] = r.se[j]; });
+      r = Object.assign({}, r, { msg: Y.fit.noted(res.msg, names, job.fit, r.se, r.atBound) });
       names.forEach(function (n, j) { ds.fit[n] = !!job.fit[j]; });   // the flags that were fitted, not later edits
       var set = job.sets.filter(function (x) { return x.id === r.id; })[0];
       var meta = Object.assign(Y.state.jobMeta(job), { global: true, globalIds: ids, globalChi2red: res.chi2red });
@@ -657,11 +669,11 @@ Y.cmd = (function () {
       Y.state.applyResult(ds, Object.assign({ iter: res.iter, msg: res.msg, ok: true }, r), meta);
     });
     Y.bus.emit('stats'); Y.bus.emit('params', {});
-    var notes = fitNotes(list);
+    var notes = fitNotes(list), msg = Y.fit.noted(res.msg, names, job.fit, se, atLimit);
     ui.toast(notes + 'Global fit of ' + plural(list.length, 'dataset') + ': ' + res.nShared + ' shared and ' + res.nLocal + ' local parameters, χ²red ' +
-      fmt(res.chi2red) + Y.state.chiUnit(first) + ', ' + plural(res.iter, 'iteration') + ', ' + res.msg + (atLimit.length ? Y.fit.LIMIT_NOTE + atLimit.join(', ') : '') + '. Fit flags of ' + first.name + ' used for all.' +
+      fmt(res.chi2red) + Y.state.chiUnit(first) + ', ' + plural(res.iter, 'iteration') + ', ' + msg + '. Fit flags of ' + first.name + ' used for all.' +
       (mixedSigma ? ' Measured σ were not used: only ' + nSig + ' of the ' + sets.length + ' datasets have them, so the weight of Settings applied to all.' : ''),
-      mixedSigma || atLimit.length || notes ? 'warn' : Y.fit.status(res.msg));
+      mixedSigma || notes ? 'warn' : Y.fit.status(msg));
     offerValues();
   }
 
@@ -918,7 +930,7 @@ Y.cmd = (function () {
     var v = await ask('Add random noise', [
       { key: 'pct', label: 'Amplitude, %', type: 'number', value: 1, hint: '% of |Z| for Zr and Zi; % of the frequency itself for the frequencies' },
       { key: 'target', label: 'Applied to', type: 'select', value: 'z', options: [['z', 'Zr and Zi'], ['zr', 'Zr only'], ['zi', 'Zi only'], ['f', 'Frequency (tests)']] }
-    ], 'Add noise', 'Uniform noise, changes the selected datasets in place.');
+    ], 'Add noise', 'Uniform noise, changes the selected datasets in place. The measured standard deviations of Z, where a dataset has them, grow by those of the noise.');
     if (v) applyNoise(v.pct, v.target);
   }
   function negateZi() {
@@ -965,7 +977,7 @@ Y.cmd = (function () {
     if (!haveSel()) return;
     var v = await ask('Smooth (Savitzky–Golay)', [
       { key: 'side', label: 'Points on each side', type: 'number', value: 5 },
-      { key: 'deg', label: 'Polynomial degree', type: 'number', value: 2 }], 'Create datasets', 'Assumes log-spaced frequencies.');
+      { key: 'deg', label: 'Polynomial degree', type: 'number', value: 2 }], 'Create datasets', 'A polynomial in ln f through each point and its neighbours, so the frequencies can be unevenly spaced.');
     if (v) smoothN(v.side, v.deg);
   }
   function average() {

@@ -7,16 +7,19 @@
  *    tau grid: log-spaced over 1/w_max .. 1/w_min with the density of the data, at least 10 per decade (so gaps
  *    in the frequencies leave no holes in the distribution) and at most 20 (the cost grows as the cube of it).
  *    Every point given is used: the caller leaves out the masked ones when Settings → Analysis "Analyses leave out
- *    masked points" is on (Y.state.analysisData). The system is divided by the span of Zr (Zr at the lowest
- *    minus Zr at the highest frequency, close to Rpol; with Zi alone and no such span, 2·max(−Zi)), so its numbers are
- *    near 1 for every impedance. The result does not depend on it: lambda is relative to the kernels, not to Z.
+ *    masked points" is on (Y.state.analysisData). Each row of the system is divided by |Z| of its point: the errors of a
+ *    measurement are a part of |Z|, and so is the misfit that is told. With equal rows the few largest values decide, and a
+ *    small Rinf, or a small fast arc beside a large slow one, comes out wrong by some %.
+ *    The unknowns are in units of the span of Zr (Zr at the lowest minus Zr at the highest frequency, close to Rpol; with Zi
+ *    alone and no such span, 2·max(−Zi)). So lambda means the same for a small and a large impedance or Rinf: it follows the
+ *    relative noise (suggested: about 0.01 for 0.1 % of noise, 0.1 for 3 %, within 0.3 decades whatever Rinf / Rpol is).
  *    'tikhonov'  min |A g - y|^2 + lambda^2 |g|^2 with g >= 0 (active-set NNLS of Bro & De Jong, normal equations)
  *    'gold'      Gold's multiplicative deconvolution of the non-negative system; the iterations regularise
  *                (GOLD_ITER = 50 000 by default, fewer = smoother)
  *    source: 'both' (Zr and Zi), 're' (Zr only), 'im' (Zi only)
  *    lambda search: rms misfit of the DRT, and re-im cross-validation (Zr predicted by a DRT of Zi alone, its Rinf
  *    the mean of what remains of Zr, compared with the measured Zr, shown for information). The suggested value is the strongest regularisation whose
- *    misfit stays within 10 % of the best one and at most 0.1 percentage point above it: the elbow where more
+ *    misfit stays within 5 % of the best one and at most 0.05 percentage point above it: the elbow where more
  *    smoothing starts to cost accuracy. suggest() finds the same value without the cross-validation, in half the time (Auto in the DRT tab).
  *    Peaks: R = Rpol * area, tau = exp(g-weighted mean of ln tau), C = tau / R.
  *
@@ -45,6 +48,7 @@ Y.defineCore('drt', function (Y) {
   var EDGE = 0.1;           // part of Rpol in the outer half decade of τ above which an arc is taken to go on outside the window
   var POOR = 0.05;          // misfit (rms, relative to |Z|) above which the distribution does not describe the data
   var SMALL = 0.05;         // part of Rpol below which a peak can as well be false: noise, and the arc of a Q, made such peaks at the suggested λ
+                            // (9 of 10 of them below 3.3 %, in 160 spectra of two arcs)
   function prepare(ds, source) {
     var c = Y.dataops.cleanSorted(ds), n = c.f.length;
     if (n < 6) throw new Error('the DRT needs at least 6 distinct frequencies (unmasked ones when analyses leave out masked points)');
@@ -53,7 +57,7 @@ Y.defineCore('drt', function (Y) {
       var mod = Math.hypot(c.zr[k], c.zi[k]);
       if (!(mod > 0 && mod < Infinity)) throw new Error('Z must be finite and nonzero at every frequency for the DRT');
     }
-    // scale of the system: the span of Zr, close to Rpol. It keeps the numbers near 1 and is the reference of `rises`; a dataset
+    // unit of the unknowns: the span of Zr, close to Rpol. λ is relative to it, and so is the threshold of `rises`; a dataset
     // without one has nothing to distribute. A DRT of Zi alone does not need Zr: there the scale is 2 max(−Zi) (R of one RC arc) when Zr gives none.
     var scale = c.zr[0] - c.zr[n - 1];
     if (!(scale > 0) && source === 'im') { for (k = 0; k < n; k++) scale = Math.max(scale, -2 * c.zi[k]); }
@@ -79,13 +83,19 @@ Y.defineCore('drt', function (Y) {
     return { re: re, im: im };
   }
 
-  // Rows of the chosen data, divided by the scale. Unknowns x = [Rinf / scale, γ_1 .. γ_nt] (sy.off = 1), or γ alone
+  // Rows of the chosen data, each divided by |Z| of its point. Unknowns x = [Rinf / scale, γ_1 .. γ_nt] (sy.off = 1), or γ alone
   // for Zi alone (sy.off = 0), with γ = Rpol g / scale. sy.n is the number of unknowns.
   function system(P, K, source) {
     var n = P.n, nt = P.nt, useRe = source !== 'im', useIm = source !== 're', rows = (useRe ? n : 0) + (useIm ? n : 0);
     var off = useRe ? 1 : 0, N = nt + off, A = new Float64Array(rows * N), y = new Float64Array(rows), r = 0, m, j;
     if (useRe) for (m = 0; m < n; m++, r++) { A[r * N] = 1; for (j = 0; j < nt; j++) A[r * N + 1 + j] = K.re[m * nt + j]; y[r] = P.zr[m] / P.scale; }
     if (useIm) for (m = 0; m < n; m++, r++) { for (j = 0; j < nt; j++) A[r * N + off + j] = K.im[m * nt + j]; y[r] = P.zi[m] / P.scale; }
+    for (r = 0; r < rows; r++) {
+      m = r % n;
+      var wt = P.scale / Math.hypot(P.zr[m], P.zi[m]);
+      y[r] *= wt;
+      for (j = 0; j < N; j++) A[r * N + j] *= wt;
+    }
     return { A: A, y: y, rows: rows, n: N, off: off, nt: nt };
   }
 
@@ -104,11 +114,16 @@ Y.defineCore('drt', function (Y) {
     return { H: H, c: c };
   }
 
-  // min 1/2 g'Hg - c'g with g >= 0, H symmetric positive definite (active set, Bro & De Jong 1997). x0: optional start, the solution of a
+  // min 1/2 g'Gg - b'g with g >= 0, G symmetric positive definite (active set, Bro & De Jong 1997). x0: optional start, the solution of a
   // problem close to this one (another λ): its positive unknowns are taken at once, instead of one after the other. The minimum is the same,
-  // but where it is very flat (λ below 1e-3 on data without noise) other unknowns can be the positive ones
-  function fnnls(H, c, n, x0) {
-    var x = new Float64Array(n), P = new Uint8Array(n), w = Float64Array.from(c), tol = 1e-10 * Math.max(maxAbs(c), 1e-300), it = 0, j, q;
+  // but where it is very flat (λ below 1e-3 on data without noise) other unknowns can be the positive ones.
+  // It works on unknowns x = g / d scaled so that the diagonal H_jj = 1: when |Z| spans decades, so do the columns of G, and one tolerance (or
+  // the ridge of solveSPD) for all of them would be too coarse for the small ones
+  function fnnls(G, b0, n, x0) {
+    var j, q, d = new Float64Array(n), H = new Float64Array(n * n), c = new Float64Array(n);
+    for (j = 0; j < n; j++) d[j] = G[j * n + j] > 0 ? 1 / Math.sqrt(G[j * n + j]) : 1;
+    for (j = 0; j < n; j++) { c[j] = b0[j] * d[j]; for (q = 0; q < n; q++) H[j * n + q] = G[j * n + q] * d[j] * d[q]; }
+    var x = new Float64Array(n), P = new Uint8Array(n), w = Float64Array.from(c), tol = 1e-10 * Math.max(maxAbs(c), 1e-300), it = 0;
     function solveP() {
       var idx = [];
       for (var jj = 0; jj < n; jj++) if (P[jj]) idx.push(jj);
@@ -132,7 +147,7 @@ Y.defineCore('drt', function (Y) {
       for (j = 0; j < n; j++) x[j] = P[j] ? s[j] : 0;
       for (j = 0; j < n; j++) { var hx = 0; for (q = 0; q < n; q++) hx += H[j * n + q] * x[q]; w[j] = c[j] - hx; }
     }
-    if (x0) { for (j = 0; j < n; j++) if (x0[j] > 0) { P[j] = 1; x[j] = x0[j]; } settle(); }
+    if (x0) { for (j = 0; j < n; j++) if (x0[j] > 0) { P[j] = 1; x[j] = x0[j] / d[j]; } settle(); }
     while (it++ < 3 * n + 50) {
       var jm = -1, wm = tol;
       for (j = 0; j < n; j++) if (!P[j] && w[j] > wm) { wm = w[j]; jm = j; }
@@ -140,6 +155,7 @@ Y.defineCore('drt', function (Y) {
       P[jm] = 1;
       settle();
     }
+    for (j = 0; j < n; j++) x[j] *= d[j];
     return x;
   }
 
@@ -260,8 +276,8 @@ Y.defineCore('drt', function (Y) {
   // True when −Zi rises again towards the lowest frequency (mean of the three lowest points, against the lowest such mean within two
   // decades, never below 0): the start of an arc of which the window holds only a part. The rise must stand out from the noise (4 standard deviations of such a
   // mean, from the second differences) and be more than 0.5 % of the span of Zr.
-  // Of 208 simulated spectra (0.1 to 1 % noise) whose Rpol was wrong by more than 5 %, the rule for the outer half decade alone told 144, both together 188;
-  // of 510 whose arcs were measured to the end, this rule was wrong about 1
+  // Of 340 simulated spectra (0.1 to 1 % noise) whose Rpol was wrong by more than 5 %, the rule for the outer half decade alone told 256, both together 318;
+  // of 347 whose slow arc was measured to the end, neither was wrong about one
   function rises(P) {
     var n = P.n, d2 = [], s = [], low = Infinity, k;
     for (k = 1; k + 1 < n; k++) {
@@ -285,8 +301,8 @@ Y.defineCore('drt', function (Y) {
       err += de * de;
       if (P.zi[m] > 0.02 * mod) { ind++; if (m < n / 4) low = true; if (m >= 3 * n / 4) high = true; }
     }
-    // An arc that goes on outside the measured window piles up at the edge of the τ grid. Of 400 simulated spectra, Rpol was wrong by 3 %
-    // (median) with more than 10 % of the area in the outer half decade of τ, by 27 % with more than 20 %, and by less than 1 % below 6 %
+    // An arc that goes on outside the measured window piles up at the edge of the τ grid. In 1040 simulated spectra of two arcs, the slow one measured
+    // to its end or only in part, Rpol was wrong by 14 % (median) with more than 10 % of the area in the outer half decade of τ, and by 0.2 % below 6 %
     function edge(at) { var s = 0; for (var j = 0; j < P.nt; j++) if (Math.abs(P.lt[j] - at) <= Math.LN10 / 2) s += u.g[j] * P.dl[j]; return s > EDGE; }
     err = Math.sqrt(err / n);
     return { open: { low: edge(P.lt[P.nt - 1]), high: edge(P.lt[0]), rises: rises(P) }, poor: err > POOR, inductive: ind >= 2 ? { n: ind, low: low, high: high } : null, f: P.f, tau: P.tau, g: u.g, zr: u.zr, zi: u.zi, zrExp: P.zr, ziExp: P.zi, rinf: u.rinf, rpol: u.rpol, peaks: peaks(P, u.g, u.rpol),
@@ -344,15 +360,17 @@ Y.defineCore('drt', function (Y) {
     var NI = normal(sI), err = misfits(P, K, sF, values);
     return { total: values.length, result: res, step: function (k) { score(k, err[k], tikhonov(NI, sI, values[k])); } };
   }
-  // suggested value: the strongest regularisation whose misfit stays within 10 % of the best misfit and at most
-  // 0.1 percentage point above it (largest lambda, or fewest Gold iterations): where smoothing starts to cost accuracy
+  // suggested value: the strongest regularisation whose misfit stays within 5 % of the best misfit and at most
+  // 0.05 percentage point above it (largest lambda, or fewest Gold iterations): where smoothing starts to cost accuracy.
+  // Twice these numbers merged half of the arcs four times apart in τ at 1 % noise; generalised cross-validation told close R‖C apart better, but
+  // found false peaks of more than 5 % of Rpol in nearly half of the spectra of one Q arc
   // The walk starts at the best misfit and goes towards stronger regularisation while the misfit stays under the
   // threshold, so a value beyond a stretch of worse misfits (a curve that is not monotonic) is never suggested.
   function bestIndex(res, method) {
     var emin = Infinity, k, b = -1, dir = method === 'gold' ? -1 : 1;
     for (k = 0; k < res.err.length; k++) if (res.err[k] < emin) { emin = res.err[k]; b = k; }
     if (!(emin < Infinity)) return -1;
-    var thr = emin + Math.min(0.1 * emin, 0.001);
+    var thr = emin + Math.min(0.05 * emin, 0.0005);
     for (k = b + dir; k >= 0 && k < res.err.length && res.err[k] <= thr; k += dir) b = k;
     return b;
   }
@@ -399,7 +417,9 @@ Y.defineCore('drt', function (Y) {
     var N = Math.max(n, Math.ceil((x[n - 1] - x[0]) / Math.LN10 * 10) + 1), h = (x[n - 1] - x[0]) / (N - 1);
     var y2 = Y.dataops.splineY2(x, ph), X = new Float64Array(N), Ph = new Float64Array(N), I = new Float64Array(N), L = new Float64Array(N);
     for (i = 0; i < N; i++) { X[i] = x[0] + i * h; Ph[i] = Y.dataops.splineAt(x, ph, y2, X[i]); }
-    for (i = 1; i < N; i++) I[i] = I[i - 1] + 0.5 * h * (Ph[i] + Ph[i - 1]);
+    // the integral of the cubic spline through the grid: trapezoids cut the corners of a peak of the phase
+    var y2P = Y.dataops.splineY2(X, Ph);
+    for (i = 1; i < N; i++) I[i] = I[i - 1] + 0.5 * h * (Ph[i] + Ph[i - 1]) - h * h * h / 24 * (y2P[i] + y2P[i - 1]);
     var D = derivatives(Ph, h, Math.max(2, Math.round(o.win * Math.LN10 / h)), o.deg);
     // A high-degree polynomial evaluated at the end of a shifted window gives unstable
     // third/fifth derivatives. Use a short, low-degree slope estimate at the boundary,

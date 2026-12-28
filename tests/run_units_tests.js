@@ -451,6 +451,19 @@ reads('LabOne, |Z| and phase', lab(['frequency;1000;100', 'absz;10;20', 'phasez;
 reads('LabOne, a phase that cannot be in radians', lab(['frequency;1000;100', 'absz;10;20', 'phasez;-40;-75']), { f: F, doubt: /The phase was read in radians but reaches 75\.0, so it may be in degrees/ });
 ['phasez (deg)', 'phasez/deg', 'Phasez [°]'].forEach(n => reads('LabOne, a unit written behind phasez', lab(['frequency;1000;100', 'absz;10;20', n + ';-40;-75']), { f: F, zr: [7.66044, 5.17638], zi: [-6.42788, -19.3185], doubt: null, degrees: false, given: { f: 'Hz', z: 'Ω', phase: 'deg' } }));
 test('LabOne: whether the phase named a unit', () => [['phasez;-0.7;-1.3', true], ['phasez (deg);-40;-75', false], ['phasez (rad);-0.7;-1.3', false]].forEach(([l, want]) => [t => R.autoRead(t, 'x.csv', []), R.mfliCsv].forEach(read => assert.equal(!!read(lab(['frequency;1000;100', 'absz;10;20', l]), 'x.csv')[0].radians, want, l))));
+// the σ of |Z| lies along Z and that of the phase across it: at 40° and 75°, σ of 0.01 Ω and 0.1° give √((0.01 cos 40°)² + (10 sin 40° · 0.1°)²) …
+const pol2 = o => pol(Object.assign({ sr: [0.0135847, 0.0341122], si: [0.0148349, 0.0213267], doubt: null }, o)), deg2 = ['frequency;1000;100', 'absz;10;20', 'phasez (deg);-40;-75', 'abszstddev;0.01;0.02'];
+['phasezstddev;0.1;0.1', 'phasezstddev (deg);0.1;0.1', 'phasezstddev (rad);0.00174533;0.00174533'].forEach(l => reads('LabOne, σ of |Z| and of the phase', lab(deg2.concat(l)), pol2()));
+reads('LabOne, σ of |Z| alone', lab(deg2), pol({ sr: [0.01, 0.02], si: [0.01, 0.02], doubt: null }));
+reads('LabOne, σ of the phase missing at a point', lab(deg2.concat('phasezstddev;nan;0.1')), pol2({ sr: [0.01, 0.0341122], si: [0.01, 0.0213267] }));
+reads('LabOne, σ of Zr and Zi before those of |Z| and the phase', lab(deg2.concat('phasezstddev;0.1;0.1', 'realzstddev;1;2', 'imagzstddev;3;4')), pol({ sr: [1, 2], si: [3, 4], doubt: null }));
+reads('LabOne, one column per field, with σ', 'chunk;frequency;absz;phasez;abszstddev;phasezstddev\n0;1000;10;-0.698132;0.01;0.00174533\n0;100;20;-1.309;0.02;0.00174533\n', pol2());
+[['stddev |Z| (Ohm)\tstddev Phase (deg)', 1], ['abs_z_sd_ohm\tphase_sd_deg', 1], ['σ |Z| (Ohm)\tσ θ', 1], ['2σ |Z| (Ohm)\t2σ Phase (deg)', 2]].forEach(([h, k]) =>
+  reads('σ of |Z| and of the phase in a table: ' + h, 'f (Hz)\t|Z| (Ohm)\tPhase (deg)\t' + h + '\n1000\t10\t-40\t' + 0.01 * k + '\t' + 0.1 * k + '\n100\t20\t-75\t' + 0.02 * k + '\t' + 0.1 * k + '\n', pol2()));
+reads('σ of the phase without a unit, beside radians', 'f (Hz)\t|Z| (Ohm)\tPhase (rad)\tstd |Z| (Ohm)\tstd phase\n1000\t10\t-0.698132\t0.01\t0.00174533\n100\t20\t-1.309\t0.02\t0.00174533\n',
+  pol2({ doubt: /^The standard deviations in the column "std phase" have no unit: they were read in that of the phase, rad\.$/ }));
+['std phase (%)', 'std phase (V)'].forEach(h => reads('σ of the phase in another unit: ' + h, 'f (Hz)\t|Z| (Ohm)\tPhase (deg)\tstd |Z| (Ohm)\t' + h + '\n1000\t10\t-40\t0.01\t0.1\n100\t20\t-75\t0.02\t0.1\n',
+  pol({ sr: [0.01, 0.02], si: [0.01, 0.02], doubt: /^The standard deviations in the column "std phase \(.*\)" were left out: they are not given in degrees or radians\.$/ })));
 reads('LabOne, grid only', lab(['grid;1000;100', 'realz;10;20', 'imagz;-5;-8']), plain({ doubt: /no line "frequency"/ }));
 reads('LabOne, one column per field', 'chunk;frequency;absz;phasez\n0;1000;10;-0.7\n0;100;20;-1.3\n', { f: F, zr: [7.64842, 5.34998], doubt: null });
 
@@ -1152,6 +1165,7 @@ test('manual: the columns of a table, and the spelling Omega', () => {
   const one = (heads, row, n) => R.autoRead([heads.join('\t')].concat([1000, 100, 10].slice(0, n || 3).map((f, i) => [f, i + 1, -i - 1].concat(row).join('\t'))).join('\n') + '\n', 'x.txt', []);
   item('−Zi').forEach(s => { const d = one(['f/Hz', /^[Xx]/.test(s) ? 'Zr' : 'Zr/Ohm', s], []), told = /^[Xx]/.test(s); assert.equal(d[0].zi[0], told ? -1 : 1, s); assert.equal(d.warnings.some(w => /may have begun with a minus sign/.test(w)), told, s); });
   const by = { '2*sigma_Zr': 2, 'Zr (2 SD)': 2, '3σ Zr': 3 }, sig = item('Standard deviations'); assert.equal(sig.length, 8);
+  const mp = item('\\|Z\\| and the phase'), po = R.autoRead(['f/Hz', '|Z|/Ohm', 'Phase/deg'].concat(mp).join('\t') + '\n1000\t10\t-40\t0.01\t0.1\n100\t20\t-75\t0.02\t0.1\n', 'x.txt', []); assert.equal(mp.length, 2); close(po[0].sr[0], 0.0135847, 'σ of |Z| and the phase');
   sig.forEach(s => {
     const zi = /Zi/.test(s), d = one(['f/Hz', 'Zr/Ohm', 'Zi/Ohm', s], [0.6]), v = zi ? d[0].si : d[0].sr;
     if (s === 'sigma_re_S_m') { assert(!d[0].sr && !d[0].si, s); return; }
@@ -1441,7 +1455,7 @@ await atest('average: what its values are said to be', async () => {
 await atest('fits: datasets that were read in different units go together', async () => {
   const done = { ok: true, chi2red: 1, chi2w: 1e-4, n: 3, r2: 1, iter: 3, msg: 'converged' }, weight = S.S.settings.weight; S.S.settings.weight = 'mod2';
   Y.pool = { fitMany: list => ({ promise: Promise.resolve(list.map(() => done)), stopped: () => false, cancel() {} }),
-             globalFit: job => ({ global: true, promise: Promise.resolve({ ...done, nShared: 0, nLocal: 6, sets: job.sets.map(s => ({ id: s.id, p: s.p, chi2w: 1e-4, n: 3, chi2red: 1, r2: 1, se: [], atBound: [] })) }) }) };
+             globalFit: job => ({ global: true, promise: Promise.resolve({ ...done, nShared: 0, nLocal: 6, sets: job.sets.map(s => ({ id: s.id, p: s.p, chi2w: 1e-4, n: 3, chi2red: 1, r2: 1, se: [1, 1, 1], atBound: [] })) }) }) };
   const l = reset([src(), from('Ω·cm²', 1, { A: 2 })]); S.selectIds(l.map(d => d.id)); S.setLimit('R1', 'max', 500); begin(); await C.fitSelected(); assert.equal(lines.length, 1, JSON.stringify(lines)); assert(shown.startsWith('Fitted '), shown);
   mode = 'global'; assert.equal(C.why('fit'), ''); begin(); await C.globalFit(); assert(!lines.some(l => l.kind === 'warn' || l.kind === 'err'), JSON.stringify(lines)); assert(shown.startsWith('Global fit of 2 datasets'), shown); mode = 'single'; S.S.settings.weight = weight;
 });

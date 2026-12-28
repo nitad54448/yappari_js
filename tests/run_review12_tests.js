@@ -133,7 +133,7 @@ test('the DRT tells a blocking electrode, a cut-off arc and small peaks', () => 
   const good = D('R1(R2Q1)(R3Q2)', [20, 100, 1e-6, .9, 100, 1e-3, .9], 0.005);
   assert.deepEqual([good.poor, good.open.low, good.open.high], [false, false, false]);
   assert.deepEqual(good.peaks.map(p => p.small), good.peaks.map(p => p.share < 0.05)); assert(good.peaks.some(p => p.small));
-  const block = D('R1(R2Q1)Q2', [50, 200, 1e-6, .9, 1e-4, .9]); assert(block.poor && block.open.low && block.err > 0.5);
+  const block = D('R1(R2Q1)Q2', [50, 200, 1e-6, .9, 1e-4, .9]); assert(block.poor && block.open.low && block.err > 0.1 && Math.abs(block.rinf / 50 - 1) < 0.01);
   const cut = D('R1(R2Q1)', [20, 500, 2e-3, .9], 0.005); assert(cut.open.low && !cut.open.high && !cut.poor);
   const fast = D('R1(R2C1)', [20, 100, 1e-8], 0.005); assert(fast.open.high && !fast.open.low);
 });

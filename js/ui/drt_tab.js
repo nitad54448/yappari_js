@@ -357,7 +357,7 @@ Y.drtTab = (function () {
     try { sc = Y.drt.scanner(Y.state.analysisData(ds), o, values); } catch (e) { Y.ui.toast(ds.name + ': ' + Y.ui.sentence(e.message), 'err'); return; }
     var body = document.createElement('div'), closed = false, chosen = -1, plot = null, use = null, what = isGold ? 'number of iterations' : 'λ';
     body.innerHTML = '<p class="intro">' + esc(ds.name) + ': misfit of the DRT and re–im cross-validation (Zr predicted by a DRT of Zi alone), both rms and relative to |Z|, for each ' +
-      what + '. The suggestion is the strongest regularisation whose misfit stays within 10 % of the best one and at most 0.1 percentage point above it. Click the plot to choose another value.' +
+      what + '. The suggestion is the strongest regularisation whose misfit stays within 5 % of the best one and at most 0.05 percentage point above it. Click the plot to choose another value.' +
       (isGold ? '' : ' <i>Auto</i> uses the suggestion of each dataset; <i>Use this value</i> sets one λ for all of them.') + '</p>' +
       '<div class="dlg-plot" id="scan-plot"></div><p class="scan-msg" id="scan-msg">Computing…</p>';
     function draw() {

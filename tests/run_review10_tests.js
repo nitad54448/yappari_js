@@ -64,7 +64,7 @@ function job(prog, ds, p, over) { const lo = [], hi = []; prog.params.forEach(pp
   assert(a.inductive && a.inductive.low && !a.inductive.high && b.inductive === null && c.inductive && c.inductive.high && !c.inductive.low);
   assert(Y.drt.bestIndex({ err: [0.05, 0.010, 0.0101, 0.02, 0.0102, 0.5] }, 'tikhonov') === 2);
   assert(Y.drt.bestIndex({ err: [0.5, 0.0102, 0.02, 0.0101, 0.010, 0.05] }, 'gold') === 3);
-  assert(Y.drt.bestIndex({ err: [0.011, 0.0105, 0.010, 0.0108, 0.3] }, 'tikhonov') === 3); console.log('ok 18, 21:', JSON.stringify(a.inductive), JSON.stringify(c.inductive)); }
+  assert(Y.drt.bestIndex({ err: [0.011, 0.0103, 0.010, 0.0104, 0.3] }, 'tikhonov') === 3 && Y.drt.bestIndex({ err: [0.041, 0.040, 0.0404, 0.0406, 0.3] }, 'tikhonov') === 2); console.log('ok 18, 21:', JSON.stringify(a.inductive), JSON.stringify(c.inductive)); }
 // 19 Jacobian next to a limit stays inside the box
 { const { prog, ds } = mk('R1(Q1R2)', [10, 2e-5, 1, 100], 1e5, 1e-2, 41), j = job(prog, ds, [10, 2e-5, 1, 100]); j.hi[2] = 1;
   const P = new Y.fit.Problem(j, prog), x = P.initialX(), seen = []; const ev = P.ev; P.ev = function (p, a, b) { seen.push(p[2]); ev(p, a, b); };

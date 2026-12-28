@@ -299,7 +299,8 @@ Y.units = (function () {
   //   c.f, c.a, c.b    the columns of f, Zr and Zi (or |Z| and phase, with c.polar): { head, line }, the heading and the field of the
   //                    line of units; both may be missing (columns read by their position)
   //   c.sa, c.sb       their standard deviations, if any (relative: said to be relative); c.rad: a phase without a unit is in radians (LabOne)
-  // Result: kf, ka, kb (radians for a phase), ksa, ksb (null: leave this σ out), unit (of Z, one of Y.units.Z), doubts (sentences), and the units that the
+  //   c.sp             with c.polar, the standard deviation of the phase, if any
+  // Result: kf, ka, kb (radians for a phase), ksa, ksb, ksp (null: leave this σ out), unit (of Z, one of Y.units.Z), doubts (sentences), and the units that the
   // file gives, '' when it gives none: f, z, phase (labOne: the phase names none and is in radians). unread: the doubts on units and factors that could not be used.
   // A unit in the line of units counts before the one of the heading. A unit given for only one of Zr and Zi, or of their σ, holds for
   // both, unless the headings name two different units: one part in kΩ and the other in Ω would distort the spectrum.
@@ -405,6 +406,14 @@ Y.units = (function () {
         var own = S.filter(function (s) { return s.col; }).map(function (s) { return label(s.col, 'σ'); });
         doubts.push('The standard deviations in the column' + (own.length > 1 ? 's ' : ' ') + own.join(' and ') + ' have no unit: they were read in that of Z, ' + z[0].name + (sameUnit(z[0], z[1]) ? '' : ' and ' + z[1].name) + '.');
       }
+    }
+    // the σ of the phase: in its own unit, or in that of the phase (not told for degrees, which is what a missing unit means)
+    if (c.polar && c.sp) {
+      var ps = split(c.sp.head == null ? '' : c.sp.head), pl = named(c.sp.line) ? field(c.sp.line) : '', pu = pl ? parse(pl) : null;
+      if (!pu && !unitLike(pl)) { pu = ps.unit; pl = ps.odd; }
+      r.ksp = c.sp.relative || (pu ? pu.q !== 'phase' : !!pl) ? null : pu ? pu.k : r.kb;
+      if (r.ksp == null) doubts.push('The standard deviations in the column ' + label(c.sp, 'σ') + ' were left out: they are not given in degrees or radians.');
+      else if (!pu && ph && ph.k !== Math.PI / 180) doubts.push('The standard deviations in the column ' + label(c.sp, 'σ') + ' have no unit: they were read in that of the phase, ' + ph.name + '.');
     }
     return r;
   }

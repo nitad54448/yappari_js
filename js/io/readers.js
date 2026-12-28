@@ -217,6 +217,13 @@ Y.readers = (function () {
     return o;
   }
 
+  // [σ of Zr, σ of Zi] from the standard deviations of |Z|, a, and of the phase, p in radians: a acts along Z, |Z|·p across it. Without
+  // that of the phase, a counts for both parts
+  function fromPolar(zr, zi, a, p) {
+    var m = Math.hypot(zr, zi);
+    return a > 0 && p > 0 && m > 0 ? [Math.hypot(zr / m * a, zi * p), Math.hypot(zi / m * a, zr * p)] : [a, a];
+  }
+
   // the same with the units of the columns of the file: a and b are the columns of Zr and Zi (or of |Z| and the phase, t.polar) as
   // written, t their factors (Y.units.table) and neg (the column holds -Zi, or the phase with its sign reversed)
   function convert(name, f, a, b, t, sr, si) {
@@ -628,13 +635,13 @@ Y.readers = (function () {
       rawCols = keep.map(function (k) { return rawCols[k]; });
     }
     var cols = rawCols.map(colName), calc = [], noPart = [], noCover = [], at = { f: [], r: [], i: [], m: [], p: [] };
-    var h = { sep: sep, n: cols.length, nRaw: nRaw, keep: keep, raw: rawCols, cf: -1, cr: -1, ci: -1, cz: -1, cc: -1, cm: -1, sr: -1, si: -1, sig: [], neg: false, polar: false, model: false };
+    var h = { sep: sep, n: cols.length, nRaw: nRaw, keep: keep, raw: rawCols, cf: -1, cr: -1, ci: -1, cz: -1, cc: -1, cm: -1, sr: -1, si: -1, sp: -1, sig: [], sph: null, neg: false, polar: false, model: false };
     cols.forEach(function (s, k) {
       if (s && MODEL.test(s) && !isError(s)) calc.push(k);
       if (!s || MODEL.test(s) || /pwr/.test(s) || isOther(s, k, rawCols)) return;
       // standard deviation columns: stddev, sigma, σ, std, "Std. Dev.", sd_re_ohm (SP2M), Zr_sd, u(Zr); u_z_re_ohm_k2 or u_Zr_k2/Ohm is an
-      // expanded uncertainty with coverage factor 2 (also k=2), so σ is half of it, as with 2σ (by: the factor); |Z| alone (abszstddev) serves both
-      // parts. A "deviation" that is not said to be a standard deviation is left out, and Sigma in S/cm, or Re(sigma), is a conductivity
+      // expanded uncertainty with coverage factor 2 (also k=2), so σ is half of it, as with 2σ (by: the factor); that of |Z| (abszstddev) serves both
+      // parts, with that of the phase (sph) when the table has one (fromPolar). A "deviation" that is not said to be a standard deviation is left out, and Sigma in S/cm, or Re(sigma), is a conductivity
       if (/deviation/.test(s) && !/std|standard|st\.?deviation/.test(s)) return;
       var u = U.split(rawCols[k]), clear = U.clean(rawCols[k]), cover = COVER.exec(clear) || COVER.exec(u.name), of = /^\W*([uU])(?:9\d)?[_.(]?(?=(?:re|im|r|i)?[_.(]?[zZ]|(?:re|im)[^a-z])/i.exec(clear);
       if (of && !cover && (of[1] === 'U' || !(/z/.test(s) || (u.unit && u.unit.q === 'z')))) { if (/z/.test(s)) noCover.push(rawCols[k].trim()); return; }
@@ -645,7 +652,9 @@ Y.readers = (function () {
         // the name without the word for the deviation: Re(Z) of Standard deviation of Re(Z)
         var rest = reduced(u.name.replace(COVER, '').replace(TIMES_END, '')).replace(/^[±(]?\d+(\.\d+)?/, '').replace(/st(an)?d?(ard)?\.?(dev(iation)?|err(or)?)\.?|std\.?|sigma|σ|sd|^u(?=[_.(]?[zri])/, '').replace(/^[_.\-·]*(of|de|di)?[_.\-]*|[_.\-·]+$/g, '').replace(/^[(\[](.*)[)\]]$/, '$1');
         if (!part) part = isReal(rest) || /^re($|[^a-z])/.test(rest) ? 'r' : isImag(rest) || /^im($|[^a-z])/.test(rest) ? 'i' : '';
-        if (part) h.sig.push({ part: part, k: k, by: by, relative: /%|percent|(^|[^a-z])(pct|r(el|sd))/.test(U.clean(rawCols[k]).toLowerCase()) });
+        var sigma = { part: part, k: k, by: by, relative: /%|percent|(^|[^a-z])(pct|r(el|sd))/.test(U.clean(rawCols[k]).toLowerCase()) };
+        if (part) h.sig.push(sigma);
+        else if (isPhase(rest)) h.sph = h.sph || sigma;
         else if (/^[\d_.]*$|z|^re|^im/.test(rest) && !(u.unit && u.unit.q !== 'z')) noPart.push(rawCols[k].trim());      // not of the phase or of E
         return;
       }
@@ -734,7 +743,8 @@ Y.readers = (function () {
 
   // The factors of the columns of h to Hz, Ω (Ω·cm², Ω·cm) and radians: h.t, from Y.units.table, of the headings and of u, the fields of a line of
   // units (null: none). Also the standard deviation columns to read, h.sr and h.si (-1: none), with their factors h.ssr and h.ssi: the first ones of
-  // the two parts that can be used (those in % cannot); without any, that of |Z| for both parts (as mfliCsv). h.uz: the unit of the column of |Z|.
+  // the two parts that can be used (those in % cannot); without any, that of |Z| for both parts, with |Z| and a phase also that of the phase, h.sp and
+  // h.ssp (as mfliCsv). h.uz: the unit of the column of |Z|.
   function setUnits(h, u) {
     function col(k) { return { head: h.raw[k], line: u ? u[k] : null }; }
     // a σ: the unit stands before the ending that says so (z_re_kohm_sd, u_z_re_kohm_k2)
@@ -744,7 +754,7 @@ Y.readers = (function () {
     if (!r.length && !i.length) r = i = of('a');
     do {
       t = U.table({ f: col(h.cf), a: col(h.cr), b: col(h.ci), polar: h.polar, rad: h.polar && /^\s*"?phasez"?\s*$/.test(h.raw[h.ci]),   // LabOne: radians
-                    sa: r[q] ? sig(r[q]) : null, sb: i[q] && i[q] !== r[q] ? sig(i[q]) : null });
+                    sa: r[q] ? sig(r[q]) : null, sb: i[q] && i[q] !== r[q] ? sig(i[q]) : null, sp: h.polar && h.sph && r[q] && r[q].part === 'a' ? sig(h.sph) : null });
       if (i[q] && i[q] === r[q]) t.ksb = t.ksa;                // one σ, that of |Z|, for both parts
       first = first || t;
     } while (t.ksa == null && t.ksb == null && ++q < Math.max(r.length, i.length));
@@ -755,6 +765,7 @@ Y.readers = (function () {
     h.t = t; h.uz = h.cz >= 0 ? U.column(col(h.cz), 'z') : null;
     h.sr = t.ksa == null ? -1 : r[q].k; h.ssr = t.ksa == null ? 1 : t.ksa / r[q].by;
     h.si = t.ksb == null ? -1 : i[q].k; h.ssi = t.ksb == null ? 1 : t.ksb / i[q].by;
+    h.sp = h.sr < 0 || t.ksp == null ? -1 : h.sph.k; h.ssp = h.sp < 0 ? 1 : t.ksp / h.sph.by;
     // sigma_real and sigma_imag, with no unit and no word of Z, could be a conductivity; sigma(Re) could not
     h.bare = [h.sr, h.si].filter(function (k) { return k >= 0 && /(sigma|σ)(?!\()/i.test(U.clean(h.raw[k])) && !/z|std|dev|ohm|Ω/i.test(U.clean(h.raw[k])) && !U.unitOf(col(k)); });
   }
@@ -798,7 +809,7 @@ Y.readers = (function () {
   // semicolon inside a number column is not the right one: "1000\t10,5\t5,25" under "Freq, Z', -Z''" also gives three
   // fields at its decimal commas. Only the number columns are looked at (a quoted text column may hold a semicolon).
   function dataSep(line, h) {
-    var c = [h.sep, 'tab', 'semicolon', 'comma', 'space'], used = [h.cf, h.cr, h.ci, h.sr, h.si];
+    var c = [h.sep, 'tab', 'semicolon', 'comma', 'space'], used = [h.cf, h.cr, h.ci, h.sr, h.si, h.sp];
     for (var k = 0; k < c.length; k++) {
       if (c[k] === 'space' && line.indexOf('\t') >= 0) continue; // preserve missing tab fields
       var parts = splitter(c[k])(line);
@@ -845,7 +856,7 @@ Y.readers = (function () {
       }
     }
     if (n === full + 1 && counts(0, 1) && holds(1) && !(NUMBERS_ROWS.test(h.raw[0]) && holds(0) && !counts(1, 1))) {
-      ['cf', 'cr', 'ci', 'cz', 'cc', 'cm', 'sr', 'si'].forEach(function (k) { if (h[k] >= 0) h[k]++; });
+      ['cf', 'cr', 'ci', 'cz', 'cc', 'cm', 'sr', 'si', 'sp'].forEach(function (k) { if (h[k] >= 0) h[k]++; });
       h.maxCol++; h.n++; h.raw.unshift('');
       return { h: h, sep: sep, doubt: 'The rows have one value more than the headings, so their first value was taken for the number of the row.' };
     }
@@ -1007,8 +1018,9 @@ Y.readers = (function () {
             seenF[fv] = true; prevF = fv;
           }
           rows.at = j;                                       // the line of the last row
-          rows.push([fv, rv, iv, h.cc >= 0 ? String(fields[h.cc]).trim() : (sweep ? '\u0001' + sweep : ''),
-                     h.sr >= 0 && fields.length > h.sr ? value(fields, h.sr) * h.ssr : NaN, h.si >= 0 && fields.length > h.si ? value(fields, h.si) * h.ssi : NaN,
+          var sg = [[h.sr, h.ssr], [h.si, h.ssi], [h.sp, h.ssp]].map(function (c) { return c[0] >= 0 && fields.length > c[0] ? value(fields, c[0]) * c[1] : NaN; });
+          if (h.sp >= 0) sg = fromPolar(rv, iv, sg[0], sg[2]);
+          rows.push([fv, rv, iv, h.cc >= 0 ? String(fields[h.cc]).trim() : (sweep ? '\u0001' + sweep : ''), sg[0], sg[1],
                      h.cm >= 0 && fields.length > h.cm && (value(fields, h.cm) > 0 || TRUE.test(fields[h.cm])) ? 1 : 0,
                      labelColumn >= 0 ? labelText(fields[labelColumn]) : '']);
           continue;
@@ -1175,7 +1187,7 @@ Y.readers = (function () {
   // ---------------------------------------------------------------- Zurich Instruments MFLI / MFIA csv (LabOne)
   // Sweeper export with one line per field and sweep:  chunk;timestamp;size;fieldname;v1;v2;...  (';' or ',')
   // Each chunk is a dataset (name_0, name_1 ...); f from "frequency" (or "grid"), Z from "realz" and "imagz"
-  // (or "absz" and "phasez", the phase in radians). In files joined into one, a chunk number can come again: the second line of a field in
+  // (or "absz" and "phasez", the phase in radians); σ from their lines "...stddev": those of Zr and Zi, or else those of |Z| and the phase. In files joined into one, a chunk number can come again: the second line of a field in
   // a chunk belongs to a second sweep, a dataset of its own (name_0_2). Points still nan (sweep not finished) are skipped. A layout with one column
   // per field is read by the table reader instead. Only the "chunk" line itself decides: a "fieldname" written
   // anywhere else (a comment) does not make a one-column-per-field table an MFLI sweeper export.
@@ -1193,20 +1205,21 @@ Y.readers = (function () {
     var head = L[h].split(sep).map(function (s) { return s.trim().replace(/^"|"$/g, '').toLowerCase(); });
     var iC = head.indexOf('chunk'), iS = head.indexOf('size'), iF = head.indexOf('fieldname');
     if (iF < 0) return tableRows(text, fileName);              // one column per field: an ordinary table
-    // chunks: the fields of each sweep, by its key; times: how often a field came in a chunk; units: that of the phase of a sweep, when it names one
-    var chunks = Object.create(null), order = [], units = Object.create(null), times = Object.create(null), again = [], short = '';
+    // chunks: the fields of each sweep, by its key; times: how often a field came in a chunk; units: that of the phase of a sweep, when it names one,
+    // and own, that of the standard deviation of the phase
+    var chunks = Object.create(null), order = [], units = Object.create(null), own = Object.create(null), times = Object.create(null), again = [], short = '';
     for (var j = h + 1; j < L.length; j++) {
       var p = L[j].split(sep);
       if (p.length <= iF + 1) continue;
       var ch = p[iC].trim().replace(/^"|"$/g, ''), field = p[iF].trim().replace(/^"|"$/g, '').toLowerCase(), chunk = ch;
       if (field === 'fieldname') continue;                   // the line of headings again, above every chunk
-      // LabOne names no unit, but somebody may have written it: phasez (deg)
+      // LabOne names no unit, but somebody may have written it: phasez (deg), phasezstddev (deg)
       var x = /^phasez./.test(field) ? U.split(field) : null;
-      if (x && x.unit && x.unit.q === 'phase') field = 'phasez'; else x = null;
+      if (x && x.unit && x.unit.q === 'phase') field = /^phasezstddev/.test(field) ? 'phasezstddev' : 'phasez'; else x = null;
       var nth = times[ch + '\n' + field] = (times[ch + '\n' + field] || 0) + 1;
       if (nth > 1) ch += '_' + nth;
       if (!(ch in chunks)) { chunks[ch] = Object.create(null); order.push(ch); if (nth > 1) again.push([ch, chunk]); }
-      if (x) units[ch] = x.unit;
+      if (x) (field === 'phasez' ? units : own)[ch] = x.unit;
       var vals = p.slice(iF + 1), size = iS >= 0 ? parseInt(p[iS], 10) : NaN;
       // the file is cut off in its last line: the last number may be only the start of the one measured
       if (j === L.length - 1 && size > vals.length) { vals.pop(); short = 'its last line, ' + field + ' of the chunk ' + chunk + ', holds only ' + vals.length + ' of ' + size + ' values'; }
@@ -1228,9 +1241,10 @@ Y.readers = (function () {
         zr = c.absz.map(function (a, k) { return a * Math.cos(ph[k]); });
         zi = c.absz.map(function (a, k) { return a * Math.sin(ph[k]); });
       }
-      var sR = c.realzstddev || c.abszstddev, sI = c.imagzstddev || c.abszstddev, F = [], R = [], I = [], SR = [], SI = [];
+      var sR = c.realzstddev, sI = c.imagzstddev, sA = c.abszstddev, sP = c.phasezstddev, kP = (own[ch] || units[ch] || { k: 1 }).k, F = [], R = [], I = [], SR = [], SI = [];
       for (var k = 0; k < f.length; k++) if (f[k] > 0 && isFinite(f[k]) && isFinite(zr[k]) && isFinite(zi[k])) {
-        F.push(f[k]); R.push(zr[k]); I.push(zi[k]); SR.push(sR ? sR[k] : NaN); SI.push(sI ? sI[k] : NaN);
+        var both = fromPolar(zr[k], zi[k], sA ? sA[k] : NaN, sP ? sP[k] * kP : NaN);
+        F.push(f[k]); R.push(zr[k]); I.push(zi[k]); SR.push(sR ? sR[k] : both[0]); SI.push(sI ? sI[k] : both[1]);
       } else skipped++;
       if (F.length) out.push(mark(pack(base + '_' + ch, F, R, I, SR, SI), { unit: 'Ω', f: 'Hz', z: 'Ω', polar: polar, phase: !polar ? '' : units[ch] ? units[ch].name : 'rad', labOne: polar && !units[ch] }, 'format'));
     });

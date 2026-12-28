@@ -8,9 +8,9 @@ const c=M.candidate('R(Q[WoHN])',allowed,4),data={f:Float64Array.from([1,10,100]
 test('requested number of starts; every Q/HN parameter fitted within bounds',()=>{let calls=0;const rnd=()=>{calls++;return .25};const j=M.jobs(c,data,{method:'TRDL',weight:'mod',maxIter:100,tol:1e-8},rnd,6);assert.equal(j.length,6);assert.equal(calls,6*16*5*c.elements);assert(j.every(x=>x.starts.length===16*x.p.length));for(const job of j){assert(Array.from(job.fit).every(v=>v===1));assert(job.p.every((p,i)=>p>=job.lo[i]&&p<=job.hi[i]));assert.equal(job.maxIter,100);}assert.equal(M.jobs(c,data,{},()=>.5).length,32);assert(c.prog.names.includes('Q1_n'));assert(c.prog.names.includes('HN1_a'));});
 test('starts make every element visible in the measured window',()=>{
  const d={f:Float64Array.from([1,10,100,1000]),zr:Float64Array.from([1e4,5e3,1e3,100]),zi:Float64Array.from([-1e3,-2e3,-500,-10])};
- const rg=M.dataRanges(d),cc=M.candidate('R(RC)L(QW)',allowed,6),z=(w,re,im)=>Math.hypot(re,im);
+ const rg=Y.dataRanges(d),cc=M.candidate('R(RC)L(QW)',allowed,6),z=(w,re,im)=>Math.hypot(re,im);
  assert(rg.wmin===2*Math.PI&&rg.wmax===2000*Math.PI);
- for(let s=0;s<50;s++){const st=M.startValues(cc,M.streamFor(s,cc.prog.cdc),rg),p=st.p,P=Object.fromEntries(cc.prog.names.map((n,i)=>[n,p[i]]));
+ for(let s=0;s<50;s++){const st=M.limitsOf(cc),p=Y.randomStart(cc.prog.params,st.lo,st.hi,Y.randomStream(s,cc.prog.cdc),rg),P=Object.fromEntries(cc.prog.names.map((n,i)=>[n,p[i]]));
   assert(P.R1>=rg.zmin&&P.R1<=rg.zmax&&P.R2>=rg.zmin&&P.R2<=rg.zmax);
   const wc=1/(P.R2*P.C1);assert(wc>=rg.wmin*rg.zmin/rg.zmax*0.999&&wc<=rg.wmax*rg.zmax/rg.zmin*1.001,'RC corner within the data window scaled by the |Z| range');
   assert(P.Q1_n>=0.6&&P.Q1_n<=1);
@@ -18,9 +18,9 @@ test('starts make every element visible in the measured window',()=>{
  }
 });
 test('seeded starts are reproducible per circuit and differ between seeds',()=>{
- const a=M.jobs(c,data,{},M.streamFor(42,c.prog.cdc),4),b=M.jobs(c,data,{},M.streamFor(42,c.prog.cdc),4),e=M.jobs(c,data,{},M.streamFor(43,c.prog.cdc),4);
+ const a=M.jobs(c,data,{},Y.randomStream(42,c.prog.cdc),4),b=M.jobs(c,data,{},Y.randomStream(42,c.prog.cdc),4),e=M.jobs(c,data,{},Y.randomStream(43,c.prog.cdc),4);
  assert.deepEqual(a.map(j=>Array.from(j.p)),b.map(j=>Array.from(j.p)));assert.notDeepEqual(a.map(j=>Array.from(j.p)),e.map(j=>Array.from(j.p)));
- const r=M.streamFor(7,'R1');for(let i=0;i<1000;i++){const v=r();assert(v>=0&&v<1);}
+ const r=Y.randomStream(7,'R1');for(let i=0;i<1000;i++){const v=r();assert(v>=0&&v<1);}
 });
 test('four randomized fits can recover known resistor',()=>{const r=M.candidate('R',allowed,1);const batch=M.jobs(r,data,{method:'TRDL',weight:'mod2',maxIter:300,tol:1e-10});const results=batch.map(Y.fit.run).map(result=>M.assess(r,result,data)).filter(Boolean);assert(results.length);assert(Math.min(...results.map(r=>r.rms))<1e-4);});
 test('complexity penalty favors fewer elements for same impedance',()=>{const r=M.candidate('R',allowed,1),rr=M.candidate('RR',allowed,2);const a=M.assess(r,{ok:true,p:[90]},data),b=M.assess(rr,{ok:true,p:[45,45]},data);assert(a.score>b.score);assert.equal(a.rms,b.rms);assert.equal(M.assess(r,{ok:false,p:[100]},data),null);assert.equal(M.assess(r,{ok:true,p:[NaN]},data),null);});
@@ -73,7 +73,7 @@ test('quality: failures rejected; limits and large SE noted, discarded only on r
  assert.equal(M.quality(c,{...good,se:[50]},{se:true}).reject,'');
 });
 test('exponent of a CPE: not below 0.4 in the search, a fit that ends there is rejected',()=>{
- const q=M.candidate('R(RQ)',allowed,3),at=q.prog.names.indexOf('Q1_n'),rg=M.dataRanges(data),lo=()=>M.startValues(q,()=>.5,rg).lo[at];
+ const q=M.candidate('R(RQ)',allowed,3),at=q.prog.names.indexOf('Q1_n'),lo=()=>M.limitsOf(q).lo[at];
  const fit=(n,b)=>{const p=[1,1,1,1],atBound=[0,0,0,0];p[at]=n;atBound[at]=b;return M.quality(q,{ok:true,p,msg:'converged',se:[1,1,1,1],atBound});};
  assert.equal(lo(),0.4);assert(/CPE/.test(fit(0.4,1).reject));assert.equal(fit(0.41,0).reject,'');assert.equal(fit(1.2,1).reject,'');assert.equal(fit(1.2,1).notes.length,1);
  const old=Y.elementOverrides;Y.elementOverrides={Q:[{},{min:0.6}]};try{assert.equal(lo(),0.6);assert.equal(fit(0.6,1).reject,'');}finally{Y.elementOverrides=old;}
@@ -86,13 +86,13 @@ test('same minimum counts the starts of every group that ends at the best fit',(
  M.consider(item,e(0.5,9),{reject:'too weak',notes:[]},1);assert.equal(item.kept.lw,5.1,'discarded fit not kept');assert.equal(item.best.lw,9);assert.equal(item.hits,1);
 });
 test('short fits are grouped by chi2, best first, failed ones left out',()=>{
- const r=(chi2w,ok=true)=>({ok,p:[1],chi2w}),g=M.groups([r(5),r(1.0005),r(NaN),r(1),r(0.1,false),r(5.004),r(1.1),null]);
- assert.deepEqual(g.map(x=>[x.result.chi2w,x.count]),[[1,2],[1.1,1],[5,2]]);assert.deepEqual(M.groups([]),[]);
+ const r=(chi2w,ok=true)=>({ok,p:[1],chi2w}),g=Y.fit.groups([r(5),r(1.0005),r(NaN),r(1),r(0.1,false),r(5.004),r(1.1),null]);
+ assert.deepEqual(g.map(x=>[x.result.chi2w,x.count]),[[1,2],[1.1,1],[5,2]]);assert.deepEqual(Y.fit.groups([]),[]);
 });
 test('a fit with several sets of start values begins from the one nearest to the data',()=>{
  const f=Float64Array.from({length:20},(_,i)=>Math.pow(10,5-i/4)),cc=M.candidate('R(RC)',allowed,3),z=Y.circuit.impedance(cc.prog,f,Float64Array.from([10,100,1e-5]));
  const d={f,zr:z.re,zi:z.im},set={method:'TRDL',weight:'mod2',maxIter:1,tol:1e-10},far=[1e6,1e6,1e-12],near=[11,90,1.1e-5];
- const j=M.jobs(cc,d,set,M.streamFor(1,'x'),1)[0],one=(starts,p)=>Y.fit.run(Object.assign({},j,{starts:starts&&Float64Array.from(starts),p:Float64Array.from(p)}));
+ const j=M.jobs(cc,d,set,Y.randomStream(1,'x'),1)[0],one=(starts,p)=>Y.fit.run(Object.assign({},j,{starts:starts&&Float64Array.from(starts),p:Float64Array.from(p)}));
  const want=one(null,near);
  for(const s of [[...far,...near],[...near,...far],[NaN,NaN,NaN,...near]])assert.deepEqual(Array.from(one(s,far).p),Array.from(want.p));
  assert.deepEqual(Array.from(one([NaN,NaN,NaN],near).p),Array.from(want.p),'p when no set gives a curve');
@@ -101,8 +101,8 @@ test('a fit with several sets of start values begins from the one nearest to the
 });
 test('short fits are limited; the full fit continues from their parameters with the user settings and all flags',()=>{
  const c=M.candidate('Q',allowed,1), job=M.jobs(c,{...data,sr:[1,1,1],si:[2,2,2]},{method:'LMB',weight:'unit',maxIter:900,tol:1e-9},()=>.5)[0];
- const result={p:Float64Array.from([1e-8,.8])}, short=M.shortJob(job), final=M.finishJob(job,result);
- assert.equal(short.maxIter,30);assert.equal(short.hessian,false);assert.equal(short.starts,job.starts);assert.equal(job.maxIter,900);assert.equal(M.shortJob({...job,maxIter:5}).maxIter,5);
+ const result={p:Float64Array.from([1e-8,.8])}, short=Y.fit.shortJob(job), final=M.finishJob(job,result);
+ assert.equal(short.maxIter,30);assert.equal(short.hessian,false);assert.equal(short.starts,job.starts);assert.equal(job.maxIter,900);assert.equal(Y.fit.shortJob({...job,maxIter:5}).maxIter,5);
  assert.equal(final.starts,null,'the draws must not replace the parameters of the short fit');assert.equal(final.hessian,true);
  assert.deepEqual(Array.from(final.p),[1e-8,.8]);final.p[0]=1;assert.equal(result.p[0],1e-8);
  for(const key of ['method','weight','maxIter','tol','fit','lo','hi','sr','si'])assert.equal(final[key],job[key]);
@@ -286,7 +286,7 @@ async function equivSelectHold(){
  for(const k in pr.circuits)assert(present[k]||every.includes(pr.circuits[k].code),pr.circuits[k].code+' must be reachable');
  assert.deepEqual(M.listedCircuits(Y.modelRank.parsePriors('circuit\tRWo\t0\n'),{},all,5,true),[],'weight 0 stays excluded');
  // the largest ones give valid fit jobs
- for(const x of M.listedCircuits(pr,present,all,5,true)){const c=M.candidate(x.cdc,all,x.count),j=M.jobs(c,data,{method:'TRDL',weight:'mod2',maxIter:5,tol:1e-8},M.streamFor(1,c.prog.cdc),1)[0];assert(j.p.length===x.parameters&&Array.from(j.p).every(isFinite),x.cdc);}
+ for(const x of M.listedCircuits(pr,present,all,5,true)){const c=M.candidate(x.cdc,all,x.count),j=M.jobs(c,data,{method:'TRDL',weight:'mod2',maxIter:5,tol:1e-8},Y.randomStream(1,c.prog.cdc),1)[0];assert(j.p.length===x.parameters&&Array.from(j.p).every(isFinite),x.cdc);}
  console.log('PASS listed circuits outside the catalogue');
 }
 // a whole search with the real fit: RWo is only in the prior file, and must win on its own spectrum
@@ -339,7 +339,7 @@ async function listedSearch(mode){
 async function clickedForm(late,again){
  const forms=['R(RC)(RC)','R(C[R(RC)])'].map(s=>M.candidate(s,allowed,5).prog.cdc),shown=forms.find(s=>s!==forms[late]),other=forms[late];
  const f=Float64Array.from({length:41},(_,i)=>Math.pow(10,5-i/6)),z=Y.circuit.impedance(Y.circuit.compile(Y.circuit.parse('R(RC)(RC)')),f,Float64Array.from([20,300,2e-5,40,2e-3]));
- const rnd=M.streamFor(3,'noise'),d={f,zr:z.re.map(v=>v*(1+4e-3*(rnd()-.5))),zi:z.im.map(v=>v*(1+4e-3*(rnd()-.5)))},ds={id:'k',fit:{},p:{}};
+ const rnd=Y.randomStream(3,'noise'),d={f,zr:z.re.map(v=>v*(1+4e-3*(rnd()-.5))),zi:z.im.map(v=>v*(1+4e-3*(rnd()-.5)))},ds={id:'k',fit:{},p:{}};
  let body,opts2,applied=null,open,held=new Promise(r=>open=r),finished,finish=new Promise(r=>finished=r);
  const until=async ok=>{for(let i=0;i<600&&!ok();i++)await new Promise(r=>setTimeout(r,20));assert(ok(),'waited in vain: '+ok);};
  global.fetch=async url=>({ok:true,status:200,text:async()=>/priors/.test(url)?'default\t1\ncircuit\t'+['R(RC)(RC)','R(C[R(RC)])'][late]+'\t50\n':/models_5/.test(url)?'R(RC)(RC)\nR(C[R(RC)])\n':''});

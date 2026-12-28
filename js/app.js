@@ -66,15 +66,15 @@
     var row = $('#fit-mode-row'), hint = $('#fit-mode-hint');
     if (row) row.hidden = !multi;
     if (hint) hint.hidden = !multi;
-    var mode = fitMode(), g = mode === 'global';
+    var mode = fitMode(), g = mode === 'global', second = ' A fit that looks like a wrong minimum is tried again from other start values.';
     $('#fit-mode').value = mode;
     var button = $('#btn-fit');
     button.dataset.tip = g ? 'Global fit of selected datasets (F9)' : mode === 'series' ? 'Fit selected datasets as a series (F9)' : 'Fit selected datasets (F9)';
     Y.ui.able(button, Y.cmd.why('fit'));
     $('#fit-method-hint').hidden = !g || S.settings.method === 'LM' || S.settings.method === 'LMB';
     if (hint) hint.textContent = g ? 'One fit of all selected datasets. Parameters ticked “shared” in Settings get one value for all, the others one value per dataset.'
-      : mode === 'series' ? 'For spectra that change step by step (temperature, bias, time), in this order in the list. The dataset shown in Parameters is fitted first, with its values. Each of the others starts from the result of its neighbour, up and down the list.'
-                                   : 'Each selected dataset is fitted on its own, in parallel.';
+      : mode === 'series' ? 'For spectra that change step by step (temperature, bias, time), in this order in the list. The dataset shown in Parameters is fitted first, with its values. Each of the others starts from the result of its neighbour, up and down the list.' + second
+                                   : 'Each selected dataset is fitted on its own, in parallel.' + second;
   }
   function syncTarget() {
     var n = S.sel.size, f = Y.state.first(), why = n && S.model.prog && !S.busy ? Y.cmd.why('fit') : '';   // reasons not shown otherwise

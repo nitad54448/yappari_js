@@ -182,7 +182,9 @@ Y.defineCore('elements', function (Y) {
   //     current through, element i of N gets the ω where Zr has done (i - ½)/N of its rise. In one that blocks (W, Wo, a C or Q in
   //     series) Zr goes on rising and does not show the arcs: the ω are then evenly spaced in log over the measured window.
   //   C, Q and W in series with all the rest: from Zi at the lowest frequency. L in series: from Zi at the highest one.
-  Y.dataStarts = function (prog, f, zr, zi, mask) {
+  // turn (optional): each arc or step takes the place of the one that comes so many later, in a circle. For the second try of a fit (Y.fit): with
+  // elements of several kinds the fast arc of the data can belong to the last one of the circuit. held (optional): as in Y.randomStart.
+  Y.dataStarts = function (prog, f, zr, zi, mask, turn, held) {
     var ps = prog.params, out = ps.map(function () { return null; }), pts = [], j, k;
     for (k = 0; f && k < f.length; k++) {
       var m = Math.hypot(zr[k], zi[k]);
@@ -213,6 +215,10 @@ Y.defineCore('elements', function (Y) {
     var parts = count(function (e) { return relaxes(e) || (e.k === 'R' && !e.main); });
     var follow = dc[prog.root] && !count(function (e) { return e.k === 'L' && !e.main; });     // an inductive loop makes Zr fall again
     var n = count(placed), i = 0, r = 0, last = Math.max(Math.abs(lo.im), 1e-3 * lo.m), v0 = 0;
+    // The place, counted from the fastest one, of the k-th arc of the circuit (arc) and of its k-th step of Zr (step): k, or with turn the place so many
+    // later, in a circle. An arc that is cut off (below) has a place here too, the last one
+    function place(all) { return function (k) { return (k - 1 + (turn || 0)) % all + 1; }; }
+    var arc = place(n), step = place(parts);
     // An arc that is cut off: -Zi still grows at the lowest frequencies, by more than its noise. The last arc then closes outside the
     // window, and the others end at the valley before it, the point v0 where -Zi (mean of three points) is smallest
     var im = !follow || lo.im >= 0 || !n || !parts ? [0] : pts.map(function (q, h) { var x = pts.slice(Math.max(0, h - 1), h + 2); return x.reduce(function (t, y) { return t + y.im; }, 0) / x.length; });
@@ -223,10 +229,10 @@ Y.defineCore('elements', function (Y) {
     if (cut) { rmax = pts[v0].re; n--; parts--; }
     var rise = Math.max(rmax - base, 1e-3 * top), part = rise / Math.max(1, parts);
     function omega() {
-      i++;
-      if (cut && i > n) return lo.w;
-      if (!follow) return Math.exp(Math.log(hi.w) + (Math.log(lo.w) - Math.log(hi.w)) * i / (n + 1));
-      var goal = base + rise * (i - 0.5) / n, q = pts.length - 1;
+      var at = arc(++i);
+      if (cut && at > n) return lo.w;
+      if (!follow) return Math.exp(Math.log(hi.w) + (Math.log(lo.w) - Math.log(hi.w)) * at / (n + 1));
+      var goal = base + rise * (at - 0.5) / n, q = pts.length - 1;
       while (q > 0 && pts[q].re < goal) q--;
       return pts[q].w;
     }
@@ -234,13 +240,13 @@ Y.defineCore('elements', function (Y) {
     els.forEach(function (e) {
       var w = placed(e) ? omega() : lo.w, v = [], dn, z = cut && w === lo.w ? last : part;     // z: |Z| of the element at its ω
       if (e.k === 'R' && !e.main || relaxes(e)) r++;
-      var R = cut && r > parts ? 5 * last : part;
+      var R = cut && step(r) > parts ? 5 * last : part;
       if (e.k === 'R') v = [e.main ? rmin / nMain : R];
       else if (e.k === 'L') v = [e.main ? (hi.im > 0 ? hi.im : 0.1 * hi.m) / hi.w : z / w];
       else if (e.k === 'C') v = [1 / (w * (e.main ? last : z))];
       else if (e.k === 'Q') {
         dn = Y.paramDefault('Q', 1);
-        dn = dn.fit && !own('Q', 1) ? Math.min(dn.max, Math.max(dn.min, 0.9)) : dn.def;       // an n that is not fitted keeps its value
+        dn = held && held[e.o + 1] >= 0 ? held[e.o + 1] : dn.fit && !own('Q', 1) ? Math.min(dn.max, Math.max(dn.min, 0.9)) : dn.def;       // an n that is not fitted keeps its value
         v = [1 / (Math.pow(w, dn) * (e.main ? last : z)), dn];
       }
       else if (e.k === 'W') v = [e.main ? last * Math.sqrt(w) : part * Math.sqrt(w / 2)];
@@ -252,5 +258,68 @@ Y.defineCore('elements', function (Y) {
       });
     });
     return out;
+  };
+
+  // ---------------------------------------------------------------- random start values
+  // For the model search and the second try of a fit (Y.fit): each element gets values that make it visible in the measured window, a random ω
+  // inside the range of the frequencies and a random |Z| around the measured ones.
+
+  // the window that data cover: angular frequencies, and |Z| with some room (unmasked points)
+  Y.dataRanges = function (data) {
+    var wmin = Infinity, wmax = 0, zmin = Infinity, zmax = 0;
+    for (var k = 0; k < data.f.length; k++) {
+      var w = 2 * Math.PI * data.f[k], z = Math.hypot(data.zr[k], data.zi[k]);
+      if (w > 0 && isFinite(w)) { wmin = Math.min(wmin, w); wmax = Math.max(wmax, w); }
+      if (z > 0 && isFinite(z)) { zmin = Math.min(zmin, z); zmax = Math.max(zmax, z); }
+    }
+    if (!(wmax > 0)) { wmin = 1; wmax = 1e6; }
+    if (!(zmax > 0)) { zmin = 1; zmax = 1e3; }
+    if (wmin === wmax) { wmin /= 10; wmax *= 10; }
+    return { wmin: wmin, wmax: wmax, zmin: zmin / 30, zmax: zmax * 10 };
+  };
+
+  // random numbers from 0 to 1, always the same ones for the same seed and text (the circuit code): mulberry32, small, fast, good enough here
+  Y.randomStream = function (seed, text) {
+    var a = (seed >>> 0) ^ 0x9E3779B9;
+    for (var i = 0; i < text.length; i++) { a = Math.imul(a ^ text.charCodeAt(i), 0x01000193); a ^= a >>> 13; }
+    return function () {
+      a = (a | 0) + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  };
+
+  function logUniform(rng, a, b) { return Math.exp(Math.log(a) + rng() * (Math.log(b) - Math.log(a))); }
+  // value of parameter pi of an element whose impedance has the magnitude z at the angular frequency w (el holds the draws)
+  function guess(kind, pi, el) {
+    var w = el.w, z = el.z;
+    switch (kind) {
+      case 'R': return z;
+      case 'C': return 1 / (w * z);
+      case 'L': return z / w;
+      case 'Q': return pi ? el.n : 1 / (z * Math.pow(w, el.n));
+      case 'W': return z * Math.sqrt(w / 2);
+      case 'Wo': case 'Ws': return pi ? 1 / Math.sqrt(el.w2) : z * Math.sqrt(w);
+      case 'G': return pi ? 1 / w : z;
+      case 'HN': return [z, 1 / w, el.n, el.b][pi];
+    }
+    return NaN;
+  }
+  // One draw for the parameters ps of a circuit (prog.params), between their limits lo and hi. held (optional): a number for each parameter that
+  // keeps its value, NaN for the others; the Q of a CPE is drawn for the n it will have.
+  Y.randomStart = function (ps, lo, hi, rng, ranges, held) {
+    var el = null;
+    function inside(j, v) { return held && held[j] === held[j] ? held[j] : Math.min(hi[j], Math.max(lo[j], v)); }
+    return ps.map(function (pp, j) {
+      if (pp.pi === 0) {
+        el = { w: logUniform(rng, ranges.wmin, ranges.wmax), w2: logUniform(rng, ranges.wmin, ranges.wmax), z: logUniform(rng, ranges.zmin, ranges.zmax),
+               n: 0.6 + 0.4 * rng(), b: 0.5 + 0.5 * rng() };
+        if (pp.kind === 'Q') el.n = inside(j + 1, el.n);
+      }
+      var v = guess(pp.kind, pp.pi, el);
+      if (!isFinite(v)) v = pp.scale === 'log' && lo[j] > 0 ? logUniform(rng, lo[j], hi[j]) : lo[j] + rng() * (hi[j] - lo[j]);
+      return inside(j, v);
+    });
   };
 });

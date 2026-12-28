@@ -95,15 +95,15 @@ const within = (ms, p) => Promise.race([p.then(v => ['settled', v], e => ['rejec
   globalThis.document = { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], addEventListener: (t, f) => { events[t] = f; } }; globalThis.requestAnimationFrame = () => 0; globalThis.window = { addEventListener: (t, f) => { events[t] = f; } };
   Y.ui = { guard: f => f, fault() {}, esc: String, sup: String, able() {}, progress() {}, offerUndo() {}, offer() {}, status() {}, log() {}, logEntries: () => [], logRestore() {}, logLoad() {}, confirm: async () => true, readText: async f => f.text, sentence: t => t, parseNum: Number, toast: (t, k) => { said.push([t, k]); } };
   Y.plots = { fmtF: f => f + ' Hz', refresh() {}, reframe() {} }; Y.app = { fitMode: () => 'single', side: () => 'params', showSide() {} }; Y.modelEditor = { takeTyped: () => true, typed: () => false };
-  let stopAfter = Infinity;                                 // results before the user presses Stop
+  let stopAfter = Infinity, pick = () => 0;                 // results before the user presses Stop; which of the n fits in work ends next
   Y.pool = {
     fitMany: (jobs, one) => { const res = jobs.map(j => Y.fit.run(j)); res.forEach((r, i) => one(r, i)); return { promise: Promise.resolve(res), stopped: () => false }; },
     fitQueue: (next, one) => {
       let n = 0, stopped = false; order.length = 0; const open = [];
-      for (;;) { for (let l = next(); l && l.length; l = next()) open.push(...l); const t = open.shift(); if (!t) break; if (n >= stopAfter) { stopped = true; break; } order.push(t.i); n++; one(Y.fit.run(t.job), t); }
+      for (;;) { for (let l = next(); l && l.length; l = next()) open.push(...l); const t = open.splice(pick(open.length), 1)[0]; if (!t) break; if (n >= stopAfter) { stopped = true; break; } if (!t.second && !t.near) order.push(t.i); n++; one(Y.fit.run(t.job), t); }
       return { promise: Promise.resolve(), stopped: () => stopped, cancel() {} };
     } };
-  const order = [];
+  const order = [];                                         // the datasets in the order of the chains
   Y.writers.download = (name, text) => saved.push(text);
   ['js/history.js', 'js/ui/commands.js', 'js/ui/recovery.js'].forEach(run);
   { const g = document.getElementById; document.getElementById = () => ({ addEventListener() {} }); Y.history.init(); document.getElementById = g; }
@@ -117,8 +117,9 @@ const within = (ms, p) => Promise.race([p.then(v => ['settled', v], e => ['rejec
     const nm = Y.state.names(); l.forEach(d => nm.forEach((p, j) => { d.p[p] = values(k)[j]; d.fit[p] = true; })); Y.state.selectIds(l.map(d => d.id)); Y.state.setFocus(l[k].id); said.length = 0; return l;
   }
   const wrong = l => l.filter((d, i) => { const best = Y.fit.run(Object.assign(Y.state.jobFor(d, Y.state.bounds()), { p: Float64Array.from(values(i)) })); return !(d.stats && d.stats.ok && d.stats.chi2w < best.chi2w * 1.001); }).map(d => d.name);
-  await test('Series: every dataset starts from its neighbour, and all come to the right minimum where fits on their own do not', async () => {
-    let l = series(0); await C.fitSelected(); assert(wrong(l).length >= 2, 'the test needs fits that go wrong on their own: ' + wrong(l));
+  await test('Series: every dataset starts from its neighbour, and all come to the right minimum; fits on their own need their second try for that', async () => {
+    let l = series(0); l.forEach(d => { d.stats = Y.fit.run(Y.state.jobFor(d, Y.state.bounds())); }); const n1 = wrong(l).length; assert(n1 >= 2, 'the test needs fits that go wrong at first: ' + n1);
+    l = series(0); await C.fitSelected(); assert.deepEqual(wrong(l), []); assert.match(last()[0], /^Fitted 16 of 16 datasets in .* s: 16 converged; for \d+ of them other start values than those given led to a better minimum\.$/); assert(+/for (\d+) of/.exec(last()[0])[1] >= n1, last()[0]);
     for (const k of [0, 7, n - 1]) { l = series(k); await C.fitSelected(true); assert.deepEqual(wrong(l), [], 'from ' + k); assert.equal(order[0], k); assert(last()[0].startsWith('Fitted 16 of 16 datasets in ') && last()[0].includes(', from neighbour to neighbour, beginning at "s' + k + '": 16 converged.'), last()[0]); }
     assert.deepEqual(order.slice(0, 4), [15, 14, 13, 12]);
   });
@@ -126,6 +127,23 @@ const within = (ms, p) => Promise.race([p.then(v => ['settled', v], e => ['rejec
     let l = series(3); l.forEach((d, i) => Y.state.names().forEach((p, j) => { d.p[p] = values(i)[j]; })); await C.fitSelected(); const was = l.map(d => d.stats.chi2w);
     S.datasets.sort((a, b) => Math.sin(77 * a.id) - Math.sin(77 * b.id)); await C.fitSelected(true); l.forEach((d, i) => assert(d.stats.chi2w <= was[i] * 1.0001, d.name + ': ' + d.stats.chi2w + ' after ' + was[i]));
     l = series(3); l.forEach((d, i) => { d.p.R1 = 9.9 + i / 100; d.fit.R1 = false; }); l[8].mask.fill(1); await C.fitSelected(true); assert(l.every((d, i) => d.p.R1 === 9.9 + i / 100)); assert.equal(l[8].stats.ok, false); assert.match(last()[0], /15 converged, 1 failed/); assert(l[9].stats.ok && l[15].stats.ok);
+  });
+  await test('Series: a wrong minimum at its beginning, where the data hardly tell the arcs apart, is not handed on along the list, whichever worker is ready first', async () => {
+    // the circuit of the demo from 500 to 860 °C. The fit of the first spectrum looks right whatever the arcs, and misses the later ones by a little more from one to the next
+    const c = 'R(RQ)(RQ)GWs', at = i => { const T = 773 + 15 * i, a = e => Math.exp(e / 8.617e-5 * (1 / T - 1 / 1073)), rq = (R, f0, x) => [R, (2 * Math.PI * f0) ** -x / R, x]; return [.06 * a(.75), ...rq(.012 * a(1), 2e4, .95), ...rq(.035 * a(1), 2.5e3, .85), .045 * a(1.3), a(.9) / 942, .07 / a(.1), .3154]; };
+    const fit = Y.fit.run, tries = {}; let off = 0, ends = 0; Y.fit.run = j => { const r = fit(j); if (r.again) tries[j.id] = (tries[j.id] || 0) + 1; return r; };
+    try {
+      for (let q = 0; q < 5; q++) {
+        Y.state.clearAll(); Y.state.setModel(Y.circuit.parse(c)); const l = Y.state.addDatasets(arr({ length: 25 }, (_, i) => Object.assign(make(c, at(i), grid(1e6, .1, 57), .2), { name: 'T' + i }))), nm = Y.state.names(), p0 = Y.dataStarts(S.model.prog, l[0].f, l[0].zr, l[0].zi);
+        const go = async () => { l.forEach(d => nm.forEach((p, j) => { d.p[p] = p0[j]; })); Y.state.selectIds(l.map(d => d.id)); Y.state.setFocus(l[0].id); await C.fitSelected(true); };
+        if (q < 2) { pick = n => Math.floor(rnd() * n); await go(); pick = () => 0; } const was = JSON.stringify(l.map(d => d.stats && [d.p, d.stats.msg, d.stats.iter])); Object.keys(tries).forEach(k => delete tries[k]); await go(); if (q < 2) assert.equal(JSON.stringify(l.map(d => [d.p, d.stats.msg, d.stats.iter])), was);
+        const no = l.filter((d, i) => { const best = fit(Object.assign(Y.state.jobFor(d, Y.state.bounds()), { p: Float64Array.from(at(i)) })); return !(d.stats && d.stats.ok && d.stats.chi2w < best.chi2w + 10 * best.chi2red); }); off += no.length; if (no.includes(l[24])) ends++;
+      }
+    } finally { Y.fit.run = fit; }
+    assert(off <= 12 && !ends, off + ' of 125 wrong, the last one in ' + ends + ' of 5 series'); assert(Object.keys(tries).length >= 3 && Object.values(tries).every(x => x === 1), 'at most one second try for each dataset');
+    // a second try that stops its worker (out of memory) leaves the result as it was, and the datasets are all counted
+    const l = S.datasets.slice(); Y.fit.run = j => j.first ? { id: j.id, ok: false, msg: 'the fit worker stopped' } : fit(j); try { await C.fitSelected(true); } finally { Y.fit.run = fit; }
+    assert(l.every(d => d.stats && d.stats.ok)); assert.match(last()[0], /Fitted 25 of 25 datasets/); assert(!/failed/.test(last()[0]), last()[0]);
   });
   await test('Series: Stop keeps what was fitted, says how many were not, and one Undo takes all of it back', async () => {
     const l = series(0), p = JSON.stringify(l.map(d => d.p)); stopAfter = 5; await C.fitSelected(true); stopAfter = Infinity; const done = l.filter(d => d.stats).length; assert(done >= 3 && done <= 5, done); assert.match(last()[0], /Stopped\. Fitted \d of 16 .* not fitted keep their values/); assert.equal(S.busy, false);

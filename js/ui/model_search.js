@@ -19,7 +19,7 @@
 Y.modelSearch = (function () {
   'use strict';
   var kinds = ['R', 'C', 'L', 'Q', 'W', 'Wo', 'Ws', 'G', 'HN'];
-  var START_CHOICES = [8, 16, 32, 64], DEFAULT_STARTS = 32, DRAWS = 16, SHORT = 30, FINISH = 6, CHUNK = 16, CHUNK_FULL = 3, GROUP = 1e-3, SAME_MIN = 1e-6, N_MIN = 0.4;
+  var START_CHOICES = [8, 16, 32, 64], DEFAULT_STARTS = 32, DRAWS = Y.fit.DRAWS, SHORT = Y.fit.SHORT, FINISH = 6, CHUNK = 16, CHUNK_FULL = 3, SAME_MIN = 1e-6, N_MIN = 0.4;
   // A page opened from disk may not read the files of catalog/ (browsers refuse fetch on file://), but it may load a script:
   // catalog/bundle.js, a copy of the prior file and of the circuits with up to DISK_MAX elements (script/build_bundle.js).
   // The first search loads it.
@@ -69,95 +69,30 @@ Y.modelSearch = (function () {
     return out;
   }
 
-  // ---------------------------------------------------------------- seeded random numbers
-  // mulberry32: small, fast, good enough for start values; one stream per circuit from (seed, code)
-  function mulberry32(a) {
-    return function () {
-      a |= 0; a = a + 0x6D2B79F5 | 0;
-      var t = Math.imul(a ^ a >>> 15, 1 | a);
-      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-      return ((t ^ t >>> 14) >>> 0) / 4294967296;
-    };
-  }
-  function streamFor(seed, cdc) {
-    var h = (seed >>> 0) ^ 0x9E3779B9;
-    for (var i = 0; i < cdc.length; i++) { h = Math.imul(h ^ cdc.charCodeAt(i), 0x01000193); h ^= h >>> 13; }
-    return mulberry32(h >>> 0);
-  }
-
   // ---------------------------------------------------------------- start values
-  // the window the data cover: angular frequencies and |Z| (unmasked points)
-  function dataRanges(data) {
-    var wmin = Infinity, wmax = 0, zmin = Infinity, zmax = 0;
-    for (var k = 0; k < data.f.length; k++) {
-      var w = 2 * Math.PI * data.f[k], z = Math.hypot(data.zr[k], data.zi[k]);
-      if (w > 0 && isFinite(w)) { wmin = Math.min(wmin, w); wmax = Math.max(wmax, w); }
-      if (z > 0 && isFinite(z)) { zmin = Math.min(zmin, z); zmax = Math.max(zmax, z); }
-    }
-    if (!(wmax > 0)) { wmin = 1; wmax = 1e6; }
-    if (!(zmax > 0)) { zmin = 1; zmax = 1e3; }
-    if (wmin === wmax) { wmin /= 10; wmax *= 10; }
-    return { wmin: wmin, wmax: wmax, zmin: zmin / 30, zmax: zmax * 10 };
-  }
-  function logUniform(rng, a, b) { return Math.exp(Math.log(a) + rng() * (Math.log(b) - Math.log(a))); }
-  // value of parameter pi of an element whose impedance has magnitude ~z at angular frequency w (el holds the draws)
-  function guess(kind, pi, el) {
-    var w = el.w, z = el.z;
-    switch (kind) {
-      case 'R': return z;
-      case 'C': return 1 / (w * z);
-      case 'L': return z / w;
-      case 'Q': return pi ? el.n : 1 / (z * Math.pow(w, el.n));
-      case 'W': return z * Math.sqrt(w / 2);
-      case 'Wo': case 'Ws': return pi ? 1 / Math.sqrt(el.w2) : z * Math.sqrt(w / 2);
-      case 'G': return pi ? 1 / w : z;
-      case 'HN': return [z, 1 / w, el.n, el.b][pi];
-    }
-    return NaN;
-  }
-  // one draw of start values of a circuit: every element visible in the measured window, inside its limits
-  function startValues(c, rng, ranges) {
-    var p = [], lo = [], hi = [], el = null;
+  // the limits of the parameters of a circuit in the search
+  function limitsOf(c) {
+    var lo = [], hi = [];
     c.prog.params.forEach(function (pp) {
       var d = Y.paramDefault(pp.kind, pp.pi), a = d.min, b = d.max;
       if (!isFinite(a) || !isFinite(b) || !(a < b)) throw new Error('Invalid bounds for ' + pp.name);
-      if (pp.kind === 'Q' && pp.pi === 1 && b > N_MIN) a = Math.max(a, N_MIN);
-      if (pp.pi === 0) el = { w: logUniform(rng, ranges.wmin, ranges.wmax), w2: logUniform(rng, ranges.wmin, ranges.wmax),
-                              z: logUniform(rng, ranges.zmin, ranges.zmax), n: 0.6 + 0.4 * rng(), b: 0.5 + 0.5 * rng() };
-      var v = guess(pp.kind, pp.pi, el);
-      if (!isFinite(v)) v = d.scale === 'log' && a > 0 ? logUniform(rng, a, b) : a + rng() * (b - a);
-      lo.push(a); hi.push(b); p.push(Math.min(b, Math.max(a, v)));
+      lo.push(pp.kind === 'Q' && pp.pi === 1 && b > N_MIN ? Math.max(a, N_MIN) : a); hi.push(b);
     });
-    return { p: p, lo: lo, hi: hi };
+    return { lo: Float64Array.from(lo), hi: Float64Array.from(hi) };
   }
-  // count fit jobs of a circuit, one per start (random: a generator, or Math.random; ranges: dataRanges(data)). Each
+  // count fit jobs of a circuit, one per start (random: a generator, or Math.random; ranges: Y.dataRanges(data)). Each
   // carries its DRAWS draws one after the other in starts; the fit begins from the one nearest to the data.
   function jobs(c, data, settings, random, count, ranges) {
-    random = random || Math.random; count = count || DEFAULT_STARTS; ranges = ranges || dataRanges(data);
-    var wantH = !settings || settings.hessian !== false, np = c.prog.names.length;
+    random = random || Math.random; count = count || DEFAULT_STARTS; ranges = ranges || Y.dataRanges(data);
+    var wantH = !settings || settings.hessian !== false, np = c.prog.names.length, lim = limitsOf(c);
     return Array.from({ length: count }, function (_, start) {
-      var draws = new Float64Array(DRAWS * np), s;
-      for (var i = 0; i < DRAWS; i++) { s = startValues(c, random, ranges); draws.set(s.p, i * np); }
-      return Object.assign({}, data, settings, { id: start, cdc: c.prog.cdc, p: draws.slice(0, np), starts: draws,
-        lo: Float64Array.from(s.lo), hi: Float64Array.from(s.hi), fit: new Uint8Array(np).fill(1), hessian: wantH });
+      var draws = Y.fit.draws(function () { return Y.randomStart(c.prog.params, lim.lo, lim.hi, random, ranges); });
+      return Object.assign({}, data, settings, { id: start, cdc: c.prog.cdc, p: draws.slice(0, np), starts: draws, lo: lim.lo, hi: lim.hi, fit: new Uint8Array(np).fill(1), hessian: wantH });
     });
   }
-  // the short fit of a start (the curvature is needed only for the full fits)
-  function shortJob(job) { return Object.assign({}, job, { maxIter: Math.min(SHORT, job.maxIter), hessian: false }); }
   // a short fit continued to the end with the user's settings
   function finishJob(job, result) {
     return Object.assign({}, job, { id: 'finish', p: Float64Array.from(result.p), starts: null });
-  }
-  // the short fits of a circuit in groups of the same χ² (relative difference within GROUP), best first:
-  // { result: the best fit of the group, count: how many starts came to it }
-  function groups(results) {
-    var out = [];
-    results.filter(function (r) { return r && r.ok && r.p && isFinite(r.chi2w); }).sort(function (a, b) { return a.chi2w - b.chi2w; }).forEach(function (r) {
-      var last = out[out.length - 1];
-      if (last && r.chi2w <= last.result.chi2w * (1 + GROUP)) last.count++;
-      else out.push({ result: r, count: 1 });
-    });
-    return out;
   }
 
   // ---------------------------------------------------------------- quality of a fit
@@ -206,7 +141,7 @@ Y.modelSearch = (function () {
     if (!isFinite(energy)) throw new Error('Weighted data exceed numeric range; rescale the dataset.');
     opts = opts || {};
     return { wr: wr, wi: wi, byFreq: byFreq, sigma: !!sigma, energy: energy > 0 ? energy : 1, penalty: penalty == null ? 1 : penalty,
-             mode: opts.mode === 'bayes' ? 'bayes' : 'bic', priors: opts.priors || Y.modelRank.builtin(), ranges: opts.ranges || dataRanges(data) };
+             mode: opts.mode === 'bayes' ? 'bayes' : 'bic', priors: opts.priors || Y.modelRank.builtin(), ranges: opts.ranges || Y.dataRanges(data) };
   }
   // entry of one fit: score (BIC form, higher is better), lw (log weight used for ranking and probabilities: log posterior,
   // or score/2 for BIC, both approximations of ln evidence), rms (% of |Z|, as the misfit of Y.state), the model curve relative to |Z| (to find equivalent circuits)
@@ -281,7 +216,7 @@ Y.modelSearch = (function () {
   // a circuit being searched: its starts, its short fits and their groups not yet finished, the best full fit, how many
   // starts came to it, the best full fit kept for the table
   function newItem(c, seed) {
-    return { c: c, rng: streamFor(seed, c.prog.cdc), started: 0, job0: null, shorts: [], groups: [], converged: false, left: 0,
+    return { c: c, rng: Y.randomStream(seed, c.prog.cdc), started: 0, job0: null, shorts: [], groups: [], converged: false, left: 0,
              best: null, hits: 0, kept: null, retained: false };
   }
   // one more full fit of the item, from a group of count starts: the best minimum and the number of starts that came to
@@ -395,7 +330,7 @@ Y.modelSearch = (function () {
     if (!data.f.length || Array.from(data.f).some(function (f) { return !(f > 0) || !isFinite(f); })) {
       Y.ui.toast('Model search needs unmasked points with positive, finite frequencies. Unmask points (Data, Unmask) or select another dataset.', 'warn'); return;
     }
-    var penalty = mode === 'bic' ? Number(setup.querySelector('.search-penalty').value) : 0, ranges = dataRanges(data), metric;
+    var penalty = mode === 'bic' ? Number(setup.querySelector('.search-penalty').value) : 0, ranges = Y.dataRanges(data), metric;
     try { metric = scoring(data, st.weight, penalty, { mode: mode, ranges: ranges }); }
     catch (e) { Y.ui.toast(Y.ui.sentence(e.message), 'err'); return; }
     var settings = { method: st.method, weight: st.weight, maxIter: st.maxIter, tol: st.tol, hessian: mode === 'bayes' };
@@ -640,7 +575,7 @@ Y.modelSearch = (function () {
           var js = jobs(item.c, data, settings, item.rng, nStarts, ranges);
           item.job0 = js[0]; item.started = item.left = nStarts;
           activeModels.push(item);
-          js.forEach(function (j, i) { shortTasks.push({ job: shortJob(j), item: item, start: i }); });
+          js.forEach(function (j, i) { shortTasks.push({ job: Y.fit.shortJob(j), item: item, start: i }); });
         }
         // the full fits of the best groups of a circuit; when none of them converges, of the next best ones
         function finishBest(item) {
@@ -663,7 +598,7 @@ Y.modelSearch = (function () {
             consider(item, assess(item.c, result, data, metric), quality(item.c, result, filters), task.count);
           } else {
             item.shorts[task.start] = result;
-            if (!item.left) { item.groups = groups(item.shorts); item.shorts = []; }
+            if (!item.left) { item.groups = Y.fit.groups(item.shorts); item.shorts = []; }
           }
           if (!item.left) finishBest(item);
         }, { workerCount: workers });
@@ -714,7 +649,7 @@ Y.modelSearch = (function () {
       }
     } finally { Y.state.setBusy(false); }
   }
-  return { open: open, why: why, candidate: candidate, listedCircuits: listedCircuits, jobs: jobs, startValues: startValues, dataRanges: dataRanges, streamFor: streamFor,
+  return { open: open, why: why, candidate: candidate, listedCircuits: listedCircuits, jobs: jobs, limitsOf: limitsOf,
            assess: assess, displayRows: displayRows, workerCount: workerCount, plot: plot, scoring: scoring, loadPriors: loadPriors,
-           quality: quality, shortJob: shortJob, finishJob: finishJob, groups: groups, consider: consider, newItem: newItem };
+           quality: quality, finishJob: finishJob, consider: consider, newItem: newItem };
 })();

@@ -357,7 +357,7 @@ table.copies label { white-space: nowrap; }
 .param-stats dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .param-stats .why { color: var(--ink-3); }
 .param-stats .poor { color: var(--warn); }
-.param-stats .pairs { white-space: normal; }
+.param-stats .pairs, .param-stats .arc, .param-stats .note { white-space: normal; }
 .hint { color: var(--ink-3); font-size: 12px; margin: 6px 0; }
 .hint.err { color: var(--err); }
 .side-data { display: flex; flex-direction: column; flex: 1 1 0; min-height: 120px; }
