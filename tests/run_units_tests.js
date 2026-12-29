@@ -1454,10 +1454,11 @@ await atest('average: what its values are said to be', async () => {
 });
 await atest('fits: datasets that were read in different units go together', async () => {
   const done = { ok: true, chi2red: 1, chi2w: 1e-4, n: 3, r2: 1, iter: 3, msg: 'converged' }, weight = S.S.settings.weight; S.S.settings.weight = 'mod2';
+  S.S.thorough = false;                                    // this pool gives one result for every fit: nothing to search (the search: run_search_tests.js)
   Y.pool = { fitMany: list => ({ promise: Promise.resolve(list.map(() => done)), stopped: () => false, cancel() {} }),
              globalFit: job => ({ global: true, promise: Promise.resolve({ ...done, nShared: 0, nLocal: 6, sets: job.sets.map(s => ({ id: s.id, p: s.p, chi2w: 1e-4, n: 3, chi2red: 1, r2: 1, se: [1, 1, 1], atBound: [] })) }) }) };
   const l = reset([src(), from('Ω·cm²', 1, { A: 2 })]); S.selectIds(l.map(d => d.id)); S.setLimit('R1', 'max', 500); begin(); await C.fitSelected(); assert.equal(lines.length, 1, JSON.stringify(lines)); assert(shown.startsWith('Fitted '), shown);
-  mode = 'global'; assert.equal(C.why('fit'), ''); begin(); await C.globalFit(); assert(!lines.some(l => l.kind === 'warn' || l.kind === 'err'), JSON.stringify(lines)); assert(shown.startsWith('Global fit of 2 datasets'), shown); mode = 'single'; S.S.settings.weight = weight;
+  mode = 'global'; assert.equal(C.why('fit'), ''); begin(); await C.globalFit(); assert(!lines.some(l => l.kind === 'warn' || l.kind === 'err'), JSON.stringify(lines)); assert(shown.startsWith('Global fit of 2 datasets'), shown); mode = 'single'; S.S.settings.weight = weight; S.S.thorough = true;
 });
 await atest('Save data: a text too long for the browser is told', async () => {
   const l = reset([src()]), text = W.dataText; S.selectIds([l[0].id]); ask = { exp: true, calc: false, contrib: false, drt: false, sep: 'tab', decimal: 'point' };

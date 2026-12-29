@@ -34,7 +34,8 @@
  *          fit (Uint8Array 1 = free), lo, hi (limits), method, weight, maxIter, tol, hessian (optional: also return jtj,
  *          the curvature JᵀJ in natural coordinates, and free, the parameters it covers), starts (optional: several sets
  *          of start values one after the other, used instead of p: the fit starts from the set nearest to the data),
- *          again (optional: a second try from other start values when the result looks like a wrong minimum, see secondTry),
+ *          again (optional. true: a second try from other start values when the result looks like a wrong minimum; 'always': the thorough search, from
+ *          more other start values whatever the result looks like; see secondTry),
  *          first (optional, with again: the result of the fit from p, when it was done before: then only the second try is made) }
  */
 Y.defineCore('fit', function (Y) {
@@ -822,19 +823,34 @@ Y.defineCore('fit', function (Y) {
     return out;
   }
 
-  // ---------------------------------------------------------------- second try
+  // ---------------------------------------------------------------- second try, thorough search
   // A fit can converge in a wrong minimum. It often shows (suspect): an element went to a place where it does nothing (a parameter without an error below 100 %,
-  // or at a limit), or the misfit is above NOISE times the scatter of the points themselves (Y.dataops.noise). With job.again such a fit is tried once more
-  // from other starts, and the ENDS best different minima are fitted to the end. Not after the iteration limit: that fit was not at its end yet.
+  // or at a limit), the misfit is above NOISE times the scatter of the points themselves (Y.dataops.noise), or the fit stopped at the iteration limit. With
+  // job.again such a fit is tried once more from other starts, and the ENDS best different minima are fitted to the end.
+  // It does not always show: of 240 simulated fits of 4 circuits (5 to 13 parameters, 81 points, 0.5 % noise; half from the start values taken from the data,
+  // half from those of the elements) 58 first fits missed the best minimum by more than 10 % in χ², and 2 after the second try: one had a misfit of 0.81 % at a
+  // noise of 0.78 %, which is nothing to suspect, and for one the starts were too few. (4 more, before a stop at the iteration limit counted as suspect.) With
+  // job.again = 'always' (Thorough search in the Fit options) every fit is therefore tried from MORE_TRIES starts, whatever it looks like, with the MORE_ENDS
+  // best minima fitted to the end: none of the 240 was wrong then, nor with half as many starts, and one with TRIES starts and ENDS ends. It takes 0.02 s
+  // (5 parameters) to 0.2 s (13 parameters) for a spectrum on one thread; the second try alone, 0.001 to 0.08 s. A simulated annealing before
+  // the fit (Corana et al. 1987) left 75 wrong with 20 000 curves, in 2 to 9 times the time of this search, and 42 with 100 000, in 13 to 52 times: it is
+  // slower and less sure than short fits from many starts, so the program has none. tests/run_search_tests.js fits the spectrum whose misfit showed nothing.
+  // These numbers are for the method TRDL. The same 240 fits by LMB and by LM: 57 and 101 first fits wrong, 2 and 1 after the second try, none with the thorough
+  // search. By Nelder–Mead 76 first fits were wrong, and with short fits by Nelder–Mead as well, 7 after the second try and 4 with the thorough search: 30
+  // iterations of a simplex tell little about a start. The short fits of a Nelder–Mead fit are therefore made by TRDL, which keeps the same limits (QUICK), and
+  // the minima that they lead to are fitted to the end by Nelder–Mead: 3 wrong after the second try, none with the thorough search, which takes 0.03 s
+  // (5 parameters) to 0.7 s (13 parameters) for a spectrum then, half as long as with short fits by Nelder–Mead.
   // The starts: the values taken from the data (Y.dataStarts), these with the places of the arcs exchanged, and TRIES − 1 more: in turn those from the data with two
   // elements at random places, and with every value changed at random (by a factor of up to e^SPREAD; n, α and β by up to 0.1 SPREAD). Random values for all the elements
   // lead to the best minimum of a circuit with many overlapping arcs too seldom.
   // The first result stays unless the new χ² is lower by more than BETTER times χ²red: the data are then more than a hundred times as likely (e^5), so the
   // values do not jump between minima that are as good as each other, and a fit never gets worse. The random numbers are the same for a circuit: so is the result.
-  // On 1200 simulated spectra of 20 circuits (0.5 % noise) 128 first fits missed the best minimum by more than 10 % in χ², and 11 after the second try, which
+  // On 1200 simulated spectra of 20 circuits (0.5 % noise; counted in version 1.88, before a stop at the iteration limit got a second try) 128 first fits missed the best minimum by more than 10 % in χ², and 11 after the second try, which
   // 503 got; no right one was replaced. On 120 spectra like those of the demo (R(RQ)(RQ)GWs) 37, and then 3 (mean of 10 sequences of random numbers). It takes 10 to 15 times
   // as long as a fit. NOISE: a wrong minimum of such a circuit can have a misfit of only 1.2 times the noise, with a value that is off by a factor of 30.
-  var TRIES = 16, ENDS = 3, SPREAD = 2, NOISE = 1.1, BETTER = 10, MANY = 100;
+  var TRIES = 16, ENDS = 3, MORE_TRIES = 64, MORE_ENDS = 6, SPREAD = 2, NOISE = 1.1, BETTER = 10, MANY = 100;
+  // what the short fits of a search differ in from the fit itself, by its method: those of a Nelder–Mead fit are made by TRDL
+  var QUICK = { NM: { method: 'TRDL' } };
   // rms of |Z − Z model| / |Z| for the parameters p: the misfit of Y.state
   function misfit(job, prog, p) {
     var z = Y.circuit.impedance(prog, job.f, p), s = 0, n = 0;
@@ -856,8 +872,12 @@ Y.defineCore('fit', function (Y) {
   // same in any order, but the first arc of one spectrum must not be the second one of the next. The fastest part gets the place of the part that was the fastest
   // at the start values, and so on (the first place, when they were all alike). Equal are parts of the same elements with the same limits, fitted alike, and with the
   // same values held fixed.
-  function arrange(job, prog, p) {
-    var out = Float64Array.from(p), lnf = Array.from(job.f, function (v) { return Math.log(v); });
+  // places gives { p: the values in that order, from: the place in p that each of them comes from }. tag(j), optional: what else makes the parameter j of a part
+  // differ from that of another part, for a global fit (Y.globalFit), in place of fitted or the value held fixed.
+  function arrange(job, prog, p) { return places(job, prog, p).p; }
+  function places(job, prog, p, tag) {
+    var out = Float64Array.from(p), map = Array.from(p, function (_, j) { return j; }), lnf = Array.from(job.f, function (v) { return Math.log(v); });
+    tag = tag || function (j) { return job.fit[j] ? '' : '=' + job.p[j]; };
     // what a part is, whatever the order in it (sig), and where its parameters are, in the same order for equal parts (at)
     function part(node) {
       if (node.t !== 'e') {
@@ -865,7 +885,7 @@ Y.defineCore('fit', function (Y) {
         return { node: node, sig: node.t + '(' + c.map(function (x) { return x.sig; }).join() + ')', at: [].concat.apply([], c.map(function (x) { return x.at; })) };
       }
       var at = prog.names.map(function (_, j) { return j; }).filter(function (j) { return prog.params[j].elem === node.k + node.n; });
-      return { node: node, sig: node.k + at.map(function (j) { return ':' + job.lo[j] + ':' + job.hi[j] + (job.fit[j] ? '' : '=' + job.p[j]); }).join(''), at: at };
+      return { node: node, sig: node.k + at.map(function (j) { return ':' + job.lo[j] + ':' + job.hi[j] + tag(j); }).join(''), at: at };
     }
     // the places of equal parts, the fastest first: the mean of ln f weighted by |Zi| of the part at the values v
     function bySpeed(set, v) {
@@ -881,22 +901,30 @@ Y.defineCore('fit', function (Y) {
       var sets = {};
       node.c.map(part).forEach(function (x) { (sets[x.sig] = sets[x.sig] || []).push(x); });
       Object.keys(sets).forEach(function (key) {
-        var set = sets[key], was = Float64Array.from(out);
+        var set = sets[key], was = Float64Array.from(out), wasMap = map.slice();
         if (set.length < 2) return;
         var from = bySpeed(set, was);
-        bySpeed(set, job.p).forEach(function (to, i) { set[to].at.forEach(function (j, q) { out[j] = was[set[from[i]].at[q]]; }); });
+        bySpeed(set, job.p).forEach(function (to, i) { set[to].at.forEach(function (j, q) { var k = set[from[i]].at[q]; out[j] = was[k]; map[j] = wasMap[k]; }); });
       });
       node.c.forEach(walk);
     })(Y.circuit.parse(job.cdc));
-    return out;
+    return { p: out, from: map };
   }
-  // does the result r of a job look like a wrong minimum?
+  // Can the result r of a job be bettered from other start values at all? Not one with nothing to fit, nor a failure that the start values did not cause. After
+  // the iteration limit only when the limit is above SHORT: with so few iterations the fits from other starts would not come further either, and a low limit
+  // stays the way to follow a fit from its own start values step by step.
+  function open(job, r) {
+    if (!r.ok) return !!r.badStart;
+    return !/^no free parameters/.test(r.msg) && !(/^iteration limit/.test(r.msg) && job.maxIter <= SHORT);
+  }
+  // does the result r of a job look like a wrong minimum? A fit that used all its iterations does: it was in a valley that leads nowhere
   function suspect(job, r) {
-    if (!r.ok || /^(no free parameters|iteration limit)/.test(r.msg)) return !r.ok && !!r.badStart;
-    return status(r.msg) !== 'ok' || misfit(job, getProg(job.cdc), r.p) > NOISE * Y.dataops.noise(job.f, job.zr, job.zi);
+    if (!open(job, r)) return false;
+    return !r.ok || status(r.msg) !== 'ok' || misfit(job, getProg(job.cdc), r.p) > NOISE * Y.dataops.noise(job.f, job.zr, job.zi);
   }
   function secondTry(job, first) {
-    if (!suspect(job, first)) return first;
+    var all = job.again === 'always';
+    if (all ? !open(job, first) : !suspect(job, first)) return first;
     var prog = getProg(job.cdc), t0 = Date.now(), was = first.ok ? misfit(job, prog, first.p) : NaN;
     var ps = prog.params, rng = Y.randomStream(1, prog.cdc), ranges = Y.dataRanges(job), some = thinned(job), short = [], best = null;
     var held = Array.from(job.p, function (v, j) { return job.fit[j] ? NaN : v; }), els = ps.map(function (pp) { return pp.elem; });
@@ -913,11 +941,11 @@ Y.defineCore('fit', function (Y) {
     function changed() {
       return data.map(function (v, j) { var u = 2 * rng() - 1; return !job.fit[j] ? v : inside(ps[j].scale === 'log' ? v * Math.exp(SPREAD * u) : v + 0.1 * SPREAD * u, j); });
     }
-    function tried(o) { short.push(single(shortJob(Object.assign({}, some, o)))); }
+    function tried(o) { short.push(single(shortJob(Object.assign({}, some, o, QUICK[job.method])))); }
     tried({ p: Float64Array.from(data) });
     for (i = 1; i < ps.length && (other = fromData(i)).some(function (v, j) { return v !== data[j]; }); i++) tried({ p: Float64Array.from(other) });      // until every arc is at its own place again
-    for (i = 1; i < TRIES; i++) tried({ starts: draws(i % 2 ? moved : changed) });
-    groups(short).slice(0, ENDS).forEach(function (g) {
+    for (i = 1; i < (all ? MORE_TRIES : TRIES); i++) tried({ starts: draws(i % 2 ? moved : changed) });
+    groups(short).slice(0, all ? MORE_ENDS : ENDS).forEach(function (g) {
       var r = single(Object.assign({}, job, { p: arrange(job, prog, g.result.p) }));
       if (r.ok && (!best || r.chi2w < best.chi2w)) { best = r; best.iter += g.result.iter; }
     });
@@ -935,7 +963,8 @@ Y.defineCore('fit', function (Y) {
     try { return secondTry(job, first); } catch (e) { return first; }      // never lose a result to the attempt to better it
   }
 
-  Y.fit = { run: run, suspect: suspect, correlated: correlated, arcs: arcs, naturalJtJ: naturalJtJ, status: status, noted: noted, parts: parts, r2Of: r2Of, LIMIT_NOTE: LIMIT_NOTE, OPEN_NOTE: OPEN_NOTE, DRAWS: DRAWS, SHORT: SHORT, draws: draws, shortJob: shortJob, groups: groups, arrange: arrange, stalled: stalled, STALL_MSG: STALL_MSG, NO_EFFECT: NO_EFFECT, getProg: getProg, weights: weights, Problem: Problem, normalEq: normalEq, LEVERAGE: LEVERAGE,
+  Y.fit = { run: run, suspect: suspect, correlated: correlated, arcs: arcs, naturalJtJ: naturalJtJ, status: status, noted: noted, parts: parts, r2Of: r2Of, LIMIT_NOTE: LIMIT_NOTE, OPEN_NOTE: OPEN_NOTE, DRAWS: DRAWS, SHORT: SHORT, draws: draws, shortJob: shortJob, groups: groups, arrange: arrange, places: places, stalled: stalled, STALL_MSG: STALL_MSG, NO_EFFECT: NO_EFFECT, getProg: getProg, weights: weights, Problem: Problem, normalEq: normalEq, LEVERAGE: LEVERAGE,
+            BETTER: BETTER, TRIES: TRIES, MORE_TRIES: MORE_TRIES, misfit: function (job, p) { return misfit(job, getProg(job.cdc), p); },
             methods: { TRDL: 'Trust-region dogleg (bounded)', LMB: 'Levenberg–Marquardt (bounded)',
                        LM: 'Levenberg–Marquardt (unbounded)', NM: 'Nelder–Mead (bounded)' },
             weightModes: { mod: '|Z|  (w = 1/|Z|)', mod2: '|Z|²  (w = 1/|Z|²)', unit: 'equal  (w = 1)' } };

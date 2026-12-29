@@ -597,6 +597,7 @@ body.resizing .plot-canvas { pointer-events: none; }
 .fit-row { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 8px; }
 .fit-lbl { color: var(--ink-2); }
 .fit-mode-hint { margin: -4px 0 0 112px; }
+.fit-check { display: flex; align-items: center; }
 
 .drt-pane .drt-view .drt-peaks { max-height: none; min-height: 0; flex: 1 1 auto; overflow: auto; padding: 0 4px; }
 /* DRT summary under the toolbar: misfit, R∞, Rpol, peaks of the first selected dataset, and the inductive warning */
@@ -685,6 +686,9 @@ button.danger:enabled:hover { background: color-mix(in srgb, var(--err) 88%, var
 /* Custom XML editor: keep its action buttons accessible on narrow screens. */
 dialog.custom-format-dialog { width: min(860px, 94vw); }
 .custom-format-dialog .btns { flex-wrap: wrap; }
+/* the list of definitions with its two buttons, on one line where there is room */
+.def-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.form-grid .def-pick select { flex: 1 1 14em; width: auto; min-width: 0; }
 
 #cdc::placeholder { color: var(--ink-3); opacity: 1; font-style: italic; }
 

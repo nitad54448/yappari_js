@@ -11,6 +11,8 @@ To add a preset:
 
 Save definition downloads a file; it does not write to your hosted folder or modify the index. Unlisted files are ignored.
 
+Without a folder of your own to publish (the program opened from GitHub Pages, or `index.html` opened from disk), keep your definitions in the browser instead: see [My definitions](#my-definitions-kept-by-the-browser) below.
+
 There is one version of the format, 3. A definition of version 1 or 2 is refused; write `version="3"` in its `<impedanceFormat>`, and leave the rest as it is.
 
 ## Generic table schema
@@ -191,8 +193,28 @@ second time (the same temperature and bias) gets the dataset number added (`run_
 
 There are eight indexed presets, all with detection rules.
 
-For a double-clicked file:// index.html, use Load definition to select XML manually. Automatic index/XML
+For a double-clicked file:// index.html, use Load definition to select XML manually, or keep the definition in the browser (below). Automatic index/XML
 fetching requires HTTP(S). See the main README section on local versus server use.
+
+### My definitions, kept by the browser
+
+**Keep in My definitions**, in the dialog File → Custom format, xml, keeps the settings of the dialog in the browser, under their Description, which is
+their name. Such a definition needs no folder and no `index.json`:
+
+- the list *Definition* of the dialog shows it in the group *My definitions, kept by this browser*, above the presets of the program;
+- File → Auto and dropped files use it when it has a `<detect>` section (the fields Detect of the dialog), and name the format as `Description (My definitions)`;
+- it is there wherever the program runs: from GitHub Pages, from another server, or from disk, where the presets cannot be fetched.
+
+Keeping other settings under a description that the list already has replaces that definition, after a question. **Remove** takes the definition chosen
+in the list out of it, after a question too; its settings stay in the dialog. The list holds up to 100 definitions.
+
+The browser keeps the list on this computer, for the address that the program runs from (localStorage, key `yappari.mydefs`: `{ "version": 1, "list": [ … ] }`,
+each entry holding the settings that the XML of the definition holds). Another browser, another computer or the same program at another address has a list of
+its own, a private window forgets it when it closes, and clearing the data of the site deletes it. No project and no settings file holds it. So keep the XML file as
+well: Save definition makes it, and on another computer Load definition and then Keep in My definitions put it in the list there.
+
+A list of another `version`, or one that is damaged, is emptied, and an entry that is not a valid definition of version 3 is removed. The Log says so and names
+the definition: load its XML file again and keep it anew.
 
 
 ## Detection rules
@@ -215,7 +237,7 @@ fetching requires HTTP(S). See the main README section on local versus server us
 
 | Element | Meaning |
 |---|---|
-| `priority` | Integer, default 0. Matching definitions are tried from the highest priority; ties go to the one with more rules |
+| `priority` | Integer, default 0. Matching definitions are tried from the highest priority; ties go to the one with more rules, then to one of My definitions before a preset |
 | `<fileName>` | Glob on the file name (`*`, `?`, case-insensitive). If any are given, one must match. In the dialog *Custom format, xml*, one pattern per line; a space is part of the pattern |
 | `<contains>` | Literal text (spaces significant); every one must occur |
 | `<matches>` | JavaScript regular expression, multiline (`^`/`$` per line); every one must match. Prefix `(?i)` to ignore case. Escape `<` as `&lt;` |

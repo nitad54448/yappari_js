@@ -1014,6 +1014,7 @@ test('the 3D view: whole dataset numbers from 1, decimals by the step, one power
   assert.equal(last(), 'No masked points in the selected datasets, so nothing was unmasked.');
   // real global fits. The three datasets cover different frequencies, so that mask>>f1&f2 takes the points of one of them
   load('core/globalfit'); load('io/writers'); Y.ui.progress = () => {}; Y.ui.sentence = s => s; Y.ui.able = () => {};
+  S.thorough = false;                                      // one global fit from the values given, which this pool makes (the Thorough search: run_search_tests.js)
   Y.pool = { globalFit: job => ({ promise: Promise.resolve(Y.globalFit.run(job)) }) }; S.model.prog.names.forEach(name => Y.state.setShared(name, false));
   const shifted = (k, change) => { const d = add('at ' + k, 1, change); d.f.forEach((f, i) => { d.f[i] = k * F[i]; }); d.p.C1 /= k; Y.state.invalidate(d); return d; }, g = [1, 1e5, 1e-6].map(k => shifted(k)), [g1, g2, g3] = g;
   const together = async list => { Y.state.selectIds(list.map(d => d.id)); await new Promise(done => setTimeout(done, 5)); await Y.cmd.globalFit(); list.forEach(d => assert(d.stats && d.stats.global && d.stats.se.R1 > 0, last())); return list.map(d => d.stats.globalIds); };

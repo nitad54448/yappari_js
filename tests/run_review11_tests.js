@@ -674,7 +674,8 @@ process.exitCode = 1;
       setTimeout, clearTimeout, Array, Object, Number, String, Boolean, Math,
       Y: {
         state: { S: { settings: { theme: 'light', drtSource: 'both', drtMethod: 'tikhonov' }, datasets: [], sel: new Set(), model: {} },
-          restore: noop, store: noop, load: () => null, setSetting: noop, byId: () => null, first: () => null, selected: () => [] },
+          restore: noop, store: noop, load: () => null, setSetting: noop, byId: () => null, first: () => null, selected: () => [], thoroughNow: () => true },
+        fit: { TRIES: 16, MORE_TRIES: 64, SHORT: 30 }, globalFit: { STARTS: 8 },
         bus: { on: noop, emit: noop },
         plots: { init: noop, redrawAll: noop, show(tab) { shown.push(tab); } }, drtTab: { init: noop, show: noop }, datasetsPanel: { init: noop },
         paramsPanel: { init: noop }, modelEditor: { init: noop }, cmd: { init: noop, syncButtons: noop, why: () => '', readFiles() { readCalls++; } },

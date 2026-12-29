@@ -68,7 +68,7 @@ Y.cmd = (function () {
     biologic: function (t, n) { return Y.readers.biologicMPT(t, n); },
     zview: function (t, n) { return Y.readers.zview(t, n); },
     versa: function (t, n) { return Y.readers.versa(t, n); },
-    auto: function (t, n) { return Y.readers.autoRead(t, n, presetCache || [], S.settings.sep); }
+    auto: function (t, n, defs) { return Y.readers.autoRead(t, n, defs || [], S.settings.sep); }      // defs: detectionList()
   };
 
   // ---------------------------------------------------------------- preset definitions (config/definitions)
@@ -103,6 +103,49 @@ Y.cmd = (function () {
       presetCache = list;
     } catch (e) { /* no index (file://): built-in detection only, retried next time */ }
     return list;
+  }
+
+  // ---------------------------------------------------------------- my definitions (kept by this browser)
+  // The definitions that the user keeps with Keep in My definitions (Custom format): { version: MINE_VERSION, list: [definition ...] } in the storage of the
+  // browser, each one as Y.readers.normalizeModern gives it and named by its description. The dialog offers them with the presets, and File, Auto and
+  // dropped files use those with <detect> rules, also where the presets cannot be loaded (the program opened from disk). No project and no settings file
+  // holds them: Save definition makes the file to keep or to pass on. A stored list of another version, or a definition that this version of the program
+  // cannot use, is told once in the Log and removed.
+  var MINE_VERSION = 1, MINE_MAX = 100;
+  function described(list, name) { return list.filter(function (d) { return d.description === name; })[0] || null; }
+  // false when the browser did not keep the list (its storage is full or switched off)
+  function storeMine(list) {
+    var doc = { version: MINE_VERSION, list: list };
+    Y.state.store('mydefs', doc);
+    return JSON.stringify(Y.state.load('mydefs')) === JSON.stringify(doc);
+  }
+  // the list as the browser holds it now, sorted by name: another window of the program may have changed it
+  function myDefinitions() {
+    var st = Y.state.load('mydefs'), out = [], left = [], other = false;
+    if (st == null) return out;
+    if (!st || st.version !== MINE_VERSION || !Array.isArray(st.list)) other = true;
+    else st.list.slice(0, MINE_MAX).forEach(function (d, i) {
+      try {
+        var def = Y.readers.normalizeModern(d);
+        def.description = def.description.trim();
+        if (!def.description) throw new Error('It has no description.');
+        if (described(out, def.description)) throw new Error('Its description is there twice.');
+        out.push(def);
+      } catch (e) { left.push('Definition ' + (i + 1) + (d && typeof d.description === 'string' && d.description.trim() ? ' (' + d.description.trim().slice(0, 60) + ')' : '') + ': ' + ui.sentence((e && e.message) || e)); }
+    });
+    if (other || left.length) {
+      var n = left.length, total = other ? 0 : Math.min(st.list.length, MINE_MAX);
+      storeMine(out);
+      ui.log('My definitions, kept by this browser: ' + (other ? 'the list is not one that this version of the program writes, and was emptied. Load the XML files of your definitions again (File, Custom format) and keep them anew.' :
+        (n < total ? n + ' of its ' + total + ' definitions cannot be used' : total > 1 ? 'none of its ' + total + ' definitions can be used' : 'its definition cannot be used') + ', and ' + (n > 1 ? 'they were' : 'it was') +
+        ' removed from the list. ' + left.join(' ') + ' Load the XML file of such a definition again (File, Custom format) and keep it anew.'), 'warn');
+    }
+    return out.sort(function (a, b) { return a.description.localeCompare(b.description); });
+  }
+  // The definitions with <detect> rules for File, Auto and dropped files: the user's own before the presets, so that of two that match equally well
+  // (Y.readers.autoRead) the user's own is tried first
+  function detectionList() {
+    return myDefinitions().filter(function (d) { return d.detect; }).map(function (d) { return { label: d.description + ' (My definitions)', def: d }; }).concat(presetCache || []);
   }
 
   function listNames(list) {
@@ -181,10 +224,10 @@ Y.cmd = (function () {
 
   // kind: three | table | zview | gamry | biologic | versa | custom (with def) | project | auto (File, Auto and files dropped on the window).
   // With auto, an XML definition dropped together with data files is used to read them; otherwise the format of each
-  // file is detected from the <detect> rules of the presets, then from the built-in recognisers.
+  // file is detected from the <detect> rules of My definitions and of the presets, then from the built-in recognisers.
   async function readFiles(files, kind, def) {
     if (!idle()) return;
-    var items = [], refused = [];
+    var items = [], refused = [], defs = null;
     function refuse(name, e) { refused.push([name + ': ' + ui.sentence((e && e.message) || e), 'err']); }
     for (var i = 0; i < files.length; i++) {
       try { items.push({ name: files[i].name, text: await ui.readText(files[i]) }); }
@@ -212,14 +255,14 @@ Y.cmd = (function () {
       }
       if (def) {
         kind = 'custom';
-        if (!data.length) { tell([['Definition ' + (def.description || '') + ' read. Drop it together with the data files, or use File, Custom format.', 'info']].concat(refused)); return; }
-      } else if (data.length) await detectionPresets();
+        if (!data.length) { tell([['Definition ' + (def.description || '') + ' read. Drop it together with the data files, or use File, Custom format: its settings are there now, and Keep in My definitions keeps them in this browser.', 'info']].concat(refused)); return; }
+      } else if (data.length) { await detectionPresets(); defs = detectionList(); }
       items = data;
     }
     var all = [], reads = [], skipped = [], warnings = [], formats = [], lines = [];
     items.forEach(function (it) {
       try {
-        var got = kind === 'custom' ? Y.readers.custom(it.text, it.name, def) : READ[kind](it.text, it.name);
+        var got = kind === 'custom' ? Y.readers.custom(it.text, it.name, def) : READ[kind](it.text, it.name, defs);
         reads.push({ name: it.name, got: got });
         got.forEach(function (d) { all.push(d); });
       } catch (e) {                                        // the readers begin with the name of the file, without its extension
@@ -352,12 +395,39 @@ Y.cmd = (function () {
     catch (e) { def = Object.assign({}, Y.readers.modernDefaults, { mode: 'single' }); }      // none stored, or not usable
     def = Object.assign({}, def, detectFields(def));
     var body = document.createElement('div');
-    body.innerHTML = '<p class="intro">XML definitions (version 3). Presets are listed in config/definitions/index.json. Select a preset, load an XML file, or edit the settings below.</p>' +
-      '<div class="form-grid"><label for="f_preset">Preset</label><div><select id="f_preset" disabled><option value="">Loading presets…</option></select><small id="preset-status" role="status"></small></div>' +
+    body.innerHTML = '<p class="intro">XML definitions (version 3). Choose one of your own definitions or a preset of the program, load an XML file, or edit the settings below. ' +
+      'Keep in My definitions keeps the settings in this browser, under their description: they are in this list from then on, and File, Auto and dropped files use their detection rules.</p>' +
+      '<div class="form-grid"><label for="f_preset">Definition</label><div><div class="def-pick"><select id="f_preset"></select>' +
+      '<button type="button" id="def-keep" title="Keeps these settings in this browser, under their description">Keep in My definitions</button>' +
+      '<button type="button" id="def-remove" title="Removes the definition chosen in the list from My definitions">Remove</button></div><small id="preset-status" role="status"></small></div>' +
       DEF_FIELDS.map(ui.fieldHTML).join('') + '</div>' +
       '<div id="definition-preview" role="status" style="margin-top:1em;white-space:pre-wrap"></div>';
     var select = body.querySelector('#f_preset'), status = body.querySelector('#preset-status'), preview = body.querySelector('#definition-preview');
+    var keep = body.querySelector('#def-keep'), remove = body.querySelector('#def-remove'), presets = null, presetsWhy = '';      // presets: the file names, null while they load or when they cannot
     function setBusy(value) { busy = value; body.querySelectorAll('[data-key]').forEach(function (e) { e.disabled = value; }); }
+    // what the list has chosen: { kind: 'my' | 'preset' | '', name }
+    function picked() { var m = /^(my|preset):([^]*)$/.exec(select.value); return m ? { kind: m[1], name: m[2] } : { kind: '', name: '' }; }
+    // the list: manual settings, My definitions as the browser holds them now, the presets. choose: the value to show, when it is still there
+    function options(choose) {
+      var mine = myDefinitions();
+      function group(label, entries) {
+        var g = document.createElement('optgroup');
+        g.label = label;
+        entries.forEach(function (e) { var o = new Option(e[1], e[0]); if (!e[0]) o.disabled = true; g.appendChild(o); });
+        select.appendChild(g);
+      }
+      select.innerHTML = '';
+      select.add(new Option('None (manual settings)', ''));
+      if (mine.length) group('My definitions, kept by this browser', mine.map(function (d) { return ['my:' + d.description, d.description]; }));
+      group('Presets of the program', presets ? presets.map(function (n) { return ['preset:' + n, n]; }) : [['', presetsWhy ? 'Not available' : 'Loading…']]);
+      select.value = choose && Array.from(select.options).some(function (o) { return o.value === choose; }) ? choose : '';
+      ui.able(remove, picked().kind === 'my' ? '' : 'Choose one of My definitions in the list first.');
+      return mine;
+    }
+    function count(mine) {
+      return (mine.length ? plural(mine.length, 'definition') + ' of your own' : 'No definition of your own yet') + (presets ? ' and ' + plural(presets.length, 'preset') + '.' :
+        presetsWhy ? '. The presets could not be loaded (' + presetsWhy + '): they need the program served over HTTP(S). Your own definitions, Load definition and manual settings work without.' : '.');
+    }
     function showLayout() {
       var kind = body.querySelector('[data-key="reader"]').value;
       DEF_FIELDS.forEach(function (f) {
@@ -387,35 +457,67 @@ Y.cmd = (function () {
       catch (e) { ui.toast(e.message, 'warn'); return null; }
     }
     async function loadIndex() {
-      try {
-        var names = await presetNames();
-        select.innerHTML = '<option value="">None (manual settings)</option>';
-        names.forEach(function (name) { var o = document.createElement('option'); o.value = name; o.textContent = name; select.appendChild(o); });
-        select.disabled = false;
-        status.textContent = names.length ? plural(names.length, 'XML definition') + ' available.' : 'No definitions listed. Load a file or enter settings.';
-      } catch (e) {
-        select.innerHTML = '<option value="">Presets unavailable</option>';
-        status.textContent = 'Could not load config/definitions/index.json: ' + e.message + '. Use Load definition or manual settings. Serve the app over HTTP(S).';
-      }
+      try { presets = await presetNames(); }
+      catch (e) { presetsWhy = e.message; }
+      var edited = /edited/.test(status.textContent), mine = options(select.value);
+      if (!busy && !edited && !picked().kind) status.textContent = count(mine);
     }
     select.addEventListener('change', async function () {
-      var id = ++request, name = select.value;
-      if (!name) { setBusy(false); return; }
-      setBusy(true); status.textContent = 'Loading ' + name + '…';
+      var id = ++request, c = picked();
+      ui.able(remove, c.kind === 'my' ? '' : 'Choose one of My definitions in the list first.');
+      if (!c.kind) { setBusy(false); return; }
+      if (c.kind === 'my') {                               // as the browser holds it now
+        var own = described(myDefinitions(), c.name);
+        setBusy(false);
+        if (own) { fill(own); status.textContent = c.name + ' loaded from My definitions.'; }
+        else { options(''); status.textContent = c.name + ' is not in My definitions any more: another window of the program removed it. Previous settings retained.'; }
+        return;
+      }
+      setBusy(true); status.textContent = 'Loading ' + c.name + '…';
       try {
-        var d = await presetDefinition(name);
+        var d = await presetDefinition(c.name);
         if (id !== request) return;
-        fill(d); status.textContent = name + ' loaded.';
+        fill(d); status.textContent = c.name + ' loaded.';
       } catch (e) {
         if (id !== request) return;
-        select.value = ''; status.textContent = 'Could not load ' + name + ': ' + e.message + '. Previous settings retained.';
+        options(''); status.textContent = 'Could not load ' + c.name + ': ' + e.message + '. Previous settings retained.';
       } finally { if (id === request) setBusy(false); }
     });
     body.addEventListener('input', function (e) {
-      if (e.target.hasAttribute('data-key')) { select.value = ''; status.textContent = 'Manual settings (edited).'; preview.textContent = ''; }
+      if (e.target.hasAttribute('data-key')) { if (select.value) options(''); status.textContent = 'Manual settings (edited).'; preview.textContent = ''; }
     });
+    // Keep in My definitions: the settings as they are, under their description. One of that name with other settings is replaced after a question
+    keep.addEventListener('click', ui.guard(async function () {
+      var v = grab(), field = body.querySelector('[data-key="description"]');
+      if (!v) return;
+      var name = String(v.description).trim(), was = described(myDefinitions(), name);
+      ui.fieldError(field, name ? '' : 'Give the definition a description: it is its name in My definitions.');
+      if (!name) { field.focus(); return; }
+      v.description = name;
+      if (was && JSON.stringify(was) === JSON.stringify(v)) {      // nothing to keep anew
+        options('my:' + name); status.textContent = name + ' is in My definitions.';
+        ui.status('“' + name + '” is in My definitions already, with these settings.', 'info');
+        return;
+      }
+      if (was && !(await ui.ask('My definitions has a definition “' + name + '” with other settings. Replace it with the settings of this dialog?', 'Replace', 'Cancel'))) return;
+      var list = myDefinitions().filter(function (d) { return d.description !== name; });      // read again: the question was open for a while
+      if (list.length >= MINE_MAX) { ui.status('My definitions holds ' + MINE_MAX + ' definitions, the most it can. Remove one that you do not need, then keep this one.', 'warn'); return; }
+      if (!storeMine(list.concat([v]))) { ui.status('The browser did not keep the definition: its storage is full or switched off. Use Save definition… to keep it as a file.', 'err'); return; }
+      options('my:' + name); status.textContent = name + ' is in My definitions.';
+      ui.toast((was ? 'Replaced “' : 'Kept “') + name + '” in My definitions of this browser. ' + (v.detect ? 'File, Auto and dropped files use its detection rules.' :
+        'It has no detection rules, so File, Auto does not use it: choose it in this dialog, or give it rules (Detect) and keep it again.') + ' Save definition… makes a file of it, which does not depend on this browser.', 'ok');
+    }));
+    remove.addEventListener('click', ui.guard(async function () {
+      var c = picked();
+      if (c.kind !== 'my') return;
+      if (!(await ui.ask('Remove “' + c.name + '” from My definitions? The browser keeps no copy of it. Its settings stay in this dialog.', 'Remove', 'Cancel'))) return;
+      if (!storeMine(myDefinitions().filter(function (d) { return d.description !== c.name; }))) { ui.status('The browser did not change My definitions: its storage is switched off.', 'err'); return; }
+      options(''); status.textContent = 'Manual settings (those of ' + c.name + ').';
+      ui.toast('Removed “' + c.name + '” from My definitions. Its settings are still in this dialog: Keep in My definitions puts it back.', 'ok');
+    }));
     fill(def);
     body.addEventListener('change', showLayout);
+    status.textContent = count(options(''));
     loadIndex();
     return ui.modal({
       title: 'Custom format, xml', body: body, wide: true,
@@ -428,15 +530,15 @@ Y.cmd = (function () {
             try {
               var d = Y.readers.parseDefinition(await ui.readText(fs[0]));
               if (id !== request) return;
-              fill(d); select.value = ''; status.textContent = fs[0].name + ' loaded.';
+              fill(d); options(''); status.textContent = fs[0].name + ' loaded.';
             } finally { if (id === request) setBusy(false); }
           }).catch(function (e) { ui.toast('Not a usable definition: ' + e.message, 'err'); });
         } },
         { label: 'Save definition…', left: true, close: false, onClick: function () {
           var v = grab(); if (!v) return;
-          var name = select.value || 'custom_' + ((v.description || v.header || v.reader).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'definition') + '.xml';
+          var c = picked(), name = c.kind === 'preset' ? c.name : 'custom_' + ((v.description || v.header || v.reader).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'definition') + '.xml';
           Y.writers.download(name, Y.writers.definitionXML(v), 'application/xml');
-          ui.toast('Downloaded ' + name + '. To make it a preset, place it in config/definitions/ and add its filename to index.json.', 'ok');
+          ui.toast('Downloaded ' + name + '. Load it with Load definition…, or drop it on the window together with the data files. To make it a preset of the program, place it in config/definitions/ and add its filename to index.json.', 'ok');
         } },
         { label: 'Preview data…', close: false, onClick: function () {
           var v = grab(); if (!v) return;
@@ -470,13 +572,13 @@ Y.cmd = (function () {
   // the value of each dataset. A result far from the points, or one that did not converge well, is not handed on: the last good one goes further.
   // A dataset whose own values were nearer to its points than the result, or whose result is not good, is fitted once more from its own
   // values, and the better result stays: a series never replaces a good fit by a worse one.
-  // A result that looks like a wrong minimum gets a second try from other start values (Y.fit), that of the first dataset before the chains begin, the others
-  // on the workers that the chains leave free. Where it finds a better minimum, the neighbours are fitted once more from there, down the list and then up,
+  // A result that looks like a wrong minimum gets a second try from other start values (Y.fit), that of the first dataset before the chains begin (with Thorough
+  // search it is tried so whatever it looks like: its job has again: 'always'), the others on the workers that the chains leave free. Where it finds a better minimum, the neighbours are fitted once more from there, down the list and then up,
   // for as long as they get better too. Without this, a wrong minimum at one end of a series, where the data hardly tell the arcs apart, went on to
   // the other end. What a fit starts from never depends on which worker is ready first, so the same series gives the same results again.
-  // jobs: those of the individual fits; take(r, i): keeps a result, a better one can follow; progress(n): n datasets are ready. Gives next and
-  // onResult of Y.pool.fitQueue, and results: the one of each dataset that stays.
-  function seriesOf(jobs, list, start, take, progress) {
+  // jobs: those of the individual fits; take(r, i): keeps a result, a better one can follow; progress(n): n datasets are ready; poor(r, i): is the result r
+  // of dataset i, the one kept last, far from its points? Gives next and onResult of Y.pool.fitQueue, and results: the one of each dataset that stays.
+  function seriesOf(jobs, start, take, progress, poor) {
     var chains = [{ i: start, job: jobs[start] }], seconds = [], results = new Array(jobs.length), better = [], ready = 0, open = 0, dir = 1, at = 0;
     function jobFrom(i, p, more) { var own = jobs[i]; return Object.assign({}, own, { again: false, p: Float64Array.from(own.p, function (v, j) { return own.fit[j] ? p[j] : v; }) }, more); }
     // from: the result the next one starts from; sure: it is a good one
@@ -484,7 +586,7 @@ Y.cmd = (function () {
       var to = i + dir;
       if (to >= 0 && to < jobs.length) chains.push({ i: to, dir: dir, from: from, sure: sure, job: jobFrom(to, from) });
     }
-    function isGood(r, i) { return r.ok && Y.fit.status(r.msg) === 'ok' && !Y.state.poorFit(list[i]); }
+    function isGood(r, i) { return r.ok && Y.fit.status(r.msg) === 'ok' && !poor(r, i); }
     function isBetter(r, was) { return r.ok && (!was.ok || r.chi2w < was.chi2w * (1 - 1e-6)); }
     function keep(r, i) { results[i] = r; take(r, i); }
     // the chains go on from the result of a dataset
@@ -528,9 +630,10 @@ Y.cmd = (function () {
       ui.toast('Tick "fit" next to at least one parameter.', 'warn'); return;
     }
     series = series === true && list.length > 1;
-    // again: a second try from other start values when a result looks like a wrong minimum (Y.fit)
-    var b = Y.state.bounds(), cdc = S.model.cdc, start = list.indexOf(Y.state.first());
-    var jobs = list.map(function (ds) { return Object.assign(Y.state.jobFor(ds, b), { again: true }); });
+    // again: a second try from other start values when a result looks like a wrong minimum, or with Thorough search whatever it looks like (Y.fit); in a series
+    // that is the fit of the first dataset (seriesOf)
+    var b = Y.state.bounds(), cdc = S.model.cdc, start = list.indexOf(Y.state.first()), thorough = Y.state.thoroughNow();
+    var jobs = list.map(function (ds) { return Object.assign(Y.state.jobFor(ds, b), { again: thorough ? 'always' : true }); });
     var nSig = jobs.filter(function (j) { return j.sr; }).length, sigmaOn = S.settings.useSigma;      // the setting may change while the fit runs
     warnOutside(series ? [list[start]] : list, function (ds, n) { return ds.fit[n]; });
     var snapId = snapshot((series ? 'series fit of ' : 'fit of ') + plural(list.length, 'dataset'));
@@ -560,7 +663,7 @@ Y.cmd = (function () {
     Y.state.setBusy(true);
     ui.progress(0, jobs.length);
     try {
-      var sr = series && seriesOf(jobs, list, start, take, function (done) { ui.progress(done, jobs.length); });
+      var sr = series && seriesOf(jobs, start, take, function (done) { ui.progress(done, jobs.length); }, function (r, i) { return Y.state.poorFit(list[i]); });
       running = job = series ? Y.pool.fitQueue(sr.next, sr.onResult) : Y.pool.fitMany(jobs, take, function (done, total) { ui.progress(done, total); });
       syncButtons();                                     // Stop can stop it now
       var got = await running.promise;
@@ -584,7 +687,7 @@ Y.cmd = (function () {
       }
     } else {
       var farOf = fitNotes(list.filter(function (ds, i) { return results[i]; }));      // not those that Stop left out
-      ui.toast(farOf + (stopped ? 'Stopped. ' : '') + 'Fitted ' + (n - nNone) + ' of ' + plural(list.length, 'dataset') + ' in ' + dt + ' s' + (series ? ', from neighbour to neighbour, beginning at "' + list[start].name + '"' : '') + ': ' + nOk + ' converged' +
+      ui.toast(farOf + (stopped ? 'Stopped. ' : '') + 'Fitted ' + (n - nNone) + ' of ' + plural(list.length, 'dataset') + ' in ' + dt + ' s' + (series ? ', from neighbour to neighbour, beginning at "' + list[start].name + '"' : thorough ? ', with the thorough search' : '') + ': ' + nOk + ' converged' +
         (nLim ? ', ' + nLim + ' converged with a parameter at a limit (the minimum lies outside the limits, or the fit went to a wrong one)' : '') +
         (nOpen ? ', ' + nOpen + ' converged with parameters that the data do not determine (their values mean nothing: hold them fixed, or use a simpler circuit)' : '') +
         (nMax ? ', ' + nMax + ' stopped at the iteration limit' : '') + (nStall ? ', ' + nStall + ' stalled before a minimum' : '') +
@@ -605,6 +708,44 @@ Y.cmd = (function () {
     if (running.global) {
       if (!running.cancel()) ui.toast('This global fit runs on the main thread (no worker could be made), so it cannot be stopped. Wait for it to finish.', 'warn');
     } else running.cancel();                           // fitSelected reports what was fitted before the stop
+  }
+
+  // The global fit with Thorough search (Y.globalFit, other starts). The datasets are first fitted one by one as a series (seriesOf), in the order of the list and
+  // beginning at the one shown, with the fit ticks and the points of the global fit. Nothing of these fits is kept but the values that the other global fits
+  // start from. Then the global fits run side by side in the workers, as many at once as stay below GLOBAL_BYTES: each one holds the derivatives of all the
+  // datasets, 16 bytes for a point and a fitted parameter. The others are candidates, which stop sooner than the fit from the values given: one that takes its
+  // place is fitted to the end afterwards. order: the places in job.sets of the datasets in the order of the list; start: the one shown, in it.
+  // Gives the result that stays (Y.globalFit.best and ended), or { cancelled: true } after Stop.
+  var GLOBAL_BYTES = 1e9;
+  // the steps of its progress: the datasets of the series, the global fits, and the fit to the end
+  function globalSteps(n) { return n + Y.globalFit.STARTS + 3; }
+  async function searchedGlobal(job, order, start) {
+    var n = order.length, total = globalSteps(n), stopped = false, part = null;
+    var single = order.map(function (k) {
+      var s = job.sets[k], one = { id: s.id, cdc: job.cdc, f: s.f, zr: s.zr, zi: s.zi, p: s.p, fit: job.fit, lo: job.lo, hi: job.hi, method: job.method === 'LM' ? 'LM' : 'TRDL',
+                                   weight: job.weight, maxIter: job.maxIter, tol: job.tol, again: 'always' };
+      if (s.sr) { one.sr = s.sr; one.si = s.si; }
+      return one;
+    });
+    running = { global: true, cancel: function () { stopped = true; if (part) part.cancel(); return true; } };
+    syncButtons();
+    var sr = seriesOf(single, start, function () {}, function (done) { ui.progress(done, total); }, function (r, i) { return Y.state.poorResult(single[i], r); });
+    part = Y.pool.fitQueue(sr.next, sr.onResult);
+    await part.promise;
+    if (stopped) return { ok: false, cancelled: true };
+    var ps = new Array(n);
+    order.forEach(function (k, i) { var r = sr.results[i]; ps[k] = r && r.ok && r.p ? r.p : null; });
+    var jobs = [job].concat(Y.globalFit.others(job, ps)), nFit = job.fit.reduce(function (a, v) { return a + v; }, 0);
+    var bytes = 16 * (nFit + 6) * job.sets.reduce(function (a, s) { return a + s.f.length; }, 0);
+    part = Y.pool.fitMany(jobs, null, function (done) { ui.progress(n + done, total); }, { module: 'globalFit', workerCount: Math.max(1, Math.min(Y.pool.size(), Math.floor(GLOBAL_BYTES / bytes))) });
+    var got = await part.promise;
+    if (stopped) return { ok: false, cancelled: true };
+    var first = got[0] || { ok: false, msg: 'the fit gave no result' }, top = Y.globalFit.best(job, first, got.slice(1));
+    if (top === first) return first;
+    part = Y.pool.fitMany([Y.globalFit.toEnd(job, top)], null, function (done) { ui.progress(total - 1 + done, total); }, { module: 'globalFit' });
+    var end = await part.promise;
+    if (stopped) return { ok: false, cancelled: true };
+    return Y.globalFit.ended(job, first, top, end[0]);
   }
 
   async function globalFit() {
@@ -640,14 +781,18 @@ Y.cmd = (function () {
                 method: S.settings.method === 'LM' ? 'LM' : 'LMB', maxIter: S.settings.maxIter, tol: S.settings.tol,
                 sets: sets };
     warnOutside(list, function (ds, n) { return first.fit[n]; });                    // those of the dataset shown, for all
+    var thorough = Y.state.thoroughNow(), order = sel().map(function (ds) { return list.indexOf(ds); });
     Y.state.setBusy(true);
-    ui.progress(0, -1);
-    ui.toast('Global fit of ' + plural(list.length, 'dataset') + (S.settings.method !== job.method ? ' by ' + Y.fit.methods[job.method] : '') + ' running…', 'info');
+    ui.progress(0, thorough ? globalSteps(list.length) : -1);
+    ui.toast('Global fit of ' + plural(list.length, 'dataset') + (S.settings.method !== job.method ? ' by ' + Y.fit.methods[job.method] : '') + (thorough ? ', with the thorough search,' : '') + ' running…', 'info');
     var res;
     try {
-      running = Y.pool.globalFit(job);
-      syncButtons();
-      res = await running.promise;
+      if (thorough) res = await searchedGlobal(job, order, order.indexOf(0));
+      else {
+        running = Y.pool.globalFit(job);
+        syncButtons();
+        res = await running.promise;
+      }
     } finally {
       running = null;
       Y.state.setBusy(false);
@@ -657,11 +802,12 @@ Y.cmd = (function () {
     if (!res.ok) { ui.toast('Global fit failed: ' + ui.sentence(res.msg), 'err'); return; }
     snapshot('global fit');
     var ids = res.sets.map(function (r) { return r.id; }), atLimit = new Uint8Array(names.length), se = new Float64Array(names.length);      // of each parameter over all datasets: at a limit in one of them, its worst error (NaN: none)
+    var tried = res.tried ? '; ' + res.tried : '';        // what the thorough search gave: the last part of the message, as in a single fit (Y.fit.parts)
     res.sets.forEach(function (r) {
       var ds = Y.state.byId(r.id);
       if (!ds) return;
       names.forEach(function (n, j) { if (r.atBound[j]) atLimit[j] = 1; else if (!isNaN(se[j]) && !(r.se[j] <= se[j])) se[j] = r.se[j]; });
-      r = Object.assign({}, r, { msg: Y.fit.noted(res.msg, names, job.fit, r.se, r.atBound) });
+      r = Object.assign({}, r, { msg: Y.fit.noted(res.msg, names, job.fit, r.se, r.atBound) + tried });
       names.forEach(function (n, j) { ds.fit[n] = !!job.fit[j]; });   // the flags that were fitted, not later edits
       var set = job.sets.filter(function (x) { return x.id === r.id; })[0];
       var meta = Object.assign(Y.state.jobMeta(job), { global: true, globalIds: ids, globalChi2red: res.chi2red });
@@ -671,7 +817,7 @@ Y.cmd = (function () {
     Y.bus.emit('stats'); Y.bus.emit('params', {});
     var notes = fitNotes(list), msg = Y.fit.noted(res.msg, names, job.fit, se, atLimit);
     ui.toast(notes + 'Global fit of ' + plural(list.length, 'dataset') + ': ' + res.nShared + ' shared and ' + res.nLocal + ' local parameters, χ²red ' +
-      fmt(res.chi2red) + Y.state.chiUnit(first) + ', ' + plural(res.iter, 'iteration') + ', ' + msg + '. Fit flags of ' + first.name + ' used for all.' +
+      fmt(res.chi2red) + Y.state.chiUnit(first) + ', ' + plural(res.iter, 'iteration') + ', ' + msg + tried + '. Fit flags of ' + first.name + ' used for all.' +
       (mixedSigma ? ' Measured σ were not used: only ' + nSig + ' of the ' + sets.length + ' datasets have them, so the weight of Settings applied to all.' : ''),
       mixedSigma || notes ? 'warn' : Y.fit.status(msg));
     offerValues();
@@ -1346,6 +1492,7 @@ Y.cmd = (function () {
     ['average', 'mean of the selected datasets, with its standard deviations'],
     ['fit, globalfit', 'fit the selected datasets one by one, or together'],
     ['seriesfit', 'fit the selected datasets as a series: each one starts from the result of its neighbour in the list, beginning at the dataset shown in Parameters'],
+    ['thorough', 'turn the thorough search of the fits on or off (Fit options): on, every fit is also made from many other start values'],
     ['clone_all, clone_active', 'copy the parameters of the dataset shown in Parameters to all, or to the selected datasets'],
     ['mask, unmask', 'mask the points of the selected datasets inside the current plot view, also of datasets hidden in the legend, or show them all again'],
     ['mask>>f1&f2', 'mask the points from frequency f1 to f2 (Hz; 1k, 2.5M, 10m allowed), whatever the plot shows'],
@@ -1420,6 +1567,12 @@ Y.cmd = (function () {
       case 'fit': fitSelected(); break;
       case 'seriesfit': fitSelected(true); break;
       case 'globalfit': globalFit(); break;
+      case 'thorough':
+        Y.state.setThorough(!S.thorough);
+        ui.toast('Thorough search ' + (!S.thorough ? 'off: only a fit that looks like a wrong minimum is tried again from other start values.' :
+          Y.state.thoroughNow() ? 'on: every fit is also made from many other start values, and a clearly better result takes its place.' :
+          'on, but not made now: Max iterations is ' + Y.fit.SHORT + ' or fewer, which is the way to follow a fit step by step. Raise it in the Fit options to use the search.'), 'info');
+        break;
       case 'clone_all': cloneTo(true); break;
       case 'clone_active': cloneTo(false); break;
       case 'mask': if (m[2]) { var fr = m[2].split('&').filter(Boolean).map(parseFreq); maskRange(fr[0], fr[1]); } else inView(false); break;
@@ -1481,6 +1634,7 @@ Y.cmd = (function () {
     ['datasets', 'selection', 'model', 'params', 'data', 'labels', 'shared', 'settings'].forEach(function (ev) { Y.bus.on(ev, scheduleSync); });
     Y.bus.on('busy', syncButtons);
     syncButtons();
+    myDefinitions();                                      // tells now of definitions that the browser kept and that cannot be used
   }
 
   // An error inside the program ends a command with a message, from wherever the command was started (Y.ui.guard)

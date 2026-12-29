@@ -2,7 +2,7 @@
  *  Events: 'datasets' (list changed), 'selection', 'params' (values / fit flags), 'model', 'settings', 'shared' (one shared flag),
  *          'elements' (start values of new elements, by Undo), 'history' (restore points: Undo and Redo),
  *          'data' (points changed: mask, delete, noise ...), 'stats' (fit results), 'busy',
- *          'labels' (frequency labels added or removed), 'fitmode' (Individual, Series or Global chosen), 'limits' (a limit of a parameter),
+ *          'labels' (frequency labels added or removed), 'fitmode' (Individual, Series or Global chosen, or the thorough search switched), 'limits' (a limit of a parameter),
  *          'saved' (the project was saved, or opened from its file), 'theme' (light or dark switched)
  *
  *  Dataset: { id, name, f, zr, zi (Float64Array), mask (Uint8Array, 1 = left out of fits only, drawn hollow),
@@ -44,7 +44,7 @@ Y.state = (function () {
   }
 
   var S = {
-    datasets: [], sel: new Set(), anchor: null, focus: null, nextId: 1, simCount: 0, busy: false, fitMode: 'single',
+    datasets: [], sel: new Set(), anchor: null, focus: null, nextId: 1, simCount: 0, busy: false, fitMode: 'single', thorough: true,
     model: { tree: null, prog: null, cdc: '', limits: {}, shared: {}, version: 0 },
     settings: defaults()
   };
@@ -60,12 +60,22 @@ Y.state = (function () {
     S.fitMode = knownMode(mode);
     store('fitmode', S.fitMode); Y.bus.emit('fitmode');
   }
+  // Thorough search (Fit options): every fit is also tried from many other start values, whatever it looks like (Y.fit, Y.globalFit). As the mode, it is that of
+  // this window, and the browser remembers the last choice for the next start; no project and no settings file holds it. On, unless it was switched off.
+  function setThorough(on) {
+    S.thorough = !!on;
+    store('thorough', S.thorough); Y.bus.emit('fitmode');
+  }
+  // Is it made in the fits of now? Not with an iteration limit of Y.fit.SHORT or fewer: so low a limit is the way to follow a fit from its own values step
+  // by step, and the fits from other values would not come further in so few iterations either (Y.fit, open)
+  function thoroughNow() { return S.thorough && S.settings.maxIter > Y.fit.SHORT; }
 
   // What the browser remembers of the last start. Gives a message for the Log, or ''.
   function restore() {
     var st = load('settings'), lost = [];
     if (st) S.settings = cleanSettings(st);
     S.fitMode = knownMode(load('fitmode'));
+    S.thorough = load('thorough') !== false;                 // anything else than a stored "off" is on
     S.settings.plotScale = 'data'; // Always frame newly loaded measurements on startup.
     // The start values and limits of new elements and the limits of the circuit are for Z in Ω. Those kept by another version of the program
     // could be for another unit, and are not used
@@ -365,6 +375,8 @@ Y.state = (function () {
   function fitted(ds) { var st = ds.stats; return !!st && st.ok !== false && st.chi2w != null && isFinite(st.chi2w); }
   // is the curve far from the points, whatever the message of the fit says? With measured σ, only when they do not explain it
   function poorFit(ds) { return misfit(ds) > POOR && !(ds.stats.weight === 'sigma' && ds.stats.chi2red < 4); }
+  // the same of the result r of a job (jobFor) that no dataset holds: the fits one by one before a global fit
+  function poorResult(job, r) { return Y.fit.misfit(job, r.p) > POOR && !(job.sr && r.chi2red < 4); }
   function misfitText(ds) { var m = misfit(ds); return m == null ? '—' : +(100 * m).toPrecision(3) + ' %'; }
   // the scatter of the unmasked points themselves, to compare the misfit with (Y.dataops.noise, the same measure): '' when they are too few to tell
   var noises = new WeakMap();
@@ -911,7 +923,7 @@ Y.state = (function () {
   }
 
   return {
-    partsFor: partsFor, setFocus: setFocus, S: S, defaults: defaults, cleanSettings: cleanSettings, validSetting: validSetting, LIMITS: LIMITS, restore: restore, store: store, load: load, setFitMode: setFitMode,
+    partsFor: partsFor, setFocus: setFocus, S: S, defaults: defaults, cleanSettings: cleanSettings, validSetting: validSetting, LIMITS: LIMITS, restore: restore, store: store, load: load, setFitMode: setFitMode, setThorough: setThorough, thoroughNow: thoroughNow,
     setSetting: setSetting, resetSettings: resetSettings, replaceSettings: replaceSettings, saveElementOverrides: saveElementOverrides,
     elementDefaultProblem: elementDefaultProblem, cleanElementOverrides: cleanElementOverrides,
     names: names, setModel: setModel, storeModel: storeModel, setLimit: setLimit, setShared: setShared, analysisData: analysisData,
@@ -920,7 +932,7 @@ Y.state = (function () {
     selectIds: selectIds, toggle: toggle, range: range, selectAll: selectAll, selected: selected, first: first,
     vector: vector, setParam: setParam, setFit: setFit, copyParams: copyParams, applyResult: applyResult,
     invalidate: invalidate, calcFor: calcFor, curveFor: curveFor,
-    bounds: bounds, unmasked: unmasked, fitData: fitData, sigmaFor: sigmaFor, jobFor: jobFor, jobMeta: jobMeta, misfit: misfit, misfitText: misfitText, noiseText: noiseText, poorFit: poorFit, fitted: fitted, overOne: overOne, correlated: correlated, correlatedText: correlatedText, arcs: arcs, fitRemarks: fitRemarks, endNotes: endNotes, fitSummary: fitSummary, loadProject: loadProject, prepareProject: prepareProject, prepareSettings: prepareSettings, commitProject: commitProject, setBusy: setBusy, busyText: busyText, noPoints: noPoints, fromRecord: fromRecord,
+    bounds: bounds, unmasked: unmasked, fitData: fitData, sigmaFor: sigmaFor, jobFor: jobFor, jobMeta: jobMeta, misfit: misfit, misfitText: misfitText, noiseText: noiseText, poorFit: poorFit, poorResult: poorResult, fitted: fitted, overOne: overOne, correlated: correlated, correlatedText: correlatedText, arcs: arcs, fitRemarks: fitRemarks, endNotes: endNotes, fitSummary: fitSummary, loadProject: loadProject, prepareProject: prepareProject, prepareSettings: prepareSettings, commitProject: commitProject, setBusy: setBusy, busyText: busyText, noPoints: noPoints, fromRecord: fromRecord,
     toOhm: toOhm, geometry: geometry, readAs: readAs, ratio: ratio, correctReadUnit: correctReadUnit, scaleKey: scaleKey, geoText: geoText, unitNote: unitNote, conversions: conversions, chiUnit: chiUnit, baseUnit: baseUnit,
     cleanName: cleanName, cleanStats: cleanStats
   };

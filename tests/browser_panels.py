@@ -1,6 +1,6 @@
 """Panels, menus, dialogs and the model search of a page opened from disk, in headless Chromium. Part of tests/browser_test.py;
-alone: python tests/browser_panels.py [screenshot dir [features]]  (about 30 s; features: only the last part, about 10 s)"""
-import os, sys
+alone: python tests/browser_panels.py [screenshot dir [features]]  (about 45 s; features: only the last part, about 30 s)"""
+import os, re, sys
 
 DATA = """(() => { Y.state.clearAll(); Y.state.setModel(Y.circuit.parse('R(RQ)')); const prog = Y.state.S.model.prog, f = Y.dataops.logspace(1e5, 1e-1, 40), raws = [];
   for (let i = 0; i < N; i++) { const z = Y.circuit.impedance(prog, f, Float64Array.from([20, 100 + 10 * i, 1e-5, 0.9])); raws.push({ name: 'p_' + i, f, zr: z.re.map((v, k) => v * (1 + 0.004 * Math.sin(7 * k))), zi: z.im }); }
@@ -134,7 +134,7 @@ def run(p, root, watch, shot):
 
 
 def features(p, root, watch, shot):
-    """The wheel, errors inside the program, Series, correlated parameters, an error of 100 %, Save PNG, closing the page and recovery copies"""
+    """The wheel, errors inside the program, Series, correlated parameters, an error of 100 %, the Thorough search, Save PNG, closing the page, recovery copies and My definitions"""
     from PIL import Image
     b = p.chromium.launch(); pg = b.new_page(viewport={'width': 1440, 'height': 900}, accept_downloads=True); pg.set_default_timeout(8000); watch(pg)
     pg.goto('file://' + os.path.join(root, 'index.html')); pg.wait_for_timeout(400)
@@ -181,17 +181,52 @@ def features(p, root, watch, shot):
       return [Y.pool.usingWorkers(), out[0] === out[1], wrong, l.filter(d => /other start/.test(d.stats.msg)).length]; }"""); print('a series from 500 to 860 C in the workers: workers %s, twice the same %s, wrong %s, tried again %d; %s' % (*r, status()[:160]))
     assert r[0] and r[1] and len(r[2]) <= 2 and r[3] > 0 and 'Fitted 25 of 25 datasets' in status(), r
     # a fit in a worker that ends in a wrong minimum (the faster arc is the last one of the circuit) is tried again from other start values. Under the fit result: the noise of
-    # the points, the second try, parameters that the data do not determine, C and the peak frequency of each R‖Q, these without a fit too
+    # the points, what the other starts gave, parameters that the data do not determine, C and the peak frequency of each R‖Q, these without a fit too
     stats = lambda: dict(pg.evaluate("[...document.querySelectorAll('#param-stats dt')].map(t => [t.textContent, t.nextElementSibling.textContent])")); r = []
     for cdc in ('R(RQ)G', 'RR(RQ)G'):
         pg.evaluate("""async cdc => { Y.state.clearAll(); Y.state.setModel(Y.circuit.parse('R(RQ)G')); const f = Y.dataops.logspace(1e6, .1, 57), z = Y.circuit.impedance(Y.state.S.model.prog, f, Float64Array.from([10, 100, 1e-3, .9, 80, 1e-4]));
           Y.state.addDatasets([{ name: 'order', f, zr: z.re.map((x, k) => x * (1 + .003 * Math.sin(k * k * 3.1))), zi: z.im.map((x, k) => x * (1 + .003 * Math.cos(k * k * 1.7))) }]); Y.state.setModel(Y.circuit.parse(cdc)); Y.app.showSide('params'); await Y.cmd.fitSelected(); }""", cdc)
         pg.wait_for_timeout(100); r.append([stats(), status()]); shot(pg, 'p_second_try_' + str(len(cdc)))
     pg.evaluate("Y.state.setParam('R2', 90)"); pg.wait_for_timeout(100); bare = stats(); print('second try:', r, bare)
-    assert r[0][0]['Second try'].startswith('found from other start values (those given led to a misfit of ') and ' it, converged (' in r[0][0]['Fit'] and 'Note' not in r[0][0] and 'found from other start values' in r[0][1], r
+    assert r[0][0]['Other starts'].startswith('found from other start values (those given led to a misfit of ') and ' it, converged (' in r[0][0]['Fit'] and 'Note' not in r[0][0] and 'found from other start values' in r[0][1], r
     assert r[0][0]['Noise'].startswith('about 0.') and r[0][0]['R2‖Q1'].startswith('C ') and ', peak at 2.0' in r[0][0]['R2‖Q1'] and r[0][0]['R2‖Q1'].count('±') == 2, r
     assert r[1][0]['Note'] == 'not determined by the data: R1, R2' and 'not determined by the data: R1, R2' in r[1][1], r
     assert list(bare) == ['R3‖Q1'] and '±' not in bare['R3‖Q1'], bare
+
+    # Thorough search (Fit options): ticked at the start, with a hint for each mode; the fits say what the search gave; Stop ends a global fit while the datasets are fitted
+    # one by one and while the global fits run, and the next fit has workers again; the keyboard, the command and a low limit of iterations
+    load(3); pg.evaluate("Y.app.showSide('fit')"); box = '#fit-thorough'; hint = lambda: pg.inner_text('#fit-thorough-hint'); go = lambda: (pg.keyboard.press('F9'), pg.wait_for_timeout(200), idle(), status())[3]
+    r = [pg.is_checked(box), pg.inner_text('label:has(#fit-thorough) .fit-lbl'), hint()[:28]]
+    for m in ('series', 'global', 'single'): pg.select_option('#fit-mode', m); r.append(hint()[:28])
+    shot(pg, 'p_thorough'); r.append(go().split(' s, ')[1]); pg.evaluate("Y.app.showSide('params')"); pg.wait_for_timeout(100); r.append(stats()['Other starts'][:19]); pg.evaluate("Y.app.showSide('fit')")
+    pg.select_option('#fit-mode', 'global'); g = go(); r.append(['Global fit of 3 datasets: ' in g, g.split('; ')[-1], pg.evaluate("Y.state.S.datasets.every(d => d.stats.global && /; no better fit from 9 other starts$/.test(d.stats.msg))"), pg.evaluate('Y.pool.usingWorkers()')])
+    for at in (2, 4):
+        pg.evaluate("""async at => { const keep = Y.ui.progress; let hit = false; Y.ui.progress = (d, t) => { keep(d, t); if (!hit && t > 0 && d >= at) { hit = true; Y.cmd.stop(); } }; try { await Y.cmd.globalFit(); } finally { Y.ui.progress = keep; } }""", at); r.append(status())
+    r.append('Global fit of 3 datasets: ' in go())
+    pg.focus(box); pg.keyboard.press('Space'); r += [pg.is_checked(box), pg.evaluate("[Y.state.S.thorough, localStorage.getItem('yappari.thorough')]"), 'from 9 other starts' in go()]
+    pg.select_option('#fit-mode', 'single'); pg.fill('#cmdline', 'thorough'); pg.press('#cmdline', 'Enter'); pg.wait_for_timeout(100); r += [pg.is_checked(box), status()[:19]]
+    pg.fill('#fit-max-iter', '30'); pg.press('#fit-max-iter', 'Enter'); pg.wait_for_timeout(100); r += [hint()[:43], 'thorough' in go()]; pg.fill('#fit-max-iter', '2500'); pg.press('#fit-max-iter', 'Enter'); pg.wait_for_timeout(100); r.append(hint()[:28])
+    print('Thorough search:', r)
+    assert r == [True, 'Thorough search', 'Every fit is also made from ', 'The first dataset is also fi', 'The datasets are fitted as a', 'Every fit is also made from ', 'with the thorough search: 3 converged.', 'no better fit from ',
+                 [True, 'no better fit from 9 other starts. Fit flags of p_0 used for all.', True, True], 'Global fit stopped; the parameters are unchanged.', 'Global fit stopped; the parameters are unchanged.', True,
+                 False, [False, 'false'], False, True, 'Thorough search on:', 'Not made now: Max iterations is 30 or fewer', False, 'Every fit is also made from '], r
+    # a global fit that goes wrong from the values given (two arcs that move by a factor of 1000 along the list, all datasets with the values of the fifth): with the
+    # search the workers find the best minimum; the candidates stop sooner than the fit, and the one that takes its place is fitted to the end
+    r = pg.evaluate("""async () => {
+      const N = 8, f = Y.dataops.logspace(1e6, .1, 50), rnd = Y.randomStream(7, 'global search'), values = i => { const t = 10 ** (-3 * i / (N - 1)); return [10, 60, 1e-4 * t, .9, 90, 3e-3 * t, .88]; };
+      Y.state.clearAll(); Y.state.setModel(Y.circuit.parse('R(RQ)(RQ)')); const prog = Y.state.S.model.prog, names = Y.state.names(), e = () => .006 * (rnd() - .5);
+      const l = Y.state.addDatasets(Array.from({ length: N }, (_, i) => { const z = Y.circuit.impedance(prog, f, Float64Array.from(values(i)));
+        return { name: 'g' + i, f: f.slice(), zr: z.re.map((x, k) => x + e() * Math.hypot(x, z.im[k])), zi: z.im.map((x, k) => x + e() * Math.hypot(x, z.re[k])) }; }));
+      names.forEach(nm => Y.state.setShared(nm, /_n$/.test(nm))); Y.state.selectIds(l.map(d => d.id));
+      const many = Y.pool.fitMany, calls = []; Y.pool.fitMany = (jobs, a, b, o) => { if (o && o.module === 'globalFit') calls.push(jobs.map(j => j.tol)); return many(jobs, a, b, o); };
+      const fit = async (k, thorough) => { l.forEach((d, i) => names.forEach((nm, j) => { d.p[nm] = values(k == null ? i : k)[j]; d.fit[nm] = true; d.stats = null; })); Y.state.setFocus(l[k || 0].id);
+        Y.state.setThorough(thorough); await Y.cmd.globalFit(); return Y.state.S.datasets[0].stats.globalChi2red; };
+      try { const ref = await fit(null, false), plain = await fit(4, false), found = await fit(4, true);
+        return [plain / ref > 100, found / ref < 1.001, document.getElementById('status-msg').textContent.split('; ').pop(), calls, Y.pool.usingWorkers(), l.every(d => d.p.Q1 < d.p.Q2), Y.state.S.settings.tol]; }
+      finally { Y.pool.fitMany = many; Y.state.setThorough(true); } }""")
+    print('Global search:', r[:3], r[4:])
+    assert r[:2] == [True, True] and re.match(r'found from other start values \(those given led to a χ² \d[\d.]* times as large\)\. Fit flags of g4 used for all\.$', r[2]), r
+    assert r[3] == [[r[6]] + [1e-6] * 9, [r[6]]] and r[6] < 1e-6 and r[4:6] == [True, True], r
 
     # Save PNG: in light mode drawn for publication, white, 600 dpi, wide; in dark mode as on the screen. The view on the screen stays as it is
     r = []; load(); pg.evaluate("Y.app.showTab('nyq')"); pg.mouse.move(5, 5)          # not over a parameter, whose band would be on the plot
@@ -231,6 +266,39 @@ def features(p, root, watch, shot):
     q.evaluate("Y.app.showTab('zr'); Y.state.setSetting('plotAuto', false)"); asked.clear(); q.reload(); q.wait_for_timeout(500); r += [len(asked), say()[:6], q.is_visible('#status-undo')]
     q.click('[data-menu="file"]'); q.locator('#menu-pop button', has_text='Recovery copies').click(); q.wait_for_selector('#dlg[open] table.copies'); r.append(q.eval_on_selector_all('table.copies tbody tr', "l => l.map(e => e.lastChild.textContent)")); q.keyboard.press('Escape'); ctx.close()
     print('closing and recovery:', r); assert r == ['Ready.', 1, 'The project of the last session was not saved.'[:45], 123, 'Restored the recovery copy of ', 0, 'Ready.', False, ['was saved', 'not saved']], r
+
+    # My definitions (File, Custom format), in a page opened from disk, where no preset can be loaded: a definition is kept by the browser under its description, replaced
+    # after a question that stands in the dialog, used by File, Auto, and removed. The next start tells of a kept list that it cannot use, and the Thorough search stays off
+    ctx = b.new_context(viewport={'width': 1440, 'height': 900}); q = ctx.new_page(); q.set_default_timeout(8000); watch(q); q.on('dialog', lambda d: d.accept()); q.goto('file://' + os.path.join(root, 'index.html')); q.wait_for_timeout(400)
+    kept = lambda: q.evaluate("(JSON.parse(localStorage.getItem('yappari.mydefs')) || { list: [] }).list.map(d => [d.description, d.column_zi])"); msg = lambda: q.inner_text('#dlg-msg'); note = lambda: q.inner_text('#preset-status'); key = lambda k: '#dlg [data-key="%s"]' % k
+    off = lambda: q.get_attribute('#def-remove', 'aria-disabled'); closed = lambda: q.wait_for_function("!document.getElementById('dlg').open")
+    def dialog(): q.click('[data-menu="file"]'); q.locator('#menu-pop button', has_text='Custom format').click(); q.wait_for_selector('#dlg[open] #f_preset'); q.wait_for_function("!/Loading/.test(document.getElementById('f_preset').textContent)")
+    dialog(); r = [note()[:31], q.eval_on_selector_all('#f_preset option', 'l => l.map(o => o.textContent)'), off()]; q.click('#def-remove', force=True); r.append(msg())
+    q.fill(key('description'), ' '); q.click('#def-keep'); r.append([q.inner_text('#f_description_err'), q.evaluate('document.activeElement.id'), kept()])
+    q.fill(key('description'), 'Lab A'); q.select_option(key('separator'), 'semicolon'); q.select_option(key('impedance_unit'), 'kOhm')
+    for k, v in (('comment_prefix', '#'), ('column_freq', '2'), ('column_zr', '3'), ('column_zi', '4'), ('detect_contains', '#mylab')): q.fill(key(k), v)
+    q.focus('#def-keep'); q.keyboard.press('Enter'); q.wait_for_timeout(100); r.append([note(), msg()[:44], q.input_value('#f_preset'), kept(), off()]); shot(q, 'p_my_definitions')
+    q.click('#def-keep'); r.append(msg())
+    q.fill(key('column_zi'), '5'); r.append([q.input_value('#f_preset'), note()]); q.click('#def-keep'); q.wait_for_selector('#dlg .ask'); shot(q, 'p_my_definitions_ask')
+    r.append([q.inner_text('#dlg .ask p'), q.eval_on_selector_all('#dlg .ask button', 'l => l.map(e => e.textContent)'), q.evaluate('document.activeElement.textContent')])
+    q.keyboard.press('Escape'); q.wait_for_timeout(100); r.append([q.evaluate("document.getElementById('dlg').open"), q.locator('#dlg .ask').count(), q.evaluate('document.activeElement.id'), kept()])
+    q.click('#def-keep'); q.wait_for_selector('#dlg .ask'); q.keyboard.press('Shift+Tab'); q.keyboard.press('Enter'); q.wait_for_timeout(100); r.append([msg()[:16], kept(), q.input_value('#f_preset')])
+    q.keyboard.press('Escape'); closed(); text = '#mylab\n' + ''.join('%d;%g;%g;7;%g\n' % (k + 1, f, 1 + k / 10, -.2 - k / 10) for k, f in enumerate((1e3, 100, 10, 1, .1)))
+    q.evaluate("t => Y.cmd.readFiles([new File([t], 'm1.dat')], 'auto')", text); q.wait_for_function('Y.state.S.datasets.length === 1'); r.append([q.inner_text('#status-msg').split('. ')[-1], q.evaluate('(d => [d.f[0], d.zr[0], Math.round(d.zi[0])])(Y.state.S.datasets[0])')])
+    dialog(); r.append([note()[:26], q.eval_on_selector_all('#f_preset optgroup', 'l => l.map(g => [g.label, [...g.children].map(o => o.textContent)])')])
+    q.fill(key('description'), 'x'); q.select_option('#f_preset', 'my:Lab A'); r.append([note(), q.input_value(key('description')), q.input_value(key('column_zi')), q.input_value(key('detect_contains')), off()])
+    q.click('#def-remove'); q.wait_for_selector('#dlg .ask'); r.append(q.inner_text('#dlg .ask p')); q.locator('#dlg .ask button', has_text='Remove').click(); q.wait_for_timeout(100); r.append([note(), msg()[:36], kept(), q.input_value('#f_preset'), off()])
+    q.keyboard.press('Escape'); closed(); q.evaluate("localStorage.setItem('yappari.mydefs', JSON.stringify({ version: 0, list: [1] })); Y.state.setThorough(false)"); q.reload(); q.wait_for_timeout(500)
+    r.append([q.evaluate("Y.ui.logEntries().filter(e => /^My definitions/.test(e.msg)).map(e => e.kind + ': ' + e.msg.split(' Load ')[0])"), q.evaluate("localStorage.getItem('yappari.mydefs')"), q.evaluate('Y.state.S.thorough'), q.is_checked('#fit-thorough')]); ctx.close()
+    print('My definitions:', r)
+    assert r == ['No definition of your own yet. ', ['None (manual settings)', 'Not available'], 'true', 'Choose one of My definitions in the list first.',
+                 ['Give the definition a description: it is its name in My definitions.', 'f_description', []],
+                 ['Lab A is in My definitions.', 'Kept “Lab A” in My definitions of this brows', 'my:Lab A', [['Lab A', 4]], None], '“Lab A” is in My definitions already, with these settings.', ['', 'Manual settings (edited).'],
+                 ['My definitions has a definition “Lab A” with other settings. Replace it with the settings of this dialog?', ['Replace', 'Cancel'], 'Cancel'], [True, 0, 'def-keep', [['Lab A', 4]]],
+                 ['Replaced “Lab A”', [['Lab A', 5]], 'my:Lab A'], ['Format: Lab A (My definitions).', [1000, 1000, -200]],
+                 ['1 definition of your own. ', [['My definitions, kept by this browser', ['Lab A']], ['Presets of the program', ['Not available']]]], ['Lab A loaded from My definitions.', 'Lab A', '5', '#mylab', None],
+                 'Remove “Lab A” from My definitions? The browser keeps no copy of it. Its settings stay in this dialog.', ['Manual settings (those of Lab A).', 'Removed “Lab A” from My definitions.', [], '', 'true'],
+                 [['warn: My definitions, kept by this browser: the list is not one that this version of the program writes, and was emptied.'], '{"version":1,"list":[]}', False, False]], r
     b.close()
 
 

@@ -10,6 +10,9 @@
  *  job = { cdc, sets:[{id, f, zr, zi, p}], fit, shared (Uint8Array over all parameters), lo, hi,
  *          weight, method, maxIter, tol }
  *  Shared parameters start from sets[0].p, local ones from each set's own values.
+ *
+ *  run(job) is one fit from these start values. others(job, values), best(job, first, list), toEnd(job, res) and ended(job, first, top, end) make the
+ *  search from other start values, the Thorough search of a global fit: see "other starts" below.
  */
 Y.defineCore('globalfit', function (Y) {
   'use strict';
@@ -383,5 +386,103 @@ Y.defineCore('globalfit', function (Y) {
     }
   }
 
-  Y.globalFit = { run: run };
+  // ---------------------------------------------------------------- other starts (Thorough search)
+  // A global fit can end in a wrong minimum as a single fit can, and it starts from more values that nobody looked at: those of every dataset. With Thorough
+  // search (Fit options) the command (Y.cmd.globalFit) therefore fits the datasets one by one as a series first (as the mode Series does), and then makes the
+  // global fit from several sets of start values, side by side in the workers: the values given, which is the fit without the search (first), and those of
+  // others():
+  //   the results of the series, and
+  //   STARTS more: the results of the series with every fitted value of every dataset changed at random, by a factor of up to e^SPREAD (n, α and β by up
+  //   to 0.05 SPREAD).
+  // In all of these a shared parameter starts from the median of its values in the datasets, not from the value of the first one.
+  // The fits of others() are candidates: they stop at a relative χ² step of COARSE (or at the tolerance of the fit, when that is larger). A candidate in a worse
+  // valley otherwise crawls on to the iteration limit, with a χ² that hardly changes any more: with the tolerance of the fit (1e-12) the search of 1000 spectra
+  // of 200 points (R(RQ)(RQ)GWs, 5 shared and 6 local parameters) took 762 s in 12 workers, against 27 s for the fit alone, and found nothing. At COARSE
+  // the χ² of a candidate is within 0.1 % of the one it would end at, which is enough to tell a better minimum from a worse one.
+  // best() keeps the result from the values given unless the χ² of another one is lower by more than BETTER times χ²red (Y.fit: the data are then more than a
+  // hundred times as likely), and goes through the others in their order by the same rule. So the values do not jump between minima that are as good as each
+  // other, a fit never gets worse, and the results of the series come before those from values changed at random. A candidate that took the place is then fitted
+  // to the end with the tolerance of the fit (the job of toEnd), and ended() gives the result that stays. Equal parts of the circuit, such as the arcs
+  // of R(RQ)(RQ), are put in the order that they have in the start values of the first dataset, in the same way in every dataset (arranged): the curves are
+  // the same in any order. The random numbers are the same for a circuit: so is the result.
+  // On 90 simulated series of 8 spectra (R(RQ)(RQ) with both n shared, R(RQ)(RQ)(RQ) with the three n shared, and with R1 alone shared; 0.5 % noise, the
+  // start values taken from the data of each spectrum) the global fit from the values given missed the best minimum by more than 10 % in χ² 20 times, the
+  // one from the results of the series once, and the search never: with candidates that stop at COARSE as with candidates fitted to the end. With a stop at
+  // 1e-4, or after 300 iterations, it missed one. The search replaced the result of 31 of the 90. It takes 3 to 7 times as long as the one fit on one
+  // thread (0.2 to 0.8 s here), and 2 to 5 times with the global fits side by side.
+  // In Chromium with 12 workers, for series of the circuit of the demo (R(RQ)(RQ)GWs, 5 shared and 6 local parameters, 200 points; the fit alone in brackets):
+  // 24 spectra 7.4 s (6.1 s, which stopped at the iteration limit with a χ² 32 times as large), 100 spectra 8.8 s (2.9 s, a χ² 2.1 times as large), 1000
+  // spectra from good values 118 s (27.5 s, the same result). 1000 spectra from the values of the first one: 391 s (339 s), both at the iteration limit with
+  // the same χ², 5 times that of the best minimum: the search does not find everything.
+  var STARTS = 8, SPREAD = 1, COARSE = 1e-6;
+  // The jobs of the other global fits. values[i]: the parameters of dataset i after the fits one by one, null for a dataset that got none (its own are used)
+  function others(job, values) {
+    var prog = Y.fit.getProg(job.cdc), np = prog.names.length, rng = Y.randomStream(2, prog.cdc), out = [];
+    var base = job.sets.map(function (s, i) { return Float64Array.from(s.p, function (v, j) { return job.fit[j] && values[i] ? values[i][j] : v; }); });
+    function inside(v, j) { return Math.min(job.hi[j], Math.max(job.lo[j], v)); }
+    function made(ps) {
+      for (var j = 0; j < np; j++) if (job.fit[j] && job.shared[j]) {
+        var sorted = ps.map(function (p) { return p[j]; }).sort(function (a, b) { return a - b; });
+        ps.forEach(function (p) { p[j] = sorted[sorted.length >> 1]; });
+      }
+      return Object.assign({}, job, { tol: Math.max(job.tol > 0 ? job.tol : 0, COARSE), sets: job.sets.map(function (s, i) { return Object.assign({}, s, { p: ps[i] }); }) });
+    }
+    out.push(made(base.map(function (p) { return Float64Array.from(p); })));
+    for (var k = 0; k < STARTS; k++) out.push(made(base.map(function (p) {
+      return Float64Array.from(p, function (v, j) {
+        if (!job.fit[j]) return v;
+        var u = 2 * rng() - 1;
+        return inside(prog.params[j].scale === 'log' ? v * Math.exp(SPREAD * u) : v + 0.05 * SPREAD * u, j);
+      });
+    })));
+    return out;
+  }
+  // The result res with equal parts of the circuit in the order of the start values of the first dataset (Y.fit.places), by the same exchange in every
+  // dataset: its values, their errors and the marks of the limits. Equal are parts of the same elements with the same limits, fitted and shared alike, and
+  // with the same values held fixed in every dataset.
+  function arranged(job, res) {
+    var s0 = job.sets[0], from = Y.fit.places({ cdc: job.cdc, f: s0.f, lo: job.lo, hi: job.hi, fit: job.fit, p: s0.p }, Y.fit.getProg(job.cdc), res.sets[0].p, function (j) {
+      return job.fit[j] ? (job.shared[j] ? '~' : '') : '=' + job.sets.map(function (s) { return s.p[j]; }).join();
+    }).from;
+    if (from.every(function (k, j) { return k === j; })) return res;
+    res.sets.forEach(function (r) { ['p', 'se', 'atBound'].forEach(function (key) { var was = r[key]; r[key] = was.map(function (_, j) { return was[from[j]]; }); }); });
+    return res;
+  }
+  // what the search gave when the result top took the place of first, for the message of the fit (Y.fit.parts)
+  function told(first, top) {
+    var q = first.ok ? first.chi2w / top.chi2w : NaN;
+    return 'found from other start values (those given led to ' + (!first.ok ? 'no result' : !(q < Infinity) ? 'a larger χ²' : q >= 2 ? 'a χ² ' + +q.toPrecision(3) + ' times as large' :
+      'a χ² larger by ' + +(100 * (q - 1)).toPrecision(2) + ' %') + ')';
+  }
+  // first: the result of the job itself; list: those of the jobs of others(), in their order (a fit that gave none: null or ok false). Gives the result that
+  // stays, with tried: what the search gave. It is first itself, or a candidate, which is still to be fitted to the end (toEnd, ended).
+  function best(job, first, list) {
+    var top = first;
+    list.forEach(function (r) {
+      if (r && r.ok && (!top.ok || top.chi2w - r.chi2w > (/^converged/.test(top.msg) ? Y.fit.BETTER * r.chi2red : 0))) top = r;
+    });
+    if (top === first) {
+      if (first.ok) first.tried = 'no better fit from ' + list.length + ' other starts';
+      return first;
+    }
+    top = arranged(job, top);
+    top.tried = told(first, top);
+    return top;
+  }
+  // The job that fits the candidate top to the end: from its values, with the tolerance of the fit
+  function toEnd(job, top) {
+    return Object.assign({}, job, { sets: job.sets.map(function (s, i) { return Object.assign({}, s, { p: Float64Array.from(top.sets[i].p) }); }) });
+  }
+  // The result that stays when the candidate top took the place of first: end, the result of the job of toEnd, with the iterations of both. A fit to the end
+  // that gave no result, or a larger χ², leaves the candidate as it is. (Larger by more than rounding: a fit that had nothing left to gain ends at the χ² of
+  // the candidate, but for the last digits.)
+  function ended(job, first, top, end) {
+    if (!end || !end.ok || !(end.chi2w <= top.chi2w * (1 + 1e-9))) return top;
+    end.iter += top.iter;
+    end = arranged(job, end);
+    end.tried = told(first, end);
+    return end;
+  }
+
+  Y.globalFit = { run: run, others: others, best: best, toEnd: toEnd, ended: ended, STARTS: STARTS, COARSE: COARSE };
 });

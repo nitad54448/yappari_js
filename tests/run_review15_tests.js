@@ -119,7 +119,10 @@ const within = (ms, p) => Promise.race([p.then(v => ['settled', v], e => ['rejec
   const wrong = l => l.filter((d, i) => { const best = Y.fit.run(Object.assign(Y.state.jobFor(d, Y.state.bounds()), { p: Float64Array.from(values(i)) })); return !(d.stats && d.stats.ok && d.stats.chi2w < best.chi2w * 1.001); }).map(d => d.name);
   await test('Series: every dataset starts from its neighbour, and all come to the right minimum; fits on their own need their second try for that', async () => {
     let l = series(0); l.forEach(d => { d.stats = Y.fit.run(Y.state.jobFor(d, Y.state.bounds())); }); const n1 = wrong(l).length; assert(n1 >= 2, 'the test needs fits that go wrong at first: ' + n1);
-    l = series(0); await C.fitSelected(); assert.deepEqual(wrong(l), []); assert.match(last()[0], /^Fitted 16 of 16 datasets in .* s: 16 converged; for \d+ of them other start values than those given led to a better minimum\.$/); assert(+/for (\d+) of/.exec(last()[0])[1] >= n1, last()[0]);
+    for (const on of [false, true]) {                      // the second try of the fits that look wrong, and the Thorough search, which is on at the start of the program
+      S.thorough = on; l = series(0); await C.fitSelected(); assert.deepEqual(wrong(l), [], 'thorough ' + on);
+      assert.match(last()[0], new RegExp('^Fitted 16 of 16 datasets in .* s' + (on ? ', with the thorough search' : '') + ': 16 converged; for \\d+ of them other start values than those given led to a better minimum\\.$')); assert(+/for (\d+) of/.exec(last()[0])[1] >= n1, last()[0]);
+    }
     for (const k of [0, 7, n - 1]) { l = series(k); await C.fitSelected(true); assert.deepEqual(wrong(l), [], 'from ' + k); assert.equal(order[0], k); assert(last()[0].startsWith('Fitted 16 of 16 datasets in ') && last()[0].includes(', from neighbour to neighbour, beginning at "s' + k + '": 16 converged.'), last()[0]); }
     assert.deepEqual(order.slice(0, 4), [15, 14, 13, 12]);
   });

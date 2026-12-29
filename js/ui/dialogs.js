@@ -31,7 +31,7 @@ Y.ui = (function () {
   // o: {title, body (html | Node), wide, buttons: [{label, value | fn(body), primary, danger, left, close:false, onClick(body) -> false keeps it open}]}
   // One dialog at a time: one asked for while another is open (a second file that finishes reading and needs the electrode area)
   // waits until that one is closed. What the code of the closed dialog opens at once goes first, so its questions stay together.
-  var isOpen = false, waiting = [];
+  var isOpen = false, waiting = [], inside = null;       // inside: asks a question in the dialog that is open (see show)
   function modal(o) {
     return new Promise(function (resolve) {
       if (isOpen) waiting.push(function () { show(o, resolve); }); else show(o, resolve);
@@ -42,7 +42,13 @@ Y.ui = (function () {
     var dlg = $('#dlg'), done = false;
     closeMenu();                                          // a menu left open would stay over the dialog and take its Escape
     isOpen = true;
-    function finish(v) { if (done) return; done = true; isOpen = false; document.removeEventListener('keydown', escape, true); dlg.close(); resolve(v); setTimeout(nextDialog, 0); }
+    function finish(v) {
+      if (done) return;
+      done = true; isOpen = false; inside = null;
+      document.removeEventListener('keydown', escape, true);
+      if (answer) { var f = answer; answer = null; f(false); }      // a question still open is answered no
+      dlg.close(); resolve(v); setTimeout(nextDialog, 0);
+    }
     dlg.innerHTML = '';
     dlg.className = o.size === 'xl' ? 'xl' : (o.wide ? 'wide' : '');
     var box = h('div', { class: 'dlg' });
@@ -67,27 +73,36 @@ Y.ui = (function () {
       });
       row.appendChild(bt);
     });
-    // Closing without a value (Escape, Cancel). o.leave gives the question to ask first, { text, yes, no }, or null for none. It stands in
-    // this dialog, in place of its buttons, as another dialog would wait until this one is closed. Escape there is the answer no.
-    var ask = null, askedFrom = null;
+    // A question in this dialog, { text, yes, no }: it stands in place of its buttons, as another dialog would wait until this one is closed.
+    // then(true or false) gets the answer; Escape there is the answer no. Closing without a value (Escape, Cancel) asks so first when o.leave gives
+    // a question (null for none); the code of an open dialog asks so with Y.ui.ask.
+    var ask = null, askedFrom = null, answer = null;
     function back() {
       ask.remove(); ask = null; body.inert = false; row.hidden = false;
       (askedFrom && dlg.contains(askedFrom) ? askedFrom : row.querySelector('button:not([hidden])')).focus();
     }
-    function leave() {
-      if (ask) { back(); return; }
-      var q = o.leave ? o.leave() : null;
-      if (!q) { finish(null); return; }
-      askedFrom = document.activeElement;
+    function reply(v) { var f = answer; answer = null; back(); f(v); }
+    function question(q, then) {
+      if (ask) reply(false);                               // one question at a time
+      askedFrom = document.activeElement; answer = then;
       ask = h('div', { class: 'btns ask', role: 'alertdialog', 'aria-labelledby': 'dlg-ask' });
       ask.appendChild(h('p', { id: 'dlg-ask', text: q.text }));
       var no = h('button', { type: 'button', class: 'primary', text: q.no }), yes = h('button', { type: 'button', class: 'danger', text: q.yes });
-      no.addEventListener('click', back); yes.addEventListener('click', function () { finish(null); });
+      no.addEventListener('click', function () { reply(false); }); yes.addEventListener('click', function () { reply(true); });
       ask.appendChild(yes); ask.appendChild(no);
+      dialogMsg('');
       body.inert = true; row.hidden = true; box.appendChild(ask); no.focus();
+      if (!o.leave) document.addEventListener('keydown', escape, true);      // Escape answers no, and does not close the dialog (finish takes the listener away)
+    }
+    inside = question;
+    function leave() {
+      if (ask) { reply(false); return; }
+      var q = o.leave ? o.leave() : null;
+      if (!q) { finish(null); return; }
+      question(q, function (yes) { if (yes) finish(null); });
     }
     // the key itself, wherever the focus is, as browsers close a dialog at a second Escape whatever the cancel event says
-    function escape(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) leave(); } }
+    function escape(e) { if (e.key === 'Escape' && (o.leave || ask)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) leave(); } }
     if (o.leave) document.addEventListener('keydown', escape, true);
     dlg.oncancel = function (e) { e.preventDefault(); leave(); };
     dlg.onclose = function () {                                      // closed by the browser itself, which may do so without a cancel event
@@ -211,6 +226,12 @@ Y.ui = (function () {
       title: title || 'Please confirm', body: '<p>' + esc(msg) + '</p>',
       buttons: [{ label: 'Cancel', value: false }, { label: okLabel || 'OK', value: true, primary: !danger, danger: !!danger }]
     }).then(function (v) { return v === true; });
+  }
+  // A question of a dialog that is open, asked inside it and answered true (yes) or false (no, Escape, or the dialog was closed): confirm() would wait
+  // until that dialog is closed. With no dialog open it is confirm().
+  function ask(msg, yes, no) {
+    if (!isOpen || !inside) return confirm(msg, yes, true);
+    return new Promise(function (resolve) { inside({ text: msg, yes: yes || 'OK', no: no || 'Cancel' }, resolve); });
   }
 
   // ---------------------------------------------------------------- status line and log
@@ -473,7 +494,7 @@ Y.ui = (function () {
     return /[.!?…]$/.test(t) ? t : t + '.';
   }
 
-  return { fault: fault, guard: guard, modal: modal, prompt: prompt, confirm: confirm, fieldHTML: fieldHTML, collect: collect, toast: toast, status: status, offerUndo: offerUndo, offer: offer, endOffer: endOffer, log: log, logEntries: logEntries, logLoad: logLoad, logRestore: logRestore,
+  return { fault: fault, guard: guard, modal: modal, prompt: prompt, confirm: confirm, ask: ask, fieldHTML: fieldHTML, collect: collect, toast: toast, status: status, offerUndo: offerUndo, offer: offer, endOffer: endOffer, log: log, logEntries: logEntries, logLoad: logLoad, logRestore: logRestore,
            menu: menu, closeMenu: closeMenu, able: able, isOff: isOff, fieldError: fieldError, pickFiles: pickFiles, readText: readText, progress: progress, slices: slices,
            esc: esc, sup: sup, h: h, parseNum: parseNum, sentence: sentence };
 })();

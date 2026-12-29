@@ -4,8 +4,8 @@
  *  Shift = larger steps, Alt or Ctrl = finer steps. Arrow keys do the same in the value field. One step is a notch of the
  *  wheel or 100 px on a trackpad. When the list is longer than the panel, the wheel changes a value only over its field and
  *  scrolls the list elsewhere.
- *  Under the list: the fit result (misfit, noise of the points, χ², R², the end of the fit in its parts, notes, the second try, correlated
- *  parameters), and C and the peak frequency of each R‖Q, these without a fit too.
+ *  Under the list: the fit result (misfit, noise of the points, χ², R², the end of the fit in its parts, notes, what the fits from other start values
+ *  gave, correlated parameters), and C and the peak frequency of each R‖Q, these without a fit too.
  */
 Y.paramsPanel = (function () {
   'use strict';
@@ -160,8 +160,10 @@ Y.paramsPanel = (function () {
         return '</dd><dt>Note</dt><dd class="poor note" title="' + (/^at a limit/.test(t) ? 'The minimum lies outside the limits of these parameters: widen them in Settings if the values can be real, or try other start values or another circuit.' :
           'Their standard error is above 100 %, or there is none: their values mean nothing, although the curve may be good. Hold them fixed at known values, use a simpler circuit, or measure a wider range of frequencies.') + '">' + esc(t);
       }).join('') +
-      (q.tried ? '</dd><dt>Second try</dt><dd class="note" title="A fit that looks like a wrong minimum (a parameter at a limit or not determined by the data, or a misfit of more than 1.1 times the noise) is tried again from 16 or more other sets of start values: those taken from the data, and these changed at random inside the limits. ' +
-        'Another result takes the place of the first one only when its χ² is clearly lower.">' + esc(q.tried) : '') +
+      (q.tried ? '</dd><dt>Other starts</dt><dd class="note" title="' + (st.global ? 'With Thorough search (Fit options) the datasets are fitted as a series first, and the global fit is made from their results and from ' + Y.globalFit.STARTS + ' more sets of start values as well. ' :
+        'With Thorough search (Fit options) a fit is also made from ' + Y.fit.MORE_TRIES + ' or more other sets of start values: those taken from the data, and these changed at random inside the limits. Without it, only a fit that looks like a wrong minimum ' +
+        '(a parameter at a limit or not determined by the data, a misfit of more than 1.1 times the noise, or a stop at the iteration limit) is tried again, from ' + Y.fit.TRIES + ' or more. ') +
+        'Another result takes the place of the one from your values only when its χ² is clearly lower.">' + esc(q.tried) : '') +
       (over.length ? '</dd><dt>Note</dt><dd class="poor note" title="A constant phase element with n above 1 has a phase beyond −90° and a negative real part, which no passive element has. Set the upper limit of n to 1 in Settings, or try another circuit.">' +
         esc(over.join(', ')) + ' above 1, not physical' : '') +
       (pairs ? '</dd><dt>Correlated</dt><dd class="pairs" title="The data hardly tell these parameters apart: a change of one is almost made up for by a change of the other, so their errors are large although the curve may be good. ' +

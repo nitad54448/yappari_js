@@ -5,7 +5,7 @@
 One equivalent circuit is fitted to one or to thousands of impedance spectra ([how many](#sizes-and-limits)); the distribution of relaxation
 times (DRT), the Z-HIT check and a Kramers–Kronig test (Lin-KK) complete the analysis.
 
-Open the [program](https://nitad54448.github.io/yappari_js/index.html) in Chrome, Edge or Firefox;  no installation, and nothing is uploaded, all computations run in your browser. Settings, the last circuit with its limits, the element start values and the layout (tabs, side panel width) are remembered by the browser (localStorage), and it keeps a [recovery copy](#recovery-copies) of unsaved work on your computer.
+Open the [program](https://nitad54448.github.io/yappari_js/index.html) in Chrome, Edge or Firefox;  no installation, and nothing is uploaded, all computations run in your browser. Settings, the last circuit with its limits, the element start values, [your own definitions of data files](#my-definitions) and the layout (tabs, side panel width) are remembered by the browser (localStorage), and it keeps a [recovery copy](#recovery-copies) of unsaved work on your computer.
 
 **Contents**
 
@@ -113,8 +113,8 @@ same rules. The command line and the keyboard shortcuts still run the commands, 
 | Tab | Content |
 |---|---|
 | **Datasets** | All datasets, newest on top. Colour square = plot colour; after the name ×k for a correction factor (point at the name to see how its values became Ω); mark on the right = fit status (green circle converged; amber triangle: a result not to be used as it is, with a misfit above 5 %, a parameter at a limit or not determined by the data, or an end at the iteration limit, stalled, without effect on the curve or with a singular system; red square failed). Selected datasets are tinted blue. With two datasets or more, ← → above the list show one after the other. |
-| **Parameters** | Values of the dataset shown (the first selected one, or the one browsed to with ← →): name, value, unit, standard error (%), fit tick box (a dash when the selected datasets disagree; the tooltip gives the count, a click fits the parameter in all; in Global mode a padlock before it shows shared or local). Below: misfit and [noise of the points](#end-of-a-fit), χ²w, χ²red, R², weights, the end of the fit, notes (parameters at a limit or not determined by the data, n of a CPE above 1), what a [second try](#running-fits) gave, the parameters that are strongly correlated, and C and the peak frequency of each R‖Q. At the bottom, with two datasets or more: *Copy these values to All datasets / Selected datasets*. The arrows ← → right of the dataset name (cut with … when it is long; the whole name shows on hover) show the previous or next dataset: with several datasets selected they cycle through those, and the selection is kept; with one selected they select the previous or next dataset of the list. |
-| **Fit options** | What will be fitted (number of selected datasets, circuit), mode **Individual**, **Series** or **Global**, method, weights, max iterations and min χ² step (relative tolerance). In Global mode a line says which method is used, when it is not the one chosen. The **Fit** button is in the top bar, immediately left of Settings. All four fit settings have the same names in Settings and stay synchronized with them. *Stop* is in the status bar, beside the progress, while a fit runs. |
+| **Parameters** | Values of the dataset shown (the first selected one, or the one browsed to with ← →): name, value, unit, standard error (%), fit tick box (a dash when the selected datasets disagree; the tooltip gives the count, a click fits the parameter in all; in Global mode a padlock before it shows shared or local). Below: misfit and [noise of the points](#end-of-a-fit), χ²w, χ²red, R², weights, the end of the fit, notes (parameters at a limit or not determined by the data, n of a CPE above 1), what the fits from [other start values](#running-fits) gave (*Other starts*), the parameters that are strongly correlated, and C and the peak frequency of each R‖Q. At the bottom, with two datasets or more: *Copy these values to All datasets / Selected datasets*. The arrows ← → right of the dataset name (cut with … when it is long; the whole name shows on hover) show the previous or next dataset: with several datasets selected they cycle through those, and the selection is kept; with one selected they select the previous or next dataset of the list. |
+| **Fit options** | What will be fitted (number of selected datasets, circuit), mode **Individual**, **Series** or **Global**, the tick box **Thorough search**, method, weights, max iterations and min χ² step (relative tolerance). With the Thorough search every fit is also made from many [other start values](#running-fits), which takes longer and finds the best minimum more often; the line under the box says what it does in the mode chosen. The browser remembers the box, ticked until you change it; no project and no settings file holds it. In Global mode a line says which method is used, when it is not the one chosen. The **Fit** button is in the top bar, immediately left of Settings. All four fit settings have the same names in Settings and stay synchronized with them. *Stop* is in the status bar, beside the progress, while a fit runs. |
 
 Drag the **left edge of the side panel** to resize it (arrow keys when it has the focus; double-click resets).
 The **?** at the bottom left lists the commands of the command line. The progress bar appears in the status bar
@@ -129,12 +129,13 @@ All formats are in *File*. Several files can be chosen at once; their number has
 `.xml` definitions and `.json` projects), not documents or programs (pdf, doc, exe …). For a data file with another
 extension, or none, choose *All files* in the dialog or drop the file on the window. *Custom format* shows all files.
 
-* **Auto: detect the format** (also used for dropped files): each file is matched against the `<detect>` rules of the
-  presets in `config/definitions/` (highest priority first), then against the built-in recognisers (Yappari JS Save data, VersaStudio,
+* **Auto: detect the format** (also used for dropped files): each file is matched against the `<detect>` rules of
+  [your own definitions](#my-definitions) and of the presets in `config/definitions/` (highest priority first, then the one with more rules, then your own),
+  then against the built-in recognisers (Yappari JS Save data, VersaStudio,
   Gamry DTA, BioLogic MPT, ZView, MFLI CSV), then read as a table with column headers or as
-  blocks of three numbers. The status bar names the format used and the unit of Z in the file. A preset that matches but cannot read the file
+  blocks of three numbers. The status bar names the format used and the unit of Z in the file. A definition that matches but cannot read the file
   is reported and the next candidate is tried. When `index.html` is opened from disk (`file://`) the presets cannot
-  be fetched and only the built-in recognisers are used.
+  be fetched: your own definitions and the built-in recognisers are used.
 
 Each spectrum becomes a **dataset** holding the frequency f (Hz), Zr and Zi (Ω; Zi negative for capacitive behaviour). Values in another unit are
 converted when the file is read; they count as Ω when the file names none (see [Units](#units)).
@@ -245,8 +246,8 @@ spaces separate the columns and the commas are decimal commas.
 
   In both, a name met a second time gets the dataset number added (`_1`, `_2` …). The presets and their options are
   described in `config/definitions/README.md`.
-* **Custom format, xml** (Yappari JS 1.5 and later): select a filename from
-  `config/definitions/index.json`, load a definition, or edit the fields. Definitions use the
+* **Custom format, xml** (Yappari JS 1.5 and later): choose in the list *Definition* one of [your own definitions](#my-definitions) or a preset of the program
+  (the filenames of `config/definitions/index.json`), load a definition, or edit the fields. Definitions use the
   application-native XML format, version 3 only: the table layout described here, the specialized layouts of instruments, and
   `<detect>` rules for *Auto*. The dialog supports single datasets,
   repeated literal headers, blank-line blocks, full or truncated labels, end markers, line skipping,
@@ -262,7 +263,8 @@ spaces separate the columns and the commas are decimal commas.
   Presets require HTTP(S) hosting (including GitHub Pages). Add your XML to `config/definitions/` and
   its filename to the `definitions` array in `index.json`; no Actions or build step is needed.
   The filename list is refreshed whenever the dialog opens, and the selected XML is fetched when chosen.
-  See `config/definitions/README.md` for the schema and supported options.
+  See `config/definitions/README.md` for the schema and supported options. Where you cannot add files to that folder (the program opened from
+  GitHub Pages, for example), *Keep in My definitions* keeps a definition in your browser instead: see [My definitions](#my-definitions).
 
 * **Yappari JS export preset** (`Yappari_JS.xml`): reads files produced by Save data. Choose
   **Impedance to load**: Measured Zr, Zi; Model Zr, Zi; or Measured if present, otherwise model.
@@ -359,14 +361,35 @@ report give the formula and the new unit for the data, each parameter of the cir
 F/cm² is C / A, with A in cm²; Q is divided by A too, and L and A_w are multiplied by it. A resistivity in Ω·cm is R × A / L. n, B, τ, the misfit, R² and the
 standard errors in % do not change; when A has a relative error u_A %, the error of a converted parameter becomes √(SE² + u_A²).
 
+### My definitions
+
+A definition of a format of your own does not have to be loaded each time. **Keep in My definitions**, in the dialog *File → Custom format, xml*, keeps the
+settings of the dialog in the browser, under their *Description*, which is their name. From then on:
+
+* the list *Definition* of the dialog shows them in a group of their own, above the presets of the program;
+* *File → Auto* and dropped files use those that have detection rules (the fields *Detect*), and the status bar then names the format as
+  `Description (My definitions)`. A definition without rules is used only when you choose it in the dialog;
+* this works wherever the program runs: from GitHub Pages, from another server, or from `index.html` opened from disk, where the presets cannot be loaded.
+
+Keeping other settings under a name that the list already has replaces that definition, after a question. **Remove** takes the definition chosen in the list
+out of it, after a question too, and leaves its settings in the dialog. The list holds up to 100 definitions.
+
+The browser keeps the list on this computer, for the address that the program runs from (localStorage). Another browser, another computer or the same program at
+another address (GitHub Pages and a copy on disk, for example) has a list of its own, a private window forgets it when it closes, and clearing the data of the site deletes it. No
+project and no settings file holds it. So keep the file as well: **Save definition…** makes an XML file of the settings, which does not depend on the browser and can be passed on. On another
+computer, *Load definition…* and then *Keep in My definitions* put it in the list there.
+
+A list that this version of the program does not write (it has another format, or is damaged) is emptied, and a definition in it that cannot be used is removed. The Log
+says so and names the definition: load its XML file again and keep it anew.
+
 ### Custom reading: local index.html versus a server
 
 Opening `index.html` by double-click normally uses a `file://` URL. Browsers generally block the automatic
-fetches of `config/definitions/index.json` and the XML presets in this mode. Therefore the Preset list may
-show **Presets unavailable**, even though the files exist alongside index.html. Editing index.json alone
+fetches of `config/definitions/index.json` and the XML presets in this mode. The list *Definition* then
+shows **Not available** under *Presets of the program*, even though the files exist alongside index.html, and the line below it says why. Editing index.json alone
 cannot overcome that browser restriction.
 
-Custom reading still works locally: open File → Custom format, xml → **Load definition…**, select an XML
+Custom reading still works locally: [your own definitions](#my-definitions) are in the list, and are used by *File → Auto*. For another one, open File → Custom format, xml → **Load definition…**, select an XML
 file explicitly, then use **Preview data…** or **Choose data files…**. You can also enter manual settings,
 or select a specialized File layout directly, including Yappari JS and its measured/model choice. Saving
 an XML definition downloads a file; it never writes into config/definitions or updates index.json automatically.
@@ -480,8 +503,8 @@ Remarks:
   A start value typed in *Settings* for a parameter is used instead. So the order of the arcs in the circuit matters: write
   the fastest first. On 3400 simulated spectra of 17 circuits (0.5 % noise, sizes and time constants at random) 1.4 % of the
   fits from these values missed the best minimum, almost all of them with three arcs close to each other. With a slow arc written
-  before a faster one of another kind it was more than half. Most of these fits are noticed and [tried again from other start
-  values](#running-fits), but not all: look at the misfit and the residuals.
+  before a faster one of another kind it was more than half. The fits from [other start values](#running-fits) find the best minimum for nearly all
+  of them with the *Thorough search*, and for most of them without it. Still look at the misfit and the residuals.
 
 The table *Element equations and parameter names* at the bottom of the Model tab repeats these equations.
 
@@ -594,7 +617,7 @@ and error bars are drawn on the plots, except |Z|, θ.
 | **TRDL** (default) | Trust-region dogleg with box bounds (dogbox variant). Robust, respects the limits. A parameter on a limit that the Gauss–Newton step would push further out is held there for that step, so the fit does not crawl along the limit. |
 | **LMB** | Levenberg–Marquardt with bounds (projection). |
 | **LM** | Levenberg–Marquardt without bounds (limits ignored). |
-| **NM** | Nelder–Mead simplex with bounds. No derivatives; slower, useful from poor start values. One iteration counts n simplex steps (n fitted parameters), about the model evaluations of one iteration of the other methods. |
+| **NM** | Nelder–Mead simplex with bounds. No derivatives; slower, useful from poor start values. One iteration counts n simplex steps (n fitted parameters), about the model evaluations of one iteration of the other methods. The short fits from [other start values](#running-fits) are made by TRDL. |
 
 Parameters spanning decades (R, C, L, Q, A_w, B, τ) are fitted internally as $x = \ln p$: they stay positive and
 values of very different size are handled evenly; the solution is the same. A lower limit of 0 keeps this; with a
@@ -608,25 +631,46 @@ them is brought back to the nearest limit. The limits are common to all datasets
   Workers (the status bar shows how many). *Stop*, in the status bar beside the progress, ends a running batch at once: the datasets already fitted keep
   their results, the fits still running are abandoned (their workers are replaced) and those datasets keep their
   values. A running global fit is stopped at once and its result discarded (parameters unchanged).
-* **Second try**: a fit can converge in a wrong minimum. In the modes Individual and Series, a fit that looks like one is tried again, once, from other
-  start values. It looks like one when a parameter is at a limit or not determined by the data, or when the misfit is more than 1.1 times the
-  [noise of the points](#end-of-a-fit). The other start values are those [taken from the data](#5-circuit-elements-and-equations), the same ones with
-  the places of the arcs exchanged, and 15 more sets, made from them at random inside the limits. Each set gets a short fit, and the three best
-  different results are fitted to the end.
-  * Another result replaces the first one only when its χ²w is lower by more than 10 χ²red. So a fit never gets worse, and among results that
+* **Other start values**: a fit can converge in a wrong minimum. The program therefore fits from other start values than yours as well, and keeps a result
+  that is clearly better.
+  * **Thorough search** (the tick box in *Fit options*, ticked until you change it; the command `thorough` switches it too): every fit of the mode Individual, and
+    the fit of the first dataset of a series, is also made from 64 or more other sets of start values, whatever its result looks like. For the mode Global see
+    [Global fit](#7-global-fit).
+  * **Second try**, when the box is not ticked, and for the other datasets of a series in any case: only a fit that looks like a wrong minimum is tried again, once,
+    from 16 or more other sets. It looks like one when a parameter is at a limit or not determined by the data, when the misfit is more than 1.1 times the
+    [noise of the points](#end-of-a-fit), or when the fit stopped at the iteration limit. A wrong minimum does not always show: in one of the fits counted below
+    its misfit was 0.81 % at a noise of 0.78 %.
+  * The other start values are those [taken from the data](#5-circuit-elements-and-equations), the same ones with
+    the places of the arcs exchanged, and 63 more sets (15 for a second try), made from them at random inside the limits. Each set gets a short fit of 30 iterations,
+    and the six best different results (three for a second try) are fitted to the end. The short fits are made by the method of the fit; those of a fit by
+    Nelder–Mead (NM) by the trust-region dogleg method, with the same limits, because 30 iterations of a simplex tell little about a start: their results are
+    then fitted to the end by Nelder–Mead.
+  * Another result replaces the first one only when its χ²w is lower by more than 10 χ²red; after a first fit that did not converge, any lower χ²w is enough.
+    So a fit never gets worse, and among results that
     are as good as each other the one from your start values stays. Equal arcs are put in the order that they have in your start values.
-  * The message and the Parameters panel say what came out: `found from other start values (those given led to a misfit of 5.97 %)` or
-    `no better fit from 17 other starts`. The random numbers are always the same ones, so the same fit gives the same result again.
-  * To keep a fit in the minimum that you want, set limits or hold parameters fixed: the second try respects both.
-  * It takes 10 to 15 times as long as a fit. There is none after a fit that stopped at the iteration limit, and none in a global fit.
-  * On 1200 simulated spectra of 20 circuits (0.5 % noise, arcs of random size and order) 128 first fits ended in a wrong minimum, and 11 after the second try.
+  * The message and the Parameters panel (*Other starts*) say what came out: `found from other start values (those given led to a misfit of 5.97 %)` or
+    `no better fit from 65 other starts`. The random numbers are always the same ones, so the same fit gives the same result again.
+  * To keep a fit in the minimum that you want, set limits or hold parameters fixed: the fits from other start values respect both.
+  * With *Max iterations* at 30 or fewer the Thorough search is not made, and a fit that stopped at this limit gets no second try: so low a limit is the way
+    to follow a fit step by step from its own values. The line under the tick box says so.
+  * The Thorough search takes 0.02 s (5 parameters) to 0.2 s (13 parameters) for a spectrum of 81 points on one thread; a fit with a second try where it
+    looks wrong, 0.001 to 0.08 s. A second try takes 10 to 15 times as long as a fit. By Nelder–Mead, which is slower itself, the Thorough search takes 0.03 to
+    0.7 s. For many spectra see [Sizes and limits](#sizes-and-limits).
+  * Of 240 simulated fits of 4 circuits (5 to 13 parameters, 0.5 % noise; half from the start values taken from the data, half from those of new elements) 58
+    first fits ended in a wrong minimum (χ² more than 10 % above the best one), 2 after the second try, and none with the Thorough search. These numbers are for
+    the default method (TRDL). By the other methods the Thorough search left none of the 240 wrong either: of the first fits 57 (LMB), 101 (LM) and 76 (NM) were
+    wrong, and 2, 1 and 3 after the second try. A simulated annealing before the fit
+    was slower and less sure (75 wrong with 20 000 curves, in 2 to 9 times the time of the search; 42 with 100 000), so the program has none. On 1200 simulated spectra of 20 circuits (0.5 % noise, arcs of
+    random size and order) 128 first fits ended in a wrong minimum, and 11 after the second try (version 1.88, which made none after a stop at the iteration limit).
 * **Series** mode (or `seriesfit`): for spectra that change little from one to the next. The dataset shown in Parameters is fitted first, from its own
   start values; the fits then go up and down the list from it, each one starting from the result of its neighbour. So good start values are
   needed for one dataset only, and the order of the list is the order of the series (drag the datasets, or Alt+↑/↓, to change it). When a fit does not come to a good
   end, or ends worse than the values the dataset had, it is done again from those values and the better result is kept; a bad result is not handed on. Parameters that are
   not ticked keep their value in each dataset. With the 24 demo spectra and one common set of start values, 1 to 13 of the individual fits ended in a wrong
   minimum, one at most after the second try, and none in a series. *Stop* keeps the datasets already fitted.
-  * A series needs the second try too: at one end of it the data often hardly tell the arcs apart, and a wrong minimum there would be handed on. The
+  * A series needs the fits from other start values too: at one end of it the data often hardly tell the arcs apart, and a wrong minimum there would be handed on.
+    With the *Thorough search* the first dataset, which all the others start from, is fitted from the other start values whatever its result looks like; without it,
+    and for the other datasets in any case, a fit that looks like a wrong minimum gets a second try. The
     second tries run on the workers that the series leaves free. Where one finds a better minimum, the neighbours on both sides are fitted
     once more from there, for as long as they get better too. In simulated series of 25 spectra like those of the demo, but from 500 to 860 °C, 517 of
     1125 fits were wrong without second tries, and none with them.
@@ -689,7 +733,7 @@ All are equally good minima. The other ends have an amber triangle in the list:
 * `zero sensitivity`: at their start values the fitted parameters do not change the curve at all, so the fit cannot move them. Give
   them values that show in the measured range, or hold them fixed.
 
-After these, the message can tell the result of a [second try](#running-fits).
+After these, the message tells what the fits from [other start values](#running-fits) gave, when there were any.
 
 A converged fit can still be a local minimum. The **misfit**, the rms of |Z − Zcalc|/|Z| over the unmasked points, says how far the
 curve is from the points whatever the weights (with 1/|Z|² it is √(χ²w/N)). It is in the message of the
@@ -747,7 +791,32 @@ same values as single fits, but standard errors that can differ: each single fit
 values and the errors of a single fit of all the points together. A parameter
 that ends on a limit gets none, but stays in JᵀJ for the others when the data determine it, as in a single fit (see above). A parameter that the data cannot
 determine, local or shared (it has no effect, or cannot be told apart from another one), gets none either, and the message of the fit names it; the other standard errors
-are not affected. A global fit is not [tried again](#running-fits) from other start values: when in doubt, fit the datasets in Individual mode first.
+are not affected.
+
+**Other start values.** A global fit can end in a wrong minimum as a single fit can, and it starts from more values that nobody looked at: those of every
+dataset. With the **Thorough search** of the Fit options (ticked until you change it) the program therefore does more than the one fit:
+
+1. The datasets are fitted one by one as a [series](#running-fits), beginning at the dataset shown in Parameters, with the fit ticks and the points of the
+   global fit (by TRDL; by LM without bounds when that is the method chosen). Nothing of these fits is kept but their values.
+2. The global fit is made from 10 sets of start values, side by side in the workers: the values given, which is the fit without the search; the results of the
+   series; and 8 sets made from these results with every fitted value changed at random (by a factor of up to e; n, α and β by up to 0.05). In the last nine, a
+   shared parameter starts from the median of its values in the datasets. These nine are candidates: they stop when χ² changes by less than 10⁻⁶ of its value
+   from one iteration to the next (at *Min χ² step*, when that is larger). That tells a better minimum from a worse one, and a candidate in a worse valley
+   does not creep on to the iteration limit.
+3. The result from the values given stays, unless the χ²w of a candidate is lower by more than 10 χ²red (any lower χ²w, when the fit from the values given did
+   not converge). The results of the series come before those from values changed at random. So the search never makes a global fit worse, and the values do not
+   jump between minima that are as good as each other. A candidate that takes the place is then fitted to the end, with *Min χ² step*. Equal arcs are put in the
+   order that they have in the start values of the dataset shown, in the same way in every dataset.
+
+The message and the Parameters panel (*Other starts*) say what came out: `found from other start values (those given led to a χ² 2.5 times as large)` or
+`no better fit from 9 other starts`. The random numbers are always the same ones, so the same fit gives the same result again. *Stop* ends the search at once, and the parameters stay
+as they were. With the box not ticked, or with *Max iterations* at 30 or fewer, there is the one global fit from the values given.
+
+On 90 simulated series of 8 spectra (two or three arcs with their n shared, or with R1 alone shared; 0.5 % noise; start values taken from the data of each
+spectrum) the global fit from the values given ended in a wrong minimum 20 times (χ² more than 10 % above the best one), the one from the results of the series
+once, and the search never; it replaced the result of 31 of the 90. On one thread it took 3 to 7 times as long as the one fit (0.2 to 0.8 s for these series); with
+workers the ten global fits run at the same time, as many as fit in 1 GB of memory. The search does not find everything: see the large global fits in
+[Sizes and limits](#sizes-and-limits).
 
 ---
 
@@ -1233,7 +1302,8 @@ One `.json` file with the numbers themselves, not links to the data files:
   limits of new elements, and the mode (Individual, Series or Global);
 * **the selection**, the dataset shown in Parameters, and the newest 5000 lines of the Log (without the *Restore* buttons).
 
-Not in the project: zooms, DRT results (computed again) and restore points. The file names its units:
+Not in the project: zooms, DRT results (computed again), restore points, and what the browser alone keeps: the tick of the *Thorough search* and
+[My definitions](#my-definitions). The file names its units:
 
 ```
 { "format": "yappari-js-project", "version": 4, "program": …, "saved": …,
@@ -1279,9 +1349,24 @@ Firefox and Safari hold longer texts (not tested).
 | 39 000, numbers with 6 digits | 267 MB | 3.5 s | 2.2 s | 1.8 GB |
 
 **Speed.** With 5000 of these spectra, all selected, every step tried (select, change the data, undo, save, open) took less than a second; with 39 000,
-up to 5 seconds. Fits of 11 parameters from start values near the solution took 0.7 s for 1000 spectra and 6.4 s for 10 000, with a [second try](#running-fits)
-for 4 % of them; from start values taken from the data 5 s for 1000, with a second try for 40 %. A series of 1000 took 2 s, and 9 s with a circuit that does
-not describe the data, when nearly every fit is tried again. A global fit of 1000 spectra with 5 shared and 6 local parameters took 1.6 s.
+up to 5 seconds.
+
+**Speed of fits.** For spectra of 200 points with the circuit of the demo (11 parameters), simulated from 500 to 860 °C, with the
+[Thorough search](#running-fits) as the program starts, and without it:
+
+| Fit | With the Thorough search | Without |
+|---|---|---|
+| 1000 spectra one by one, from start values near the solution | 32 s | 2.2 s |
+| 10 000 such spectra | 319 s | 21 s |
+| 1000 spectra one by one, from start values taken from the data | 34 s | 8.4 s |
+| 1000 spectra as a series (only its first fit is searched) | 5.0 s | 4.7 s |
+| Global fit of 24 spectra with 5 shared and 6 local parameters, all from the values of the first one | 7.4 s | 6.1 s, stopped at the iteration limit with a χ² 32 times as large |
+| Global fit of 100 such spectra, all from the values of the first one | 8.8 s | 2.9 s, with a χ² 2.1 times as large |
+| Global fit of 1000 such spectra, each from good values | 118 s | 27.5 s, the same result |
+| Global fit of 1000 such spectra, all from the values of the first one | 391 s | 339 s; both stopped at the iteration limit, with a χ² 5 times that of the best minimum |
+
+So the search costs most where the start values were good already: for start values that you know to be good the box can be unticked. It does not find
+everything: in the last row neither fit came to the best minimum, which needs better start values.
 
 Measured in Chromium on a desktop computer (Intel Core i7-12700, 12 workers).
 
@@ -1383,6 +1468,7 @@ datasets. Numbers accept SI prefixes where a frequency is expected (`1k`, `2.5M`
 | `average` | Mean of the selected datasets, with its standard deviations |
 | `fit`, `globalfit` | Fit the selected datasets one by one, or together |
 | `seriesfit` | Fit the selected datasets as a series: each one starts from the result of its neighbour in the list, beginning at the dataset shown in Parameters |
+| `thorough` | Turn the *Thorough search* of the fits on or off (Fit options): on, every fit is also made from many other start values |
 | `clone_all`, `clone_active` | Copy the parameters of the dataset shown in the Parameters panel to all, or to the selected datasets |
 | `mask`, `unmask` | Mask the points of the selected datasets inside the current plot view, also of datasets hidden in the legend, or show them all again |
 | `mask>>f1&f2` | Mask the points from frequency f1 to f2 (Hz; 1k, 2.5M, 10m allowed), whatever the plot shows |
@@ -1432,8 +1518,8 @@ js/core/elements.js   element library: parameters, start values (from the data, 
 js/core/circuit.js    circuit code parser and printer, tree editing, compiler, vectorised evaluator
 js/core/linalg.js     Cholesky solve and inverse
 js/core/fit.js        weights, residuals, TRDL, LM (bounded / unbounded), Nelder–Mead, statistics, correlated parameters,
-                      C and peak frequency of an R‖Q, second try from other start values
-js/core/globalfit.js  global fit with shared and local parameters (block Levenberg–Marquardt)
+                      C and peak frequency of an R‖Q, fits from other start values (second try, Thorough search)
+js/core/globalfit.js  global fit with shared and local parameters (block Levenberg–Marquardt), and its other start values for the Thorough search
 js/core/dataops.js    adding noise, the noise of the points, Zi sign, correction factor, log spline, Savitzky–Golay, average with its standard
                       deviations, view selection
 js/core/drt.js        DRT (Tikhonov NNLS, Gold, λ search, peaks), in the workers for many datasets, and Z-HIT
@@ -1463,10 +1549,13 @@ tests/                node tests/run_core_tests.js runs core, IO, DRT, Z-HIT and
                       help.html says what the program does;
                       run_xml_tests.js, run_plot_tests.js, run_modelrank_tests.js, run_priors_tests.js, run_model_search_tests.js,
                       run_worker_search_tests.js cover XML presets, plot limits and masking, and model search;
+                      run_search_tests.js covers the fits from other start values (second try, Thorough search, the search of a global
+                      fit) and My definitions;
                       run_review9_tests.js, run_review10_tests.js, run_review11_tests.js, run_review12_tests.js,
                       run_review13_tests.js, run_review14_tests.js, run_review15_tests.js, run_review16_tests.js, run_review17_tests.js hold the tests of faults found
                       in reviews;
-                      pool_rounds.js, xml_shim.js, browser_fixtures.py and browser_panels.py (panels, menus, the search from disk, recovery copies, Save PNG; also runs alone) are
+                      pool_rounds.js, xml_shim.js, browser_fixtures.py and browser_panels.py (panels, menus, the search from disk, recovery copies, Save PNG,
+                      the Thorough search, My definitions; also runs alone) are
                       parts used by these tests;
                       python tests/browser_test.py [out_dir] drives index.html in headless Chromium (Playwright; the
                       model search from a web server of its own) and saves screenshots
@@ -1483,6 +1572,7 @@ node tests/run_modelrank_tests.js
 node tests/run_priors_tests.js
 node tests/run_model_search_tests.js
 node tests/run_worker_search_tests.js
+node tests/run_search_tests.js
 node tests/run_review9_tests.js
 node tests/run_review10_tests.js
 node tests/run_review11_tests.js
@@ -1514,7 +1604,8 @@ No library and no build step: plain JavaScript, canvas plots, one page.
 ## 19. Differences from Yappari 5.1 (LabVIEW)
 
 * Circuits of any depth instead of ten slots; readable parameter names instead of 4ZARR, 2MR1D …
-* Standard errors for all methods, and the strongly correlated parameters; global fit with shared and local parameters; parallel batch fits, and fits in series.
+* Standard errors for all methods, and the strongly correlated parameters; global fit with shared and local parameters; parallel batch fits, and fits in series; fits
+  from many other start values, against wrong minima.
 * DRT with two methods (Tikhonov and Gold) and a λ search; Z-HIT; Kramers–Kronig test (Lin-KK); contributions of the parts in series; measured-error weights.
 * JSON project files. Custom formats use a native XML schema with detection rules; Yappari 5.1 definitions are not read.
 * Restore points for every change of the data, the circuit or the parameters; no dependence on the Windows decimal separator; runs in any recent browser.

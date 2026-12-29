@@ -94,11 +94,11 @@ const job = (cdc, p, ds, more) => { const pr = Y.circuit.compile(Y.circuit.parse
     const b = H.bytes(); for (let k = 0; k < 10; k++) { H.undo(); H.redo(); } assert.equal(H.bytes(), b, 'nothing is held twice'); while (H.count()) H.undo(); set(1); while (H.count()) H.undo();
   });
   await test('the message of a fit begins with what is wrong, counts what was not fitted, and leaves out what Stop left', async () => {
-    S.settings.decimal = 'point'; const l = load(spectra(3, .2)); await C.fitSelected(); assert.match(last()[0], /^Fitted 3 of 3 datasets in .* s: 3 converged\.$/); assert.equal(last()[1], 'ok');
-    Object.keys(l[1].fit).forEach(k => { l[1].fit[k] = false; }); await C.fitSelected(); assert.match(last()[0], /^Fitted 2 of 3 datasets in .* s: 2 converged\. 1 has no parameter ticked, so only χ² and R² of its values were calculated\.$/); assert.equal(last()[1], 'warn');
+    S.settings.decimal = 'point'; const l = load(spectra(3, .2)); await C.fitSelected(); assert.match(last()[0], /^Fitted 3 of 3 datasets in .* s, with the thorough search: 3 converged\.$/); assert.equal(last()[1], 'ok');
+    Object.keys(l[1].fit).forEach(k => { l[1].fit[k] = false; }); await C.fitSelected(); assert.match(last()[0], /^Fitted 2 of 3 datasets in .* s, with the thorough search: 2 converged\. 1 has no parameter ticked, so only χ² and R² of its values were calculated\.$/); assert.equal(last()[1], 'warn');
     l[1].p.R1 = 500; await C.fitSelected(); assert.match(last()[0], /^1 curve is far from the points, by more than 5 % of \|Z\| \(d1\): look at the residuals, then try other start values or another circuit\. Fitted 2 of 3 /);
     // Stop after the first: the poor curve of the second belongs to an earlier fit
-    cut = 1; await C.fitSelected(); cut = null; assert.match(last()[0], /^Stopped\. Fitted 1 of 3 datasets in .* s: 1 converged\. The 2 not fitted keep their values\.$/);
+    cut = 1; await C.fitSelected(); cut = null; assert.match(last()[0], /^Stopped\. Fitted 1 of 3 datasets in .* s, with the thorough search: 1 converged\. The 2 not fitted keep their values\.$/);
     Y.state.setModel(Y.circuit.parse('RC')); Y.state.selectIds([l[0].id]); await C.fitSelected(); assert.match(last()[0], /^The curve is far from the points \([\d.]+ % of \|Z\|\): look at the residuals, then try other start values or another circuit\. Fit of d0: misfit /);
     C.saveParams(); const t = saved.pop().replace(/^[^]*?\n(?=Dataset\t)/, '').split('\n').slice(0, 2).map(x => x.split('\t')); assert.equal(t[0][1], 'misfit_rms'); assert(Math.abs(t[1][1] - Y.state.misfit(S.datasets[0])) < 1e-6 && t[1][1] > .05); assert.equal(t[0][t[0].length - 1], 'note'); assert.equal(t[1][t[1].length - 1], 'not determined by the data: C1; the curve is far from the points');
   });

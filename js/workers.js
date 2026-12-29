@@ -2,7 +2,8 @@
  *  separate worker file has to be fetched: this works from file:// as well as from a web server.
  *  If workers cannot be created, jobs run on the main thread in small time slices.
  *
- *  Y.pool.fitMany(jobs, onResult, onProgress) -> { promise, cancel, stopped }     a list of jobs known beforehand
+ *  Y.pool.fitMany(jobs, onResult, onProgress, options) -> { promise, cancel, stopped }     a list of jobs known beforehand; with options.module 'globalFit' the
+ *                                                                                  jobs are global fits (the Thorough search makes several, Y.cmd)
  *  Y.pool.fitQueue(next, onResult, options) -> { promise, cancel, stopped }       jobs made while the fits run
  *  Y.pool.drtMany(jobs, onResult, onProgress) -> { promise, cancel, stopped }     as fitMany, with jobs of Y.drt.run
  *  Y.pool.globalFit(job) -> { promise, cancel }
@@ -88,7 +89,7 @@ Y.pool = (function () {
     }
   }
 
-  function crashMsg(module) { return 'the ' + (module === 'drt' ? 'DRT' : 'fit') + ' stopped its worker twice (out of memory?), so it was not done'; }
+  function crashMsg(module) { return 'the ' + (module === 'drt' ? 'DRT' : module === 'globalFit' ? 'global fit' : 'fit') + ' stopped its worker twice (out of memory?), so it was not done'; }
   // a worker whose work is abandoned (Stop) or that stopped by itself: terminated, and a fresh one takes its place
   function restart(wk) {
     try { wk.w.terminate(); } catch (e) { /* */ }
@@ -100,7 +101,7 @@ Y.pool = (function () {
 
   // Fits tasks, objects { job: ... } that next() hands out, until it has no more (see fitQueue). onResult(result, task) is
   // called as each fit ends; onProgress(number of fits done) after it, on the main thread once per time slice.
-  // options.module: the core module whose run(job) does the work, 'fit' (default) or 'drt'
+  // options.module: the core module whose run(job) does the work, 'fit' (default), 'drt' or 'globalFit'; options.workerCount: the most workers to use (all)
   function runTasks(next, onResult, onProgress, options) {
     var state = { cancelled: false, done: 0 }, settle = null, fail = null, module = (options && options.module) || 'fit';
     var inflight = [], retry = [], ended = false, count = 0;           // inflight: the chunks at the workers
