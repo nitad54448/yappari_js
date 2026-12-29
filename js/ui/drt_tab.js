@@ -3,6 +3,8 @@
  *  the dataset, the method, the data used or the regularisation changes. Auto (on by default, Tikhonov only) takes for each dataset the λ that
  *  Search λ suggests for it (Y.drt.suggest); a λ set by the user, with the slider, typed or from Search λ, turns it off. Save DRT
  *  computes every selected dataset and writes them to a text file.
+ *  Gold takes about a second for each dataset: the one shown is computed in the window, the other selected ones in the workers
+ *  (Y.pool.drtMany), each drawn as it arrives; they wait while a fit or another task uses the workers.
  *  A summary line under the toolbar, in every view, gives the misfit, R∞, Rpol and number of peaks of that dataset,
  *  says which views show it alone, and names those of the datasets computed whose DRT is not possible, with the reason;
  *  a warning under it (role alert: a large misfit, an arc that goes on outside the measured window, −Zi that rises again at the lowest frequencies, inductive points) is rewritten only when its text changes, so it is not read out again at every redraw.
@@ -30,6 +32,7 @@ Y.drtTab = (function () {
   // DRT of a dataset, on the points analyses use (without the masked ones when the setting says so). With Auto, the λ of a result that still holds is
   // used again (ds.drt is null once the data have changed): finding it takes longer than the DRT itself
   function calc(ds, o) {
+    if (o.method === 'gold' && matches(ds.drt, o)) return ds.drt;                 // Gold is slow: a result that still holds is not computed again
     var data = Y.state.analysisData(ds), q = o.auto ? Object.assign({}, o, { lambda: matches(ds.drt, o) ? ds.drt.lambda : Y.drt.suggest(data, o) }) : o;
     return mark(Y.drt.compute(data, q), o, S.settings.analysisMasked);
   }
@@ -139,9 +142,16 @@ Y.drtTab = (function () {
     });
     $('#drt-search').addEventListener('click', searchDialog);
     $('#drt-all').addEventListener('click', saveSelected);
-    ['selection', 'data', 'datasets'].forEach(function (ev) { Y.bus.on(ev, function () { if (visible()) schedule(); }); });
+    // stopOthers: a result of the workers is never kept for data, a selection or settings that have changed since
+    ['selection', 'data', 'datasets'].forEach(function (ev) { Y.bus.on(ev, function () { stopOthers(); if (visible()) schedule(); }); });
+    // the workers belong to the task that starts; the distributions still to compute follow when it has ended
+    Y.bus.on('busy', function (b) {
+      if (!b) { if (visible() && current && current.wait) schedule(); return; }
+      stopOthers();
+      if (current && current.wait && !current.held) { current.held = true; if (visible()) render(false); }
+    });
     Y.bus.on('settings', function (k) {
-      if (k === '*' || k === 'analysisMasked') { syncControls(); if (visible()) schedule(); }
+      if (k === '*' || k === 'analysisMasked') { stopOthers(); syncControls(); if (visible()) schedule(); }
       else if (k === 'resid' && current) {                    // another unit of y: the x range that the user chose stays
         render(false);
         if (P.res.view && !P.res.auto) P.res.setXView(P.res.view.x0, P.res.view.x1);
@@ -176,18 +186,22 @@ Y.drtTab = (function () {
 
   function visible() { var p = $('#pane-drt'); return !!p && p.classList.contains('on'); }
   function show() { syncControls(); schedule(true); }
-  function schedule(now) { clearTimeout(timer); timer = setTimeout(update, now ? 0 : (gold() ? 300 : 60)); }
+  function schedule(now) { stopOthers(); clearTimeout(timer); timer = setTimeout(update, now ? 0 : (gold() ? 300 : 60)); }
 
-  // The distributions of the selected datasets (as many as the plots draw, at most 12; Gold, being slow, only the one shown
-  // in Parameters) are drawn in the dataset colours; spectra, residuals and peaks are those of the dataset shown in
+  // The distributions of the selected datasets (as many as the plots draw, at most 12) are drawn in the dataset colours;
+  // spectra, residuals and peaks are those of the dataset shown in
   // Parameters. That dataset is computed and drawn at once; the others are computed afterwards in short slices, so a large
   // selection does not block the window. A newer update (selection, method, λ ...) cancels the slices still to run.
-  var MAX_OVERLAY = 12, gen = 0;
+  // Gold, about a second for each dataset: the others are computed in the workers (bg) and drawn as they arrive, unless a
+  // fit or another task is running; a result that still holds (matches) is used again.
+  var MAX_OVERLAY = 12, gen = 0, bg = null;
+  function stopOthers() { var b = bg; bg = null; if (b) b.cancel(); }
   function update() {
+    stopOthers();
     var my = ++gen, sel = Y.plots.plotted(), ds = Y.state.first() || sel[0], n = S.sel.size;
     if (!ds) { current = null; lastId = null; clear('Select one or more datasets to see their distribution of relaxation times.'); return; }
     var o = opts(), rest = sel.filter(function (d) { return d !== ds; });
-    var isGold = o.method === 'gold', list = isGold ? [ds] : [ds].concat(rest).slice(0, Math.min(MAX_OVERLAY, sel.length)), all = [], none = [], t0 = performance.now(), i = 1;
+    var isGold = o.method === 'gold', list = [ds].concat(rest).slice(0, Math.min(MAX_OVERLAY, sel.length)), all = [], none = [], t0 = performance.now(), i = 1, wait = 0;
     try { ds.drt = calc(ds, o); all.push({ ds: ds, r: ds.drt }); }
     catch (e) { current = null; lastId = null; clear(ds.name + ': ' + Y.ui.sentence(e.message)); return; }
     var key = list.map(function (d) { return d.id + ' ' + Y.state.scaleKey(d); }).join(','), fresh = key !== lastId;   // same datasets on the same scale: keep the zoom
@@ -196,11 +210,12 @@ Y.drtTab = (function () {
       // the values and counts written with the plots are kept as they were for this result: the page stays live.
       // r: the data of ds may have changed while the others were computed, and ds.drt is null then.
       // gold: its method; n: the number of datasets selected; most: the number drawn at most, when more are selected (0
-      // until all of these are computed); none: those without a DRT, and why
-      current = { ds: ds, r: all[0].r, gold: isGold, n: n, all: all.slice(), most: i >= list.length && list.length < n ? list.length : 0, none: none.slice(), ms: performance.now() - t0 };
+      // until all of these are computed); none: those without a DRT, and why; wait: how many Gold has still to compute; held: a task that runs keeps them waiting
+      current = { ds: ds, r: all[0].r, gold: isGold, n: n, wait: wait, held: wait > 0 && !!S.busy, all: all.slice(), most: i >= list.length && list.length < n ? list.length : 0, none: none.slice(), ms: performance.now() - t0 };
       render(fresh);
       syncControls();                                     // Auto: the λ found for this dataset
     }
+    if (isGold) { others(); return; }
     if (list.length > 1) show();
     (function more() {
       if (my !== gen) return;
@@ -211,6 +226,29 @@ Y.drtTab = (function () {
       }
       if (i < list.length) setTimeout(more, 0); else show();
     })();
+    // Gold: the other datasets, in the order of the list whatever the order of the results
+    function others() {
+      var first = all[0], skip = S.settings.analysisMasked, got = new Map(), why = new Map();
+      var todo = list.slice(1).filter(function (d) { if (!matches(d.drt, o)) return true; got.set(d.id, d.drt); return false; });
+      function draw() {
+        all = [first]; none = [];
+        list.slice(1).forEach(function (d) {
+          if (got.has(d.id)) all.push({ ds: d, r: got.get(d.id) }); else if (why.has(d.id)) none.push({ name: d.name, why: why.get(d.id) });
+        });
+        wait = list.length - 1 - got.size - why.size; i = list.length - wait;
+        show();
+      }
+      draw();
+      if (!todo.length || S.busy) return;
+      var jobs = todo.map(function (d) { var q = Y.state.analysisData(d); return { id: d.id, data: { f: q.f, zr: q.zr, zi: q.zi }, o: o }; });
+      var run = bg = Y.pool.drtMany(jobs, function (r, k) {
+        if (my !== gen) return;                            // a run that was stopped gives no result (Y.pool)
+        var d = todo[k];
+        if (r.ok) got.set(d.id, d.drt = mark(r.drt, o, skip)); else { d.drt = null; why.set(d.id, r.msg); }
+        draw();
+      });
+      run.promise.then(function () { if (bg === run) bg = null; }, function (e) { if (bg === run) bg = null; Y.ui.log('DRT: ' + Y.ui.sentence((e && e.message) || String(e)), 'warn'); });
+    }
   }
   // msg: why nothing is shown (no selection, or the error of the DRT), also written on the empty plots
   function clear(msg) {
@@ -262,9 +300,9 @@ Y.drtTab = (function () {
     }).join('');
     var n = current.n, np = r.peaks.length, none = current.none, ns = r.peaks.filter(function (p) { return p.small; }).length;
     var others = multi ? ' The spectrum, residuals and peaks are those of ' + name + ' (shown in Parameters), one of ' + n + ' selected datasets; g shows ' +
-      (current.most || none.length ? current.all.length + ' of them' : 'all ' + current.all.length) + (current.most ? ' (at most ' + current.most + ' are drawn at once).' : '.') :
-      current.gold ? (n > 1 ? ' Gold is slow: only ' + name + ', the dataset shown in Parameters, is computed.' : '') :
+      (current.most || none.length || current.wait ? current.all.length + ' of them' : 'all ' + current.all.length) + (current.most ? ' (at most ' + current.most + ' are drawn at once).' : '.') :
       current.most ? ' g shows only ' + name + ', one of ' + n + ' selected datasets (at most ' + current.most + (current.most === 1 ? ' is' : ' are') + ' drawn at once).' : '';
+    if (current.wait) others += ' Gold is slow: the distribution' + (current.wait === 1 ? ' of 1 more dataset follows' : 's of ' + current.wait + ' more datasets follow') + (current.held ? ' when the task that is running has ended.' : '.');
     summary(name + ': misfit ' + (100 * r.err).toFixed(2) + ' % rms' + (current.gold ? '' : ' at λ = ' + fmt(r.lambda) + (r.auto ? ' (Auto)' : '')) + ', R∞ = ' + fmt(r.rinf) + ' Ω, Rpol = ' + fmt(r.rpol) + ' Ω, ' +
       (np ? np + (np === 1 ? ' peak' : ' peaks') + (ns ? ', ' + ns + ' of them below 5 % of Rpol.' : '.') : 'no peak.') + others + without(none), cautions(r) && name + ': ' + cautions(r));
     $('#drt-peaks').innerHTML = '<table class="grid compact"><thead><tr><th>Peaks of ' + esc(name) + '</th><th>1/(2πτ) /Hz</th><th>τ /s</th><th>R /Ω</th><th>C = τ/R /F</th><th>of Rpol</th></tr></thead><tbody>' +

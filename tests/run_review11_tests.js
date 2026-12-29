@@ -532,8 +532,24 @@ process.exitCode = 1;
       assert.strictEqual(await line([dsA, a, b, c, ...rest], 4), ' g shows only dsA, one of 16 selected datasets (at most 4 are drawn at once). No DRT of few1, few2, few3' + FEW);
       Y.plots.plotted = () => Y.state.selected().slice(0, 1);                     // the setting: only one drawn
       assert.strictEqual(await line([dsA, ...rest], 1), ' g shows only dsA, one of 13 selected datasets (at most 1 is drawn at once).'); Y.plots.plotted = plotted;
-      const GOLD = ' Gold is slow: only dsA, the dataset shown in Parameters, is computed.', both = ' dsA of 2 selected datasets; g shows all 2.', method = m => { Y.state.S.settings.drtMethod = m; };
-      method('gold'); assert.strictEqual(await line([dsA], 1), ''); assert.strictEqual(await line([dsA, dsB], 1), GOLD);
+      // Gold: the dataset shown is computed in the window, the others in the workers (here a pool that answers at once), unless a task is running;
+      // a result that still holds is not computed again
+      const GOLD = ' Gold is slow: the distribution of 1 more dataset follows when the task that is running has ended.', both = ' dsA of 2 selected datasets; g shows all 2.', method = m => { Y.state.S.settings.drtMethod = m; };
+      const later = async list => { Y.state.selectIds(list.map(q => q.id)); Y.state.setFocus(list[0].id); Y.drtTab.show(); await new Promise(r => setTimeout(r, 30)); return last(); };
+      const pool = Y.pool.drtMany; let jobs = 0, held = null; Y.pool.drtMany = (j, onRes) => { jobs += j.length; return pool(j, onRes); };
+      method('gold'); assert.strictEqual(await line([dsA], 1), ''); assert.strictEqual(jobs, 0);
+      assert.strictEqual(await later([dsA, dsB, a]), ' dsA of 3 selected datasets; g shows 2 of them. No DRT of few1' + FEW); assert.deepStrictEqual([jobs, Y.drtTab.plots()[1].series.length, dsB.drt.method], [2, 2, 'gold']);
+      assert.strictEqual(await later([dsA, dsB]), both); assert.strictEqual(jobs, 2, 'the results are used again');
+      // the results arrive later, one by one, in any order: the curves are in the order of the list; a change of the data stops the rest
+      dsB.drt = rest[0].drt = rest[1].drt = null; Y.pool.drtMany = (j, onRes) => { held = { j, onRes, cancelled: false }; return { promise: new Promise(() => {}), cancel() { held.cancelled = true; }, stopped: () => held.cancelled }; };
+      assert.strictEqual(await later([dsA, dsB, rest[0], rest[1]]), ' Gold is slow: the distributions of 3 more datasets follow.'); assert.strictEqual(Y.drtTab.plots()[1].series.length, 1);
+      held.onRes(Y.drt.run(held.j[2]), 2); assert.strictEqual(last(), ' dsA of 4 selected datasets; g shows 2 of them. Gold is slow: the distributions of 2 more datasets follow.');
+      held.onRes(Y.drt.run(held.j[0]), 0); assert.strictEqual(Y.drtTab.plots()[1].series.map(q => q.name).join(), ['dsA', held.j[0], held.j[2]].map(q => q.id ? Y.state.S.datasets.find(d => d.id === q.id).name : q).join());
+      const old = held; Y.bus.emit('data'); assert.strictEqual(old.cancelled, true, 'stopped at a change of the data'); Y.drtTab.show(); await new Promise(r => setTimeout(r, 30));
+      assert.deepStrictEqual([held !== old, held.j.length], [true, 1], 'only the one still missing'); held.onRes(Y.drt.run(held.j[0]), 0); assert.strictEqual(last(), ' dsA of 4 selected datasets; g shows all 4.');
+      // while a task runs the workers are not used, and the others follow when it has ended
+      Y.pool.drtMany = (j, onRes) => { jobs += j.length; return pool(j, onRes); }; dsB.drt = null; jobs = 0; Y.state.S.busy = true;
+      assert.strictEqual(await later([dsA, dsB]), GOLD); assert.strictEqual(jobs, 0); Y.state.S.busy = false; Y.pool.drtMany = pool;
       // drawn again before the next result, when the method or the selection has changed: the line is still that of the result drawn
       method('tikhonov'); Y.bus.emit('theme'); assert.strictEqual(last(), GOLD, 'the method changed');
       assert.strictEqual(await line([dsA, dsB]), both); method('gold'); Y.state.selectIds([]); Y.bus.emit('theme'); assert.strictEqual(last(), both, 'the method and the selection changed'); method('tikhonov');

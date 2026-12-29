@@ -1007,8 +1007,9 @@ Analyses leave out masked points* changes that for the DRT, the Kramers–Kronig
 ## 9. Distribution of relaxation times (DRT)
 
 The **DRT** tab shows the distributions of the selected datasets (at most 12, or *Datasets drawn at most* in Settings
-when that is lower; with Gold only one); the spectrum, residuals and peaks shown are those of the dataset shown in
-Parameters (the one browsed to with ← →, or else the first selected), and with Gold that is the one computed.
+when that is lower); the spectrum, residuals and peaks shown are those of the dataset shown in
+Parameters (the one browsed to with ← →, or else the first selected). Gold takes about a second for each dataset: that one
+is drawn first and the others follow one by one, computed in the workers; while a fit or another task runs they wait for it to end.
 The DRT needs at least 6 distinct frequencies.
 
 ### Model
