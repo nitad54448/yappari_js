@@ -1434,8 +1434,8 @@ Y.cmd = (function () {
     // a code typed in the Model tab and not applied yet: the fit applies it first, and says when it cannot be used
     var typed = !!(Y.modelEditor && Y.modelEditor.typed && Y.modelEditor.typed()), r = typed ? noSel() : withModel();
     if (r) return r;
+    // the mode Global is in force only with two selected datasets or more (js/app.js): with fewer the fit is an individual one
     var g = !!(Y.app && Y.app.fitMode && Y.app.fitMode() === 'global'), list = sel(), names = Y.state.names();
-    if (g && list.length < 2) return 'A global fit needs at least two selected datasets.';
     if (typed) return '';
     var ticked = g ? names.some(function (n) { return Y.state.first().fit[n]; })
                    : list.some(function (ds) { return names.some(function (n) { return ds.fit[n]; }); });
@@ -1528,11 +1528,12 @@ Y.cmd = (function () {
     var s = String(line).trim();
     if (!s) return;
     ui.log('› ' + s, 'cmd');
-    if (/^select(>>)?$/i.test(s)) { ui.toast('select>> needs a text: select>>800 selects the datasets whose name contains 800.', 'warn'); return; }
-    if (/^label(>>)?$/i.test(s)) { ui.toast('label>> needs a frequency: label>>1k labels the point nearest to 1 kHz.', 'warn'); return; }
-    var lm = /^label>>(.+)$/i.exec(s);
+    // spaces before >> are left out as in every other command (select >> 800); the text after it is taken as typed, since a pattern can hold spaces
+    if (/^select\s*(>>)?$/i.test(s)) { ui.toast('select>> needs a text: select>>800 selects the datasets whose name contains 800.', 'warn'); return; }
+    if (/^label\s*(>>)?$/i.test(s)) { ui.toast('label>> needs a frequency: label>>1k labels the point nearest to 1 kHz.', 'warn'); return; }
+    var lm = /^label\s*>>(.+)$/i.exec(s);
     if (lm) { addLabels(parseFreq(lm[1])); return; }
-    var m = /^select>>(.+)$/i.exec(s);
+    var m = /^select\s*>>(.+)$/i.exec(s);
     if (m) {
       if (!idle()) return;
       var rx;

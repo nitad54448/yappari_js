@@ -55,7 +55,8 @@ Y.state = (function () {
 
   function knownMode(v) { return v === 'global' || v === 'series' ? v : 'single'; }
   // The mode of the fit, 'single' (Individual), 'series' or 'global': that of this window, which other windows of the program do not change; the browser
-  // remembers the last one chosen for the next start
+  // remembers the last one chosen for the next start. It is the mode chosen: the one in force is Individual for as long as fewer than two datasets are
+  // selected (Y.app.fitMode in js/app.js)
   function setFitMode(mode) {
     S.fitMode = knownMode(mode);
     store('fitmode', S.fitMode); Y.bus.emit('fitmode');

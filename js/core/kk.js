@@ -4,8 +4,8 @@
  *
  *    Z_KK(w) = R0 + j w L + 1/(j w C) + sum_k R_k / (1 + j w tau_k)
  *
- *  M time constants tau_k log-spaced over 1/w_max .. 1/w_min; R0, R_k, L and 1/C by linear least squares weighted by
- *  1/|Z| (Householder QR with column pivoting), on Zr and Zi together ('complex'), or the classical transform tests:
+ *  M time constants tau_k log-spaced over 1/w_max .. 1/w_min; R0, R_k, L and 1/C by linear least squares with every row
+ *  divided by |Z|, which is the weight 1/|Z|² of a fit (Householder QR with column pivoting), on Zr and Zi together ('complex'), or the classical transform tests:
  *  'real' (R0, R_k from Zr; L, C from what remains of Zi) and 'imag' (R_k, L, C from Zi; R0 from Zr). Every term is
  *  causal, linear and stable whatever its sign, so Z_KK obeys the Kramers-Kronig relations; the residuals
  *  (Z - Z_KK)/|Z| show how far the data do not.

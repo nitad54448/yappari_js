@@ -14,6 +14,12 @@
  * limit is rejected (quality).
  * Converged fits are kept; parameters at a limit or with a large standard error are noted in the table (and can be
  * discarded by the user), since a poorly determined parameter does not make the circuit wrong.
+ * Left out before the fits (the user's choice, ticked by default): the circuits with a C or Q directly in series or in
+ * parallel with another C or Q (C_beside_C of Y.modelRank.structure), as [Q2Q3] in (R1Q1[Q2Q3])Q4. Elements so joined act as
+ * one capacitive element whose phase angle changes a little with frequency: the circuit follows a misfit better than the
+ * one with a single Q in their place, and nothing in it tells what the added element stands for. 42 % of the catalogue has
+ * them (a third of the circuits of up to 5 elements), against 27 of the 293 circuits of 2 to 7 elements found in papers.
+ * Those the prior file lists with a weight above 0 are fitted all the same: a paper uses them.
  * Ranking: Y.modelRank.ranking. The Literature prior list above the table ranks the same fits again with another strength
  * of the prior; nothing is fitted again. */
 Y.modelSearch = (function () {
@@ -44,14 +50,19 @@ Y.modelSearch = (function () {
   }
   function why() {
     if (Y.state.S.busy) return Y.state.busyText();
-    if (Y.app.fitMode() === 'global') return 'Model search fits one dataset: choose Individual in the Fit options panel.';
-    if (Y.state.selected().length !== 1) return 'Select exactly one dataset.';
+    if (Y.state.selected().length !== 1) return 'Select exactly one dataset.';      // whatever the mode chosen: with one dataset selected it is Individual
     return '';
   }
   function candidate(cdc, allowed, count) {
     var tree = Y.circuit.parse(cdc), els = Y.circuit.elements(tree);
     if (els.length !== count || els.some(function (e) { return !allowed[e.k]; })) return null;
     return { tree: tree, prog: Y.circuit.compile(tree), elements: els.length, canon: Y.modelRank.canon(tree), key: Y.modelRank.elementKey(tree) };
+  }
+  // a circuit (candidate) that the search leaves out when asked to: a C or Q directly in series or in parallel with another
+  // C or Q, unless the prior file lists the circuit with a weight above 0
+  function beside(c, priors) {
+    var item = priors && priors.circuits[c.canon];
+    return !(item && item.weight > 0) && Y.modelRank.structure(c.tree).C_beside_C > 0;
   }
 
   // circuits of the prior file that the catalogue lacks (Wo, Ws, G, HN, or more elements than its files): the search fits
@@ -288,6 +299,8 @@ Y.modelSearch = (function () {
       (fromDisk() ? '<p class="hint">Circuits of up to ' + DISK_MAX + ' elements, as this page was opened from disk. For 6 and 7 elements, open the program from a web server (Help, Running it).</p>' : '') + '<p>Allowed circuit elements</p><div class="search-kinds">' + kinds.map(function (k) {
       return '<label><input type="checkbox" value="' + k + '"' + (DEFAULT_KINDS[k] ? ' checked' : '') + '> ' + k + '</label>'; }).join(' ') + '</div>' +
       '<p class="hint">The shipped circuit catalogue covers combinations of R, C, L, Q and W. Circuits with Wo, Ws, G or HN are fitted only if they are listed in catalog/priors.txt.</p>' +
+      '<p><label><input type="checkbox" class="search-beside" checked> Leave out circuits with a C or Q directly in series or in parallel with another C or Q</label></p>' +
+      '<p class="hint">Elements so joined act as one capacitive element, as Q2 and Q3 in (R1Q1[Q2Q3])Q4, and few papers use such circuits. Those listed in catalog/priors.txt are fitted all the same.</p>' +
       '<p><label><input type="checkbox" class="search-large"> Also fit the circuits listed in catalog/priors.txt that have more elements than the maximum</label></p>' +
       '<p><label>Ranking <select class="search-mode"><option value="bayes" selected>Bayesian: evidence × literature prior (catalog/priors.txt)</option>' +
       '<option value="bic">BIC: fit + complexity penalty</option></select></label></p>' +
@@ -323,6 +336,7 @@ Y.modelSearch = (function () {
     modeSel = setup.querySelector('.search-mode');
     var mode = modeSel && modeSel.value === 'bic' ? 'bic' : 'bayes';
     var large = setup.querySelector('.search-large'), anySize = !!(large && large.checked);
+    var besideBox = setup.querySelector('.search-beside'), noBeside = !!(besideBox && besideBox.checked);
     var nStarts = Number(setup.querySelector('.search-starts').value), seed = Number(setup.querySelector('.search-seed').value.trim()) >>> 0;
     var filters = { bounds: setup.querySelector('.search-drop-bounds').checked, se: setup.querySelector('.search-drop-se').checked,
                     maxSE: num(setup.querySelector('.search-maxse').value) };
@@ -336,7 +350,7 @@ Y.modelSearch = (function () {
     var settings = { method: st.method, weight: st.weight, maxIter: st.maxIter, tol: st.tol, hessian: mode === 'bayes' };
     var ranked = Y.modelRank.ranking(100), rows = ranked.rows, selected = null, stopped = false, closed = false, active = null, controller = new AbortController();
     var activeModels = [], priorText = '', chosen = null;
-    var scanned = 0, listed = 0, fitted = 0, invalid = 0, excluded = 0, attempts = 0, rejected = 0, total = null, workers = workerCount(), label = 'Loading catalogue', dirty = true;
+    var scanned = 0, listed = 0, fitted = 0, invalid = 0, excluded = 0, leftOut = 0, attempts = 0, rejected = 0, total = null, workers = workerCount(), label = 'Loading catalogue', dirty = true;
     var sortKey = 'score', ascending = false;
     var body = document.createElement('div');
     // [key, title, class of the column (style.css: c-num right-aligned, c-code circuit codes …)]
@@ -352,6 +366,7 @@ Y.modelSearch = (function () {
         'Ranked by BIC (fit weighting, ln m per parameter and λ ln m per element); P % from BIC weights. ') +
       'P % is relative to all circuits searched (equivalent ones counted once); Δ ln P against the best. Equivalent: circuits with the same elements whose model curves differ by less than ' + (100 * Y.modelRank.EQUIV) + '% of the residuals (they cannot be told apart on these data) are one row, ranked as one model (highest prior of its forms, mean evidence); choose one in the list to apply it. ' +
       'Circuits that need a CPE with n of ' + N_MIN + ' or less are rejected: such a CPE stands for a resistor. ' +
+      (noBeside ? 'Circuits with a C or Q directly in series or in parallel with another C or Q are left out, unless catalog/priors.txt lists them: to fit them too, search again without that tick. ' : '') +
       nStarts + ' starts per circuit (seed ' + seed + '), each with a short fit of up to ' + SHORT + ' iterations; the best ' + FINISH + ' different ones are fitted to the end with your fit settings. Notes: parameters at a limit or with a standard error above ' + filters.maxSE + '%' +
       (filters.bounds || filters.se ? '; circuits with ' + [filters.bounds ? 'a parameter at a limit' : '', filters.se ? 'such a standard error' : ''].filter(Boolean).join(' or ') + ' are discarded' : '') +
       '. Same minimum: starts whose short fit led to the best fit. Residuals: Zr solid, Zi dashed, normalized by |Z|. Click a row to select it; click a column title to sort.</p></details>' +
@@ -427,6 +442,7 @@ Y.modelSearch = (function () {
         ({ weak: ' Ranked with the weak prior.', none: ' Ranked by the evidence only.' }[ranked.strength] || '') +
         (stopped && selected ? selected === rows[0] && form(selected) === selected.rep.cdc ? ' The top circuit is selected.' : ' ' + form(selected) + ' is selected.' : '');
       body.querySelector('.search-count').textContent = scanned + ' models scanned · ' + (listed ? listed + ' added from catalog/priors.txt · ' : '') + fitted + ' circuits fitted · ' + attempts + ' fits completed · ' +
+        (leftOut ? leftOut + ' left out (a C or Q beside another C or Q) · ' : '') +
         invalid + ' invalid/skipped · ' + (excluded ? excluded + ' excluded (prior weight 0) · ' : '') +
         rejected + ' rejected (no converged fit, or n of a CPE at ' + N_MIN + (filters.bounds || filters.se ? ', or discarded by your filters' : '') + ') · ' + workers + ' workers' + (priorText ? ' · ' + priorText : '') +
         (mode === 'bayes' && ranked.best ? ' · noise: ' + (ranked.best.noise.dof === Infinity ? 'the measured σ' : 'residuals of ' + ranked.best.cdc + ' (rms ' + ranked.best.rms.toPrecision(3) + ' %)') + ' · independent points: ' + pct(100 * ranked.share) + ' %' : '') + '.';
@@ -551,6 +567,7 @@ Y.modelSearch = (function () {
               var c = candidate(cdc, allowed, n);
               if (!c) continue;
               if (priors.circuits[c.canon]) present[c.canon] = true;
+              if (noBeside && beside(c, priors)) { leftOut++; continue; }
               if (c.prog.names.length >= 2 * data.f.length) { invalid++; continue; }
               if (mode === 'bayes' && !(Y.modelRank.weightOf(metric.priors, c.canon) > 0)) { excluded++; continue; }
               catalogue.push({ cdc: cdc, count: n });
@@ -651,5 +668,5 @@ Y.modelSearch = (function () {
   }
   return { open: open, why: why, candidate: candidate, listedCircuits: listedCircuits, jobs: jobs, limitsOf: limitsOf,
            assess: assess, displayRows: displayRows, workerCount: workerCount, plot: plot, scoring: scoring, loadPriors: loadPriors,
-           quality: quality, finishJob: finishJob, consider: consider, newItem: newItem };
+           quality: quality, finishJob: finishJob, consider: consider, newItem: newItem, beside: beside };
 })();

@@ -29,15 +29,18 @@ node tests/run_review14_tests.js
 node tests/run_review15_tests.js
 node tests/run_review16_tests.js
 node tests/run_review17_tests.js
-python tests/browser_test.py          # needs Python Playwright + Chromium (see README §18); runs browser_panels.py too
+python tests/browser_test.py          # needs Python Playwright, Pillow and Chromium (see README §18); runs browser_panels.py too
 python tests/browser_panels.py        # panels, menus, dialogs, model search from disk, recovery copies, Save PNG alone (45 s); with `<out_dir> features` only the last two, the wheel, Series, errors, the Thorough search and My definitions (30 s)
 ```
 
 The Node tests run only parts of `js/ui/commands.js`, `js/ui/datasets_panel.js` and `js/app.js`:
 `run_plot_tests.js` runs the mask, unmask, delete and global fit commands with the real plots,
 `run_units_tests.js` (section 8) reads files and runs Correct unit of Z, the project commands, Undo and the fits with stubs of the page,
-`run_search_tests.js` runs the fit commands and File → Auto with the real pool on the main thread, and
-`run_review11_tests.js` runs parts of all three files with stubs. Add the test of a change there where it fits. For the
+`run_search_tests.js` runs the fit commands and File → Auto with the real pool on the main thread,
+`run_review11_tests.js` runs parts of all three files with stubs, and
+`run_review12_tests.js`, `run_review13_tests.js`, `run_review14_tests.js`, `run_review15_tests.js` and `run_review17_tests.js` run single
+commands of `js/ui/commands.js` with stubs (14 with `js/ui/model_search.js`, 15 with `js/ui/recovery.js`, 17 with `js/ui/params_panel.js`).
+Add the test of a change there where it fits. For the
 rest, use the browser test, or a throwaway `vm` sandbox with a stub DOM and stubs for `Y.ui`, `Y.plots` and `Y.history`.
 The setup in `tests/run_plot_tests.js` is the model to copy. If a change could not be run, say so.
 

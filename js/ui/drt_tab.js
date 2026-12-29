@@ -8,7 +8,7 @@
  *  a warning under it (role alert: a large misfit, an arc that goes on outside the measured window, −Zi that rises again at the lowest frequencies, inductive points) is rewritten only when its text changes, so it is not read out again at every redraw.
  *  Residuals are signed, Z − Z drt, absolute or relative to |Z| as the Residuals setting says, on a linear axis.
  *  The peaks of the table are marked on the g plot of that dataset: a dot on g at the τ of the peak,
- *  a dashed line down to the axis, and the number of the peak in the table with its frequency or τ; a ? marks those below 5 % of Rpol.
+ *  a dashed line down to the axis, and its frequency (its τ on the τ axis), without its number in the table; a ? after it marks those below 5 % of Rpol.
  */
 Y.drtTab = (function () {
   'use strict';
@@ -283,11 +283,12 @@ Y.drtTab = (function () {
     }
     return NaN;
   }
-  // the peak markers of the g plot, numbered as in the peaks table
+  // the peak markers of the g plot: each with the frequency of its peak, or its τ on the τ axis, which the peaks table has too (not its number there);
+  // a ? after it for a peak below 5 % of Rpol
   function peakNotes(r, xf, color, group) {
-    return r.peaks.map(function (p, k) {
+    return r.peaks.map(function (p) {
       return { x: xf ? p.f : p.tau, y: gAt(r, p.tau), color: color, ink: Y.theme.get().ink, group: group, drop: true,
-               text: (k + 1) + (p.small ? '?' : '') + ': ' + (xf ? Y.plots.fmtF(p.f, 3) : fmt(p.tau) + ' s') };
+               text: (xf ? Y.plots.fmtF(p.f, 3) : fmt(p.tau) + ' s') + (p.small ? ' ?' : '') };
     }).filter(function (nt) { return isFinite(nt.y); });
   }
 

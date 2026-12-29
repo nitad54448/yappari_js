@@ -47,7 +47,7 @@ For Cartesian data, replace the columns section with:
 </columns>
 ```
 
-Use `sign="-Zi"` when the input column contains the negative of the imaginary component. Real and imaginary units must match. Polar magnitude must be nonnegative. The data are
+Use `sign="-Zi"` when the input column contains the negative of the imaginary component. Real and imaginary units must match, as names: `ohm` beside `Ohm` is the same unit, `V/A` beside `Ohm` is refused. Polar magnitude must be nonnegative. The data are
 converted to Hz and Ω, with the measured imaginary sign, before import. For a unit with an area or a length (`Ohm.cm2`, `Ohm.cm`) the program asks
 for the electrode area, and the thickness, after reading.
 
@@ -74,7 +74,7 @@ column of −phase a message says that the sign of Zi is wrong, and the reader `
 | Columns | Three distinct positive integer positions, numbered from 1; no 255 limit |
 | Frequency unit | `Hz` (default), `kHz`, `MHz`, `mHz`, `rad/s`, or another unit of frequency that the program reads |
 | Impedance unit | `Ohm` (default), with a prefix (`kOhm`, `MOhm`, `mOhm`), and with an area or a length (`Ohm.cm2`, `kOhm.cm2`, `Ohm.m2`, `Ohm.cm`, `Ohm.m`); any spelling of the table in the section Units of the main README. M is mega, m is milli |
-| Phase unit | `deg` (default), `rad`. A message says so when the headings name the other unit, or when the values fit it better (degrees that never exceed 1.7, radians above 6.5) |
+| Phase unit | `deg` (default), `rad`, or another unit of the phase that the program reads (`mrad`, `mdeg`); the dialog offers degrees and radians, and shows another unit when a definition has it. A message says so when the headings name the other unit, or when the values fit it better (degrees that never exceed 1.7, radians above 6.5) |
 | Invalid rows | `skipAndReport` (default), `error`; blank/comment lines are ignored; nonpositive frequency is invalid |
 
 Quoted fields and doubled quotes are supported with tab, comma and semicolon delimiters, including quoted decimal commas. Multiline quoted fields are not supported. Thousands separators are read (`1,234.5`, `1.234,5`, `100 000`). With `decimalSeparator="auto"` the decimal sign is found from the numbers of the block, as the main README describes. Whitespace-delimited fields cannot contain quoted spaces. Automatic delimiter detection is heuristic; choose an explicit delimiter for unusual data.
@@ -89,8 +89,9 @@ Only this native XML is read; the LabVIEW XML, INI and JSON definitions of Yappa
 ## Specialized layouts
 
 These definitions select built-in readers for structures that are not generic three-column tables.
-The dialog shows File layout and Description; generic table fields are hidden because they do not apply.
-Yappari JS additionally shows **Impedance to load**.
+The dialog shows File layout, Description and the five Detect fields; generic table fields are hidden because they do not apply.
+*Yappari JS Save data* additionally shows **Impedance to load**, and *Table with column headers* shows **Group rows by column**,
+**Name datasets by column** and **Name suffix**.
 
 ```xml
 <impedanceFormat version="3" reader="mfliCsv">
@@ -101,7 +102,7 @@ Yappari JS additionally shows **Impedance to load**.
 Reader values:
 
 - `mfliCsv`: MFLI/MFIA LabOne CSV, one row per quantity and chunk, including frequency/grid and realz/imagz or absz/phasez (radians). Units fixed by the format: Hz, Ω, radians (a unit behind the name of the phase counts before: `phasez (deg)`). Standard deviations: `realzstddev` and `imagzstddev`, or else those of |Z| and the phase, `abszstddev` and `phasezstddev`. A LabOne table whose line of headings begins with `chunk` and has one column per quantity is read by its headings, with their units; for any other table use `columnHeaders`. Points still `nan` are skipped and reported. Incomplete exports without frequency and impedance cannot be read.
-- `zview`: MFLI ZView text / ZView .z: f, Zr and Zi in columns 1, 5 and 6, each block of numbers a dataset. Hz and Ω, unless the headings or a line of units name another unit. A file that ZView did not write is read as *Auto* reads it, except a table without headings and with six columns or more.
+- `zview`: MFLI ZView text / ZView .z: each block of numbers a dataset; f, Zr and Zi by the headings above it (`Freq(Hz)`, `Z'(a)`, `Z''(b)`), or without headings in columns 1, 5 and 6 (1, 2 and 3 when the rows have fewer than six numbers). Hz and Ω, unless the headings or a line of units name another unit. A file that ZView did not write is read as a plain table, as *Auto* reads one (by its headings, or without usable headings as blocks of three numbers), except a table without headings and with six columns or more, which is taken for the layout of ZView. The files of other instruments and the definitions with `<detect>` rules are not recognised by this reader.
 - `yappariJS`: Save data exports. Add `source="auto"`, `source="measured"` or `source="model"` on the root. Auto prefers measured per dataset, falling back to model only when measured headings are absent. Explicit choices require the selected pair in every dataset. All four Save data delimiters are supported. Every heading must give Z in Ohm (`Zr/Ohm`), as Save data writes it.
 - `gamryDTA`: Gamry DTA, every `ZCURVE TABLE` section, columns found by heading, units from the units row.
 - `biologicMPT`: BioLogic EC-Lab ASCII `.mpt`, split by cycle number, units from the headings (`freq/Hz`, `Re(Z)/Ohm`).
@@ -164,7 +165,7 @@ and the heading line.
 | Frequency sweep inside a bias sweep | sweep number, bias of the sweep | one per bias: `run_0V`, `run_1.5V`, `run_3V` |
 | Frequency sweep inside a level sweep | sweep number, empty (or the fixed bias) | one per level: `run_0`, `run_1` … (or `run_1.5V`, `run_1.5V_1` …) |
 
-`run` stands for the file name without its extension, e.g. `sp2m_hp4192a-20261201_0V`.
+`run` stands for the file name without its extension, e.g. `sp2m_hp4192a-20261201`, which gives the dataset `sp2m_hp4192a-20261201_0V`.
 
 ### SP2M Z-MFLI-HT4 workstation CSV (`SP2M_ZHT_Mfli.xml`)
 

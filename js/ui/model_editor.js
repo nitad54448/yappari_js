@@ -6,6 +6,9 @@
  *  It is not lost: a fit, or an element clicked, applies it first. It gives way only when another circuit comes (a project, Undo).
  *  Show values (setting schematicValues) writes the parameters of the dataset shown under each element of the drawing.
  *  Templates list: a mouse pick inserts the template; from the keyboard ↑ ↓ choose one and Enter inserts it.
+ *  Keys of the circuit drawing, when it has the focus (Tab): → and ← = the next and the previous element or group, ↑ = the group
+ *  around the selection, ↓ = its first part, Delete or Backspace = remove the selection, Esc = deselect, Ctrl+Z = undo. Ctrl+Y and
+ *  Ctrl+Shift+Z (redo) are those of the whole page (js/app.js). A click selects as well.
  */
 Y.modelEditor = (function () {
   'use strict';

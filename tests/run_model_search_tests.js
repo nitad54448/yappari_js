@@ -27,7 +27,8 @@ test('complexity penalty favors fewer elements for same impedance',()=>{const r=
 test('top 100 classes replace the worst and keep the best fit of a circuit',()=>{const R=Y.modelRank,rows=[];const e=(cdc,lw)=>({cdc,lw,key:cdc,parameters:1,rms:1,curve:null});
  for(let i=0;i<120;i++)R.addEntry(rows,e('R'+i,i-120));assert.equal(rows.length,100);assert.equal(rows[0].lw,-1);assert.equal(rows[99].lw,-100);
  assert(!R.addEntry(rows,e('R119',-500)));R.addEntry(rows,e('R119',1));assert.equal(rows[0].lw,1);assert.equal(rows.length,100);});
-test('availability individual exactly one dataset and idle',()=>{Y.state={S:{busy:false},selected:()=>[{}],busyText:()=>'A fit is running.'};Y.app={fitMode:()=> 'single'};assert.equal(M.why(),'');Y.app.fitMode=()=> 'global';assert(M.why());Y.app.fitMode=()=> 'single';Y.state.selected=()=>[{},{}];assert(M.why());Y.state.selected=()=>[{}];Y.state.S.busy=true;assert(M.why());});
+// the mode chosen does not count: with one dataset selected the mode in force is Individual (js/app.js), so the search asks for one dataset and nothing else
+test('availability exactly one dataset and idle, whatever the mode chosen',()=>{Y.state={S:{busy:false},selected:()=>[{}],busyText:()=>'A fit is running.'};Y.app={fitMode:()=> 'single'};assert.equal(M.why(),'');Y.app.fitMode=()=> 'global';assert.equal(M.why(),'');Y.state.selected=()=>[{},{}];assert.equal(M.why(),'Select exactly one dataset.');Y.app.fitMode=()=> 'single';assert.equal(M.why(),'Select exactly one dataset.');Y.state.selected=()=>[];assert.equal(M.why(),'Select exactly one dataset.');Y.state.selected=()=>[{}];Y.state.S.busy=true;assert.equal(M.why(),'A fit is running.');});
 test('display sorting toggles without changing top-100 retention',()=>{
  const a={cdc:'Q1',score:10,lw:5,lnZ:4,elements:1,parameters:2,rms:3,hits:1,starts:8,weight:2,notes:['at limit: Q1_n'],result:{msg:'converged'}},b={cdc:'R1',score:5,lw:2.5,lnZ:3,elements:1,parameters:1,rms:1,hits:4,starts:4,weight:0.5,notes:[],result:{msg:'iteration limit'}};
  const rows=[{rep:a,members:[a],lw:5},{rep:b,members:[b,b],lw:2.5}];
@@ -379,6 +380,57 @@ async function clickedForm(late,again){
  }finally{finished(null);await task.catch(()=>{});}
 }
 const seen=new Set();
+// the tick box "Leave out circuits with a C or Q directly in series or in parallel with another C or Q": which circuits it means, and a
+// whole search with the tick and without it. The circuits that the prior file lists with a weight above 0 are fitted all the same.
+test('a C or Q beside another C or Q: the circuits that the search leaves out',()=>{
+ const is=(code,pr)=>M.beside(M.candidate(code,allowed,Y.circuit.elements(Y.circuit.parse(code)).length),pr),none=Y.modelRank.builtin();
+ for(const code of ['(R1Q1[Q2Q3])Q4','R(CQ)','R(QQ)','RCQ','(RQQ)R','(RCQ)','R(R[QQ])','(Q[(QQ)R])R','(C[CQ])'])assert.equal(is(code,none),true,code);
+ for(const code of ['R','RQ','R(RQ)','R(RQ)(RQ)','R(Q[RW])','R(C[R(RC)])','(Q[(RQ)R])R','R(QW)','RQ(RQ)','R(RC)(RC)C','L(R[CL])Q'])assert.equal(is(code,none),false,code);
+ assert.equal(is('(RQ)CQ',none),true,'in series, with a group between them in the code');
+ const pr=Y.modelRank.parsePriors('default\t1\ncircuit\t(RCQ)\t12\ncircuit\tR(QQ)\t0\n');
+ assert.equal(is('(QCR)',pr),false,'a listed circuit stays, however it is written');assert.equal(is('(QQ)R',pr),true,'a weight of 0 lists nothing');assert.equal(is('R(CQ)',pr),true);
+ const shipped=Y.modelRank.parsePriors(fs.readFileSync(path.join(__dirname,'../catalog/priors.txt'),'utf8'));
+ assert.equal(is('(R1Q1[Q2Q3])Q4',shipped),true);assert.equal(is('(RQQ)R',shipped),false,'papers use it');assert.equal(is('(RCQ)',shipped),false);
+ // the catalogue of up to 5 elements: a third of it is left out, and the circuits of the shipped prior file that have such elements stay
+ let total=0,out=0,kept=0;
+ for(let n=1;n<=5;n++)for(const line of fs.readFileSync(path.join(__dirname,'../catalog/models_'+n+'_elements.txt'),'utf8').split(/\r?\n/)){
+  if(!line.trim())continue;const c=M.candidate(line.trim(),allowed,n);total++;
+  if(M.beside(c,shipped))out++;else if(Y.modelRank.structure(c.tree).C_beside_C>0){kept++;assert(shipped.circuits[c.canon].weight>0,line);}
+ }
+ assert.deepEqual([total,out,kept],[10905,3657,17]);
+});
+async function besideSearch(mode,on){
+ const f=Float64Array.from({length:25},(_,i)=>Math.pow(10,5-5*i/24)),z=Y.circuit.impedance(Y.circuit.compile(Y.circuit.parse('R(RQ)')),f,Float64Array.from([20,300,2e-5,0.8]));
+ const d={f,zr:z.re.map((v,k)=>v*(1+2e-3*Math.sin(7*k))),zi:z.im.map((v,k)=>v*(1+2e-3*Math.cos(5*k)))},ds={id:'b',fit:{},p:{}};
+ const code=s=>M.candidate(s,allowed,Y.circuit.elements(Y.circuit.parse(s)).length).prog.cdc;
+ let failed=null,finished,finish=new Promise(r=>finished=r),body,applied=null,fitted=new Set(),setup='';
+ global.fetch=async url=>({ok:true,status:200,text:async()=>/priors/.test(url)?'default\t1\ncircuit\tR(RCQ)\t12\ncircuit\tR(QQ)\t0\n':/models_3/.test(url)?'R(RQ)\nR(CQ)\nR(QQ)\nRCQ\n':/models_4/.test(url)?'R(RCQ)\n':''});
+ global.document={createElement:tag=>{const n=new Node(tag);if(mode==='bayes')n.controls['.search-strength']=new Node('select');return n;}};
+ Y.ui={toast:(m,k)=>{if(k==='err')throw Error(m)},modal:async opts=>{
+  body=opts.body;const c=body.controls;
+  if(opts.title==='Search models'){setup=body.innerHTML;Object.assign(c,{'.search-max':{value:'4'},'.search-mode':{value:mode},'.search-large':{checked:false},'.search-beside':{checked:on},'.search-kinds input[type=checkbox]:checked':['R','C','Q'].map(value=>({value})),
+   '.search-starts':{value:'8'},'.search-seed':{value:'3'},'.search-maxse':{value:'50'},'.search-drop-bounds':{checked:false},'.search-drop-se':{checked:false}});return true;}
+  ['.search-status','.search-progress','.search-count','tbody','.search-note'].forEach(k=>c[k]=new Node('p'));c['.search-results']={classList:{toggle(){}}};
+  Object.defineProperty(c.tbody,'textContent',{set(){this.children=[]},get(){return ''}});
+  assert.equal(/are left out, unless catalog\/priors\.txt lists them/.test(body.innerHTML),on,'the text on the ranking says what was left out');
+  opts.onOpen(body);
+  const wait=setInterval(()=>{if(/^Search (complete|stopped)/.test(c['.search-status'].textContent)){clearInterval(wait);try{opts.buttons[2].onClick();finished('apply');}catch(e){finished(null);failed=e;}}},20);return finish;}};
+ Y.app={fitMode:()=>'single'};
+ Y.state={S:{busy:false,datasets:[ds],settings:{method:'TRDL',weight:'mod2',maxIter:300,tol:1e-10}},selected:()=>[ds],fitData:()=>d,setBusy:v=>{Y.state.S.busy=v},setModel:t=>{applied=Y.circuit.compile(t).cdc},applyResult:()=>{}};
+ Y.history={take:()=>{}};Y.bus={emit:()=>{}};
+ Y.pool=rounds((batch,cb)=>({promise:new Promise(r=>setTimeout(()=>{batch.forEach((j,i)=>{fitted.add(j.cdc);cb(Y.fit.run(j),i);});r([]);},0)),cancel(){}}));
+ await M.open();if(failed)throw failed;
+ // the box is ticked when the dialog opens, and its label is its name
+ assert(/<label><input type="checkbox" class="search-beside" checked> Leave out circuits with a C or Q directly in series or in parallel with another C or Q<\/label>/.test(setup),setup);
+ const count=body.controls['.search-count'].textContent,got=[...fitted].sort();
+ // R(QQ) has the weight 0: the Bayesian ranking never fits it; with the tick it is one of those left out in both rankings
+ const want=(on?['R(RQ)','R(RCQ)']:mode==='bic'?['R(RQ)','R(CQ)','R(QQ)','RCQ','R(RCQ)']:['R(RQ)','R(CQ)','RCQ','R(RCQ)']).map(code).sort();
+ assert.deepEqual(got,want,mode+(on?', ticked: ':', not ticked: ')+got);
+ assert.equal(count.includes('3 left out (a C or Q beside another C or Q)'),on,count);assert.equal(/left out/.test(count),on,count);
+ assert.equal(count.includes('1 excluded (prior weight 0)'),!on&&mode==='bayes',count);
+ assert(count.includes('5 models scanned'),count);assert(want.includes(applied),'the circuit applied is one of those fitted: '+applied);
+ console.log('PASS search '+(on?'without':'with')+' the circuits that have a C or Q beside another one, '+mode);
+}
 // a file that finishes reading while the settings are open selects its dataset: the search must not run on another dataset than the one meant
 async function otherDataset(){
  const a={id:'a',fit:{},p:{}},b={id:'b',fit:{},p:{}};let now=[a],said=[];
@@ -398,6 +450,7 @@ async function otherDataset(){
 // the last check has passed; or, while its window is open, keep it running, so there is a time limit (the checks take some seconds)
 process.exitCode=1;setTimeout(()=>{console.error('A model search did not end within 2 minutes.');process.exit(1)},120000).unref();
 (async()=>{for(const action of ['cancel','apply','stopApply','completeApply','applySigma','reject','noSeed'])await lifecycle(action);await otherDataset();await nextGroups();await equivSelectHold();await listedSearch('bayes');await listedSearch('bic');
+ for(const mode of ['bayes','bic'])for(const on of [true,false])await besideSearch(mode,on);
  for(const late of [0,1])for(const again of [false,true])await clickedForm(late,again);
  assert.equal(seen.size,2,'the first form of the row did change with the prior');console.log('PASS the clicked form stays chosen when its row is ranked again');
  console.log(checks+' model search tests passed');process.exitCode=0;})().catch(e=>{console.error(e);process.exitCode=1});

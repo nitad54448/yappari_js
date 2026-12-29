@@ -825,7 +825,8 @@ Y.defineCore('fit', function (Y) {
 
   // ---------------------------------------------------------------- second try, thorough search
   // A fit can converge in a wrong minimum. It often shows (suspect): an element went to a place where it does nothing (a parameter without an error below 100 %,
-  // or at a limit), the misfit is above NOISE times the scatter of the points themselves (Y.dataops.noise), or the fit stopped at the iteration limit. With
+  // or at a limit), the misfit is above NOISE times the scatter of the points themselves (Y.dataops.noise), or the end is no plain "converged": the iteration
+  // limit, a fit that stalled, a singular system, parameters without effect on the curve, or no result at all because the model has no finite values at the start values. With
   // job.again such a fit is tried once more from other starts, and the ENDS best different minima are fitted to the end.
   // It does not always show: of 240 simulated fits of 4 circuits (5 to 13 parameters, 81 points, 0.5 % noise; half from the start values taken from the data,
   // half from those of the elements) 58 first fits missed the best minimum by more than 10 % in χ², and 2 after the second try: one had a misfit of 0.81 % at a

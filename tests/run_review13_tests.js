@@ -108,6 +108,13 @@ const job = (cdc, p, ds, more) => { const pr = Y.circuit.compile(Y.circuit.parse
   await test('a global fit names the datasets without an unmasked point, and select>> and label>> say what they need', async () => {
     const l = load(spectra(3)); l[1].mask.fill(1); await C.globalFit(); assert.deepEqual(last(), ['The global fit was not started: d1 has no unmasked point. Unmask points there (Data menu), or leave it out of the selection.', 'warn']); assert(!S.busy);
     ['select>>', 'select', 'label>>', 'label'].forEach(c => { C.runCommand(c); assert.match(last()[0], new RegExp('^' + c.slice(0, 5) + '[a-z]*>> needs a ')); });
+    // spaces around >>, as every other command takes them (rndz >> 1): they gave "Unknown command: select."
+    C.runCommand('select >> d[02]'); assert.deepEqual([last(), Y.state.selected().map(d => d.name).join()], [['Selected 2 datasets matching d[02].', 'ok'], 'd0,d2']);
+    C.runCommand('Select>>d 1'); assert.deepEqual(last(), ['Selected 0 datasets matching d 1.', 'warn'], 'a space inside the text stays');
+    C.runCommand(' select >>  D1 '); assert.equal(Y.state.selected().map(d => d.name).join(), 'd1');
+    ['select >>', 'label >> ', 'LABEL  >>'].forEach(c => { C.runCommand(c); assert.match(last()[0], new RegExp('^' + c.slice(0, 5).toLowerCase() + '[a-z]*>> needs a ')); });
+    Y.plots.nearestPoint = () => 3; C.runCommand('label >> 1k'); assert.deepEqual(last(), ['Labelled the point nearest to 1000 Hz in 1 dataset.', 'ok']); assert.equal(S.datasets.find(d => d.name === 'd1').notes.length, 1);
+    C.runCommand('label>>x'); assert.deepEqual(last(), ['Not a frequency. Examples: 1000, 1k, 2.5M, 10m.', 'warn']); delete Y.plots.nearestPoint;
   });
   await test('files that were read while a fit started are named, and not lost without a word', async () => {
     const l = load(spectra(1)), file = { name: 'late.txt', text: '1000\t1\t-2\n100\t2\t-3\n10\t4\t-1\n' }; let p = C.readFiles([file], 'three'); Y.state.setBusy(true, 'fit'); await p;

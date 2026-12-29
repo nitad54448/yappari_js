@@ -471,6 +471,19 @@ process.exitCode = 1;
   await new Promise(r => setTimeout(r, 40));
   assert(dsB.drt && dsA.drt, 'drtTab.update must compute first() (dsB) and remaining selected (dsA)');
 
+  // the peaks are marked on the g plot with their frequency (their τ on the τ axis) and not with their number in the table; a ? after it for a small peak
+  {
+    const texts = () => Y.drtTab.plots()[1].notes.map(n => n.text), small = () => dsB.drt.peaks.map(p => !!p.small);
+    const marked = (unit, t, k) => assert(unit.test(t.replace(/ \?$/, '')) && / \?$/.test(t) === small()[k], JSON.stringify(texts()));
+    assert(small().length > 0 && texts().length === small().length, JSON.stringify(texts()));
+    texts().forEach((t, k) => marked(/^\d[\d.]* (M|k|m|µ)?Hz$/, t, k));
+    assert.strictEqual(texts()[0], Y.plots.fmtF(dsB.drt.peaks[0].f, 3) + (small()[0] ? ' ?' : ''));
+    Y.state.setSetting('drtX', 'tau'); Y.drtTab.show(); await new Promise(r => setTimeout(r, 40));
+    assert(texts().length === small().length); texts().forEach((t, k) => marked(/^\d[\d.]*(E[-+]\d+)? s$/, t, k));
+    Y.state.setSetting('drtX', 'f'); Y.drtTab.show(); await new Promise(r => setTimeout(r, 40));
+    assert(texts().every(t => / Hz$| Hz \?$|[Mkmµ]Hz( \?)?$/.test(t)), JSON.stringify(texts()));
+  }
+
   // the data of the dataset shown change while the others are computed, and the user is in another tab by then: the
   // result computed before is drawn (drt is null then). Back in the tab, it is computed again
   {
@@ -652,12 +665,15 @@ process.exitCode = 1;
   {
     const appWin = {}, appDocListeners = {};
     const appDlg = makeEl('dialog'); appDlg.open = true;
-    const stubEl = makeEl('div'); stubEl.value = 'g';
+    const stubEl = makeEl('div'); stubEl.value = 'g';      // it stands for every element of the page but the dialog and those of the Fit options below
+    const bar = {}, heard = {}, ran = [];
+    ['#fit-mode', '#fit-mode-row', '#fit-mode-hint', '#fit-thorough-row', '#fit-thorough-hint', '#btn-fit'].forEach(s => { bar[s] = makeEl('div'); });
+    bar['#fit-mode'].options = ['single', 'series', 'global'].map(value => ({ value, disabled: false }));
     const appDoc = {
       body: makeEl('body'),
       documentElement: makeEl('html'),
       addEventListener(t, fn) { (appDocListeners[t] = appDocListeners[t] || []).push(fn); },
-      querySelector(s) { return s === '#dlg' ? appDlg : stubEl; },
+      querySelector(s) { return s === '#dlg' ? appDlg : bar[s] || stubEl; },
       querySelectorAll() { return []; },
       getElementById() { return stubEl; }
     };
@@ -676,9 +692,10 @@ process.exitCode = 1;
         state: { S: { settings: { theme: 'light', drtSource: 'both', drtMethod: 'tikhonov' }, datasets: [], sel: new Set(), model: {} },
           restore: noop, store: noop, load: () => null, setSetting: noop, byId: () => null, first: () => null, selected: () => [], thoroughNow: () => true },
         fit: { TRIES: 16, MORE_TRIES: 64, SHORT: 30 }, globalFit: { STARTS: 8 },
-        bus: { on: noop, emit: noop },
+        bus: { on(ev, fn) { (heard[ev] = heard[ev] || []).push(fn); }, emit: noop },
         plots: { init: noop, redrawAll: noop, show(tab) { shown.push(tab); } }, drtTab: { init: noop, show: noop }, datasetsPanel: { init: noop },
-        paramsPanel: { init: noop }, modelEditor: { init: noop }, cmd: { init: noop, syncButtons: noop, why: () => '', readFiles() { readCalls++; } },
+        paramsPanel: { init: noop, commitEditing: () => '', refusedField: () => '' }, modelEditor: { init: noop },
+        cmd: { init: noop, syncButtons: noop, why: () => '', readFiles() { readCalls++; }, globalFit() { ran.push('global'); }, fitSelected(series) { ran.push(series ? 'series' : 'single'); } },
         pool: { usingWorkers: () => false, size: () => 0 }, ui: { toast: noop, able: noop, guard: f => f, fault: noop }, recovery: { init: noop, unsaved: () => false }, version: 'test',
         history: { init: noop }, theme: { refresh: noop }
       }
@@ -695,6 +712,35 @@ process.exitCode = 1;
     // the plots are told of every tab, also of one without plots: the view shown last must not be drawn behind it
     ['zr', 'model', 'eis'].forEach(tab => appCtx.Y.app.showTab(tab));
     assert.deepStrictEqual(shown.slice(-3), ['zr', 'model', 'zr']);
+
+    // Series and Global need two selected datasets or more. With fewer, the mode in force is Individual whatever was chosen: the list shows it, offers nothing
+    // else and says why in its tooltip, and Fit makes an individual fit. The mode chosen stays, and is in force again with two.
+    const St = appCtx.Y.state.S, list = bar['#fit-mode'], tell = ev => (heard[ev] || []).forEach(fn => fn());
+    const fitted = () => { ran.length = 0; bar['#btn-fit'].dispatchEvent({ type: 'click' }); return ran.join(); };
+    const seen = () => [appCtx.Y.app.fitMode(), list.value, list.options.filter(o => o.disabled).map(o => o.value).join(), St.fitMode, bar['#btn-fit'].dataset.tip, fitted()];
+    const pick = n => { St.sel = new Set([1, 2, 3].slice(0, n)); tell('selection'); return seen(); };
+    const few = 'Series and Global need two or more selected datasets: with fewer, a fit is an individual one.', one = 'Fit selected datasets (F9)';
+    St.datasets = [{ id: 1 }, { id: 2 }, { id: 3 }]; St.thorough = true; St.fitMode = 'series';
+    assert.deepStrictEqual([pick(0), pick(1), pick(2), pick(3)], [['single', 'single', 'series,global', 'series', one, 'single'], ['single', 'single', 'series,global', 'series', one, 'single'],
+      ['series', 'series', '', 'series', 'Fit selected datasets as a series (F9)', 'series'], ['series', 'series', '', 'series', 'Fit selected datasets as a series (F9)', 'series']]);
+    St.fitMode = 'global'; tell('fitmode');
+    assert.deepStrictEqual([seen(), pick(1)], [['global', 'global', '', 'global', 'Global fit of selected datasets (F9)', 'global'], ['single', 'single', 'series,global', 'global', one, 'single']]);
+    assert.strictEqual(bar['#fit-mode-row'].title, few + ' Global, the mode chosen, is in force again as soon as two are selected.');
+    St.fitMode = 'single'; tell('fitmode');
+    assert.deepStrictEqual([bar['#fit-mode-row'].title, pick(2)], [few, ['single', 'single', '', 'single', one, 'single']]);
+    assert.strictEqual(bar['#fit-mode-row'].title, 'Each selected dataset is fitted on its own, in parallel.');
+    assert.strictEqual(bar['#fit-mode-row'].hidden, false); St.datasets = [{ id: 1 }]; tell('datasets'); assert.strictEqual(bar['#fit-mode-row'].hidden, true);      // one dataset in memory: no row
+    // the explanations are the tooltips of the rows, and the description of the controls for a screen reader, in a paragraph that is not shown. Only a Thorough
+    // search that is ticked and not made says so under its box
+    const told = s => [bar[s + '-hint'].className, bar[s + '-hint'].textContent === bar[s + '-row'].title];
+    St.datasets = [{ id: 1 }, { id: 2 }, { id: 3 }]; St.fitMode = 'series'; tell('fitmode');
+    assert.deepStrictEqual([told('#fit-mode'), told('#fit-thorough')], [['vh', true], ['vh', true]]);
+    assert(/^For spectra that change step by step /.test(bar['#fit-mode-row'].title) && /^The dataset fitted first, the one shown in Parameters, is also fitted from 64 or more /.test(bar['#fit-thorough-row'].title));
+    assert(!/Not ticked/.test(bar['#fit-thorough-row'].title), 'in a series the tooltip of the box says what the box does, and the Help the rest');
+    appCtx.Y.state.thoroughNow = () => false; tell('settings');
+    assert.deepStrictEqual([bar['#fit-thorough-hint'].className, bar['#fit-thorough-hint'].textContent, bar['#fit-thorough-row'].title.slice(0, 43)],
+      ['hint fit-mode-hint', 'Not made now: Max iterations is 30 or fewer.', 'Not made now: Max iterations is 30 or fewer']);
+    St.thorough = false; tell('fitmode'); assert.deepStrictEqual(told('#fit-thorough'), ['vh', true]);      // not ticked: nothing to tell under it
   }
 
   // Fix 13 (plots.js legendMax sync)

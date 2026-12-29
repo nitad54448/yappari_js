@@ -1185,7 +1185,7 @@ Y.readers = (function () {
   }
 
   // ---------------------------------------------------------------- Zurich Instruments MFLI / MFIA csv (LabOne)
-  // Sweeper export with one line per field and sweep:  chunk;timestamp;size;fieldname;v1;v2;...  (';' or ',')
+  // Sweeper export with one line per field and sweep:  chunk;timestamp;size;fieldname;v1;v2;...  (';', ',' or a TAB)
   // Each chunk is a dataset (name_0, name_1 ...); f from "frequency" (or "grid"), Z from "realz" and "imagz"
   // (or "absz" and "phasez", the phase in radians); σ from their lines "...stddev": those of Zr and Zi, or else those of |Z| and the phase. In files joined into one, a chunk number can come again: the second line of a field in
   // a chunk belongs to a second sweep, a dataset of its own (name_0_2). Points still nan (sweep not finished) are skipped. A layout with one column
@@ -1353,7 +1353,9 @@ Y.readers = (function () {
   // Each run of numeric lines is one dataset. Its columns are found by the headings above it (Freq(Hz), Ampl, Bias, Time(Sec), Z'(a), Z''(b) ...),
   // which count until the next ones. Without headings, rows of 6 columns or more have the layout of ZView (Z' and Z'' in columns 5 and 6), shorter
   // ones hold f, Zr, Zi. ZView writes f in Hz and Z in ohms: the units of its files, unless the headings or a line of units name others. A file
-  // that ZView did not write is read as Auto does, but for the layout of its columns when no headings name them.
+  // that ZView did not write is read as a plain table: by its headings (headerTable), or without usable headings as blocks of three numbers
+  // (numericBlocks), unless a row has six numbers or more, which is taken for the layout of ZView. The files of Save data and Save DRT go to
+  // auto. The formats of instruments and the definitions with detection rules are not tried here: that is what File → Auto is for.
   function zview(text, fileName) {
     refuse(text, fileName);
     var L = lines(text), s = detectSeparator(L), sign = decimalSign(L, s), base = baseName(fileName), own = looksZView(text), blocks = [], cur = null, heads = null, loose = [], skipped = 0;

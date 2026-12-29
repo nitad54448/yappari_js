@@ -35,7 +35,8 @@ Y.paramsPanel = (function () {
   function bounded() { return S.settings.method !== 'LM'; }
   function clampVal(n, v) { var L = S.model.limits[n]; return bounded() && L ? Math.min(L.max, Math.max(L.min, v)) : v; }
 
-  // Global fit mode: a padlock before the fit tick, closed = shared (one value for all datasets), open = local.
+  // Global fit mode: a padlock before the fit tick, closed = shared (one value for all datasets), open = local. The mode in force counts (Y.app.fitMode),
+  // so the padlocks show only while two datasets or more are selected.
   var LOCK_SVG = {
     shared: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
     local: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M5 7V5a3 3 0 0 1 5.8-1" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>'
@@ -151,7 +152,7 @@ Y.paramsPanel = (function () {
     var poor = Y.state.poorFit(ds), over = Y.state.overOne(ds), pairs = Y.state.correlatedText(ds, 3), noise = Y.state.noiseText(ds);
     host.innerHTML = '<dl><dt>Misfit</dt><dd' + (poor ? ' class="poor"' : '') + ' title="Distance of the curve from the unmasked points: rms of |Z − Z model| / |Z|">' + Y.state.misfitText(ds) + ' of |Z|' + (poor ? ', far from the points' : '') +
       (noise ? '</dd><dt>Noise</dt><dd title="Scatter of the points themselves, found without a circuit: how far each one lies from the smooth curve through its neighbours, in the same measure as the misfit. ' +
-        'With the right circuit and the right minimum the misfit is near it. With fewer than about 7 points per decade it is often too large.">' + noise + ' of |Z|' : '') +
+        'With the right circuit and the right minimum the misfit is near it. With fewer than about 7 points per decade it can be too large, by several times with 2 or 3.">' + noise + ' of |Z|' : '') +
       '</dd><dt>χ²<sub>w</sub></dt><dd>' + fmtStat(st.chi2w) + esc(Y.state.chiUnit(ds)) + '</dd><dt>χ²<sub>red</sub></dt><dd>' + fmtStat(st.chi2red) + esc(Y.state.chiUnit(ds)) +
       '</dd><dt>R²</dt><dd>' + (Number.isFinite(st.r2) ? st.r2.toFixed(6) : '—') + '</dd><dt>Weights</dt><dd>' + esc(wname) +
       '</dd><dt>Fit</dt><dd title="' + esc(msg) + '">' + (st.global ? 'global, ' : '') + (st.iter != null ? esc(st.iter) + ' it, ' : '') + esc(short) +
@@ -162,7 +163,7 @@ Y.paramsPanel = (function () {
       }).join('') +
       (q.tried ? '</dd><dt>Other starts</dt><dd class="note" title="' + (st.global ? 'With Thorough search (Fit options) the datasets are fitted as a series first, and the global fit is made from their results and from ' + Y.globalFit.STARTS + ' more sets of start values as well. ' :
         'With Thorough search (Fit options) a fit is also made from ' + Y.fit.MORE_TRIES + ' or more other sets of start values: those taken from the data, and these changed at random inside the limits. Without it, only a fit that looks like a wrong minimum ' +
-        '(a parameter at a limit or not determined by the data, a misfit of more than 1.1 times the noise, or a stop at the iteration limit) is tried again, from ' + Y.fit.TRIES + ' or more. ') +
+        '(an end that is not a plain converged, such as a parameter at a limit or not determined by the data or a stop at the iteration limit, or a misfit of more than 1.1 times the noise) is tried again, from ' + Y.fit.TRIES + ' or more. ') +
         'Another result takes the place of the one from your values only when its χ² is clearly lower.">' + esc(q.tried) : '') +
       (over.length ? '</dd><dt>Note</dt><dd class="poor note" title="A constant phase element with n above 1 has a phase beyond −90° and a negative real part, which no passive element has. Set the upper limit of n to 1 in Settings, or try another circuit.">' +
         esc(over.join(', ')) + ' above 1, not physical' : '') +
@@ -328,7 +329,7 @@ Y.paramsPanel = (function () {
       { key: 'weight', label: 'Weights', type: 'select', options: [['mod', '1/|Z|'], ['mod2', '1/|Z|²'], ['unit', '1 (no weighting)']],
         hint: 'χ²w = Σ w·[(Zr − Zr calc)² + (Zi − Zi calc)²]. With the weight 1/|Z| it is in Ω, with 1 in Ω²; otherwise it has no unit.' },
       { key: 'maxIter', label: 'Max iterations', type: 'int', min: 1, max: 65535, strict: true, hint: 'Whole number from 1 to 65535 (unsigned 16-bit).' },
-      { key: 'tol', label: 'Min χ² step', type: 'num', positive: true, hint: 'The fit stops when χ² changes by less than this fraction from one iteration to the next.' }] },
+      { key: 'tol', label: 'Min χ² step', type: 'num', positive: true, hint: 'The fit stops when χ² changes by less than this fraction in two iterations in a row (Nelder–Mead: when the values of χ² in its simplex differ by less).' }] },
     { legend: 'Data files', fields: [
       { key: 'sep', label: 'Column separator, 3-column files and saved data', type: 'select',
         options: [['auto', 'Detect automatically'], ['tab', 'TAB'], ['space', 'Space'], ['comma', 'Comma'], ['semicolon', 'Semicolon']],
@@ -395,7 +396,8 @@ Y.paramsPanel = (function () {
     else if (f.type === 'int' || f.type === 'num') {
       v = f.freq ? Y.cmd.parseFreq(el.value) : Y.ui.parseNum(el.value);   // frequencies take SI prefixes (1k, 2.5M)
       if (f.type === 'int' && !f.strict) v = Math.round(v);
-      var bad = !isFinite(v) || (f.min != null && v < f.min) || (f.max != null && v > f.max) || (f.strict && !Number.isInteger(v)) || (f.positive && !(v > 0));
+      // true or false, never undefined: classList.toggle with undefined would switch the mark, so that a number in range looked refused every second time
+      var bad = !isFinite(v) || (f.min != null && v < f.min) || (f.max != null && v > f.max) || (!!f.strict && !Number.isInteger(v)) || (!!f.positive && !(v > 0));
       el.classList.toggle('invalid', bad);
       if (bad) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
       if (bad) { Y.ui.toast(f.label + ': ' + rangeText(f) + '.', 'warn'); return; }
@@ -443,6 +445,9 @@ Y.paramsPanel = (function () {
     var bad = !isFinite(v) || (which === 'min' ? v >= L.max : v <= L.min);
     Y.ui.fieldError(e.target, !bad ? '' : !isFinite(v) ? 'Not a number.' : which === 'min' ? 'Must be below the maximum, ' + fmtVal(L.max) + '.' : 'Must be above the minimum, ' + fmtVal(L.min) + '.');
     if (bad) { Y.ui.toast('Limits of ' + n + ': min must be below max.', 'warn'); return; }
+    // the number is in use from here on, so the field shows it as the program writes it (1e6 becomes 1.0000E+6): left as typed, the
+    // text would still count as one being typed (typed), and Ctrl+Z would take back the typing and not this change
+    showUsed(e.target, v);
     if (v === L[which]) return;
     Y.history.take('limits of ' + n);
     Y.state.setLimit(n, which, v);
@@ -481,7 +486,8 @@ Y.paramsPanel = (function () {
     Y.history.take('start values of ' + k, { elements: true, merge: 'element ' + k + ' ' + i + ' ' + f });
     var ov = Y.elementOverrides[k] = Y.elementOverrides[k] || [];
     ov[i] = next;
-    if (f !== 'fit') dropRefused(tr, function (x) { return Y.paramDefault(k, i)[x.getAttribute('data-ef')]; });   // a tick leaves the numbers: a refused one keeps its error
+    // the number as the program writes it, as for a limit (onLimit); a tick leaves the numbers: a refused one keeps its error
+    if (f !== 'fit') { showUsed(e.target, next[f]); dropRefused(tr, function (x) { return Y.paramDefault(k, i)[x.getAttribute('data-ef')]; }); }
     Y.state.saveElementOverrides();
     renderValues();                                        // the parameter list, as above
     Y.ui.toast('Saved: new ' + k + ' elements start with these values.', 'info');
@@ -601,8 +607,9 @@ Y.paramsPanel = (function () {
     return a && a.classList && a.classList.contains('pv') && a.closest('#param-list') && !commitInput(a) ? a.closest('.prow').getAttribute('data-name') : '';
   }
 
-  // Whether the field el holds a text that is not in use yet. A setting always counts as such: a change of one has no restore point, so in its field
-  // Ctrl+Z must stay with the text and not undo something else.
+  // Whether the field el holds a text that is not in use yet. A value, a limit or a start value that was entered is written again as the program
+  // writes it (commitInput, onLimit, onElem), so its text is the same as that of the number in use. A setting always counts as a text not in
+  // use: a change of one has no restore point, so in its field Ctrl+Z must stay with the text and not undo something else.
   function typed(el) {
     var tr = el.closest('tr');
     if (el.classList.contains('pv')) return el.value !== el.dataset.shown;

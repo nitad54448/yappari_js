@@ -78,8 +78,8 @@ Y.defineCore('dataops', function (Y) {
   // when the circuit is right; NaN with fewer than 8 frequencies. Each point is compared with the polynomial in ln f through its neighbours, 1 to 4
   // on each side. The difference holds the errors of all of them: it is divided by what points with an error of 1 would give. A polynomial of
   // low order leaves some of the curvature of the spectrum, so the least of the four counts. On simulated spectra with 7 to 20 points per
-  // decade it is right within 30 % in 9 cases of 10, also when the noise grows towards low f or a few points are bad; with fewer
-  // points it is often too large. What changes slowly with f, as a drift or a wrong gain, does not show.
+  // decade it is right within 30 % in more than 9 cases of 10, also when the noise grows towards low f or a few points are bad; with fewer
+  // points it can be too large, by several times with 2 or 3 per decade. What changes slowly with f, as a drift or a wrong gain, does not show.
   function noise(f, zr, zi) {
     var c = cleanSorted({ f: f, zr: zr, zi: zi }), n = c.f.length, x = Float64Array.from(c.f, function (v) { return Math.log(v); }), best = NaN;
     var m = Float64Array.from(c.f, function (v, i) { return (c.zr[i] * c.zr[i] + c.zi[i] * c.zi[i]) / c.count[i]; });

@@ -90,6 +90,17 @@ def run(p, root, watch, shot):
     for box in ('#lim_R1_shared', '#ef_R_0_fit'):
         pg.focus(box); on = pg.is_checked(box); pg.keyboard.press('Space'); pg.wait_for_timeout(80); r.append([pg.is_checked(box) != on, focused()]); pg.keyboard.press('Control+z'); pg.wait_for_timeout(100); r.append([pg.is_checked(box) == on, focused()])
     print('undo of a value and of ticks:', r); assert r == [33, True, True, True] + [[True, i] for i in ('lim_R1_shared', 'lim_R1_shared', 'ef_R_0_fit', 'ef_R_0_fit')], r
+    # a limit or a start value entered with Enter is in use: its field shows it as the program writes it, whatever was typed (1e6, 250000,
+    # 0.001), so Ctrl+Z undoes the change (it took back the typing and left the number in use); the focus stays in the field
+    r = []
+    for box, used, text, shows in (('#lim_R1_max', 'Y.state.S.model.limits.R1.max', '250000', '2.5000E+5'), ('#lim_R1_max', 'Y.state.S.model.limits.R1.max', '1e6', '1.0000E+6'),
+                                   ('#lim_R1_min', 'Y.state.S.model.limits.R1.min', '0.001', '1.0000E-3'), ('#ef_R_0_def', "Y.paramDefault('R', 0).def", '123456', '1.2346E+5'),
+                                   ('#ef_R_0_max', "Y.paramDefault('R', 0).max", '2.5e7', '2.5000E+7')):
+        was, shown = pg.evaluate(used), pg.input_value(box); pg.fill(box, text); pg.press(box, 'Enter'); pg.wait_for_timeout(80); got = [pg.evaluate(used) == float(text), pg.input_value(box) == shows, pg.evaluate('Y.paramsPanel.typed(document.activeElement)')]
+        pg.keyboard.press('Control+z'); pg.wait_for_timeout(120); r.append(got + [pg.evaluate(used) == was, pg.input_value(box) == shown, focused() == box[1:]])
+    # a text still being typed is not in use: there Ctrl+Z is that of the browser, and the limit stays
+    was = pg.evaluate('Y.state.S.model.limits.R1.max'); pg.fill('#lim_R1_max', '777'); r.append([pg.evaluate('Y.paramsPanel.typed(document.activeElement)'), pg.evaluate('Y.state.S.model.limits.R1.max') == was]); pg.press('#lim_R1_max', 'Escape')
+    print('undo of a limit and of a start value:', r); assert r == [[True, True, False, True, True, True]] * 5 + [[True, True]], r
 
     # ← → above the list of datasets: one dataset after the other; not there with a single one
     load(4); pg.evaluate("Y.app.showTab('eis'); Y.app.showSide('datasets')"); sel = lambda: pg.evaluate("Y.state.selected().map(d => d.name).join()"); tip = lambda q: pg.get_attribute(q, 'title'); r = [tip('#ds-prev'), tip('#ds-next')]
@@ -122,13 +133,26 @@ def run(p, root, watch, shot):
 
     # the model search of a page opened from disk: up to 5 elements, from catalog/bundle.js
     pg.evaluate("void Y.modelSearch.open()"); pg.wait_for_selector('.search-setup'); r = [pg.eval_on_selector_all('.search-max option', 'o => o.map(x => x.textContent).join()'), 'up to 5 elements' in pg.inner_text('.search-setup')]; shot(pg, 'p_search_disk')
+    # circuits with a C or Q beside another C or Q are left out unless the box is unticked; it is ticked when the dialog opens, and its label names it
+    beside = [pg.is_checked('.search-beside'), pg.get_by_label('Leave out circuits with a C or Q directly in series or in parallel with another C or Q').count()]
     pg.select_option('.search-max', '3'); pg.select_option('.search-starts', '8')
     pg.click('#dlg .btns button.primary'); pg.wait_for_function("/^Search (complete|stopped)/.test((document.querySelector('.search-status') || {}).textContent || '')", timeout=60000)
     # a row chosen with the keyboard keeps the focus
     pg.locator('#dlg tbody tr').nth(1).focus(); pg.keyboard.press('Enter'); pg.wait_for_timeout(100); kept = pg.evaluate("(e => [e.tagName, e.classList.contains('selected'), [...e.parentNode.children].indexOf(e)])(document.activeElement)"); assert kept == ['TR', True, 1], kept
     r += [pg.inner_text('.search-status')[:15], pg.evaluate("[...document.querySelectorAll('#dlg tbody tr')].length") > 3, 'catalog/bundle.js' in pg.evaluate("document.querySelector('#dlg').textContent")]; shot(pg, 'p_search_done')
+    # of the 167 circuits of up to 3 elements 36 have such elements and are in no paper: 131 are fitted, with the 4 that papers use; no other one is in the table
+    ODD = "[...document.querySelectorAll('#dlg tbody tr')].map(tr => tr._cl.members.map(m => m.cdc)).flat().filter(c => Y.modelRank.structure(Y.circuit.parse(c)).C_beside_C > 0).map(c => Y.modelRank.canon(Y.circuit.parse(c)))"
+    beside += [pg.inner_text('.search-status')[:40], '36 left out (a C or Q beside another C or Q)' in pg.evaluate("document.querySelector('.search-count').textContent"), 'are left out, unless catalog/priors.txt lists them' in pg.evaluate("document.querySelector('.search-how').textContent")]
+    beside.append(sorted(set(pg.evaluate(ODD)) - {'(CQR)', '[(CQ)R]', '[(QQ)R]', '(C[CQ])'}))
     pg.click('#dlg .btns button.primary'); pg.wait_for_function('!Y.state.S.busy'); r.append(status()[:8]); print('model search from disk:', r)
     assert r == ['1,2,3,4,5', True, 'Search complete', True, True, 'Applied '], r
+    # without the tick all 27 circuits of up to 2 elements are fitted, also the four that have such elements, and nothing is said to be left out
+    pg.evaluate("void Y.modelSearch.open()"); pg.wait_for_selector('.search-setup'); pg.uncheck('.search-beside'); pg.select_option('.search-max', '2'); pg.select_option('.search-starts', '8')
+    pg.click('#dlg .btns button.primary'); pg.wait_for_function("/^Search (complete|stopped)/.test((document.querySelector('.search-status') || {}).textContent || '')", timeout=60000)
+    count = pg.evaluate("document.querySelector('.search-count').textContent")
+    beside += [pg.inner_text('.search-status')[:38], 'left out' in count + pg.evaluate("document.querySelector('.search-how').textContent"), count[:38]]
+    pg.click('#dlg .btns button.primary'); pg.wait_for_function('!Y.state.S.busy'); print('circuits with a C or Q beside another one:', beside)
+    assert beside == [True, 1, 'Search complete · 131 of 131 models done', True, True, [], 'Search complete · 27 of 27 models done', False, '27 models scanned · 27 circuits fitted'], beside
     b.close()
     features(p, root, watch, shot)
 
@@ -159,8 +183,27 @@ def features(p, root, watch, shot):
     pg.keyboard.press('F9'); pg.wait_for_timeout(300); idle(); r.append(status().split(' in ')[0]); print('an error inside:', r); assert r[0] is False and r[1].startswith('An error inside the program stopped this action (a test).') and r[2] == 'Fitted 3 of 3 datasets', r
 
     # Series in Fit options, and F9
-    pg.evaluate("Y.app.showSide('fit')"); pg.select_option('#fit-mode', 'series'); r = [[pg.input_value('#fit-mode'), pg.evaluate('Y.app.fitMode()')], pg.inner_text('#fit-mode-hint')[:26]]; shot(pg, 'p_series'); pg.keyboard.press('F9'); pg.wait_for_timeout(200); idle(); r.append('from neighbour to neighbour, beginning at "p_0"' in status())
-    pg.select_option('#fit-mode', 'single'); print('Series:', r); assert r == [['series', 'series'], 'For spectra that change st', True], r
+    pg.evaluate("Y.app.showSide('fit')"); pg.select_option('#fit-mode', 'series'); r = [[pg.input_value('#fit-mode'), pg.evaluate('Y.app.fitMode()')], pg.get_attribute('#fit-mode-row', 'title')[:26]]; shot(pg, 'p_series'); pg.keyboard.press('F9'); pg.wait_for_timeout(200); idle(); r.append('from neighbour to neighbour, beginning at "p_0"' in status())
+    print('Series:', r); assert r == [['series', 'series'], 'For spectra that change st', True], r
+    # The explanations of the mode and of the Thorough search are the tooltips of their rows and take no room in the panel. Series and Global need two selected
+    # datasets: with fewer the list shows Individual and offers nothing else, a fit is an individual one, and the mode chosen comes back with the selection.
+    # The padlocks of Parameters and the model search go by the mode in force.
+    tip = lambda: pg.get_attribute('#fit-mode-row', 'title'); pick = lambda n: pg.evaluate('n => Y.state.selectIds(Y.state.S.datasets.slice(0, n).map(d => d.id))', n)
+    modes = lambda: pg.evaluate("(l => [l.value, [...l.options].filter(o => o.disabled).map(o => o.value).join(), Y.app.fitMode(), Y.state.S.fitMode])(document.querySelector('#fit-mode'))")
+    locks = lambda: pg.evaluate("[...document.querySelectorAll('#param-list .pl')].map(e => !e.hidden)")
+    r = [pg.evaluate("['#fit-mode-hint', '#fit-thorough-hint'].map(s => { const e = document.querySelector(s), b = e.getBoundingClientRect(); return [e.className, b.width <= 1 && b.height <= 1, e.textContent === e.previousElementSibling.title && e.textContent.length > 20]; })"), modes()]
+    pick(1); r += [modes(), tip(), pg.get_attribute('#btn-fit', 'title')]; pg.keyboard.press('F9'); pg.wait_for_timeout(200); idle(); r.append([status()[:11], 'neighbour' in status()])
+    pick(3); r.append(modes()); pg.select_option('#fit-mode', 'global'); r += [modes(), locks(), tip()[:31]]
+    pick(1); pg.wait_for_timeout(100); r += [modes(), locks(), tip()[-68:], pg.evaluate("[Y.cmd.why('fit'), Y.cmd.why('searchModels')]")]; pg.keyboard.press('F9'); pg.wait_for_timeout(200); idle(); r.append([status()[:11], pg.evaluate('!!Y.state.first().stats.global')])
+    pick(0); r.append(modes()); pick(2); r += [modes(), locks(), pg.evaluate("Y.cmd.why('searchModels')")]; pick(3); pg.select_option('#fit-mode', 'single'); r += [modes(), tip()]
+    print('modes and the selection:', r)
+    few = 'Series and Global need two or more selected datasets: with fewer, a fit is an individual one.'
+    assert r == [[['vh', True, True], ['vh', True, True]], ['series', '', 'series', 'series'],
+                 ['single', 'series,global', 'single', 'series'], few + ' Series, the mode chosen, is in force again as soon as two are selected.', 'Fit selected datasets (F9)', ['Fit of p_0:', False],
+                 ['series', '', 'series', 'series'], ['global', '', 'global', 'global'], [True] * 4, 'One fit of all selected dataset',
+                 ['single', 'series,global', 'single', 'global'], [False] * 4, ' Global, the mode chosen, is in force again as soon as two are selected.'[-68:], ['', ''], ['Fit of p_0:', False],
+                 ['single', 'series,global', 'single', 'global'], ['global', '', 'global', 'global'], [True] * 4, 'Select exactly one dataset.',
+                 ['single', '', 'single', 'single'], 'Each selected dataset is fitted on its own, in parallel.'], r
 
     # parameters that the data hardly tell apart, under the fit result
     pg.evaluate("""async () => { Y.state.clearAll(); Y.state.setModel(Y.circuit.parse('R(RQ)(RQ)')); const v = [10, 50, 1e-5, .9, 80, 2e-5, .9], f = Y.dataops.logspace(1e5, .1, 61), z = Y.circuit.impedance(Y.state.S.model.prog, f, Float64Array.from(v));
@@ -195,9 +238,9 @@ def features(p, root, watch, shot):
 
     # Thorough search (Fit options): ticked at the start, with a hint for each mode; the fits say what the search gave; Stop ends a global fit while the datasets are fitted
     # one by one and while the global fits run, and the next fit has workers again; the keyboard, the command and a low limit of iterations
-    load(3); pg.evaluate("Y.app.showSide('fit')"); box = '#fit-thorough'; hint = lambda: pg.inner_text('#fit-thorough-hint'); go = lambda: (pg.keyboard.press('F9'), pg.wait_for_timeout(200), idle(), status())[3]
+    load(3); pg.evaluate("Y.app.showSide('fit')"); box = '#fit-thorough'; hint = lambda: pg.get_attribute('#fit-thorough-row', 'title'); under = lambda: pg.evaluate("(e => [e.className, e.textContent])(document.querySelector('#fit-thorough-hint'))"); tips = {}; go = lambda: (pg.keyboard.press('F9'), pg.wait_for_timeout(200), idle(), status())[3]
     r = [pg.is_checked(box), pg.inner_text('label:has(#fit-thorough) .fit-lbl'), hint()[:28]]
-    for m in ('series', 'global', 'single'): pg.select_option('#fit-mode', m); r.append(hint()[:28])
+    for m in ('series', 'global', 'single'): pg.select_option('#fit-mode', m); tips[m] = hint(); r.append(hint()[:28])
     shot(pg, 'p_thorough'); r.append(go().split(' s, ')[1]); pg.evaluate("Y.app.showSide('params')"); pg.wait_for_timeout(100); r.append(stats()['Other starts'][:19]); pg.evaluate("Y.app.showSide('fit')")
     pg.select_option('#fit-mode', 'global'); g = go(); r.append(['Global fit of 3 datasets: ' in g, g.split('; ')[-1], pg.evaluate("Y.state.S.datasets.every(d => d.stats.global && /; no better fit from 9 other starts$/.test(d.stats.msg))"), pg.evaluate('Y.pool.usingWorkers()')])
     for at in (2, 4):
@@ -205,11 +248,26 @@ def features(p, root, watch, shot):
     r.append('Global fit of 3 datasets: ' in go())
     pg.focus(box); pg.keyboard.press('Space'); r += [pg.is_checked(box), pg.evaluate("[Y.state.S.thorough, localStorage.getItem('yappari.thorough')]"), 'from 9 other starts' in go()]
     pg.select_option('#fit-mode', 'single'); pg.fill('#cmdline', 'thorough'); pg.press('#cmdline', 'Enter'); pg.wait_for_timeout(100); r += [pg.is_checked(box), status()[:19]]
-    pg.fill('#fit-max-iter', '30'); pg.press('#fit-max-iter', 'Enter'); pg.wait_for_timeout(100); r += [hint()[:43], 'thorough' in go()]; pg.fill('#fit-max-iter', '2500'); pg.press('#fit-max-iter', 'Enter'); pg.wait_for_timeout(100); r.append(hint()[:28])
-    print('Thorough search:', r)
-    assert r == [True, 'Thorough search', 'Every fit is also made from ', 'The first dataset is also fi', 'The datasets are fitted as a', 'Every fit is also made from ', 'with the thorough search: 3 converged.', 'no better fit from ',
+    pg.fill('#fit-max-iter', '30'); pg.press('#fit-max-iter', 'Enter'); pg.wait_for_timeout(100); r += [hint()[:43], 'thorough' in go()]; low = under(); pg.fill('#fit-max-iter', '2500'); pg.press('#fit-max-iter', 'Enter'); pg.wait_for_timeout(100); r.append(hint()[:28])
+    # in a series the tooltip says what the box does for the dataset fitted first, and where the rest is told; a box that is ticked and does nothing now says so under it, in one short line
+    print('Thorough search:', r, low, under(), tips['series'])
+    assert tips['series'] == 'The dataset fitted first, the one shown in Parameters, is also fitted from 64 or more other sets of start values, and a clearly better result takes the place of the one from your values. For the other datasets see the Help, “Other start values”.', tips
+    assert low == ['hint fit-mode-hint', 'Not made now: Max iterations is 30 or fewer.'] and under()[0] == 'vh' and under()[1] == hint(), (low, under())
+    assert r == [True, 'Thorough search', 'Every fit is also made from ', 'The dataset fitted first, th', 'The datasets are fitted as a', 'Every fit is also made from ', 'with the thorough search: 3 converged.', 'no better fit from ',
                  [True, 'no better fit from 9 other starts. Fit flags of p_0 used for all.', True, True], 'Global fit stopped; the parameters are unchanged.', 'Global fit stopped; the parameters are unchanged.', True,
                  False, [False, 'false'], False, True, 'Thorough search on:', 'Not made now: Max iterations is 30 or fewer', False, 'Every fit is also made from '], r
+    # a number entered for a setting: one in range is never marked as refused, however many follow each other; one out of range is marked and named, the number
+    # in use stays, and Esc shows it again. Also in the Settings tab, for a setting with other rules
+    mark = lambda s: pg.evaluate("s => (e => [e.classList.contains('invalid'), e.getAttribute('aria-invalid'), e.value])(document.querySelector(s))", s)
+    def enter(s, key, texts):
+        out = []
+        for text in texts: pg.fill(s, text); pg.press(s, 'Enter'); pg.wait_for_timeout(80); out.append(mark(s) + [pg.evaluate('k => Y.state.S.settings[k]', key)])
+        return out
+    r = enter('#fit-max-iter', 'maxIter', ('40', '50', '60', '0')); r.append(status()); pg.press('#fit-max-iter', 'Escape'); r.append(mark('#fit-max-iter')); r += enter('#fit-max-iter', 'maxIter', ('2500',))
+    pg.evaluate("Y.app.showTab('params')"); was = pg.input_value('#set_simPoints'); r += enter('#set_simPoints', 'simPoints', ('50', '60', '1')); r.append(status()); r += enter('#set_simPoints', 'simPoints', (was,)); pg.evaluate("Y.app.showTab('nyq')")
+    print('numbers entered for settings:', r)
+    assert r[:4] == [[False, None, '40', 40], [False, None, '50', 50], [False, None, '60', 60], [True, 'true', '0', 60]] and r[4].startswith('Max iterations: ') and r[5:7] == [[False, None, '60'], [False, None, '2500', 2500]], r
+    assert r[7:10] == [[False, None, '50', 50], [False, None, '60', 60], [True, 'true', '1', 60]] and r[10].startswith('Points, log spaced: ') and r[11] == [False, None, was, int(was)], r
     # a global fit that goes wrong from the values given (two arcs that move by a factor of 1000 along the list, all datasets with the values of the fifth): with the
     # search the workers find the best minimum; the candidates stop sooner than the fit, and the one that takes its place is fitted to the end
     r = pg.evaluate("""async () => {

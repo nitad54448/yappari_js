@@ -360,9 +360,11 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     mk = [m for m in menu_state('data') if m[0].startswith('Mask')][0]
     pg.evaluate("void Y.cmd.inView(false)"); pg.wait_for_timeout(150)
     print('mask with the Model tab open: %s (%s) | command: %s' % ('greyed' if mk[1] else 'available', mk[2], status(pg)))
-    pg.evaluate("Y.app.showTab('nyq')"); pg.evaluate("Y.app.showSide('fit')"); pg.select_option('#fit-mode', 'global'); pg.wait_for_timeout(100)
-    print('global fit, one dataset: Fit disabled %s |' % pg.evaluate("Y.ui.isOff(document.getElementById('btn-fit'))"), pg.inner_text('#fit-target').split('\n')[-1])
-    pg.select_option('#fit-mode', 'single')
+    # the mode Global chosen with one dataset selected: Individual is in force and shown, the list offers nothing else, and Fit is available
+    pg.evaluate("Y.app.showTab('nyq')"); pg.evaluate("Y.app.showSide('fit')"); pg.evaluate("Y.state.setFitMode('global')"); pg.wait_for_timeout(100)
+    one = pg.evaluate("(l => [Y.state.S.sel.size, Y.state.S.fitMode, Y.app.fitMode(), l.value, [...l.options].filter(o => o.disabled).map(o => o.value).join(), Y.ui.isOff(document.getElementById('btn-fit')), document.getElementById('btn-fit').title])(document.querySelector('#fit-mode'))")
+    print('mode Global chosen, one dataset selected:', one); assert one == [1, 'global', 'single', 'single', 'series,global', False, 'Fit selected datasets (F9)'], one
+    pg.evaluate("Y.state.setFitMode('single')")
     pg.evaluate("window._f = Object.assign({}, Y.state.first().fit); Y.state.names().forEach(n => Y.state.setFit(n, false))"); pg.wait_for_timeout(100)
     print('no parameter ticked: Fit disabled %s |' % pg.evaluate("Y.ui.isOff(document.getElementById('btn-fit'))"), pg.get_attribute('#btn-fit', 'title'))
     pg.evaluate("Object.keys(window._f).forEach(n => Y.state.setFit(n, window._f[n]))"); pg.wait_for_timeout(100)
@@ -753,7 +755,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     pg.evaluate('Y.cmd.undo()'); tops.append(top()); print('top of Zr before, in mΩ, and after Undo:', tops)
     assert first() == was and abs(1000 * tops[1] / tops[0] - 1) < 1e-6 and abs(tops[2] / tops[0] - 1) < 1e-6, tops
     # a project of other datasets, with the mode Global and a Log of its own: Undo brings back the mode, the Log and the colours as well
-    state = lambda: pg.evaluate("[Y.state.S.datasets.map(d => d.name + ' ' + Y.plots.color(d)), Y.app.fitMode(), Y.ui.logEntries().length]")
+    state = lambda: pg.evaluate("[Y.state.S.datasets.map(d => d.name + ' ' + Y.plots.color(d)), Y.state.S.fitMode, Y.ui.logEntries().length]")      # the mode chosen: the one in force depends on the selection too
     other = json.loads(project); other.update(fitMode='global', log=other['log'][:2], datasets=other['datasets'][:2])
     was = state(); pg.evaluate("t => { Y.cmd.readFiles([new File([t], 'other.json')], 'auto'); }", json.dumps(other)); pg.click('#dlg[open] .primary'); pg.wait_for_function('Y.state.S.datasets.length === 2')
     then = state(); pg.evaluate('Y.cmd.undo()'); pg.wait_for_timeout(100); back = state(); print('project undone:', was[1:], then[1:], back[1:])
@@ -783,7 +785,7 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     pg.evaluate("Y.app.showTab('nyq'); Y.app.showSide('fit'); Y.state.setSetting('theme', 'light')"); pg.focus('#fit-max-iter'); pg.keyboard.press('Control+a'); pg.keyboard.type('77')
     # another window of the program chose Global meanwhile: this one stays at Individual
     pg.evaluate("localStorage.setItem('yappari.fitmode', '\"global\"')"); pg.keyboard.press('F9'); pg.wait_for_timeout(300); pg.wait_for_function('!Y.state.S.busy', timeout=60000)
-    typed += [pg.evaluate('Y.state.S.settings.maxIter'), pg.evaluate('Y.state.first().stats.maxIter'), pg.evaluate('document.activeElement.id'), pg.evaluate('Y.app.fitMode()'), pg.evaluate('!!Y.state.first().stats.global')]
+    typed += [pg.evaluate('Y.state.S.settings.maxIter'), pg.evaluate('Y.state.first().stats.maxIter'), pg.evaluate('document.activeElement.id'), pg.evaluate('Y.state.S.fitMode'), pg.evaluate('!!Y.state.first().stats.global')]
     print('typed, then Ctrl+S and F9:', typed); assert typed == [4321, 'lim_R2_max', 77, 77, 'fit-max-iter', 'single', False], typed
     pg.evaluate("Y.state.setSetting('maxIter', 2500); Y.state.setLimit('R2', 'max', 1e10); Y.state.setFitMode('single')")
     # a file of settings: what it holds and the program cannot use is named, another file is refused, and Save settings writes the unit of f
@@ -798,12 +800,13 @@ with TemporaryDirectory(prefix="fixtures-", dir=OUT) as fixture_dir, sync_playwr
     assert said_now == ['Settings loaded from same.json.', 'Settings loaded from odd.json. Not used, as this program does not know them or their values are not valid: maxIter, colour.',
                         'Settings not loaded: The unit of the frequencies (units.f) is not Hz.', 'Settings not loaded: It has the settings version 1, and this program reads version 3 only. Load it in the version of the program that saved it to see its values, enter them here in Settings, and save the settings again.',
                         'Settings not loaded: This is a project, not a file of settings. Open it with File, Open project.'], said_now
-    # the units of all parameters can be read in the panel, in both modes, and no value is cut
-    pick(0); pg.evaluate("Y.app.showTab('nyq'); Y.app.showSide('params')"); seen = {}
+    # the units of all parameters can be read in the panel, without and with the padlocks of the mode Global (in force with two selected datasets), and no value is cut
+    pg.evaluate("Y.app.showTab('nyq'); Y.app.showSide('params')"); seen = {}; locks = {}
     for mode in ('single', 'global'):
-        pg.evaluate('m => Y.state.setFitMode(m)', mode); pg.wait_for_timeout(50)
+        pg.evaluate('([m, l]) => { Y.state.selectIds(l); Y.state.setFitMode(m); }', [mode, ids if mode == 'global' else ids[:1]]); pg.wait_for_timeout(50)
+        locks[mode] = pg.eval_on_selector_all('#param-list .prow .pl', 'l => l.filter(e => !e.hidden).length')
         seen[mode] = pg.eval_on_selector_all('#param-list .prow', "l => l.map(e => { const u = e.querySelector('.pu'), v = e.querySelector('.pv'); return [u.textContent, u.scrollWidth <= u.clientWidth && u.getBoundingClientRect().height <= e.getBoundingClientRect().height, v.scrollWidth <= v.clientWidth, Math.round(e.getBoundingClientRect().height)]; })")
-    print('units in the panel:', seen); shot(pg, 'units_panel')
+    print('units in the panel:', seen, locks); shot(pg, 'units_panel'); assert locks == {'single': 0, 'global': 4}, locks
     assert all(x[1] and x[2] for l in seen.values() for x in l) and [x[0] for x in seen['single']] == ['Ω', 'Ω', 'F·sn−1', ''] and [len(set(x[3] for l in seen.values() for x in l)), seen['single'][0][3] > 20] == [1, True], seen
     pg.evaluate("Y.state.setFitMode('single'); Y.state.clearAll(); Y.state.setModel(null); Y.app.showTab('params'); Y.app.showSide('datasets')"); assert pg.inner_text('#limits') == 'No circuit yet.', pg.inner_text('#limits')
     # the manual opens at its section on units

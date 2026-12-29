@@ -57,30 +57,43 @@
   }
 
   // Fit mode; the controls in the Fit options tab share the Settings form binding.
+  // Series and Global need two selected datasets or more. With fewer, the mode in force is Individual whatever was chosen: the list shows it and offers
+  // nothing else. The mode chosen (S.fitMode) stays, and is in force again as soon as two datasets are selected.
   function fitMode() {
-    if (S.datasets && S.datasets.length <= 1) return 'single';
+    if (S.sel.size < 2) return 'single';
     return S.fitMode;
   }
+  // The explanation of a row of the Fit options is its tooltip, so that it takes no room in the panel; the same text is the description of its control
+  // for a screen reader (a paragraph that is not shown, named by aria-describedby). shown: a line under the row instead, for what must be seen.
+  function explain(row, hint, text, shown) {
+    row.title = text;
+    hint.textContent = shown || text;
+    hint.className = shown ? 'hint fit-mode-hint' : 'vh';
+  }
   function syncFitbar() {
-    var multi = S.datasets.length > 1;
-    var row = $('#fit-mode-row'), hint = $('#fit-mode-hint');
-    if (row) row.hidden = !multi;
-    if (hint) hint.hidden = !multi;
-    var mode = fitMode(), g = mode === 'global';
-    $('#fit-mode').value = mode;
+    var multi = S.datasets.length > 1, few = S.sel.size < 2, list = $('#fit-mode'), row = $('#fit-mode-row');
+    row.hidden = !multi;
+    var mode = fitMode(), g = mode === 'global', chosen = S.fitMode === 'series' ? 'Series' : S.fitMode === 'global' ? 'Global' : '';
+    Array.prototype.forEach.call(list.options, function (o) { o.disabled = few && o.value !== 'single'; });
+    list.value = mode;
+    explain(row, $('#fit-mode-hint'),
+      few ? 'Series and Global need two or more selected datasets: with fewer, a fit is an individual one.' + (chosen ? ' ' + chosen + ', the mode chosen, is in force again as soon as two are selected.' : '')
+      : g ? 'One fit of all selected datasets. Parameters ticked “shared” in Settings get one value for all, the others one value per dataset.'
+      : mode === 'series' ? 'For spectra that change step by step (temperature, bias, time), in this order in the list. The dataset shown in Parameters is fitted first, with its values. Each of the others starts from the result of its neighbour, up and down the list.'
+                          : 'Each selected dataset is fitted on its own, in parallel.');
     $('#fit-thorough').checked = !!S.thorough;
-    // what the box does in this mode, ticked or not (Y.fit, Y.globalFit)
-    $('#fit-thorough-hint').textContent = S.thorough && !Y.state.thoroughNow() ? 'Not made now: Max iterations is ' + Y.fit.SHORT + ' or fewer, which is the way to follow a fit step by step from its own values. Raise it to use the search.'
+    // what the box does in this mode (Y.fit, Y.globalFit). A box that is ticked and does nothing now says so under it, where it is seen.
+    var off = S.thorough && !Y.state.thoroughNow();
+    explain($('#fit-thorough-row'), $('#fit-thorough-hint'),
+      off ? 'Not made now: Max iterations is ' + Y.fit.SHORT + ' or fewer, which is the way to follow a fit step by step from its own values. Raise it to use the search.'
       : g ? 'The datasets are fitted as a series first, and the global fit is made from their results and from ' + Y.globalFit.STARTS + ' more sets of start values as well. A clearly better result takes the place of the one from your values. Not ticked: one global fit, from your values.'
-      : mode === 'series' ? 'The first dataset is also fitted from ' + Y.fit.MORE_TRIES + ' or more other sets of start values, and a clearly better result takes the place of the one from your values. Not ticked: only when its fit looks like a wrong minimum. The other datasets are tried again when they look like one, ticked or not.'
-                          : 'Every fit is also made from ' + Y.fit.MORE_TRIES + ' or more other sets of start values, and a clearly better result takes the place of the one from your values. This takes up to a few tenths of a second per spectrum. Not ticked: only a fit that looks like a wrong minimum is tried again, from ' + Y.fit.TRIES + ' or more.';
+      : mode === 'series' ? 'The dataset fitted first, the one shown in Parameters, is also fitted from ' + Y.fit.MORE_TRIES + ' or more other sets of start values, and a clearly better result takes the place of the one from your values. For the other datasets see the Help, “Other start values”.'
+                          : 'Every fit is also made from ' + Y.fit.MORE_TRIES + ' or more other sets of start values, and a clearly better result takes the place of the one from your values. This takes up to a few tenths of a second per spectrum. Not ticked: only a fit that looks like a wrong minimum is tried again, from ' + Y.fit.TRIES + ' or more.',
+      off ? 'Not made now: Max iterations is ' + Y.fit.SHORT + ' or fewer.' : '');
     var button = $('#btn-fit');
     button.dataset.tip = g ? 'Global fit of selected datasets (F9)' : mode === 'series' ? 'Fit selected datasets as a series (F9)' : 'Fit selected datasets (F9)';
     Y.ui.able(button, Y.cmd.why('fit'));
     $('#fit-method-hint').hidden = !g || S.settings.method === 'LM' || S.settings.method === 'LMB';
-    if (hint) hint.textContent = g ? 'One fit of all selected datasets. Parameters ticked “shared” in Settings get one value for all, the others one value per dataset.'
-      : mode === 'series' ? 'For spectra that change step by step (temperature, bias, time), in this order in the list. The dataset shown in Parameters is fitted first, with its values. Each of the others starts from the result of its neighbour, up and down the list.'
-                                   : 'Each selected dataset is fitted on its own, in parallel.';
   }
   function syncTarget() {
     var n = S.sel.size, f = Y.state.first(), why = n && S.model.prog && !S.busy ? Y.cmd.why('fit') : '';   // reasons not shown otherwise
@@ -237,6 +250,7 @@
     $('#fit-mode').addEventListener('change', function () { Y.state.setFitMode(this.value); });
     $('#fit-thorough').addEventListener('change', function () { Y.state.setThorough(this.checked); });
     Y.bus.on('fitmode', function () { syncFitbar(); syncTarget(); Y.cmd.syncButtons(); });      // also after a project was opened, and when the thorough search is switched
+    Y.bus.on('selection', syncFitbar);      // the mode in force follows the number of selected datasets
     Y.bus.on('selection', syncTarget); Y.bus.on('datasets', syncTarget); Y.bus.on('datasets', syncFitbar); Y.bus.on('model', syncTarget);
     Y.bus.on('params', syncTarget); Y.bus.on('busy', syncTarget); Y.bus.on('shared', syncTarget); Y.bus.on('settings', syncTarget); Y.bus.on('settings', syncFitbar);
     var sideTabs = Array.prototype.slice.call(document.querySelectorAll('[data-side]'));
